@@ -651,7 +651,7 @@ const App: React.FC = () => {
   const [wechatBotConfig, setWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [draftWechatBotConfig, setDraftWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [showModelConfig, setShowModelConfig] = useState(false)
-  const [settingsTab, setSettingsTab] = useState<'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics'>('models')
+  const [settingsTab, setSettingsTab] = useState<'models' | 'wechat' | 'skills' | 'resources' | 'tools' | 'diagnostics'>('models')
   const [draftSkills, setDraftSkills] = useState<SkillConfig[]>([])
   const [skillEditorDraft, setSkillEditorDraft] = useState<SkillConfig | null>(null)
   const [skillEditorMode, setSkillEditorMode] = useState<'new' | 'edit' | null>(null)
@@ -1500,7 +1500,7 @@ const App: React.FC = () => {
   }, [])
 
   const handleOpenModelConfig = useCallback(async (
-    initialTab: 'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics' = 'models',
+    initialTab: 'models' | 'wechat' | 'skills' | 'resources' | 'tools' | 'diagnostics' = 'models',
   ) => {
     loadedSettingsTabs.current.clear()
     setModelSaveError('')
@@ -1509,11 +1509,12 @@ const App: React.FC = () => {
   }, [refreshModelConfig])
 
   const handleCloseSettings = useCallback(async () => {
-    if (isSavingModelConfig) return
+    if (isSavingModelConfig) return false
     if (JSON.stringify(draftModelConfig) !== JSON.stringify(modelConfig) &&
-      !await confirm({ message: '模型配置尚未保存，确定放弃修改并关闭？' })) return
+      !await confirm({ message: '模型配置尚未保存，确定放弃修改并关闭？' })) return false
     apiTestRequestRef.current += 1
     setShowModelConfig(false)
+    return true
   }, [draftModelConfig, modelConfig, confirm, isSavingModelConfig])
 
   const readSkillEditorDraft = useCallback((): SkillConfig | null => {
@@ -2742,11 +2743,6 @@ const App: React.FC = () => {
         currentView={currentView}
         onViewChange={setCurrentView}
         runningTaskCount={runningTaskCount}
-        activeKbId={activeKbId}
-        onSelectKb={(id) => {
-          setActiveKbId(id)
-          setCurrentView('kb')
-        }}
       />
       <div className={styles.main}>
         {currentView === 'agents' ? (
@@ -2841,18 +2837,21 @@ const App: React.FC = () => {
               </div>
             </div>
           </div>
-        ) : currentView === 'kb' ? (
-          <KnowledgeBasePanel
-            activeKbId={activeKbId}
-            onActiveKbIdChange={setActiveKbId}
-          />
+        ) : currentView === 'kb' || currentView === 'skills' ? (
+          <div className={styles.resourceWorkspace}>
+            <div className={styles.resourceBreadcrumb}>
+              <button type="button" onClick={() => void handleOpenModelConfig('resources')}>← 资源与扩展</button>
+              <span>/</span><span>{currentView === 'kb' ? '知识库' : 'Skills'}</span>
+            </div>
+            <div className={styles.resourceWorkspaceContent}>
+              {currentView === 'kb' ? <KnowledgeBasePanel activeKbId={activeKbId} onActiveKbIdChange={setActiveKbId} /> : <SkillsPanel />}
+            </div>
+          </div>
         ) : currentView === 'task' ? (
           <TaskPanel
             selectedTaskId={activeTaskId}
             onSelectedTaskIdChange={setActiveTaskId}
           />
-        ) : currentView === 'skills' ? (
-          <SkillsPanel />
         ) : currentView === 'wechat' ? (
           <WechatBotPanel onOpenSettings={() => void handleOpenModelConfig('wechat')} />
         ) : (
@@ -3222,6 +3221,14 @@ const App: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  className={`${styles.settingsNavItem} ${settingsTab === 'resources' ? styles.settingsNavItemActive : ''}`}
+                  onClick={() => setSettingsTab('resources')}
+                >
+                  <span className={styles.settingsNavIcon}><AppIcon name="knowledge" size={19} /></span>
+                  <span className={styles.settingsNavText}><span>资源与扩展</span><small>知识库与 Skills</small></span>
+                </button>
+                <button
+                  type="button"
                   className={`${styles.settingsNavItem} ${settingsTab === 'tools' ? styles.settingsNavItemActive : ''}`}
                   onClick={() => setSettingsTab('tools')}
                 >
@@ -3250,6 +3257,28 @@ const App: React.FC = () => {
                   <button className={styles.miniBtn} onClick={() => void refreshModelConfig(settingsTab, true)}>重试失败项</button>
                 </div>}
                 <div className={styles.modalBody}>
+            {settingsTab === 'resources' && (
+              <section className={styles.resourcesSection}>
+                <h4>资源与扩展</h4>
+                <p>管理 AI 可使用的参考资料和技能，在智能体中按需搭配。</p>
+                <div className={styles.resourceCards}>
+                  {([
+                    { view: 'kb', icon: 'knowledge', title: '知识库', description: '整理文档与参考资料，为回答提供可检索的内容。', action: '管理知识库' },
+                    { view: 'skills', icon: 'skills', title: 'Skills', description: '配置可复用的指令、附件和触发规则，扩展 AI 的工作方式。', action: '管理 Skills' },
+                  ] as const).map(resource => (
+                    <button key={resource.view} type="button" className={styles.resourceCard} disabled={isSavingModelConfig} onClick={async () => {
+                      if (!await handleCloseSettings()) return
+                      setCurrentView(resource.view)
+                    }}>
+                      <span className={styles.resourceCardIcon}><AppIcon name={resource.icon} size={23} /></span>
+                      <span className={styles.resourceCardTitle}>{resource.title}</span>
+                      <span className={styles.resourceCardDescription}>{resource.description}</span>
+                      <span className={styles.resourceCardAction}>{resource.action}<span aria-hidden="true">↗</span></span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             {settingsTab === 'models' && (
               <fieldset className={styles.settingsFields} disabled={isSavingModelConfig || settingsLoading.config || Boolean(settingsLoadErrors.config)}>
               <ModelSettings
@@ -3807,7 +3836,9 @@ const App: React.FC = () => {
                   <button className={styles.secondaryBtn} disabled={isSavingModelConfig} onClick={() => void handleCloseSettings()}>
                     取消
                   </button>
-                  {settingsTab === 'tools' ? (
+                  {settingsTab === 'resources' ? (
+                    <button className={styles.primaryBtn} disabled={isSavingModelConfig} onClick={() => void handleCloseSettings()}>完成</button>
+                  ) : settingsTab === 'tools' ? (
                     <button
                       className={styles.primaryBtn}
                       disabled={!isToolPolicyDirty || isSavingToolPolicies || currentSettingsLoading || currentSettingsErrors.length > 0}

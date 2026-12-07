@@ -30,8 +30,6 @@ interface Props {
   currentView: 'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat'
   onViewChange: (view: 'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat') => void
   runningTaskCount: number
-  activeKbId?: string | null
-  onSelectKb: (id: string | null) => void
 }
 
 function getAgentTextLogo(name: string): string {
@@ -65,7 +63,6 @@ const Sidebar: React.FC<Props> = ({
   currentView,
   onViewChange,
   runningTaskCount,
-  onSelectKb,
 }) => {
   const { confirm, prompt } = useAppDialog()
   const [projectsExpanded, setProjectsExpanded] = useState(() => {
@@ -152,24 +149,6 @@ const Sidebar: React.FC<Props> = ({
           >
             <span className={styles.navIcon}><AppIcon name="wechat" /></span>
             <span>微信 ClawBot</span>
-          </button>
-          <button
-            aria-label="知识库" title="知识库"
-            className={`${styles.navItem} ${currentView === 'kb' ? styles.navItemActive : ''}`}
-            onClick={() => {
-              onSelectKb(null)
-            }}
-          >
-            <span className={styles.navIcon}><AppIcon name="knowledge" /></span>
-            <span>知识库</span>
-          </button>
-          <button
-            aria-label="Skills" title="Skills"
-            className={`${styles.navItem} ${currentView === 'skills' ? styles.navItemActive : ''}`}
-            onClick={() => onViewChange('skills')}
-          >
-            <span className={styles.navIcon}><AppIcon name="skills" /></span>
-            <span>Skills</span>
           </button>
         </nav>
 
@@ -310,7 +289,6 @@ const Sidebar: React.FC<Props> = ({
       </div>
 
       <div className={styles.footer}>
-        <div className={styles.userAvatar}><AppIcon name="brand" size={30} /></div>
         <div className={styles.accountInfo}><strong>个人工作区</strong><span>Centibot Workspace</span></div>
         <button
           className={styles.settingsBtn}

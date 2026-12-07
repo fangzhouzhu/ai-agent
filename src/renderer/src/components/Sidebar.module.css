@@ -51,7 +51,6 @@
 .itemMenuActionDanger:hover { background: #f3f3f3; }
 .emptyText { color: #000000; font-size: 12px; padding: 8px 12px; }
 .footer { flex-shrink: 0; margin: 0 18px; border-top: 1px solid #e6e6e6; padding: 17px 0; display: flex; align-items: center; gap: 10px; }
-.userAvatar { width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; }
 .accountInfo { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .accountInfo strong { font-size: 12px; font-weight: 600; color: #000000; }
 .accountInfo span { font-size: 12px; color: #000000; }
@@ -70,7 +69,7 @@
 .collapsed { width: 72px; min-width: 72px; }
 .collapsed .header { flex-direction: column; padding: 18px 0; gap: 12px; }
 .collapsed .brandBtn { flex: none; }
-.collapsed .logo, .collapsed .countBadge, .collapsed .accountInfo, .collapsed .userAvatar, .collapsed .recentSection { display: none; }
+.collapsed .logo, .collapsed .countBadge, .collapsed .accountInfo, .collapsed .recentSection { display: none; }
 .collapsed .primaryNav { padding: 0 12px 12px; }
 .collapsed .navItem { justify-content: center; padding: 5px 0; gap: 0; }
 .collapsed .navItem > span:not(.navIcon) { display: none; }

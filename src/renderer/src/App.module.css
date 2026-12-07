@@ -1705,3 +1705,22 @@
 .modal .primaryBtn { background: #273c4b; border-color: #273c4b; }
 .modal .primaryBtn:hover:not(:disabled) { background: #203342; box-shadow: none; }
 .modal input, .modal select, .modal textarea { font-size: 14px; }
+.resourcesSection { padding: 28px; color: #000; }
+.resourcesSection h4 { margin: 0 0 8px; font-size: 18px; font-weight: 500; }
+.resourcesSection > p { margin: 0 0 24px; font-size: 14px; line-height: 1.7; }
+.resourceCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 16px; }
+.resourceCard { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 22px; border: 1px solid #dfe7ee; border-radius: 12px; background: #fff; color: #000; text-align: left; font: inherit; cursor: pointer; transition: border-color .16s, background .16s; }
+.resourceCard:hover { border-color: #a5bed2; background: #f7fbff; }
+.resourceCard:focus-visible, .resourceBreadcrumb button:focus-visible { outline: 2px solid #476d8b; outline-offset: 3px; }
+.resourceCard:disabled { opacity: .6; cursor: wait; }
+.resourceCardIcon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #eaf3fa; color: #345c79; }
+.resourceCard:nth-child(2) .resourceCardIcon { background: #eaf5f0; color: #35634e; }
+.resourceCardTitle { font-size: 16px; font-weight: 500; }
+.resourceCardDescription { font-size: 14px; line-height: 1.75; flex: 1; }
+.resourceCardAction { display: flex; align-items: center; justify-content: space-between; align-self: stretch; margin-top: 8px; font-size: 14px; color: #264f6e; }
+.resourceWorkspace { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.resourceBreadcrumb { display: flex; align-items: center; gap: 10px; padding: 12px 20px; color: #000; font-size: 13px; }
+.resourceBreadcrumb button { padding: 6px 8px; border: 0; border-radius: 6px; color: #264f6e; background: #edf4fa; font: inherit; cursor: pointer; }
+.resourceBreadcrumb button:hover { background: #e0edf7; }
+.resourceWorkspaceContent { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.resourceWorkspaceContent > * { flex: 1; min-width: 0; }
