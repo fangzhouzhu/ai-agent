@@ -50,6 +50,9 @@ import { recordTrace } from "./runtime/trace";
 import { writeAppLog } from "./runtime/logger";
 import { executeTool } from "./runtime/ToolExecutor";
 import { withToolPermissions } from './runtime/toolPermissions';
+import { withProjectRoot, currentProjectRoot } from './runtime/projectContext';
+import { getProject } from './runtime/projects';
+import { getConversationMeta } from './storage';
 import { getEffectiveAgentProfile } from './runtime/agentAccess';
 import { requestApproval, resolveApproval, resolveConversationApprovals } from "./runtime/toolApprovals";
 import { resolveRouteDecision as evaluateRouteDecision, type RouteDecision } from "./routing";
@@ -57,6 +60,7 @@ import type { ToolApprovalRequest } from "./runtime/ToolExecutor";
 import {
   isDirectCurrentTimeQuery,
   isKnowledgeBaseQuery,
+  isImageGenerationRequest,
 } from "./queryRouting";
 import {
   type Task,
@@ -679,18 +683,6 @@ function hasImageAttachments(
   return Array.isArray(attachments) && attachments.length > 0;
 }
 
-function isImageGenerationRequest(message: string): boolean {
-  const text = message.trim().toLowerCase();
-  if (!text) return false;
-  if (/(分析|识别|描述|解释|看看|看下|ocr|读图|图片里|图里)/i.test(text)) {
-    return false;
-  }
-
-  return /(生成(一张)?图|生成图片|帮我画|画一张|创建图片|做一张海报|draw an image|generate image|create image)/i.test(
-    message,
-  );
-}
-
 type KnowledgeRequestOptions = {
   kbIds?: string[];
   ragOnly?: boolean;
@@ -764,6 +756,7 @@ function createWindow(): void {
     minWidth: 1000,
     minHeight: 600,
     show: false,
+    icon: getTrayIconPath(), // Keep the window and tray on the same brand asset.
     autoHideMenuBar: true,
     titleBarStyle: "hidden",
     titleBarOverlay: {
@@ -845,7 +838,10 @@ ipcMain.handle(
       fallbackToChat?: boolean;
       citationRequired?: boolean;
     },
-  ) => withToolPermissions(getEffectiveAgentProfile(conversationId)?.tools, async () => {
+  ) => {
+    const projectId = conversationId ? getConversationMeta(conversationId)?.projectId : null;
+    const root = projectId ? getProject(projectId).root : undefined;
+    return withProjectRoot(root, () => withToolPermissions(getEffectiveAgentProfile(conversationId)?.tools, async () => {
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();
@@ -1023,7 +1019,7 @@ ipcMain.handle(
         activeAgent?.knowledge.fallbackToChat ??
         knowledgeOptions.fallbackToChat ??
         !effectiveRagOnly;
-      const forceAgent = useAgent || Boolean(activeAgent?.models.forceAgent);
+      const forceAgent = Boolean(currentProjectRoot()) || useAgent || Boolean(activeAgent?.models.forceAgent);
       const hasInputImages = Array.isArray(attachments) && attachments.length > 0;
       const useFileRag = Array.isArray(fileIds) && fileIds.length > 0;
       const hasSelectedKbs =
@@ -1463,7 +1459,8 @@ ${context}
         chatRequests.delete(requestConversationId);
       }
     }
-  }),
+    }));
+  },
 );
 
 // IPC: 中断当前请求

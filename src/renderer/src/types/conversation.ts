@@ -40,6 +40,7 @@ export interface ConvMeta {
   id: string;
   title: string;
   agentProfileId: string | null;
+  projectId?: string | null;
   createdAt: number;
   updatedAt: number;
 }

@@ -1,5 +1,9 @@
 ﻿import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Sidebar from './components/Sidebar'
+import ConversationSearch from './components/ConversationSearch'
+import AppIcon from './components/AppIcon'
+import ProjectWorkbench from './components/ProjectWorkbench'
+import type { Project } from '../../preload'
 import { useMemo } from 'react'
 import ChatArea from './components/ChatArea'
 import InputBar from './components/InputBar'
@@ -28,10 +32,10 @@ import {
 import { v4 as uuidv4 } from 'uuid'
 import styles from './App.module.css'
 
-const TITLE_BAR_BACKGROUND = '#f4f8ff'
+const TITLE_BAR_BACKGROUND = '#f7f7f8'
 const SETTINGS_GROUP_IDS: Record<string, string[]> = { models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: ['tools'], diagnostics: ['traces', 'logs'] }
 
-const TitleBar: React.FC = () => (
+const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ collapsed, onToggle }) => (
   <>
     <div style={{
       position: 'fixed',
@@ -47,16 +51,9 @@ const TitleBar: React.FC = () => (
       userSelect: 'none',
       WebkitAppRegion: 'drag',
     } as React.CSSProperties & { WebkitAppRegion: 'drag' }} />
-    <div style={{
-      position: 'fixed',
-      top: '40px',
-      left: 0,
-      right: 0,
-      height: '1px',
-      background: 'rgba(207, 218, 247, 0.9)',
-      zIndex: 9998,
-      pointerEvents: 'none',
-    }} />
+    <button className={styles.windowSidebarToggle} onClick={onToggle} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'} aria-expanded={!collapsed} aria-controls="sidebar-navigation">
+      <AppIcon name="sidebar" size={19} />
+    </button>
   </>
 )
 
@@ -696,6 +693,22 @@ const App: React.FC = () => {
   })
   const [ragContextId, setRagContextId] = useState(() => uuidv4())
   const [currentView, setCurrentView] = useState<'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat'>('chat')
+  const [showSearch, setShowSearch] = useState(false)
+  const [searchJump, setSearchJump] = useState<{ messageId: string; requestId: number } | null>(null)
+
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem('centibot-sidebar-collapsed') === 'true' }
+    catch { return false }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('centibot-sidebar-collapsed', String(collapsed)) }
+    catch { /* Keep the toggle usable when preference storage is unavailable. */ }
+  }, [collapsed])
+
+  const [projects, setProjects] = useState<Project[]>([])
+  const [pendingProjectId, setPendingProjectId] = useState<string | null>(null)
+  const [projectError, setProjectError] = useState('')
+  useEffect(() => { window.electronAPI.projects.list().then(setProjects).catch(e => setProjectError(String(e))) }, [])
   const [activeKbId, setActiveKbId] = useState<string | null>(null)
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
   const [runningTaskCount, setRunningTaskCount] = useState(0)
@@ -996,6 +1009,7 @@ const App: React.FC = () => {
             id: conversation.id,
             title: conversation.title,
             agentProfileId: conversation.agentProfileId,
+            projectId: conversation.projectId,
             createdAt: conversation.createdAt,
             updatedAt: conversation.updatedAt,
           }
@@ -1049,6 +1063,8 @@ const App: React.FC = () => {
   }, [activeId])
 
   const activeConversation = conversations.find((c) => c.id === activeId) ?? null
+  const activeProjectId = activeConversation?.projectId ?? (!activeId ? pendingProjectId : null)
+  const activeProject = projects.find(project => project.id === activeProjectId) ?? null
   const activeConversationAgent = agents.find((agent) => agent.id === activeConversation?.agentProfileId) ?? null
   const pendingAgent = agents.find((agent) => agent.id === pendingAgentId) ?? null
   const selectableAgents = agents.filter((agent) => !isLockedAgent(agent))
@@ -1200,6 +1216,7 @@ const App: React.FC = () => {
       id: updatedConversation.id,
       title: updatedConversation.title,
       agentProfileId: updatedConversation.agentProfileId,
+      projectId: updatedConversation.projectId,
       createdAt: updatedConversation.createdAt,
       updatedAt: updatedConversation.updatedAt,
     })
@@ -1211,6 +1228,7 @@ const App: React.FC = () => {
       id: conv.id,
       title: conv.title,
       agentProfileId: conv.agentProfileId,
+      projectId: conv.projectId,
       createdAt: conv.createdAt,
       updatedAt: conv.updatedAt,
     }
@@ -1223,6 +1241,7 @@ const App: React.FC = () => {
   // 新建对话
   const handleNew = useCallback(() => {
     setPendingAgentId(null)
+    setPendingProjectId(null)
     setActiveId(null)
     setCurrentView('chat')
     setRagContextId(uuidv4())
@@ -1273,6 +1292,7 @@ const App: React.FC = () => {
       id: updatedConversation.id,
       title: updatedConversation.title,
       agentProfileId: updatedConversation.agentProfileId,
+      projectId: updatedConversation.projectId,
       createdAt: updatedConversation.createdAt,
       updatedAt: updatedConversation.updatedAt,
     })
@@ -2341,7 +2361,7 @@ const App: React.FC = () => {
       if (convId && isConversationLoading(convId)) return
       let targetConv = conversations.find((c) => c.id === convId)
       if (!convId) {
-        const conv = createConversation(pendingAgent?.id ?? null)
+        const conv = { ...createConversation(pendingProjectId ? null : pendingAgent?.id ?? null), projectId: pendingProjectId }
         targetConv = conv
         setConversations((prev) => [conv, ...prev])
         setActiveId(conv.id)
@@ -2350,7 +2370,7 @@ const App: React.FC = () => {
 
       if (!convId || !targetConv) return
 
-      if (mode === 'task') {
+      if (mode === 'task' && !targetConv.projectId) {
         const userMsg = createMessage('user', text, attachments, documentAttachments)
         const isFirstMsg = targetConv.messages.length === 0
         const newTitle = isFirstMsg ? generateTitle(text) : targetConv.title
@@ -2619,13 +2639,97 @@ const App: React.FC = () => {
         })
       }
     },
-    [agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingAgent, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
+    [agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingAgent, pendingProjectId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
+  )
+
+  const selectProject = async (id: string) => {
+    setPendingProjectId(id); setPendingAgentId(null); setActiveId(null); setCurrentView('chat')
+    setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
+  }
+  const openProject = async () => {
+    try {
+      const project = await window.electronAPI.projects.pick()
+      if (!project) return
+      setProjects(await window.electronAPI.projects.list()); setProjectError('')
+      setPendingProjectId(project.id); setPendingAgentId(null); setActiveId(null); setCurrentView('chat')
+      setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
+    } catch (e) { setProjectError(String(e)) }
+  }
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.isComposing) {
+        if (document.querySelector('[aria-modal="true"], dialog[open]')) return
+        event.preventDefault(); setShowSearch(true)
+      }
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [])
+
+  const chatContent = (
+    <>
+      {!activeProject && <div className={`${styles.topbar} conversation-header`}>
+        <span className={styles.convTitle}>{activeConversation?.title ?? '新对话'}</span>
+        <div className={styles.agentPillRow}>
+          <span className={styles.chatModePill}>
+            {activeConversationAgent && !isLockedAgent(activeConversationAgent) ? getAgentModeLabel(activeConversationAgent.mode) : '通用助手'}
+          </span>
+          {activeConversationAgent && !isLockedAgent(activeConversationAgent) && <span className={styles.agentPill}>{activeConversationAgent.name}</span>}
+        </div>
+      </div>}
+
+      <ChatArea
+        jumpTarget={searchJump}
+        onJumpHandled={() => setSearchJump(null)}
+        projectMode={Boolean(activeProject)}
+        messages={activeConversation?.messages ?? []}
+        isLoading={activeIsLoading || (activeConversation !== null && !activeConversation.loaded)}
+        onCopyMessage={handleCopyMessage}
+        onEditUserMessage={handleEditUserMessage}
+        onDeleteMessage={handleDeleteMessage}
+        onRegenerateMessage={handleRegenerateMessage}
+      />
+
+      <InputBar
+        projectMode={Boolean(activeProject)}
+        onSend={handleSend}
+        onAbort={handleAbort}
+        isLoading={activeIsLoading}
+        isRagProcessing={isRagProcessing}
+        ragStatusText={ragStatusText}
+        ragFiles={ragFiles}
+        hideRagFiles={hideQueuedRagFiles}
+        onPickFiles={handlePickRagFiles}
+        onRemoveFile={handleRemoveRagFile}
+        modelConfig={modelConfig}
+        localModels={selectableModels}
+        onlineModelCandidates={onlineModelCandidates}
+        skills={draftSkills}
+        agents={selectableAgents.map((agent) => ({ id: agent.id, name: agent.name }))}
+        selectedAgentId={activeConversation ? (activeConversation.agentProfileId ?? '') : (pendingAgent?.id ?? '')}
+        canSelectAgent={!activeConversation || (activeConversation.loaded && activeConversation.messages.length === 0)}
+        onSelectAgent={(agentId) => void handleSelectConversationAgent(agentId)}
+        onUpdateRoute={handleInlineRouteUpdate}
+        onApplyOnlineProfile={handleInlineApplyOnlineProfile}
+      />
+    </>
   )
 
   return (
     <div className={styles.app}>
-      <TitleBar />
+      {showSearch && <ConversationSearch projects={projects} onClose={() => setShowSearch(false)} onSelect={hit => {
+        handleSelect(hit.conversationId)
+        setSearchJump(hit.messageId ? { messageId: hit.messageId, requestId: Date.now() } : null)
+        setShowSearch(false)
+      }} />}
+      <TitleBar collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} />
       <Sidebar
+        collapsed={collapsed}
+        projects={projects}
+        activeProjectId={activeProjectId}
+        projectError={projectError}
+        onOpenProject={() => void openProject()}
+        onSelectProject={id => void selectProject(id)}
         conversations={conversations}
         agents={agents.map((agent) => ({ id: agent.id, name: agent.name, avatar: agent.avatar }))}
         activeId={activeId}
@@ -2633,6 +2737,7 @@ const App: React.FC = () => {
         onNew={handleNew}
         onDelete={handleDelete}
         onRename={handleRenameConversation}
+        onSearch={() => setShowSearch(true)}
         onOpenSettings={() => void handleOpenModelConfig()}
         currentView={currentView}
         onViewChange={setCurrentView}
@@ -2751,56 +2856,11 @@ const App: React.FC = () => {
         ) : currentView === 'wechat' ? (
           <WechatBotPanel onOpenSettings={() => void handleOpenModelConfig('wechat')} />
         ) : (
-          <>
-            <div className={styles.topbar}>
-              <div>
-                <span className={styles.convTitle}>
-                  {activeConversation?.title ?? '新对话'}
-                </span>
-                <div className={styles.agentPillRow}>
-                  <span className={styles.chatModePill}>
-                    {activeConversationAgent && !isLockedAgent(activeConversationAgent) ? '智能体对话' : '通用'}
-                  </span>
-                  {activeConversationAgent && !isLockedAgent(activeConversationAgent) && (
-                    <span className={styles.agentPill}>
-                      {activeConversationAgent.name}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <ChatArea
-              messages={activeConversation?.messages ?? []}
-              isLoading={activeIsLoading || (activeConversation !== null && !activeConversation.loaded)}
-              onCopyMessage={handleCopyMessage}
-              onEditUserMessage={handleEditUserMessage}
-              onDeleteMessage={handleDeleteMessage}
-              onRegenerateMessage={handleRegenerateMessage}
-            />
-
-            <InputBar
-              onSend={handleSend}
-              onAbort={handleAbort}
-              isLoading={activeIsLoading}
-              isRagProcessing={isRagProcessing}
-              ragStatusText={ragStatusText}
-              ragFiles={ragFiles}
-              hideRagFiles={hideQueuedRagFiles}
-              onPickFiles={handlePickRagFiles}
-              onRemoveFile={handleRemoveRagFile}
-              modelConfig={modelConfig}
-              localModels={selectableModels}
-              onlineModelCandidates={onlineModelCandidates}
-              skills={draftSkills}
-              agents={selectableAgents.map((agent) => ({ id: agent.id, name: agent.name }))}
-              selectedAgentId={activeConversation ? (activeConversation.agentProfileId ?? '') : (pendingAgent?.id ?? '')}
-              canSelectAgent={!activeConversation || (activeConversation.loaded && activeConversation.messages.length === 0)}
-              onSelectAgent={(agentId) => void handleSelectConversationAgent(agentId)}
-              onUpdateRoute={handleInlineRouteUpdate}
-              onApplyOnlineProfile={handleInlineApplyOnlineProfile}
-            />
-          </>
+          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} agentLabel={activeConversationAgent && !isLockedAgent(activeConversationAgent) ? activeConversationAgent.name : '项目编程'} onUpdate={async name => {
+            const next = await window.electronAPI.projects.update(activeProject.id, name)
+            setProjects(next)
+            if (name === null) handleNew()
+          }}>{chatContent}</ProjectWorkbench> : chatContent
         )}
       </div>
 
@@ -3131,7 +3191,7 @@ const App: React.FC = () => {
                 aria-label="关闭设置"
                 title="关闭"
               >
-                ×
+                <AppIcon name="close" size={19} />
               </button>
             </div>
 
@@ -3143,7 +3203,7 @@ const App: React.FC = () => {
                   className={`${styles.settingsNavItem} ${settingsTab === 'models' ? styles.settingsNavItemActive : ''}`}
                   onClick={() => setSettingsTab('models')}
                 >
-                  <span className={styles.settingsNavIcon}>◉</span>
+                  <span className={styles.settingsNavIcon}><AppIcon name="sliders" size={19} /></span>
                   <span className={styles.settingsNavText}>
                     <span>模型设置</span>
                     <small>服务商与默认模型</small>
@@ -3154,7 +3214,7 @@ const App: React.FC = () => {
                   className={`${styles.settingsNavItem} ${settingsTab === 'wechat' ? styles.settingsNavItemActive : ''}`}
                   onClick={() => setSettingsTab('wechat')}
                 >
-                  <span className={styles.settingsNavIcon}>微</span>
+                  <span className={styles.settingsNavIcon}><AppIcon name="wechat" size={19} /></span>
                   <span className={styles.settingsNavText}>
                     <span>微信 Bot</span>
                     <small>群机器人绑定</small>
@@ -3165,7 +3225,7 @@ const App: React.FC = () => {
                   className={`${styles.settingsNavItem} ${settingsTab === 'tools' ? styles.settingsNavItemActive : ''}`}
                   onClick={() => setSettingsTab('tools')}
                 >
-                  <span className={styles.settingsNavIcon}>◇</span>
+                  <span className={styles.settingsNavIcon}><AppIcon name="shield" size={19} /></span>
                   <span className={styles.settingsNavText}>
                     <span>工具权限</span>
                     <small>风险等级与确认</small>
@@ -3176,7 +3236,7 @@ const App: React.FC = () => {
                   className={`${styles.settingsNavItem} ${settingsTab === 'diagnostics' ? styles.settingsNavItemActive : ''}`}
                   onClick={() => setSettingsTab('diagnostics')}
                 >
-                  <span className={styles.settingsNavIcon}>⌁</span>
+                  <span className={styles.settingsNavIcon}><AppIcon name="activity" size={19} /></span>
                   <span className={styles.settingsNavText}>
                     <span>日志诊断</span>
                     <small>Trace 与运行状态</small>
@@ -3513,8 +3573,9 @@ const App: React.FC = () => {
               </>
             )}
             {settingsTab === 'tools' && (
+              <>
+              <WorkspacePermissions />
               <div className={styles.modalSection}>
-                <WorkspacePermissions />
                 <div className={styles.modalLabel}>工具权限</div>
                 <div className={styles.fieldHint}>“自动执行”仍受 Agent 权限、工作区授权和现有文件变更确认约束。</div>
                 <div className={styles.policyGrid}>
@@ -3565,6 +3626,7 @@ const App: React.FC = () => {
                   )}
                 </div>
               </div>
+              </>
             )}
 
             {settingsTab === 'diagnostics' && (

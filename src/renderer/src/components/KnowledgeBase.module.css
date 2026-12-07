@@ -72,12 +72,12 @@
 }
 
 .newKbInput::placeholder {
-  color: #96a6c3;
+  color: #000000;
 }
 
 .newKbInput:focus {
   border-color: var(--ui-border-active);
-  box-shadow: 0 0 0 3px rgba(91, 124, 255, 0.1);
+  box-shadow: 0 0 0 3px rgba(126, 126, 126, 0.1);
 }
 
 .newKbActions {
@@ -104,7 +104,7 @@
 .cancelBtn {
   border: 1px solid var(--ui-border-strong);
   background: var(--ui-surface-card-soft);
-  color: #52658f;
+  color: #000000;
 }
 
 .kbList {
@@ -114,7 +114,7 @@
 }
 
 .emptyHint {
-  color: #7383a2;
+  color: #000000;
   font-size: 12.5px;
   text-align: center;
   padding: 20px 12px;
@@ -133,7 +133,7 @@
 
 .kbItem:hover {
   background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(203, 216, 248, 0.72);
+  border-color: rgba(216, 216, 216, 0.72);
 }
 
 .kbItemActive {
@@ -156,7 +156,7 @@
 .kbName {
   flex: 1;
   font-size: 13.5px;
-  color: #162652;
+  color: #000000;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -166,9 +166,9 @@
 .kbNameInput {
   flex: 1;
   font-size: 13px;
-  color: #162652;
+  color: #000000;
   background: #fff;
-  border: 1px solid rgba(183, 199, 241, 0.78);
+  border: 1px solid rgba(199, 199, 199, 0.78);
   border-radius: 8px;
   padding: 3px 7px;
   outline: none;
@@ -191,7 +191,7 @@
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  border: 1.5px solid rgba(128, 145, 184, 0.72);
+  border: 1.5px solid rgba(144, 144, 144, 0.72);
   background: #fff;
   cursor: pointer;
   flex-shrink: 0;
@@ -212,7 +212,7 @@
 }
 
 .selectBtn:hover {
-  border-color: #5b7cff;
+  border-color: #7e7e7e;
 }
 
 .selectBtnActive {
@@ -231,7 +231,7 @@
   border-radius: 8px;
   border: none;
   background: transparent;
-  color: #8796b2;
+  color: #000000;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -246,18 +246,18 @@
 }
 
 .editKbBtn:hover {
-  color: #315ff1;
-  background: #edf4ff;
+  color: #000000;
+  background: #f3f3f3;
 }
 
 .deleteKbBtn:hover {
   color: #d33a48;
-  background: #fff3f5;
+  background: #f6f6f6;
 }
 
 .kbStats {
-  font-size: 11.5px;
-  color: #7483a2;
+  font-size: 12px;
+  color: #000000;
   margin-top: 5px;
   padding-left: 25px;
 }
@@ -303,7 +303,7 @@
 
 .kbPageHint {
   margin-top: 4px;
-  color: #5f6f93;
+  color: #000000;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -317,10 +317,10 @@
 }
 
 .modeToggle {
-  border: 1px solid rgba(184, 200, 240, 0.84);
+  border: 1px solid rgba(199, 199, 199, 0.84);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.88);
-  color: #31528d;
+  color: #000000;
   cursor: pointer;
   padding: 8px 13px;
   font-size: 12px;
@@ -337,14 +337,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #5f6f93;
+  color: #000000;
   font-size: 12px;
   white-space: nowrap;
 }
 
 .scoreControl input {
   width: 120px;
-  accent-color: #4d6bff;
+  accent-color: #6f6f6f;
 }
 
 .noKbSelected,
@@ -356,7 +356,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #5f6f93;
+  color: #000000;
 }
 
 .noKbIcon {
@@ -379,13 +379,13 @@
 .rightTitle > span:first-child {
   font-size: 16px;
   font-weight: 850;
-  color: #102052;
+  color: #000000;
 }
 
 .rightDesc {
   font-size: 12px !important;
   font-weight: 500 !important;
-  color: #5f6f93 !important;
+  color: #000000 !important;
 }
 
 .addFileBtn {
@@ -413,7 +413,7 @@
 
 .emptyDocsHint {
   font-size: 12.5px;
-  color: #71809f;
+  color: #000000;
 }
 
 .docTable {
@@ -429,8 +429,8 @@
   display: grid;
   grid-template-columns: 1fr 70px 60px 120px 100px 64px;
   padding: 8px 12px;
-  font-size: 11px;
-  color: #7282a0;
+  font-size: 12px;
+  color: #000000;
   font-weight: 850;
   text-transform: uppercase;
   letter-spacing: 0;
@@ -443,7 +443,7 @@
   border-radius: var(--ui-radius-md);
   align-items: center;
   font-size: 13px;
-  color: #26395f;
+  color: #000000;
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-glass);
   transition:
@@ -467,13 +467,13 @@
   text-overflow: ellipsis;
   padding-right: 8px;
   font-weight: 800;
-  color: #162652;
+  color: #000000;
 }
 
 .colSize,
 .colChunks {
   text-align: right;
-  color: #6b7c9f;
+  color: #000000;
   font-size: 12px;
 }
 
@@ -490,7 +490,7 @@
 
 .progressBar {
   height: 4px;
-  background: #dce8ff;
+  background: #e7e7e7;
   border-radius: 999px;
   overflow: hidden;
   width: 86px;
@@ -503,8 +503,8 @@
 }
 
 .colDate {
-  font-size: 11px;
-  color: #60749c;
+  font-size: 12px;
+  color: #000000;
 }
 
 .colActions {
@@ -518,9 +518,9 @@
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  border: 1px solid rgba(184, 200, 240, 0.84);
+  border: 1px solid rgba(199, 199, 199, 0.84);
   background: #fff;
-  color: #8090ad;
+  color: #000000;
   font-size: 13px;
   cursor: pointer;
   display: flex;
@@ -530,14 +530,14 @@
 }
 
 .rebuildBtn:hover {
-  color: #315ff1;
-  border-color: #5b7cff;
+  color: #000000;
+  border-color: #7e7e7e;
 }
 
 .removeDocBtn:hover {
   color: #d33a48;
   border-color: rgba(245, 169, 178, 0.8);
-  background: #fff3f5;
+  background: #f6f6f6;
 }
 
 @media (max-width: 960px) {
@@ -550,7 +550,7 @@
     min-height: 220px;
     max-height: 34vh;
     border-right: none;
-    border-bottom: 1px solid rgba(203, 216, 248, 0.78);
+    border-bottom: 1px solid rgba(216, 216, 216, 0.78);
   }
 
   .docTableHeader,

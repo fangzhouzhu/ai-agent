@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Conversation } from '../types/conversation'
+import type { Project } from '../../../preload'
 import styles from './Sidebar.module.css'
+import AppIcon from './AppIcon'
 import { useAppDialog } from './AppDialogProvider'
 
 type AgentSummary = {
@@ -10,6 +12,12 @@ type AgentSummary = {
 }
 
 interface Props {
+  collapsed: boolean
+  projects: Project[]
+  activeProjectId: string | null
+  onOpenProject: () => void
+  onSelectProject: (id: string) => void
+  projectError: string
   conversations: Conversation[]
   agents: AgentSummary[]
   activeId: string | null
@@ -18,6 +26,7 @@ interface Props {
   onDelete: (id: string) => void
   onRename: (id: string, title: string) => void | Promise<void>
   onOpenSettings: () => void
+  onSearch: () => void
   currentView: 'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat'
   onViewChange: (view: 'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat') => void
   runningTaskCount: number
@@ -41,33 +50,9 @@ function getAgentTextLogo(name: string): string {
   return trimmed.slice(0, 2).toUpperCase()
 }
 
-const MessageBubbleIcon: React.FC = () => (
-  <svg
-    className={styles.defaultBubbleIcon}
-    viewBox="0 0 20 20"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-  >
-    <path
-      d="M5.2 4.75H14.8C16.01 4.75 17 5.74 17 6.95V10.6C17 11.81 16.01 12.8 14.8 12.8H9.45L7 14.8V12.8H5.2C3.99 12.8 3 11.81 3 10.6V6.95C3 5.74 3.99 4.75 5.2 4.75Z"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinejoin="round"
-    />
-    <circle cx="7.35" cy="8.8" r="0.75" fill="currentColor" />
-    <circle cx="10" cy="8.8" r="0.75" fill="currentColor" />
-    <circle cx="12.65" cy="8.8" r="0.75" fill="currentColor" />
-  </svg>
-)
-
-const NewChatIcon: React.FC = () => (
-  <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M8 3.25V12.75" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M3.25 8H12.75" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-)
-
 const Sidebar: React.FC<Props> = ({
+  collapsed,
+  projects, activeProjectId, onOpenProject, onSelectProject, projectError,
   conversations,
   agents,
   activeId,
@@ -76,19 +61,37 @@ const Sidebar: React.FC<Props> = ({
   onDelete,
   onRename,
   onOpenSettings,
+  onSearch,
   currentView,
   onViewChange,
   runningTaskCount,
   onSelectKb,
 }) => {
   const { confirm, prompt } = useAppDialog()
+  const [projectsExpanded, setProjectsExpanded] = useState(() => {
+    try { return localStorage.getItem('centibot-projects-expanded') !== 'false' }
+    catch { return true }
+  })
+  const [projectExpanded, setProjectExpanded] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('centibot-project-expanded') ?? '{}')
+      return saved && typeof saved === 'object' && !Array.isArray(saved)
+        ? Object.fromEntries(Object.entries(saved).filter(([, value]) => typeof value === 'boolean')) as Record<string, boolean>
+        : {}
+    } catch { return {} }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('centibot-projects-expanded', String(projectsExpanded))
+      localStorage.setItem('centibot-project-expanded', JSON.stringify(projectExpanded))
+    } catch { /* Folding remains usable without preference storage. */ }
+  }, [projectsExpanded, projectExpanded])
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   const handleNewChat = useCallback(() => {
     onNew()
-    onViewChange('chat')
-  }, [onNew, onViewChange])
+  }, [onNew])
 
   const sortedConversations = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
   const agentMap = new Map(agents.map((agent) => [agent.id, agent]))
@@ -107,65 +110,100 @@ const Sidebar: React.FC<Props> = ({
   }, [menuOpenId])
 
   return (
-    <aside className={styles.sidebar}>
+    <aside id="app-sidebar" aria-label="主导航" className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''}`}>
       <div className={styles.header}>
         <button className={styles.brandBtn} onClick={() => onViewChange('chat')}>
-          <span className={styles.logoMark} aria-hidden="true" />
+          <span className={styles.logoMark}><AppIcon name="brand" size={34} /></span>
           <span className={styles.logo}>Centibot</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
+        <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" size={19} /></button>
       </div>
 
-      <div className={styles.scrollArea}>
+      <div id="sidebar-navigation" className={styles.scrollArea}>
         <nav className={styles.primaryNav}>
-          <button className={`${styles.navItem} ${styles.newChatBtn}`} onClick={handleNewChat}>
+          <button className={`${styles.navItem} ${styles.newChatBtn}`} onClick={handleNewChat} aria-label="新对话" title="新对话">
             <span className={styles.navIcon}>
-              <NewChatIcon />
+              <AppIcon name="compose" />
             </span>
             <span>新对话</span>
           </button>
           <button
+            aria-label="任务中心" title="任务中心"
             className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
             onClick={() => onViewChange('task')}
           >
-            <span className={styles.navIcon}>T</span>
+            <span className={styles.navIcon}><AppIcon name="tasks" /></span>
             <span>任务中心</span>
             {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
           </button>
           <button
+            aria-label="智能体" title="智能体"
             className={`${styles.navItem} ${currentView === 'agents' ? styles.navItemActive : ''}`}
             onClick={() => onViewChange('agents')}
           >
-            <span className={styles.navIcon}>◎</span>
+            <span className={styles.navIcon}><AppIcon name="agent" /></span>
             <span>智能体</span>
           </button>
           <button
+            aria-label="微信 ClawBot" title="微信 ClawBot"
             className={`${styles.navItem} ${currentView === 'wechat' ? styles.navItemActive : ''}`}
             onClick={() => onViewChange('wechat')}
           >
-            <span className={styles.navIcon}>微</span>
+            <span className={styles.navIcon}><AppIcon name="wechat" /></span>
             <span>微信 ClawBot</span>
           </button>
           <button
+            aria-label="知识库" title="知识库"
             className={`${styles.navItem} ${currentView === 'kb' ? styles.navItemActive : ''}`}
             onClick={() => {
               onSelectKb(null)
-              onViewChange('kb')
             }}
           >
-            <span className={styles.navIcon}>▣</span>
+            <span className={styles.navIcon}><AppIcon name="knowledge" /></span>
             <span>知识库</span>
           </button>
           <button
+            aria-label="Skills" title="Skills"
             className={`${styles.navItem} ${currentView === 'skills' ? styles.navItemActive : ''}`}
             onClick={() => onViewChange('skills')}
           >
-            <span className={styles.navIcon}>✦</span>
+            <span className={styles.navIcon}><AppIcon name="skills" /></span>
             <span>Skills</span>
           </button>
         </nav>
 
         <section className={styles.section}>
+          <div className={styles.sectionTitle}>
+            {!collapsed && <button type="button" className={styles.groupToggle} aria-label={projectsExpanded ? '收起项目列表' : '展开项目列表'} aria-expanded={projectsExpanded} aria-controls="project-list" onClick={() => setProjectsExpanded(value => !value)}>
+              <span className={styles.chevron} data-expanded={projectsExpanded}>›</span><span>项目</span>
+            </button>}
+            <button type="button" className={styles.projectAdd} onClick={onOpenProject} title="打开本地项目（允许读写）" aria-label="打开本地项目"><AppIcon name="plus" size={16} /></button>
+          </div>
+          {projectError && <div className={styles.emptyText} role="alert">{projectError}</div>}
+          {(collapsed || projectsExpanded) && <div id="project-list" className={styles.sectionBody}>
+            {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}>打开本地项目</button>}
+            {projects.map(project => {
+              const expanded = projectExpanded[project.id] ?? false
+              const chats = sortedConversations.filter(conv => conv.projectId === project.id)
+              return <div key={project.id}>
+                <div className={styles.projectRow}>
+                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: true })); onSelectProject(project.id) }}>
+                    <span className={styles.navIcon}><AppIcon name="folder" /></span><span className={styles.itemTitle}>{project.name}</span>
+                  </button>
+                  {!collapsed && <button type="button" className={styles.projectToggle} aria-label={`${expanded ? '收起' : '展开'}项目 ${project.name}`} aria-expanded={expanded} aria-controls={`project-chats-${project.id}`} onClick={() => setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded }))}>
+                    <span className={styles.chevron} data-expanded={expanded}>›</span>
+                  </button>}
+                </div>
+                {!collapsed && expanded && <div id={`project-chats-${project.id}`} className={styles.projectChats}>
+                  {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => <button key={conv.id} className={`${styles.navItem} ${styles.projectChat} ${currentView === 'chat' && activeId === conv.id ? styles.navItemActive : ''}`} onClick={() => onSelect(conv.id)} title={conv.title}><span className={styles.itemTitle}>{conv.title}</span></button>)}
+                </div>}
+              </div>
+            })}
+          </div>}
+        </section>
+
+        <section className={`${styles.section} ${styles.recentSection}`}>
           <div className={styles.sectionTitle}>最近</div>
           <div className={styles.sectionBody}>
             <div className={styles.sectionContent}>
@@ -203,7 +241,7 @@ const Sidebar: React.FC<Props> = ({
                           {agent ? (
                             <span className={styles.itemBadgeText}>{agentLogo}</span>
                           ) : (
-                            <MessageBubbleIcon />
+                            <AppIcon name="chat" size={17} />
                           )}
                         </span>
                         <span className={styles.itemTitle}>{conv.title}</span>
@@ -218,7 +256,7 @@ const Sidebar: React.FC<Props> = ({
                             title="更多操作"
                             aria-label="更多操作"
                           >
-                            ...
+                            <AppIcon name="more" size={16} />
                           </button>
                           {menuOpenId === conv.id && (
                             <div className={styles.itemMenuDropdown} onClick={(e) => e.stopPropagation()}>
@@ -272,7 +310,8 @@ const Sidebar: React.FC<Props> = ({
       </div>
 
       <div className={styles.footer}>
-        <div className={styles.userAvatar}>C</div>
+        <div className={styles.userAvatar}><AppIcon name="brand" size={30} /></div>
+        <div className={styles.accountInfo}><strong>个人工作区</strong><span>Centibot Workspace</span></div>
         <button
           className={styles.settingsBtn}
           type="button"
@@ -280,7 +319,7 @@ const Sidebar: React.FC<Props> = ({
           title="打开设置"
           aria-label="打开设置"
         >
-          ⚙
+          <AppIcon name="settings" size={19} />
         </button>
       </div>
     </aside>

@@ -1,0 +1,63 @@
+.workbench {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 28px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header button {
+  cursor: pointer;
+  color: #000000;
+  background: var(--ui-surface-card);
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.header button:hover { background: var(--ui-surface-accent); }
+
+.chat {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.error {
+  padding: 8px 16px;
+  color: var(--ui-color-danger);
+  background: #f4f4f4;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.projectIcon { display: flex; color: #000000; }
+.name span { color: #000000; font-size: 12px; font-weight: 400; border-left: 1px solid #e3e3e3; padding-left: 12px; }
+
+.agentBadge { margin-left: auto; border-radius: 999px; padding: 4px 10px; background: #edf4fa; color: #000000; font-size: 12px; font-weight: 500; }

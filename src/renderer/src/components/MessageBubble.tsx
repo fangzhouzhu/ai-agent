@@ -7,6 +7,8 @@ import type { DocumentAttachment, ImageAttachment } from '../../../preload'
 import type { Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
+import AppIcon from './AppIcon'
+import { pairToolRuns, cleanScene } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -35,12 +37,6 @@ const TOOL_META: Record<string, { icon: string; label: string }> = {
 }
 
 type DetailItem = { label: string; value: string }
-type ToolTraceStep = {
-  id: string
-  title: string
-  summary: string
-  status: 'done' | 'running'
-}
 
 const TASK_STATUS_LABELS: Record<NonNullable<Message['task']>['status'], string> = {
   pending: '等待中',
@@ -184,28 +180,6 @@ function renderFileList(items: Array<{ type: string; name: string; extra?: strin
       ))}
     </div>
   )
-}
-
-function summarizeInput(input: unknown): string {
-  if (input == null) return '无输入参数'
-
-  if (typeof input === 'object' && !Array.isArray(input)) {
-    const entries = Object.entries(input as Record<string, unknown>).slice(0, 3)
-    return entries.map(([key, value]) => `${key}=${String(value)}`).join(' · ')
-  }
-
-  return String(input)
-}
-
-function summarizeResult(result?: string): string {
-  if (!result) return '等待工具返回结果...'
-  const firstLine = result
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find(Boolean)
-
-  const summary = firstLine || result.trim()
-  return summary.length > 90 ? `${summary.slice(0, 90)}…` : summary
 }
 
 function stripToolMarkup(text: string): string {
@@ -597,15 +571,6 @@ const DocumentAttachmentList: React.FC<{ documents: DocumentAttachment[] }> = ({
   )
 }
 
-function formatThoughtDuration(durationMs?: number): string {
-  if (durationMs === undefined) return ''
-
-  const seconds = durationMs / 1000
-  if (seconds < 1) return `${Math.max(0.1, seconds).toFixed(1)} 秒`
-  if (seconds < 10) return `${seconds.toFixed(1).replace(/\.0$/, '')} 秒`
-  return `${Math.round(seconds)} 秒`
-}
-
 function formatLatency(durationMs?: number): string {
   if (durationMs === undefined) return ''
   if (durationMs < 1000) return `${durationMs} ms`
@@ -749,25 +714,18 @@ function renderResultPreview(toolName: string, result: string) {
   }
 
   if (toolName === 'get_weather_current' && detailItems.length >= 2) {
-    const weather = Object.fromEntries(detailItems.map((item) => [item.label, item.value]))
-    const summaryItems = detailItems.filter((item) => !['位置', '天气', '温度'].includes(item.label))
-
+    const weather = Object.fromEntries(detailItems.map(item => [item.label, item.value]))
+    const summaryItems = detailItems.filter(item => !['位置', '天气', '温度'].includes(item.label))
+    const temperature = weather['温度']?.match(/^(-?\d+(?:\.\d+)?\s*°?C)(.*)$/)
     return (
       <div className={styles.weatherPanel}>
+        <div className={styles.weatherHeading}><AppIcon name="weather" size={17} /><span>{weather['位置'] || '未知地点'}</span><small>实时数据</small></div>
         <div className={styles.weatherHero}>
-          <div>
-            <div className={styles.weatherTitle}>{weather['天气'] || '当前天气'}</div>
-            <div className={styles.weatherTemp}>{weather['温度'] || '--'}</div>
-          </div>
-          <div className={styles.weatherLocation}>{weather['位置'] || '未知地点'}</div>
+          <div className={styles.weatherTemp}>{temperature?.[1] ?? weather['温度'] ?? '--'}<span>{temperature?.[2]}</span></div>
+          <div className={styles.weatherTitle}>{weather['天气'] || '当前天气'}</div>
         </div>
-        <div className={styles.toolResultGrid}>
-          {summaryItems.map((item, index) => (
-            <div key={`${item.label}-${index}`} className={styles.toolResultRow}>
-              <span className={styles.toolResultKey}>{item.label}</span>
-              <span className={styles.toolResultValue}>{item.value}</span>
-            </div>
-          ))}
+        <div className={styles.weatherMetrics}>
+          {summaryItems.map((item, index) => <div key={`${item.label}-${index}`}><span>{item.label}</span><strong>{item.value}</strong></div>)}
         </div>
       </div>
     )
@@ -792,97 +750,28 @@ function renderResultPreview(toolName: string, result: string) {
 function getPromotedToolResult(
   toolResults?: NonNullable<Message['toolResults']>,
 ): { toolName: string; result: string } | null {
-  if (!toolResults?.length) return null
-
-  const weatherResult = toolResults.find(
-    (item) => item?.toolName === 'get_weather_current' && Boolean(item.result?.trim()),
+  const result = [...(toolResults ?? [])].reverse().find(item =>
+    item.toolName === 'get_weather_current' &&
+    parseDetailLines(item.result).some(detail => detail.label === '温度' && /-?\d+/.test(detail.value)),
   )
-
-  return weatherResult?.result
-    ? { toolName: weatherResult.toolName, result: weatherResult.result }
-    : null
+  return result ? { toolName: result.toolName, result: result.result } : null
 }
 
-function shouldSuppressAssistantBody(
-  content: string,
-  promotedToolResult: { toolName: string; result: string } | null,
-): boolean {
-  if (!promotedToolResult || promotedToolResult.toolName !== 'get_weather_current') {
-    return false
-  }
-
-  const result = promotedToolResult.result.trim()
-  if (!result || /^\[/.test(result)) {
-    return false
-  }
-
-  return /未能直接查询到|未查询到|建议您查看权威气象网站|建议查看权威气象网站|以获得最准确的天气预报/.test(
-    content,
-  )
-}
-
-const ToolCallBadge: React.FC<{ toolName: string; input: unknown; result?: string }> = ({
-  toolName,
-  input,
-  result
-}) => {
-  const meta = TOOL_META[toolName] ?? { icon: '⚙', label: toolName }
-
+const ToolCallBadge: React.FC<{ toolName: string; input: unknown; result?: string; isStreaming: boolean }> = ({ toolName, input, result, isStreaming }) => {
+  const meta = TOOL_META[toolName] ?? { label: toolName }
   return (
-    <div className={styles.toolCall}>
-      <div className={styles.toolHeader}>
-        <span className={styles.toolIcon}>{meta.icon}</span>
+    <details className={styles.toolCall}>
+      <summary className={styles.toolHeader}>
+        <span className={styles.toolStatusDot} data-pending={result === undefined && isStreaming} />
         <span className={styles.toolName}>{meta.label}</span>
-        <span className={styles.toolRawName}>{toolName}</span>
+        <span className={styles.toolOutcome}>{result !== undefined ? '已返回' : isStreaming ? '执行中' : '未返回结果'}</span>
+      </summary>
+      <div className={styles.toolDetailBody}>
+        <div className={styles.toolRawName}>{toolName}</div>
+        {input !== undefined && <div className={styles.toolDetail}><span className={styles.toolLabel}>输入</span>{renderInputPreview(input)}</div>}
+        {result !== undefined && <div className={styles.toolDetail}><span className={styles.toolLabel}>结果</span>{renderResultPreview(toolName, result)}</div>}
       </div>
-      {input !== undefined && (
-        <div className={styles.toolDetail}>
-          <span className={styles.toolLabel}>输入</span>
-          {renderInputPreview(input)}
-        </div>
-      )}
-      {result && (
-        <div className={styles.toolDetail}>
-          <span className={styles.toolLabel}>结果</span>
-          {renderResultPreview(toolName, result)}
-        </div>
-      )}
-    </div>
-  )
-}
-
-const ThoughtPanel: React.FC<{
-  thought: string
-  isStreaming?: boolean
-  durationMs?: number
-}> = ({ thought, isStreaming, durationMs }) => {
-  const [expanded, setExpanded] = React.useState(false)
-  const canExpand = thought.trim().length > 0
-  const durationText = formatThoughtDuration(durationMs)
-  const title = isStreaming
-    ? '正在思考'
-    : durationText
-      ? `思考了 ${durationText}`
-      : '已完成思考'
-
-  return (
-    <div className={styles.thoughtPanel}>
-      <button
-        type="button"
-        className={styles.thoughtHeader}
-        onClick={() => canExpand && setExpanded((prev) => !prev)}
-        disabled={!canExpand}
-        aria-expanded={expanded}
-        title={canExpand ? (expanded ? '收起思考过程' : '展开思考过程') : title}
-      >
-        <span className={styles.thoughtChevron}>{canExpand ? (expanded ? 'v' : '>') : ''}</span>
-        <span>{title}</span>
-      </button>
-
-      {canExpand && expanded && (
-        <pre className={styles.thoughtBody}>{thought}</pre>
-      )}
-    </div>
+    </details>
   )
 }
 
@@ -890,138 +779,53 @@ const ToolProcessPanel: React.FC<{
   toolCalls: NonNullable<Message['toolCalls']>
   toolResults: NonNullable<Message['toolResults']>
   isStreaming: boolean
-  scene?: string
-}> = ({ toolCalls, toolResults, isStreaming, scene }) => {
-  const [expanded, setExpanded] = React.useState(isStreaming)
-  const isKnowledgeScene = scene === 'RAG' || scene === '知识库增强'
-
-  useEffect(() => {
-    if (isStreaming) {
-      setExpanded(true)
-    } else {
-      setExpanded(false)
-    }
-  }, [isStreaming])
-
-  const steps = React.useMemo<ToolTraceStep[]>(() => {
-    const analysisSummary =
-      scene === '复杂任务'
-        ? '正在分步骤分析问题，并判断是否需要调用工具辅助完成。'
-        : isKnowledgeScene
-          ? '正在结合知识库内容进行检索与整理。'
-          : '已判断当前问题需要借助工具来获取更可靠的信息。'
-
-    const traceSteps: ToolTraceStep[] = [
-      {
-        id: 'analysis',
-        title: '分析请求',
-        summary: analysisSummary,
-        status: 'done',
-      },
-    ]
-
-    if (toolCalls.length === 0) {
-      traceSteps.push({
-        id: 'thinking',
-        title: isKnowledgeScene ? '检索上下文' : '思考处理中',
-        summary: isStreaming
-          ? isKnowledgeScene
-            ? '正在检索相关片段并组织回答…'
-            : '正在理解问题并规划处理步骤…'
-          : isKnowledgeScene
-            ? '已完成上下文整理。'
-            : '已完成问题分析。',
-        status: isStreaming ? 'running' : 'done',
-      })
-    }
-
-    toolCalls.forEach((toolCall, index) => {
-      const meta = TOOL_META[toolCall.toolName] ?? { icon: '⚙', label: toolCall.toolName }
-      const result = toolResults[index]?.result
-
-      traceSteps.push({
-        id: `call-${index}`,
-        title: `调用 ${meta.label}`,
-        summary: summarizeInput(toolCall.input),
-        status: result ? 'done' : 'running',
-      })
-
-      if (result) {
-        traceSteps.push({
-          id: `result-${index}`,
-          title: `${meta.label} 返回结果`,
-          summary: summarizeResult(result),
-          status: 'done',
-        })
-      }
-    })
-
-    traceSteps.push({
-      id: 'final',
-      title: '整理最终回答',
-      summary:
-        toolCalls.length > 0
-          ? isStreaming
-            ? '正在整合工具结果并生成回复…'
-            : '已完成回复整理。'
-          : isStreaming
-            ? '正在生成回复内容…'
-            : '已完成回复生成。',
-      status: isStreaming ? 'running' : 'done',
-    })
-
-    return traceSteps
-  }, [toolCalls, toolResults, isStreaming, isKnowledgeScene])
+}> = ({ toolCalls, toolResults, isStreaming }) => {
+  const [expanded, setExpanded] = React.useState(false)
+  const runs = pairToolRuns(toolCalls, toolResults)
+  const pending = runs.find(run => run.result === undefined)
+  const label = isStreaming
+    ? pending ? `正在${TOOL_META[pending.toolName]?.label ?? '执行工具'}` : '正在整理回复'
+    : '工具记录'
 
   return (
     <div className={styles.processPanel}>
-      <button
-        className={styles.processHeader}
-        onClick={() => setExpanded((prev) => !prev)}
-        title={expanded ? '收起执行过程' : '展开执行过程'}
-      >
+      <button type="button" className={styles.processHeader} onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-label={expanded ? '收起工具记录' : '展开工具记录'}>
         <span className={styles.processTitleWrap}>
-          <span className={styles.processIcon}>{isStreaming ? '🧠' : '🪄'}</span>
-          <span className={styles.processTitle}>思考与执行过程</span>
-          <span className={styles.processCount}>{steps.length} 步</span>
+          <span className={styles.processIcon}><AppIcon name="tasks" size={14} /></span>
+          <span className={styles.processTitle}>{label}</span>
+          <span className={styles.processCount}>{runs.length} 次调用</span>
         </span>
-        <span className={styles.processToggle} aria-hidden="true">
-          {expanded ? '▴' : '▾'}
-        </span>
+        <span className={styles.processToggle} data-expanded={expanded} aria-hidden="true">›</span>
       </button>
-
-      {expanded && (
-        <div className={styles.processBody}>
-          <div className={styles.timeline}>
-            {steps.map((step) => (
-              <div key={step.id} className={styles.timelineItem}>
-                <span
-                  className={`${styles.timelineDot} ${
-                    step.status === 'running' ? styles.timelineDotRunning : styles.timelineDotDone
-                  }`}
-                />
-                <div className={styles.timelineContent}>
-                  <div className={styles.timelineTitle}>{step.title}</div>
-                  <div className={styles.timelineSummary}>{step.summary}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className={styles.processDetails}>
-            {toolCalls.map((toolCall, index) => (
-              <ToolCallBadge
-                key={`${toolCall.toolName}-${index}`}
-                toolName={toolCall.toolName}
-                input={toolCall.input}
-                result={toolResults[index]?.result}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {expanded && <div className={styles.processDetails}>{runs.map((run, index) => <ToolCallBadge key={`${run.toolName}-${index}`} {...run} isStreaming={isStreaming} />)}</div>}
     </div>
   )
+}
+
+const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
+  const [expanded, setExpanded] = React.useState(false)
+  const model = message.modelInfo
+  if (!model) return null
+  const timing = model.diagnostics
+  const metrics = [
+    ['总耗时', message.durationMs ?? timing?.totalMs],
+    ['首字响应', message.firstTokenMs ?? timing?.firstTokenMs],
+    ['路由', model.routeMs ?? timing?.routeMs],
+    ['工具耗时', timing?.toolTotalMs],
+  ] as const
+  return <div className={styles.responseDetails}>
+    <button type="button" className={styles.detailsTrigger} aria-label="回复详情" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      <span>{model.model}</span>
+      {message.durationMs !== undefined && <><span className={styles.metaSeparator}>·</span><span>{formatLatency(message.durationMs)}</span></>}
+      <span className={styles.detailIndicator}>ⓘ</span>
+    </button>
+    {expanded && <div className={styles.diagnostics}>
+      <div><span>模型</span><strong>{model.model}</strong></div>
+      <div><span>处理方式</span><strong>{cleanScene(model.scene)}</strong></div>
+      {model.skill && <div><span>技能</span><strong>{model.skill}</strong></div>}
+      {metrics.map(([label, value]) => value !== undefined && <div key={label}><span>{label}</span><strong>{formatLatency(value)}</strong></div>)}
+    </div>}
+  </div>
 }
 
 const TaskMessagePanel: React.FC<{
@@ -1243,7 +1047,8 @@ const CodeBlockWithCopy: React.FC<{
         style={oneDark as any}
         language={language}
         PreTag="div"
-        customStyle={{ margin: 0, borderRadius: '0 0 8px 8px', fontSize: '0.9em' }}
+        customStyle={{ margin: 0, borderRadius: '0 0 8px 8px', fontSize: '14px', lineHeight: '24px', fontFamily: 'var(--ui-font-family)' }}
+        codeTagProps={{ style: { fontFamily: 'var(--ui-font-family)' } }}
       >
         {code}
       </SyntaxHighlighter>
@@ -1343,21 +1148,12 @@ const MessageBubble: React.FC<Props> = ({
     )
   }
 
-  const shouldShowProcessPanel =
-    !message.task &&
-    !isUser &&
-    ((message.toolCalls?.length ?? 0) > 0 ||
-      ['Agent/工具', '复杂任务', 'RAG', '知识库增强'].includes(message.modelInfo?.scene ?? ''))
   const assistantContentParts = splitAssistantDisplayContent(message.content)
   const displayContent = isUser ? message.content : linkifyLocalFilePaths(assistantContentParts.answer)
-  const thoughtContent = isUser ? '' : assistantContentParts.thought
-  const shouldShowThoughtPanel = false
   const promotedToolResult =
     !message.task && !isUser && !message.isStreaming
       ? getPromotedToolResult(message.toolResults)
       : null
-  const shouldHideAssistantBody =
-    !isUser && shouldSuppressAssistantBody(displayContent, promotedToolResult)
   const attachments = message.attachments ?? []
   const documentAttachments = message.documentAttachments ?? []
   const hasTextContent = Boolean(displayContent?.trim())
@@ -1366,62 +1162,17 @@ const MessageBubble: React.FC<Props> = ({
 
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper}`}>
-      {/* 头像 */}
-      <div className={`${styles.avatar} ${isUser ? styles.userAvatar : styles.aiAvatar}`}>
-        {isUser ? 'U' : 'AI'}
-      </div>
-
       <div className={styles.content}>
-        {shouldShowThoughtPanel && (
-          <ThoughtPanel
-            thought={thoughtContent}
-            isStreaming={message.isStreaming}
-            durationMs={message.durationMs}
-          />
-        )}
-
-        {/* 工具执行过程 */}
-        {shouldShowProcessPanel && (message.toolCalls?.length ?? 0) > 0 && (
-          <ToolProcessPanel
-            toolCalls={message.toolCalls ?? []}
-            toolResults={message.toolResults ?? []}
-            isStreaming={Boolean(message.isStreaming)}
-            scene={message.modelInfo?.scene}
-          />
+        {!isUser && message.isStreaming && (message.toolCalls?.length ?? 0) > 0 && (
+          <ToolProcessPanel toolCalls={message.toolCalls ?? []} toolResults={message.toolResults ?? []} isStreaming />
         )}
 
         {message.task && (
           <TaskMessagePanel task={message.task} />
         )}
 
-        {promotedToolResult && (
-          <div className={styles.promotedToolCard}>
-            <div className={styles.promotedToolMeta}>
-              <span className={styles.promotedToolIcon}>
-                {(TOOL_META[promotedToolResult.toolName] ?? { icon: '⚙' }).icon}
-              </span>
-              <span className={styles.promotedToolLabel}>
-                {(TOOL_META[promotedToolResult.toolName] ?? { label: promotedToolResult.toolName }).label}
-              </span>
-            </div>
-            {renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}
-            {false && message.modelInfo?.routeMs !== undefined && (
-              <span className={styles.metaChip}>
-                <span className={styles.metaLabel}>路由</span>
-                <span>{formatLatency(message.modelInfo?.routeMs)}</span>
-              </span>
-            )}
-            {false && message.firstTokenMs !== undefined && (
-              <span className={styles.metaChip}>
-                <span className={styles.metaLabel}>首字</span>
-                <span>{formatLatency(message.firstTokenMs)}</span>
-              </span>
-            )}
-          </div>
-        )}
-
         {/* 消息内容 */}
-        {!shouldHideAssistantBody && (
+        {(isUser || hasTextContent || message.isStreaming || attachments.length > 0 || message.isError) && (
         <div
           className={`${styles.bubble} ${isUser ? styles.userBubble : styles.aiBubble} ${
             message.isError ? styles.errorBubble : ''
@@ -1511,28 +1262,23 @@ const MessageBubble: React.FC<Props> = ({
         </div>
         )}
 
+        {promotedToolResult && (
+          hasTextContent ? <details className={styles.weatherDisclosure}>
+            <summary><AppIcon name="weather" size={16} /><span>实时天气数据</span><span className={styles.weatherSummary}>{parseDetailLines(promotedToolResult.result).find(item => item.label === '位置')?.value}</span><span className={styles.disclosureArrow}>›</span></summary>
+            <div className={styles.weatherDisclosureBody}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
+          </details> : <div className={styles.promotedToolCard}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
+        )}
+
+        {!isUser && !message.task && !message.isStreaming && (message.toolCalls?.length ?? 0) > 0 && (
+          <ToolProcessPanel toolCalls={message.toolCalls ?? []} toolResults={message.toolResults ?? []} isStreaming={false} />
+        )}
+
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>
         )}
 
-        {!isUser && message.modelInfo && (
-          <div className={styles.metaInfo}>
-            <span className={styles.metaChip}>
-              <span className={styles.metaLabel}>模型</span>
-              <span>{message.modelInfo.model}</span>
-            </span>
-            <span className={`${styles.metaChip} ${styles.sceneChip}`}>
-              <span className={styles.metaLabel}>场景</span>
-              <span>{message.modelInfo.scene}</span>
-            </span>
-            {message.modelInfo.skill && (
-              <span className={styles.metaChip}>
-                <span className={styles.metaLabel}>技能</span>
-                <span>{message.modelInfo.skill}</span>
-              </span>
-            )}
-          </div>
-        )}
+        <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
+        {!isUser && !message.isStreaming && <ResponseDetails message={message} />}
 
         {!isEditing && !readOnly && (
           <div className={styles.actions}>
@@ -1576,6 +1322,8 @@ const MessageBubble: React.FC<Props> = ({
             )}
           </div>
         )}
+
+        </div>
 
         {false && activeMarkdownImage && (
           <div

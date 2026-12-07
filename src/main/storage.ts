@@ -43,6 +43,7 @@ export interface ConvMeta {
   id: string;
   title: string;
   agentProfileId: string | null;
+  projectId?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -414,6 +415,7 @@ export function listConversations(): ConvMeta[] {
     .map((meta) => ({
       id: meta.id,
       title: meta.title,
+      projectId: typeof meta.projectId === 'string' ? meta.projectId : null,
       agentProfileId:
         meta.agentProfileId && meta.agentProfileId !== GENERAL_AGENT_ID
           ? meta.agentProfileId

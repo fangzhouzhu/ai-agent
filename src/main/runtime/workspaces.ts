@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { atomicWriteJsonSync } from './persistence';
 import { isRestorePending } from '../storage';
+import { currentProjectRoot } from './projectContext';
 
 export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; allowDelete: boolean; builtin?: boolean };
 export type FileAccess = 'read' | 'write' | 'delete';
@@ -94,8 +95,11 @@ export function updateWorkspace(id: string, rights: { allowWrite: boolean; allow
 }
 
 export function assertWorkspaceAccess(input: string, access: FileAccess = 'read'): string {
+  const projectRoot = currentProjectRoot();
+  if (projectRoot) input = path.resolve(projectRoot, input);
   const lexical = path.resolve(input);
   const target = canonicalPath(input);
+  if (projectRoot && (!containsPath(projectRoot, lexical) || !containsPath(projectRoot, target))) throw new Error('文件路径超出当前项目。');
   assertSystemBoundary(target);
   const grants = listWorkspaces().filter(grant => {
     const anchor = path.resolve(grant.root);
@@ -126,6 +130,8 @@ export function assertNotWorkspaceRoot(target: string): void {
 }
 
 export function describeWorkspaces(): string {
+  const projectRoot = currentProjectRoot();
+  if (projectRoot) return `当前代码项目：${projectRoot}\n文件工具仅允许访问此项目；相对路径以此目录为基准。先检查现有代码再修改，遵循项目中的 AGENTS.md，完成后说明修改和验证结果。`;
   return '文件工具仅允许访问以下工作区（路径外拒绝访问）：\n' + listWorkspaces().map(grant =>
     `- ${grant.root}：读取${grant.allowWrite ? '、写入' : ''}${grant.allowDelete ? '、删除' : ''}`,
   ).join('\n');

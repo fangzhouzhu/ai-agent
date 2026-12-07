@@ -1,7 +1,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(25, 34, 56, 0.18);
+  background: rgba(34, 34, 34, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -15,10 +15,10 @@
   min-height: 100px;
   border-radius: 16px;
   background: #ffffff;
-  border: 1px solid rgba(206, 214, 231, 0.96);
+  border: 1px solid rgba(214, 214, 214, 0.96);
   box-shadow:
-    0 20px 48px rgba(31, 44, 76, 0.18),
-    0 3px 10px rgba(31, 44, 76, 0.08);
+    0 20px 48px rgba(44, 44, 44, 0.18),
+    0 3px 10px rgba(44, 44, 44, 0.08);
 }
 
 .closeBtn {
@@ -30,20 +30,20 @@
   border: none;
   border-radius: 50%;
   background: transparent;
-  color: #8a8f9e;
+  color: #000000;
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
 }
 
 .closeBtn:hover {
-  background: rgba(240, 243, 248, 0.92);
-  color: #626a7b;
+  background: rgba(243, 243, 243, 0.92);
+  color: #000000;
 }
 
 .body {
   padding: 18px 20px 8px;
-  color: #162649;
+  color: #000000;
 }
 
 .titleRow {
@@ -74,7 +74,7 @@
 .dialogTitle {
   font-size: 18px;
   font-weight: 800;
-  color: #182746;
+  color: #000000;
   line-height: 1.35;
 }
 
@@ -84,7 +84,7 @@
   max-height: 45vh;
   overflow-y: auto;
   margin-top: 10px;
-  color: #5f6f8f;
+  color: #000000;
   font-size: 14px;
   line-height: 1.7;
 }
@@ -92,18 +92,18 @@
 .input {
   width: 100%;
   margin-top: 12px;
-  border: 1px solid rgba(205, 213, 229, 0.98);
+  border: 1px solid rgba(212, 212, 212, 0.98);
   border-radius: 4px;
   padding: 10px 12px;
   outline: none;
   font: inherit;
-  color: #162649;
+  color: #000000;
   background: #ffffff;
 }
 
 .input:focus {
-  border-color: #5b7cff;
-  box-shadow: 0 0 0 3px rgba(91, 124, 255, 0.12);
+  border-color: #7e7e7e;
+  box-shadow: 0 0 0 3px rgba(126, 126, 126, 0.12);
 }
 
 .footer {
@@ -117,16 +117,16 @@
   min-width: 74px;
   height: 36px;
   border-radius: 12px;
-  border: 1px solid rgba(218, 223, 234, 0.98);
+  border: 1px solid rgba(223, 223, 223, 0.98);
   background: #ffffff;
-  color: #243964;
+  color: #000000;
   font-size: 14px;
   cursor: pointer;
 }
 
 .btnPrimary {
-  border-color: #1e63ff;
-  background: linear-gradient(180deg, #2d74ff, #165cff);
+  border-color: #606060;
+  background: linear-gradient(180deg, #6f6f6f, #595959);
   color: #ffffff;
 }
 

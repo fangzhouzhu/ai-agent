@@ -29,7 +29,18 @@ export type ConvMeta = {
   id: string;
   title: string;
   agentProfileId: string | null;
+  projectId?: string | null;
   createdAt: number;
+  updatedAt: number;
+};
+
+export type ConversationSearchHit = {
+  conversationId: string;
+  messageId: string | null;
+  title: string;
+  projectId: string | null;
+  role: 'user' | 'assistant' | null;
+  snippet: string;
   updatedAt: number;
 };
 
@@ -99,6 +110,9 @@ export type ChatToolApprovalRequestEvent = {
 
 export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; allowDelete: boolean; builtin?: boolean };
 export type FileRevision = { id: string; originalPath: string; createdAt: number; toolName: string; size: number; hash: string };
+export type Project = { id: string; name: string; root: string; createdAt: number };
+export type ProjectEntry = { name: string; path: string; directory: boolean };
+export type ProjectFile = { content: string; version: string };
 
 export type ChatModelInfoEvent = {
   conversationId: string;
@@ -411,6 +425,14 @@ export type BackupActionResult = {
 export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
+  projects: {
+    list: (): Promise<Project[]> => ipcRenderer.invoke('projects:list'),
+    pick: (): Promise<Project | null> => ipcRenderer.invoke('projects:pick'),
+    update: (id: string, name: string | null): Promise<Project[]> => ipcRenderer.invoke('projects:update', id, name),
+    directory: (id: string, relative = ''): Promise<ProjectEntry[]> => ipcRenderer.invoke('projects:directory', id, relative),
+    read: (id: string, relative: string): Promise<ProjectFile> => ipcRenderer.invoke('projects:read', id, relative),
+    save: (id: string, relative: string, content: string, version: string | null): Promise<ProjectFile> => ipcRenderer.invoke('projects:save', id, relative, content, version),
+  },
   workspaces: {
     list: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:list'),
     pick: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:pick'),
@@ -702,6 +724,7 @@ const api = {
   },
 
   storage: {
+    search: (query: string): Promise<{ results: ConversationSearchHit[]; hasMore: boolean }> => ipcRenderer.invoke('storage:search', query),
     list: (): Promise<ConvMeta[]> => ipcRenderer.invoke("storage:list"),
     load: (id: string): Promise<StoredMessage[]> =>
       ipcRenderer.invoke("storage:load", id),

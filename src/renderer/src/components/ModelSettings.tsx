@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import type { ModelRouteConfig, OnlineProviderConfig, RouteModelConfig } from '../modelSettings'
 import styles from './ModelSettings.module.css'
+import AppIcon from './AppIcon'
 
 type Props = {
   config: ModelRouteConfig
@@ -43,12 +44,12 @@ export default function ModelSettings({ config, saved, models, candidates, prese
           if (online) return
           resetView()
           onRoute({ provider: 'openai-compatible', model: active?.chatModel || active?.agentModel || active?.ragModel || providerModels[config.online.provider]?.[0] || '' })
-        }}><span className={styles.sourceIcon}>↗</span><span><strong>在线模型</strong><small>连接服务商或自定义 API</small></span></button>
+        }}><span className={styles.sourceIcon}><AppIcon name="arrow" size={19} /></span><span><strong>在线模型</strong><small>连接服务商或自定义 API</small></span></button>
         <button type="button" aria-pressed={!online} className={!online ? styles.sourceActive : ''} onClick={() => {
           if (!online) return
           resetView()
           onRoute({ provider: 'ollama', model: saved.chat.provider === 'ollama' ? saved.chat.model : models.find((m) => !/embed/i.test(m)) || '' })
-        }}><span className={styles.sourceIcon}>▣</span><span><strong>本地 Ollama</strong><small>使用本机运行的模型</small></span></button>
+        }}><span className={styles.sourceIcon}><AppIcon name="server" size={19} /></span><span><strong>本地 Ollama</strong><small>使用本机运行的模型</small></span></button>
       </div>
 
       <div className={styles.settingsGrid}>
@@ -80,7 +81,7 @@ export default function ModelSettings({ config, saved, models, candidates, prese
           </div>
         </section>
       </> : <section className={styles.localNote}>
-        <span className={styles.sourceIcon}>▣</span><div><strong>本地运行，直接连接 Ollama</strong><p>请先启动 Ollama 并下载模型，随后刷新列表。</p><span role="status" className={styles.error}>{localError}</span></div>
+        <span className={styles.sourceIcon}><AppIcon name="server" size={19} /></span><div><strong>本地运行，直接连接 Ollama</strong><p>请先启动 Ollama 并下载模型，随后刷新列表。</p><span role="status" className={styles.error}>{localError}</span></div>
         <button className={styles.outlineBtn} disabled={refreshing} onClick={async () => {
           setRefreshing(true); setLocalError('')
           try { onRefreshModels(await window.electronAPI.listModels()) } catch { setLocalError('获取失败，请检查 Ollama 是否已启动。') } finally { setRefreshing(false) }

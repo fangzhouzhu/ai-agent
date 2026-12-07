@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listFileRevisions, restoreFileRevision } from '../runtime/fileOperations';
+import { listProjects, openProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
 
 function assertMainFrame(event: IpcMainInvokeEvent): void {
   if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error('只允许应用主窗口管理工作区授权。');
@@ -15,6 +16,17 @@ function assertMainFrame(event: IpcMainInvokeEvent): void {
 }
 
 export function registerWorkspaceIpcHandlers(): void {
+  ipcMain.handle('projects:list', event => { assertMainFrame(event); return listProjects(); });
+  ipcMain.handle('projects:pick', async event => {
+    assertMainFrame(event);
+    const selection = await dialog.showOpenDialog({ title: '打开代码项目（允许读取和修改此目录中的文件）', properties: ['openDirectory', 'createDirectory'] });
+    assertMainFrame(event);
+    return selection.canceled || !selection.filePaths[0] ? null : openProject(selection.filePaths[0]);
+  });
+  ipcMain.handle('projects:update', (event, id: string, name: string | null) => { assertMainFrame(event); return updateProject(id, name); });
+  ipcMain.handle('projects:directory', (event, id: string, relative: string) => { assertMainFrame(event); return listProjectDirectory(id, relative); });
+  ipcMain.handle('projects:read', (event, id: string, relative: string) => { assertMainFrame(event); return readProjectFile(id, relative); });
+  ipcMain.handle('projects:save', (event, id: string, relative: string, content: string, version: string | null) => { assertMainFrame(event); return saveProjectFile(id, relative, content, version); });
   ipcMain.handle('workspaces:list', event => { assertMainFrame(event); return listWorkspaces(); });
   ipcMain.handle('workspaces:pick', async event => {
     assertMainFrame(event);

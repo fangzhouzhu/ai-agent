@@ -73,7 +73,7 @@
 }
 
 .gatewayInlineOk {
-  background: rgba(232, 249, 239, 0.9);
+  background: rgba(245, 245, 245, 0.9);
 }
 
 .gatewayInlineWarn {
@@ -81,11 +81,11 @@
 }
 
 .gatewayInlineError {
-  background: rgba(255, 241, 244, 0.95);
+  background: rgba(244, 244, 244, 0.95);
 }
 
 .gatewayInlineNeutral {
-  background: rgba(245, 248, 255, 0.92);
+  background: rgba(248, 248, 248, 0.92);
 }
 
 .gatewayInlineMain {
@@ -104,8 +104,8 @@
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--ui-surface-glass-strong);
-  color: #31528d;
-  font-size: 11px;
+  color: #000000;
+  font-size: 12px;
   font-weight: 850;
   white-space: nowrap;
 }
@@ -121,7 +121,7 @@
   min-width: 0;
   flex: 1;
   color: var(--ui-color-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -131,7 +131,7 @@
 .gatewayInlineBtn {
   flex-shrink: 0;
   padding: 5px 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .badge {
@@ -140,7 +140,7 @@
   padding: 5px 10px;
   border-radius: var(--ui-radius-pill);
   background: var(--ui-surface-accent);
-  color: #31528d;
+  color: #000000;
   font-size: 12px;
   font-weight: 850;
   white-space: nowrap;
@@ -164,7 +164,7 @@
 .settingsBtn {
   border: 1px solid var(--ui-border-strong);
   background: var(--ui-surface-card-soft);
-  color: #244173;
+  color: #000000;
   flex-shrink: 0;
 }
 
@@ -173,7 +173,7 @@
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.98),
-    rgba(255, 234, 238, 0.95)
+    rgba(239, 239, 239, 0.95)
   );
   color: #be2f3d;
 }
@@ -239,7 +239,7 @@
 
 .systemBubbleError {
   border-color: rgba(245, 169, 178, 0.74);
-  background: rgba(255, 246, 248, 0.94);
+  background: rgba(248, 248, 248, 0.94);
   color: #d33a48;
 }
 

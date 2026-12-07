@@ -4,6 +4,7 @@ import * as path from "path";
 import { atomicWriteJsonSync, readJsonWithBackup } from '../runtime/persistence';
 import { isRestorePending } from '../storage';
 import { assertWorkspaceAccess } from '../runtime/workspaces';
+import { currentProjectRoot } from '../runtime/projectContext';
 
 export type ToolRisk = "read" | "write" | "delete" | "network" | "system";
 
@@ -245,7 +246,7 @@ export function resolveToolPath(inputPath: string): string {
   if (!inputPath || !inputPath.trim()) {
     throw new Error("路径不能为空。");
   }
-  return path.resolve(inputPath);
+  return path.resolve(currentProjectRoot() ?? process.cwd(), inputPath);
 }
 
 export function assertNotProtectedPath(resolvedPath: string): void {

@@ -46,6 +46,25 @@ export function isCasualChatQuery(message: string): boolean {
   return CASUAL_CHAT_REGEX.test(message.trim().toLowerCase());
 }
 
+export function isImageGenerationRequest(message: string): boolean {
+  const text = message.trim();
+  if (!text) return false;
+  if (/^(?:请)?(?:不要|不用|别|无需|不需要).{0,30}(?:生成|画|创建|制作)/i.test(text)) return false;
+  // Asking about image-generation capabilities is ordinary conversation.
+  const informational = /^(?:请(?:你)?\s*)?(?:请问|我想知道|我想了解|想了解|想知道|告诉我|介绍|解释|说明|推荐|列出|比较|对比|如何|怎么|怎样|为什么|哪些|哪个|哪种|哪款|什么|有没有|是否有|what\b|which\b|how\b|why\b)/i;
+  if (informational.test(text) || /^(?:请)?(?:帮我|给我)(?:介绍|解释|推荐|比较|查一下|查查)/i.test(text)) return false;
+  if (/^(?:支持|可以|能够|能)?(?:生成图片|生成图像|生图|画图|绘图)(?:的)?(?:模型|工具|软件|平台|服务|接口)/i.test(text)) return false;
+  if (/^(?:(?:你|您|当前模型|这个模型|该模型).{0,8})?(?:能|可以|支持|能否|能不能|可不可以)(?:直接)?(?:生成图片|生成图像|生图|画图|绘图)[吗么？?。\s]*$/i.test(text)) return false;
+  if (/^can\s+(?:you|this\s+model)\s+(?:generate|create|draw)\s+(?:an?\s+)?(?:images?|pictures?)[?.!\s]*$/i.test(text)) return false;
+  if (/^(?:can|could|would)\s+you\s+(?:tell|explain|recommend|list)\b/i.test(text)) return false;
+  if (/(?:哪些|什么|哪种|哪款|哪个).{0,12}(?:模型|工具|软件|平台|服务|接口)/i.test(text) && !/^(?:请)?(?:帮我|给我|为我)(?:生成|画|绘制|制作|创建)/.test(text)) return false;
+
+  const explicitAction = /^(?:请(?:你)?|麻烦(?:你)?|能不能|能否|可以)?\s*(?:帮我|给我|为我|帮忙)?\s*(?:生成|画|绘制|创建|制作|做)/i.test(text);
+  if (!explicitAction && /(分析|识别|描述|解释|看看|看下|ocr|读图|图片里|图里)/i.test(text)) return false;
+  if (!explicitAction && /(?:模型|工具|软件|平台|服务|接口).{0,30}(?:生成图片|生成图像|生图|画图).{0,16}(?:吗|么|有哪些|哪个|推荐|\?|？)/i.test(text)) return false;
+  return /(?:生成|创建|制作|绘制|画|做)[^。！？\n]{0,60}(?:图片|图像|插画|海报|壁纸|头像|封面|图标|照片|logo|图(?=$|[，,：: ]))|(?:帮我画|画一张|画一幅)|\b(?:draw|generate|create)\s+(?:me\s+)?(?:an?\s+)?(?:images?|pictures?|illustrations?|posters?|logos?)\b/i.test(text);
+}
+
 export function isDirectCurrentTimeQuery(message: string): boolean {
   return DIRECT_TIME_REGEX.test(message.trim().toLowerCase());
 }

@@ -1258,13 +1258,8 @@ export async function generateOpenAICompatibleImage(options: {
   });
 
   if (!response.ok) {
-    throw new Error(
-      withProviderErrorHint(
-        await extractErrorMessage(response),
-        settings,
-        resolved.model,
-      ),
-    );
+    const detail = withProviderErrorHint(await extractErrorMessage(response), settings, resolved.model);
+    throw new Error(`图片生成接口请求失败（HTTP ${response.status}）：${detail}。请确认服务商和所选模型支持图片生成接口。`);
   }
 
   const data = (await response.json()) as {

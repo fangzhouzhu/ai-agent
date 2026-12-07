@@ -1,4 +1,5 @@
 import { ipcMain, shell } from "electron";
+import { searchConversations } from '../conversationSearch';
 import {
   fetchOllamaModels,
   applyModelSettings,
@@ -53,6 +54,12 @@ function persistModelConfig(patch: ModelSettings): Promise<ModelSettings> {
 }
 
 export function registerAppIpcHandlers(): void {
+  const searchVersions = new WeakMap<Electron.WebContents, number>();
+  ipcMain.handle('storage:search', (event, query: string) => {
+    const version = (searchVersions.get(event.sender) ?? 0) + 1;
+    searchVersions.set(event.sender, version);
+    return searchConversations(query, () => event.sender.isDestroyed() || searchVersions.get(event.sender) !== version);
+  });
   ipcMain.handle("models:list", async () => {
     return fetchOllamaModels();
   });

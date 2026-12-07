@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
+import AppIcon from './AppIcon'
 
 type ModelProvider = 'ollama' | 'openai-compatible'
 type RouteKey = 'chat' | 'agent' | 'rag'
@@ -63,6 +64,7 @@ type InputContextMenuState = {
 }
 
 interface Props {
+  projectMode?: boolean
   onSend: (
     message: string,
     mode: 'chat' | 'task',
@@ -223,6 +225,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
 }
 
 const InputBar: React.FC<Props> = ({
+  projectMode = false,
   onSend,
   onAbort,
   isLoading,
@@ -246,6 +249,7 @@ const InputBar: React.FC<Props> = ({
   const [input, setInput] = useState('')
   const [imageAttachments, setImageAttachments] = useState<ImageAttachment[]>([])
   const [sendMode, setSendMode] = useState<'chat' | 'task'>('chat')
+  useEffect(() => { if (projectMode) setSendMode('chat') }, [projectMode])
   const [selectedSkills, setSelectedSkills] = useState<SkillConfig[]>([])
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0)
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
@@ -607,7 +611,7 @@ const InputBar: React.FC<Props> = ({
       ? '文档正在分析中，请稍候，完成后即可提问...'
       : ragFiles.length > 0
         ? '基于已上传文档提问，例如：总结重点、提取结论、解释某一段...'
-        : '输入消息...'
+        : projectMode ? '描述要在当前项目中编写或修改的代码...' : '输入消息...'
 
   return (
     <div className={styles.container}>
@@ -648,13 +652,14 @@ const InputBar: React.FC<Props> = ({
                     onClick={() => setSendMode('chat')}
                     disabled={isBusy}
                   >
-                    对话
+                    {projectMode ? '项目编程' : '对话'}
                   </button>
                   <button
                     type="button"
                     className={`${styles.modeBtn} ${sendMode === 'task' ? styles.modeBtnActive : ''}`}
                     onClick={() => setSendMode('task')}
-                    disabled={isBusy}
+                    disabled={isBusy || projectMode}
+                    title={projectMode ? '项目编程在当前对话中执行，可实时查看代码修改' : undefined}
                   >
                     任务
                   </button>
@@ -780,7 +785,8 @@ const InputBar: React.FC<Props> = ({
                 disabled={isBusy}
                 title="上传文档用于 RAG 分析"
               >
-                上传文档
+                <AppIcon name="attach" size={15} />
+                <span>添加文档</span>
               </button>
 
               <CustomSelect
@@ -832,9 +838,7 @@ const InputBar: React.FC<Props> = ({
                   disabled={(!input.trim() && selectedSkills.length === 0 && imageAttachments.length === 0) || isBusy}
                   title="发送消息"
                 >
-                  <svg viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-                  </svg>
+                  <AppIcon name="send" size={20} />
                 </button>
               )}
             </div>
