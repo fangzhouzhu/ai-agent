@@ -21,10 +21,8 @@
 .navItem:hover, .listItem:hover, .emptyAction:hover { background: #ececec; color: #000000; }
 .navItemActive, .active { background: #e8f1f8; color: #000000; font-weight: 600; }
 .navItemActive:hover, .active:hover { background: #dceaf5; color: #000000; }
-.newChatBtn { background: #273c4b; color: #fff; font-weight: 600; min-height: 36px; margin-bottom: 6px; box-shadow: 0 3px 8px #5c5c5c1a; }
-.newChatBtn:hover { background: #203342; color: white; }
+.newChatBtn { font-weight: 400; min-height: 36px; margin-bottom: 6px; }
 .navIcon { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: #000000; }
-.newChatBtn .navIcon { color: white; }
 .navItemActive .navIcon { color: #000000; }
 .countBadge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; background: #e5e5e5; color: #000000; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .section { padding: 0 14px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
@@ -91,5 +89,10 @@
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: #000; }
 .moreMenu { position: fixed; z-index: 1000; width: 208px; padding: 6px; border: 1px solid #e0e7ed; border-radius: 10px; background: #fff; box-shadow: 0 8px 30px #263b4d24; }
 .moreMenuItem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: #000; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.moreMenuItem:hover, .moreMenuItem:focus-visible { outline: none; background: #edf3f8; }
-.moreMenuItemActive { background: #e8f1f8; }
+.moreMenuItem:hover { background: #f0f2f4; }
+.moreMenuItem:focus-visible { outline: 2px solid #577b98; outline-offset: -2px; }
+.moreMenuItemActive { background: #deebf7; }
+.moreMenuItemActive:hover { background: #d0e2f2; }
+.moreMenuItemLabel { flex: 1; }
+.moreMenuCheck { color: #315d7e; font-size: 16px; }
+.navItem[aria-expanded='true']:not(.navItemActive) { background: #ececec; }

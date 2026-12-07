@@ -197,7 +197,7 @@ const Sidebar: React.FC<Props> = ({
           </button>
           <button
             ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
-            className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || moreOpen ? styles.navItemActive : ''}`}
+            className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' ? styles.navItemActive : ''}`}
             onMouseEnter={openMore} onMouseLeave={closeMoreSoon} onClick={openMore} onBlur={handleMoreBlur}
             onKeyDown={event => {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); focusMoreItem(event.key === 'ArrowUp') }
@@ -220,8 +220,8 @@ const Sidebar: React.FC<Props> = ({
                 }
               }}>
               {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: 'Skills' }] as const).map(item => (
-                <button key={item.view} type="button" role="menuitem" className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
-                  <AppIcon name={item.icon} size={18} /><span>{item.label}</span>
+                <button key={item.view} type="button" role="menuitem" aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
+                  <AppIcon name={item.icon} size={18} /><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true">✓</span>}
                 </button>
               ))}
             </div>, document.body
