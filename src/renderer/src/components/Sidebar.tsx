@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Conversation } from '../types/conversation'
 import type { Project } from '../../../preload'
@@ -86,6 +87,50 @@ const Sidebar: React.FC<Props> = ({
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [morePosition, setMorePosition] = useState({ top: 0, left: 0 })
+  const moreTriggerRef = useRef<HTMLButtonElement>(null)
+  const moreMenuRef = useRef<HTMLDivElement>(null)
+  const moreCloseTimer = useRef<ReturnType<typeof setTimeout>>()
+  const keepMoreOpen = () => clearTimeout(moreCloseTimer.current)
+  const closeMoreSoon = () => {
+    keepMoreOpen()
+    moreCloseTimer.current = setTimeout(() => setMoreOpen(false), 160)
+  }
+  const openMore = () => {
+    keepMoreOpen()
+    const rect = moreTriggerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 106)), left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)) })
+    setMoreOpen(true)
+  }
+  const focusMoreItem = (last = false) => requestAnimationFrame(() => {
+    const items = moreMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+    items?.[last ? items.length - 1 : 0]?.focus()
+  })
+  const handleMoreBlur = (event: React.FocusEvent) => {
+    if (!moreMenuRef.current?.contains(event.relatedTarget as Node) && !moreTriggerRef.current?.contains(event.relatedTarget as Node)) setMoreOpen(false)
+  }
+  useEffect(() => {
+    setMoreOpen(false)
+    return () => clearTimeout(moreCloseTimer.current)
+  }, [collapsed])
+  useEffect(() => {
+    if (!moreOpen) return
+    const outside = (event: PointerEvent) => {
+      if (!moreTriggerRef.current?.contains(event.target as Node) && !moreMenuRef.current?.contains(event.target as Node)) setMoreOpen(false)
+    }
+    const close = () => setMoreOpen(false)
+    document.addEventListener('pointerdown', outside)
+    window.addEventListener('resize', close)
+    document.getElementById('sidebar-navigation')?.addEventListener('scroll', close)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      window.removeEventListener('resize', close)
+      document.getElementById('sidebar-navigation')?.removeEventListener('scroll', close)
+    }
+  }, [moreOpen])
+
   const handleNewChat = useCallback(() => {
     onNew()
   }, [onNew])
@@ -150,6 +195,37 @@ const Sidebar: React.FC<Props> = ({
             <span className={styles.navIcon}><AppIcon name="wechat" /></span>
             <span>微信 ClawBot</span>
           </button>
+          <button
+            ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
+            className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || moreOpen ? styles.navItemActive : ''}`}
+            onMouseEnter={openMore} onMouseLeave={closeMoreSoon} onClick={openMore} onBlur={handleMoreBlur}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); focusMoreItem(event.key === 'ArrowUp') }
+              if (event.key === 'Escape') { keepMoreOpen(); setMoreOpen(false) }
+            }}
+          >
+            <span className={styles.navIcon}><AppIcon name="more" /></span><span>更多</span>
+          </button>
+          {moreOpen && createPortal(
+            <div ref={moreMenuRef} id="sidebar-more-menu" role="menu" aria-label="更多功能" className={styles.moreMenu} style={morePosition}
+              onMouseEnter={keepMoreOpen} onMouseLeave={closeMoreSoon} onBlur={handleMoreBlur}
+              onKeyDown={event => {
+                if (event.key === 'Escape') { event.preventDefault(); keepMoreOpen(); setMoreOpen(false); moreTriggerRef.current?.focus() }
+                const items = Array.from(moreMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+                const index = items.indexOf(document.activeElement as HTMLButtonElement)
+                if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                  event.preventDefault()
+                  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+                  items[next]?.focus()
+                }
+              }}>
+              {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: 'Skills' }] as const).map(item => (
+                <button key={item.view} type="button" role="menuitem" className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
+                  <AppIcon name={item.icon} size={18} /><span>{item.label}</span>
+                </button>
+              ))}
+            </div>, document.body
+          )}
         </nav>
 
         <section className={styles.section}>

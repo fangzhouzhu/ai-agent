@@ -89,3 +89,7 @@
 .projectChats { margin: 2px 0 4px 20px; padding-left: 10px; border-left: 1px solid #dde5ed; }
 .projectChat { font-size: 13px; min-height: 28px; }
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: #000; }
+.moreMenu { position: fixed; z-index: 1000; width: 208px; padding: 6px; border: 1px solid #e0e7ed; border-radius: 10px; background: #fff; box-shadow: 0 8px 30px #263b4d24; }
+.moreMenuItem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: #000; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.moreMenuItem:hover, .moreMenuItem:focus-visible { outline: none; background: #edf3f8; }
+.moreMenuItemActive { background: #e8f1f8; }
