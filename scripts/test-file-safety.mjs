@@ -50,10 +50,16 @@ test('project searches do not hash unrelated large files or dependency trees', a
   fs.writeFileSync(path.join(env.workspace, 'src', 'input.ts'), 'export const inputWidth = 400;\n')
   const large = path.join(env.workspace, 'node_modules', 'fixture', 'large.bin')
   fs.writeFileSync(large, ''); fs.truncateSync(large, 51 * 1024 * 1024)
+  const output = path.join(env.workspace, 'outputs', 'scan')
+  fs.mkdirSync(output, { recursive: true })
+  fs.writeFileSync(path.join(env.outside, 'input-secret.ts'), 'private inputWidth = 999;')
+  fs.symlinkSync(env.outside, path.join(output, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
   const files = await env.executor.executeTool('search_files', { dirPath: env.workspace, keyword: 'input' })
   assert.match(files.result, /input.ts/)
+  assert.doesNotMatch(files.result, /input-secret/)
   const content = await env.executor.executeTool('search_file_content', { dirPath: env.workspace, keyword: 'inputWidth' })
   assert.match(content.result, /inputWidth = 400/)
+  assert.doesNotMatch(content.result, /private inputWidth/)
 })
 
 test('default access only permits artifacts; native grants start read-only and cannot alter root via rights', async () => {

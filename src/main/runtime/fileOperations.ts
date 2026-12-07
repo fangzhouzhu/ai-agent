@@ -33,7 +33,7 @@ function pathState(item: Access, budget = { count: 0, bytes: 0 }): string {
     if (stat.isDirectory()) {
       if (!item.tree) return `dir:${stat.dev}:${stat.ino}:${stat.mtimeMs}`;
       if (item.search && depth > 8) return 'search-depth-limit';
-      const entries = fs.readdirSync(target, { withFileTypes: true }).filter(entry => !item.search || !entry.isDirectory() || (!entry.name.startsWith('.') && entry.name !== 'node_modules')).sort((a, b) => a.name.localeCompare(b.name));
+      const entries = fs.readdirSync(target, { withFileTypes: true }).filter(entry => !item.search || (entry.name !== 'node_modules' && (!entry.isDirectory() || !entry.name.startsWith('.')))).sort((a, b) => a.name.localeCompare(b.name));
       return createHash('sha256').update(entries.map(entry => `${entry.name}:${visit(path.join(target, entry.name), depth + 1)}`).join('\n')).digest('hex');
     }
     if (!stat.isFile()) throw new Error('只允许操作普通文件和目录。');
