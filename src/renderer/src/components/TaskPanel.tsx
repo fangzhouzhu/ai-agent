@@ -341,9 +341,21 @@ const TaskPanel: React.FC<Props> = ({ selectedTaskId, onSelectedTaskIdChange }) 
             </div>
 
             {/* 输出文件 */}
+            {selectedTask.verification && (
+              <div className={styles.outputFiles} role="status">
+                <div className={styles.outputFilesTitle}>
+                  {selectedTask.verification.passed ? '成果验收通过' : '成果验收未通过'}
+                </div>
+                {selectedTask.verification.checks.map((check, index) => (
+                  <div key={index} className={styles.verificationCheck}>
+                    {check.ok ? '✓' : '✗'} {check.path ? `${check.path}：` : ''}{check.message}
+                  </div>
+                ))}
+              </div>
+            )}
             {selectedTask.outputFiles.length > 0 && (
               <div className={styles.outputFiles}>
-                <div className={styles.outputFilesTitle}>生成的文件：</div>
+                <div className={styles.outputFilesTitle}>任务文件：</div>
                 {selectedTask.outputFiles.map((f) => (
                   <div
                     key={f}

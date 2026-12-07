@@ -386,6 +386,81 @@ test('chat pre-calls and model-proposed calls cannot bypass disabled network per
   assert.ok(requests.every(request => request.tools.length === 0))
 })
 
+for (const raw of ['null', '[]', '"上海"', '42', 'true', '{broken', '']) {
+  test(`invalid online tool arguments are returned to the model without execution: ${raw}`, async () => {
+    let round = 0
+    const executions = []
+    const { load } = environment({
+      '@langchain/ollama': {}, '@langchain/core/messages': {}, './rag': {},
+      './tools': { allTools: [{ name: 'get_weather_current' }] },
+      './tools/policy': { summarizeToolPolicies: () => '' },
+      './runtime/ToolExecutor': { executeTool: async (name, args) => {
+        executions.push({ name, args }); return { result: '位置: 上海\n天气: 晴' }
+      } },
+      './openaiCompatible': {
+        OPENAI_COMPATIBLE_TOOLS: [], buildCompatibleUserContent: text => text,
+        invokeOpenAICompatibleChat: async options => {
+          if (round === 1) {
+            const error = options.messages.find(message => message.tool_call_id === 'invalid')
+            assert.match(error?.content, /工具参数无效/)
+            assert.equal(executions.length, 0)
+          }
+          const id = round++ === 0 ? 'invalid' : 'corrected'
+          return round <= 2 ? { content: '', toolCalls: [{ id, type: 'function', function: {
+            name: 'get_weather_current', arguments: id === 'invalid' ? raw : '{"location":"上海"}',
+          } }] } : { content: '已完成', toolCalls: [] }
+        },
+      },
+    })
+    const agent = load('src/main/agent.ts')
+    agent.applyModelSettings({ agentProvider: 'openai-compatible' })
+    assert.equal(await agent.chatWithAgent([], '执行下一步', () => {}, () => {}, () => {}), '已完成')
+    assert.equal(executions.length, 1)
+    assert.equal(executions[0].name, 'get_weather_current')
+    assert.equal(executions[0].args.location, '上海')
+  })
+}
+
+for (const stage of ['pre-call', 'model-call', 'tool-call']) {
+  for (const rejects of [false, true]) {
+    test(`cancellation during ${stage} stops responses and subsequent work (rejects=${rejects})`, async () => {
+      const controller = new AbortController()
+      const reason = new Error('cancelled by user')
+      const tokens = [], results = [], calls = []
+      let models = 0, tools = 0
+      const cancel = () => { controller.abort(reason); if (rejects) throw reason }
+      const { load } = environment({
+        '@langchain/ollama': {}, '@langchain/core/messages': {}, './rag': {},
+        './tools': { allTools: [{ name: 'get_weather_current' }] },
+        './tools/policy': { summarizeToolPolicies: () => '' },
+        './runtime/ToolExecutor': { executeTool: async () => {
+          tools++; cancel(); return { result: '位置: 上海\n天气: 晴' }
+        } },
+        './openaiCompatible': {
+          OPENAI_COMPATIBLE_TOOLS: [], buildCompatibleUserContent: text => text,
+          invokeOpenAICompatibleChat: async () => {
+            models++
+            if (stage === 'model-call') { cancel(); return { content: '不应显示', toolCalls: [] } }
+            return { content: '', toolCalls: ['first', 'second'].map(id => ({ id, type: 'function', function: {
+              name: 'get_weather_current', arguments: '{"location":"上海"}',
+            } })) }
+          },
+        },
+      })
+      const agent = load('src/main/agent.ts')
+      agent.applyModelSettings({ agentProvider: 'openai-compatible' })
+      await assert.rejects(agent.chatWithAgent([], stage === 'pre-call' ? '上海天气' : '执行下一步',
+        token => tokens.push(token), name => calls.push(name), (_, result) => results.push(result), controller.signal),
+      error => error === reason)
+      assert.equal(models, stage === 'pre-call' ? 0 : 1)
+      assert.equal(tools, stage === 'model-call' ? 0 : 1)
+      assert.equal(calls.length, tools)
+      assert.deepEqual(tokens, [])
+      assert.deepEqual(results, [])
+    })
+  }
+}
+
 for (const scenario of ['same location', 'different location', 'failed pre-call']) {
   test(`weather pre-call reaches online model and handles ${scenario}`, async () => {
     const executions = [], calls = [], results = []
@@ -466,6 +541,77 @@ test('cancelling a task aborts model I/O and cannot be overwritten by a late res
   await until(() => !runner.hasActiveTasks())
   assert.equal(runner.getTask(id).status, 'cancelled')
   assert.equal(runner.getTask(id).steps.length, 0)
+  await runner.flushTaskWrites()
+})
+
+for (const scenario of ['valid', 'valid-with-invented-path', 'missing', 'empty', 'invalid-json', 'tool-failed', 'invented-path', 'wrong-format']) {
+  test(`task completion verifies actual tool artifacts: ${scenario}`, async () => {
+    let responses = 0, target
+    const { load, dir } = environment({
+      './runtime/ToolExecutor': { executeTool: async () => {
+        if (scenario !== 'missing') fs.writeFileSync(target, scenario === 'empty' ? '' : scenario === 'invalid-json' ? '{broken' : 'valid text')
+        return { result: scenario === 'tool-failed' ? `写入失败：${target}` : `文件写入成功：${target}` }
+      } },
+      './openaiCompatible': { OPENAI_COMPATIBLE_TOOLS: [], invokeOpenAICompatibleChat: async () => {
+        responses++
+        if (responses === 2 && scenario !== 'invented-path') return { content: '', toolCalls: [{ id: 'artifact', function: { name: 'write_file', arguments: JSON.stringify({ filePath: target, content: 'text' }) } }] }
+        return { content: responses === 1 ? 'plan' : `已完成：${target}${scenario === 'valid-with-invented-path' ? '.invented.txt' : ''}`, toolCalls: [] }
+      } },
+    })
+    const artifacts = path.join(dir, 'ai-agent', 'artifacts')
+    fs.mkdirSync(artifacts, { recursive: true })
+    target = path.join(artifacts, scenario === 'invalid-json' ? 'broken.json' : '中文 report with spaces.txt')
+    if (scenario === 'invented-path') fs.writeFileSync(target, 'existing but never written by tool')
+    const runner = load('src/main/taskRunner.ts')
+    const prompt = scenario === 'invalid-json' ? '创建JSON文件' : scenario === 'wrong-format' ? '生成PDF文件' : '创建TXT文件'
+    const id = runner.createAndRunTask(prompt)
+    await until(() => !runner.hasActiveTasks())
+    const task = runner.getTask(id)
+    const success = scenario.startsWith('valid')
+    assert.equal(task.status, success ? 'completed' : 'failed')
+    assert.equal(task.verification.passed, success)
+    assert.equal(task.outputFiles.length, ['tool-failed', 'invented-path'].includes(scenario) ? 0 : 1)
+    if (task.outputFiles.length) assert.equal(task.outputFiles[0], target)
+    if (!success) assert.ok(task.steps.some(step => step.type === 'error' && step.content.includes('成果验收未通过')))
+    await runner.flushTaskWrites()
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'ai-agent', 'tasks.json'), 'utf8')).find(item => item.id === id)
+    assert.equal(saved.verification.passed, task.verification.passed)
+    if (scenario === 'valid') {
+      assert.equal(runner.rerunTask(id), true)
+      assert.equal(runner.getTask(id).verification, undefined, 'Rerun must clear stale acceptance')
+      runner.cancelTask(id)
+      await until(() => !runner.hasActiveTasks())
+      await runner.flushTaskWrites()
+    }
+  })
+}
+
+test('cancellation while verifying an artifact cannot change the task to completed or failed', async () => {
+  let responses = 0, target, releaseRead, reading = false
+  const fakeFs = { ...fs, promises: { ...fs.promises, readFile: async (...args) => {
+    if (args[0] === target) { reading = true; await new Promise(resolve => { releaseRead = resolve }) }
+    return fs.promises.readFile(...args)
+  } } }
+  const { load, dir } = environment({
+    'node:fs': fakeFs,
+    './runtime/ToolExecutor': { executeTool: async () => { fs.writeFileSync(target, 'text'); return { result: `文件写入成功：${target}` } } },
+    './openaiCompatible': { OPENAI_COMPATIBLE_TOOLS: [], invokeOpenAICompatibleChat: async () => {
+      responses++
+      return responses === 2 ? { content: '', toolCalls: [{ id: 'artifact', function: { name: 'write_file', arguments: '{}' } }] }
+        : { content: responses === 1 ? 'plan' : 'done', toolCalls: [] }
+    } },
+  })
+  const artifacts = path.join(dir, 'ai-agent', 'artifacts')
+  fs.mkdirSync(artifacts, { recursive: true })
+  target = path.join(artifacts, 'cancel.txt')
+  const runner = load('src/main/taskRunner.ts')
+  const id = runner.createAndRunTask('创建TXT文件')
+  await until(() => reading)
+  runner.cancelTask(id)
+  releaseRead()
+  await until(() => !runner.hasActiveTasks())
+  assert.equal(runner.getTask(id).status, 'cancelled')
+  assert.equal(runner.getTask(id).verification, undefined)
   await runner.flushTaskWrites()
 })
 

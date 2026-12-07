@@ -222,6 +222,12 @@ export type Task = {
   steps: TaskStep[];
   result: string;
   outputFiles: string[];
+  artifactRequirements?: { requireFile: boolean; formats: string[] };
+  verification?: {
+    checkedAt: number;
+    passed: boolean;
+    checks: Array<{ path?: string; ok: boolean; message: string }>;
+  };
   checkpoint?: {
     node: string;
     round: number;

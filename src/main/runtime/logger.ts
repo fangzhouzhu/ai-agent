@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "electron";
+import { sanitizeDiagnosticValue } from "./diagnostics";
 
 export type LogLevel = "info" | "warn" | "error";
 
@@ -48,8 +49,8 @@ export function writeAppLog(
   };
 
   try {
-    appendFileSync(getCurrentLogFilePath(), `${JSON.stringify(entry)}\n`, "utf-8");
+    appendFileSync(getCurrentLogFilePath(), `${JSON.stringify(sanitizeDiagnosticValue(entry))}\n`, "utf-8");
   } catch (error) {
-    console.error("Failed to write local log", error);
+    console.error("Failed to write local log");
   }
 }

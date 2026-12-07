@@ -28,6 +28,7 @@ import type { SkillConfig } from "./storage";
 import { isRestorePending } from './storage';
 import { getAgentProfile } from './storage';
 import { withToolPermissions, filterAllowedTools, describeAllowedTools } from './runtime/toolPermissions';
+import { artifactPathFromToolResult, resolveArtifactRequirements, verifyTaskArtifacts, type ArtifactRequirements, type TaskVerification } from './runtime/artifactValidation';
 
 // ─── 类型 ─────────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,8 @@ export type Task = {
   steps: TaskStep[];
   result: string; // 最终输出（Markdown）
   outputFiles: string[]; // 生成的文件路径
+  artifactRequirements?: ArtifactRequirements;
+  verification?: TaskVerification;
   persistenceError?: string;
   checkpoint?: {
     node: string;
@@ -145,6 +148,8 @@ async function executeTaskTool(task: Task, name: string, args: unknown, options:
   await waitIfPaused(task);
   const result = await executeTool(name, args, { ...options, signal: taskSignal(task), confirm: request => confirmTaskTool(task, request) });
   taskSignal(task);
+  const artifact = artifactPathFromToolResult(name, result.result);
+  if (artifact) task.outputFiles = [...new Set([...task.outputFiles, artifact])];
   return result;
 }
 
@@ -353,6 +358,7 @@ export function createAndRunTask(prompt: string, agentProfileId?: string | null)
     steps: [],
     result: "",
     outputFiles: [],
+    artifactRequirements: resolveArtifactRequirements(prompt),
     checkpoint: {
       node: "created",
       round: 0,
@@ -386,6 +392,8 @@ export function rerunTask(id: string): boolean {
   task.steps = [];
   task.result = "";
   task.outputFiles = [];
+  task.artifactRequirements = resolveArtifactRequirements(task.prompt);
+  delete task.verification;
   updateCheckpoint(task, {
     node: "rerun",
     round: 0,
@@ -642,24 +650,8 @@ function extractRelevantPhoneUrls(result: string, query: string): string[] {
   return [];
 }
 
-function taskNeedsPpt(prompt: string): boolean {
-  return /(ppt|pptx|演示文稿|幻灯片)/i.test(prompt);
-}
-
-function taskNeedsDocument(prompt: string): boolean {
-  return /(文档|报告|总结|汇总|markdown|md|pdf)/i.test(prompt);
-}
-
-function taskNeedsMarkdown(prompt: string): boolean {
-  return /(markdown|\.md|(^|\s)md(\s|$))/i.test(prompt);
-}
-
 function taskNeedsFileOutput(prompt: string): boolean {
-  return (
-    taskNeedsPpt(prompt) ||
-    taskNeedsDocument(prompt) ||
-    taskNeedsMarkdown(prompt)
-  );
+  return resolveArtifactRequirements(prompt).requireFile;
 }
 
 function getTaskToolDefinitions(
@@ -833,8 +825,10 @@ async function ensureTaskArtifacts(
   task: Task,
   evidenceItems: PhoneEvidenceItem[],
 ): Promise<void> {
-  if (task.outputFiles.length > 0) return;
-  if (!taskNeedsPpt(task.prompt) && !taskNeedsMarkdown(task.prompt)) return;
+  const requirements = task.artifactRequirements ?? resolveArtifactRequirements(task.prompt);
+  const needsMarkdown = requirements.formats.includes('md') && !task.outputFiles.some(file => /\.md$/i.test(file));
+  const needsPpt = requirements.formats.includes('pptx') && !task.outputFiles.some(file => /\.pptx$/i.test(file));
+  if (!needsPpt && !needsMarkdown) return;
 
   if (
     isPhoneLaunchTask(task.prompt) &&
@@ -853,7 +847,7 @@ async function ensureTaskArtifacts(
     evidenceItems,
   );
 
-  if (taskNeedsMarkdown(task.prompt)) {
+  if (needsMarkdown) {
     const docPath = join(baseDir, `${baseName}.md`);
     const docResult = (
       await executeTaskTool(task,
@@ -867,10 +861,9 @@ async function ensureTaskArtifacts(
       label: "自动补生成文档",
       content: docResult,
     });
-    task.outputFiles = [...new Set([...task.outputFiles, docPath])];
   }
 
-  if (taskNeedsPpt(task.prompt)) {
+  if (needsPpt) {
     const pptPath = join(baseDir, `${baseName}.pptx`);
     const pptResult = (
       await executeTaskTool(task,
@@ -891,7 +884,6 @@ async function ensureTaskArtifacts(
     if (/^生成 PPT 失败[:：]/.test(pptResult)) {
       throw new Error(pptResult);
     }
-    task.outputFiles = [...new Set([...task.outputFiles, pptPath])];
   }
 }
 
@@ -1018,6 +1010,8 @@ async function runTask(task: Task): Promise<void> {
   const controller = new AbortController();
   activeRuns.set(task.id, controller);
   task.status = "running";
+  task.artifactRequirements ??= resolveArtifactRequirements(task.prompt);
+  delete task.verification;
   updateCheckpoint(task, { node: "running", canResume: true });
   pushUpdate(task);
   saveTasks();
@@ -1041,7 +1035,13 @@ async function runTask(task: Task): Promise<void> {
     });
 
     taskSignal(task);
-    if (!task.result.trim()) throw new Error('任务达到执行限制，尚未生成最终结果，请调整要求后重试。');
+    updateCheckpoint(task, { node: 'verifying', canResume: true });
+    task.verification = await verifyTaskArtifacts({ ...task, artifactRequirements: task.artifactRequirements }, taskSignal(task));
+    taskSignal(task);
+    if (!task.verification.passed) {
+      throw new Error(`成果验收未通过：${task.verification.checks.filter(check => !check.ok).map(check => `${check.path ? check.path + '：' : ''}${check.message}`).join('；')}`);
+    }
+    addStep(task, { type: 'thinking', label: '成果验收通过', content: task.verification.checks.map(check => `${check.path ? check.path + '：' : ''}${check.message}`).join('\n') });
     task.status = "completed";
     updateCheckpoint(task, { node: "completed", canResume: false });
   } catch (err: any) {
@@ -1385,15 +1385,9 @@ async function runTaskWithOpenAI(
       await ensureTaskArtifacts(task, phoneEvidenceItems);
       addStep(task, {
         type: "output",
-        label: "任务完成",
+        label: "任务结果",
         content: assistantContent,
       });
-      const fileMatches = assistantContent.match(
-        /[A-Za-z]:[\\\/][^\s，,。\n\r]+\.(pdf|pptx|txt|md)/gi,
-      );
-      if (fileMatches) {
-        task.outputFiles = [...new Set(fileMatches)];
-      }
       break;
     }
 
@@ -1560,18 +1554,6 @@ async function runTaskWithOpenAI(
           content: truncated,
         });
 
-        const fileMatch = resultStr.match(
-          /[A-Za-z]:[\\\/][^\s\n\r]+\.(pdf|pptx|txt|md)/i,
-        );
-        if (
-          fileMatch &&
-          (toolName === "generate_pdf" ||
-            toolName === "generate_pptx" ||
-            toolName === "write_file")
-        ) {
-          task.outputFiles = [...new Set([...task.outputFiles, fileMatch[0]])];
-        }
-
         messages.push({
           role: "tool",
           tool_call_id: toolCall.id,
@@ -1588,10 +1570,10 @@ async function runTaskWithOpenAI(
   await ensureTaskArtifacts(task, phoneEvidenceItems);
 
   if (!task.result.trim() && task.outputFiles.length > 0) {
-    task.result = `任务已完成，已生成文件：\n${task.outputFiles.join("\n")}`;
+    task.result = `任务文件：\n${task.outputFiles.join("\n")}`;
     addStep(task, {
       type: "output",
-      label: "任务完成",
+      label: "任务结果",
       content: task.result,
     });
   }
@@ -1628,6 +1610,8 @@ async function runTaskWithOllama(task: Task): Promise<void> {
     },
     (toolName, result) => {
       if (task.status === "cancelled") return;
+      const artifact = artifactPathFromToolResult(toolName, result);
+      if (artifact) task.outputFiles = [...new Set([...task.outputFiles, artifact])];
       const truncated =
         result.length > 2000 ? result.slice(0, 2000) + "…" : result;
       addStep(task, {
@@ -1654,17 +1638,9 @@ async function runTaskWithOllama(task: Task): Promise<void> {
   task.result = finalContent;
   addStep(task, {
     type: "output",
-    label: "任务完成",
+    label: "任务结果",
     content: finalContent,
   });
-
-  // 提取文件路径
-  const fileMatches = finalContent.match(
-    /[A-Za-z]:[\\\/][^\s，,。\n\r]+\.(pdf|pptx|txt|md)/gi,
-  );
-  if (fileMatches) {
-    task.outputFiles = [...new Set(fileMatches)];
-  }
 }
 
 // ─── 工具调用标签格式化 ──────────────────────────────────────────────────────

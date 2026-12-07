@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppError } from "./errors";
 import { writeAppLog } from "./logger";
+import { sanitizeDiagnosticValue } from "./diagnostics";
 
 export type AgentTraceEvent =
   | { type: "model_start"; traceId: string; model: string; messages: number; at: number }
@@ -27,28 +28,36 @@ export type AgentTraceEvent =
 
 const traces = new Map<string, AgentTraceEvent[]>();
 const MAX_TRACES = 100;
+const MAX_EVENTS_PER_TRACE = 200;
+
+function trimTraces(): void {
+  while (traces.size > MAX_TRACES) {
+    const firstKey = traces.keys().next().value;
+    if (firstKey) traces.delete(firstKey);
+  }
+}
 
 export function createTraceId(): string {
   const traceId = randomUUID();
   traces.set(traceId, []);
 
-  if (traces.size > MAX_TRACES) {
-    const firstKey = traces.keys().next().value;
-    if (firstKey) traces.delete(firstKey);
-  }
+  trimTraces();
 
   return traceId;
 }
 
 export function recordTrace(event: AgentTraceEvent): void {
   const events = traces.get(event.traceId) ?? [];
-  events.push(event);
+  const sanitized = sanitizeDiagnosticValue(event) as AgentTraceEvent;
+  events.push(sanitized);
+  if (events.length > MAX_EVENTS_PER_TRACE) events.splice(0, events.length - MAX_EVENTS_PER_TRACE);
   traces.set(event.traceId, events);
-  writeAppLog("info", "trace", `Recorded trace event: ${event.type}`, event);
+  trimTraces();
+  writeAppLog("info", "trace", `Recorded trace event: ${event.type}`, sanitized);
 }
 
 export function getTrace(traceId: string): AgentTraceEvent[] {
-  return traces.get(traceId) ?? [];
+  return JSON.parse(JSON.stringify(traces.get(traceId) ?? [])) as AgentTraceEvent[];
 }
 
 export function listTraces(): Array<{
@@ -75,6 +84,8 @@ export function listTraces(): Array<{
 
 export function previewTraceValue(value: unknown, maxLength = 500): string {
   const text =
-    typeof value === "string" ? value : JSON.stringify(value, null, 2) || String(value);
+    typeof value === "string"
+      ? String(sanitizeDiagnosticValue(value))
+      : JSON.stringify(sanitizeDiagnosticValue(value), null, 2) || String(value);
   return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
 }

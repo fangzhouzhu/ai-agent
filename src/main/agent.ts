@@ -931,6 +931,7 @@ async function preCallTools(
   confirmTool?: (request: ToolApprovalRequest) => Promise<boolean>,
   signal?: AbortSignal,
 ): Promise<PreCalledResult[]> {
+  signal?.throwIfAborted();
   const results: PreCalledResult[] = [];
 
   const localSystemTool = detectLocalSystemToolCall(userMessage, history);
@@ -942,6 +943,7 @@ async function preCallTools(
         localSystemTool.args,
         { signal, confirm: confirmTool },
       );
+      signal?.throwIfAborted();
       onToolResult(localSystemTool.toolName, result);
       results.push({
         toolName: localSystemTool.toolName,
@@ -950,6 +952,7 @@ async function preCallTools(
       });
     } catch (e: any) {
       const result = `${localSystemTool.toolName} failed: ${e?.message || e}`;
+      signal?.throwIfAborted();
       onToolResult(localSystemTool.toolName, result);
       results.push({
         toolName: localSystemTool.toolName,
@@ -968,10 +971,12 @@ async function preCallTools(
     onToolCall("fetch_url", args);
     try {
       const { result } = await executeTool("fetch_url", args, { signal, confirm: confirmTool });
+      signal?.throwIfAborted();
       onToolResult("fetch_url", result);
       results.push({ toolName: "fetch_url", args, result });
     } catch (e: any) {
       const result = `fetch_url 失败: ${e?.message || e}`;
+      signal?.throwIfAborted();
       onToolResult("fetch_url", result);
       results.push({ toolName: "fetch_url", args, result });
     }
@@ -988,10 +993,12 @@ async function preCallTools(
         signal,
         confirm: confirmTool,
       });
+      signal?.throwIfAborted();
       onToolResult("calculator", result);
       results.push({ toolName: "calculator", args, result });
     } catch (e: any) {
       const result = `calculator 失败: ${e?.message || e}`;
+      signal?.throwIfAborted();
       onToolResult("calculator", result);
       results.push({ toolName: "calculator", args, result });
     }
@@ -1018,10 +1025,12 @@ async function preCallTools(
         signal,
         confirm: confirmTool,
       });
+      signal?.throwIfAborted();
       onToolResult("get_weather_current", result);
       results.push({ toolName: "get_weather_current", args, result });
     } catch (e: any) {
       const result = `get_weather_current 失败: ${e?.message || e}`;
+      signal?.throwIfAborted();
       onToolResult("get_weather_current", result);
       results.push({ toolName: "get_weather_current", args, result });
     }
@@ -1035,6 +1044,7 @@ async function preCallTools(
         signal,
         confirm: confirmTool,
       });
+      signal?.throwIfAborted();
       onToolResult("web_search", result);
       results.push({ toolName: "web_search", args, result });
 
@@ -1047,6 +1057,7 @@ async function preCallTools(
             signal,
             confirm: confirmTool,
           });
+          signal?.throwIfAborted();
           onToolResult("fetch_url", fetched.result);
           results.push({
             toolName: "fetch_url",
@@ -1055,6 +1066,7 @@ async function preCallTools(
           });
         } catch (fetchError: any) {
           const fetchResult = `fetch_url failed: ${fetchError?.message || fetchError}`;
+          signal?.throwIfAborted();
           onToolResult("fetch_url", fetchResult);
           results.push({
             toolName: "fetch_url",
@@ -1065,6 +1077,7 @@ async function preCallTools(
       }
     } catch (e: any) {
       const result = `web_search failed: ${e?.message || e}`;
+      signal?.throwIfAborted();
       onToolResult("web_search", result);
       results.push({ toolName: "web_search", args, result });
     }
@@ -1116,11 +1129,14 @@ function toCompatibleMessage(msg: ChatMessage): CompatibleMessage {
   };
 }
 
-function parseToolArguments(raw: string): Record<string, unknown> {
+function parseToolArguments(raw: string): Record<string, unknown> | null {
   try {
-    return JSON.parse(raw || "{}") as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(raw);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -1218,6 +1234,7 @@ export async function chatWithAgent(
     confirmTool,
     signal,
   );
+  signal?.throwIfAborted();
 
   if (preResults.length > 0) {
     const shouldReturnDirectly = preResults.every((result) =>
@@ -1296,6 +1313,7 @@ export async function chatWithAgent(
         tools: filterAllowedTools(OPENAI_COMPATIBLE_TOOLS, tool => tool.function.name),
         signal,
       });
+      signal?.throwIfAborted();
 
       if (response.toolCalls.length > 0) {
         messages.push({
@@ -1311,6 +1329,14 @@ export async function chatWithAgent(
           );
 
           const args = parseToolArguments(toolCall.function.arguments);
+          if (!args) {
+            messages.push({
+              role: "tool",
+              tool_call_id: toolCall.id,
+              content: "工具参数无效：arguments 必须是 JSON 对象，请修正参数后重试。",
+            });
+            continue;
+          }
           // 天气工具只使用 location；额外的 lang 等参数不应导致重复查询。
           const cachedWeather = toolCall.function.name === "get_weather_current"
             ? weatherResults.find((result) =>
@@ -1340,10 +1366,12 @@ export async function chatWithAgent(
                 })
               ).result;
             } catch (e: any) {
+              signal?.throwIfAborted();
               resultStr = `工具执行失败: ${e?.message || e}`;
             }
           }
 
+          signal?.throwIfAborted();
           onToolResult(toolCall.function.name, resultStr);
           if (toolCall.function.name === "get_weather_current" && /^位置[:：]/.test(resultStr)) {
             weatherResults.push({ toolName: toolCall.function.name, args, result: resultStr });
