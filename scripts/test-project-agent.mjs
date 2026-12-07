@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import { test, after } from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createTsLoader } from './lib/load-typescript.mjs'
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-project-agent-'))
+let sequence = 0
+after(() => { assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep)); fs.rmSync(root, { recursive: true, force: true }) })
+const definitions = createTsLoader()('src/main/openaiCompatible.ts')
+const call = (name, args) => ({ content: '', toolCalls: [{ id: `call_${sequence++}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+
+function environment(respond, overrides = {}) {
+  const dir = path.join(root, String(sequence++)), project = path.join(dir, 'project')
+  fs.mkdirSync(project, { recursive: true })
+  fs.writeFileSync(path.join(project, 'input.css'), '.composer { width: 800px; }\n')
+  fs.writeFileSync(path.join(project, 'AGENTS.md'), 'Use CSS for input dimensions. Preserve existing changes.')
+  const events = [], requests = []
+  const load = createTsLoader({
+    electron: { app: { getPath: () => path.join(dir, 'data'), getAppPath: () => dir, isPackaged: true } },
+    '@langchain/core/tools': { tool: (handler, config) => ({ ...config, invoke: args => handler(config.schema.parse(args)) }) },
+    './trace': { createTraceId: () => 'test', recordTrace: () => {}, previewTraceValue: value => String(value) },
+    './openaiCompatible': { ...definitions, invokeOpenAICompatibleChat: async options => { requests.push(options); return respond(options, project) } },
+    ...overrides,
+  })
+  const projects = load('src/main/runtime/projects.ts')
+  projects.openProject(project)
+  const context = load('src/main/runtime/projectContext.ts')
+  const runner = load('src/main/projectAgent.ts')
+  const options = {
+    history: [], message: '将系统的输入框窗口宽度设置为400x', systemPrompt: '', provider: 'openai-compatible', model: 'mock',
+    settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' }, attachments: [],
+    onToken: text => events.push(['token', text]), onToolCall: (name, args) => events.push(['call', name, args]),
+    onToolResult: (name, result) => events.push(['result', name, result]), confirmTool: async () => true,
+  }
+  return { project, load, context, runner, options, events, requests, run: extra => context.withProjectRoot(project, () => runner.chatWithProjectAgent({ ...options, ...extra })) }
+}
+
+test('dimension request reaches real project edits, recovers from answer-only output and reads back changed file', async () => {
+  let round = 0
+  const env = environment((options, project) => {
+    assert.ok(!options.tools.some(tool => tool.function.name === 'calculator'))
+    assert.match(options.messages[0].content, /400px/)
+    assert.ok(options.messages.some(item => item.role === 'tool' && String(item.content).includes('Use CSS')))
+    if (round++ === 0) return { content: '将宽度设置为400，即400像素。', toolCalls: [] }
+    if (round === 2) { assert.match(options.messages.at(-1).content, /尚未执行/); return call('read_file', { filePath: 'input.css' }) }
+    if (round === 3) return call('replace_in_file', { filePath: 'input.css', searchText: '800px', replaceText: '400px' })
+    assert.match(fs.readFileSync(path.join(project, 'input.css'), 'utf8'), /400px/)
+    assert.ok(options.messages.some(item => item.role === 'tool' && String(item.content).includes('width: 400px')))
+    return { content: '已修改 input.css，输入框宽度为400px；已回读，未运行构建。', toolCalls: [] }
+  })
+  assert.match(await env.run(), /已修改 input.css/)
+  assert.equal(env.events.filter(item => item[0] === 'call' && item[1] === 'calculator').length, 0)
+  assert.ok(env.events.filter(item => item[0] === 'call' && item[1] === 'read_file').length >= 3)
+})
+
+test('a model that only repeats the request cannot report successful completion', async () => {
+  const env = environment(() => ({ content: '已修改完成，宽度400px。', toolCalls: [] }))
+  const answer = await env.run()
+  assert.match(answer, /本轮未修改项目文件/)
+  assert.doesNotMatch(answer, /已修改完成/)
+  assert.equal(env.requests.length, 2)
+  assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /800px/)
+})
+
+test('chat agent entry point routes project requests into the project loop before keyword pre-calls', async () => {
+  const env = environment(() => ({ content: '已修改完成。', toolCalls: [] }))
+  const { chatWithAgent } = env.load('src/main/agent.ts')
+  const answer = await env.context.withProjectRoot(env.project, () => chatWithAgent(
+    [], '修改天气组件的输入框，宽度设置为400px', env.options.onToken,
+    env.options.onToolCall, env.options.onToolResult, undefined, undefined,
+    env.options.confirmTool, { provider: 'openai-compatible', model: 'mock' },
+  ))
+  assert.match(answer, /未修改项目文件/)
+  assert.equal(env.events.some(item => item[0] === 'call' && item[1] === 'get_weather_current'), false)
+  assert.equal(env.requests.length, 2)
+})
+
+test('unrelated calculator calls are rejected and cannot substitute for project modifications', async () => {
+  let round = 0
+  const env = environment(options => {
+    if (round++ === 0) return call('calculator', { expression: '400*400' })
+    assert.ok(options.messages.some(item => item.role === 'tool' && String(item.content).includes('不可使用工具：calculator')))
+    return { content: '400*400=160000，已完成。', toolCalls: [] }
+  })
+  assert.match(await env.run(), /未修改项目文件/)
+})
+
+test('user cancellation and project boundaries retain existing file safety', async () => {
+  const cancelled = environment(() => call('write_file', { filePath: 'input.css', content: 'changed' }))
+  assert.match(await cancelled.run({ confirmTool: async () => false }), /未修改项目文件.*已取消/s)
+  assert.match(fs.readFileSync(path.join(cancelled.project, 'input.css'), 'utf8'), /800px/)
+  const outside = environment(() => call('write_file', { filePath: '../outside.css', content: 'changed' }))
+  assert.match(await outside.run(), /未修改项目文件.*超出当前项目/s)
+  assert.equal(fs.existsSync(path.join(outside.project, '..', 'outside.css')), false)
+})
+
+test('read-only questions do not force writes, and continued modification requests retain intent', async () => {
+  const env = environment(() => ({ content: '已检查当前项目目录。', toolCalls: [] }))
+  assert.equal(await env.run({ message: '解释这个项目的目录结构' }), '已检查当前项目目录。')
+  assert.equal(env.runner.isProjectEditRequest('继续', [{ role: 'user', content: env.options.message }]), true)
+  assert.equal(env.runner.isProjectEditRequest('如何将宽度设置为400px'), false)
+  assert.equal(env.runner.isProjectEditRequest('按钮+没有居中'), true)
+  const signal = AbortSignal.abort()
+  await assert.rejects(env.run({ signal }), /abort/i)
+})
+
+test('Ollama project loop also uses real file tools and readback', async () => {
+  let round = 0
+  class FakeOllama {
+    bindTools(tools) { assert.ok(!tools.some(tool => tool.name === 'calculator')); return this }
+    async invoke(messages) {
+      if (round++ === 0) return { content: '', tool_calls: [{ id: 'read', name: 'read_file', args: { filePath: 'input.css' } }] }
+      if (round === 2) return { content: '', tool_calls: [{ id: 'edit', name: 'replace_in_file', args: { filePath: 'input.css', searchText: '800px', replaceText: '400px' } }] }
+      assert.ok(messages.some(item => typeof item.content === 'string' && item.content.includes('width: 400px')))
+      return { content: '已修改并回读 input.css。', tool_calls: [] }
+    }
+  }
+  const env = environment(() => { throw Error('Unexpected online provider') }, { '@langchain/ollama': { ChatOllama: FakeOllama } })
+  assert.match(await env.run({ provider: 'ollama' }), /已修改并回读/)
+  assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /400px/)
+})

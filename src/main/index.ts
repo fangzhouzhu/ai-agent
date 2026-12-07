@@ -1025,7 +1025,7 @@ ipcMain.handle(
       const hasSelectedKbs =
         Array.isArray(effectiveKbIds) && effectiveKbIds.length > 0;
       const useKbRag = hasSelectedKbs;
-      const useRag = !hasInputImages && (useFileRag || useKbRag);
+      const useRag = !currentProjectRoot() && !hasInputImages && (useFileRag || useKbRag);
       const route = resolveRouteDecision(message, {
         suppressToolsForRag: useRag,
         useRag,
@@ -1036,11 +1036,11 @@ ipcMain.handle(
       const {
         matchedSkill,
         skillAttachmentPaths,
-        useSkillAttachments,
         useRealtimeTool,
         useTools,
         useAdvancedModel,
       } = route;
+      const useSkillAttachments = !currentProjectRoot() && route.useSkillAttachments;
 
       const fallbackRoute = resolveRouteDecision(message, {
         suppressToolsForRag: false,
@@ -1051,7 +1051,7 @@ ipcMain.handle(
       const fallbackUseTools = fallbackRoute.useTools;
       const fallbackUseAdvanced = fallbackRoute.useAdvancedModel;
 
-      const effectiveHistory = useRealtimeTool ? [] : history;
+      const effectiveHistory = !currentProjectRoot() && useRealtimeTool ? [] : history;
       const activeAttachments = attachments ?? [];
       const runFallbackChat = async (reason: string) => {
         const fallbackModelInfo = {
@@ -1154,7 +1154,7 @@ ipcMain.handle(
           ? getAgentModel()
           : getChatModel();
 
-      if (!useRag && !useSkillAttachments && isImageGenerationRequest(message)) {
+      if (!currentProjectRoot() && !useRag && !useSkillAttachments && isImageGenerationRequest(message)) {
         if (routeProvider !== "openai-compatible") {
           throw new Error(
             "当前生成图仅支持在线兼容模型，请切换到支持生图的在线模型后重试。",

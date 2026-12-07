@@ -1,4 +1,6 @@
 import { extractMathExpression } from './queryRouting';
+import { currentProjectRoot } from './runtime/projectContext';
+import { chatWithProjectAgent } from './projectAgent';
 import { filterAllowedTools, describeAllowedTools } from './runtime/toolPermissions';
 import { ChatOllama } from "@langchain/ollama";
 import {
@@ -1186,6 +1188,14 @@ export async function chatWithAgent(
     provider: routeOverride?.provider ?? modelConfig.agent.provider,
     model: routeOverride?.model || modelConfig.agent.model,
   };
+
+  if (currentProjectRoot()) {
+    return chatWithProjectAgent({
+      history, message: userMessage, systemPrompt: buildSystemPrompt(skill, { enableTools: true }),
+      provider: route.provider, model: route.model, settings: modelConfig.online,
+      attachments, signal, onToken, onToolCall, onToolResult, confirmTool,
+    });
+  }
 
   if (route.provider === "ollama" && attachments.length > 0) {
     return chatStream(
