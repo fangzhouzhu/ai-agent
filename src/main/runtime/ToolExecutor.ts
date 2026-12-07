@@ -6,6 +6,7 @@ import { runWithSignal } from './async';
 import { withToolSignal } from './toolContext';
 import { assertToolAllowed, requiresToolConfirmation } from './toolPermissions';
 import { prepareFileOperation, validateFileOperation, backupFileOperation, withFileOperationLock } from './fileOperations';
+import { captureCodeBefore, recordCodeChanges } from './codeChanges';
 
 export type ToolApprovalRequest = {
   toolName: string;
@@ -93,7 +94,11 @@ export async function executeTool(
             validateFileOperation(filePlan);
             revisions = backupFileOperation(filePlan, toolName);
           }
-          return withToolSignal(signal, () => tool.invoke(invocationArgs as Record<string, unknown>, { signal }));
+          const before = filePlan ? captureCodeBefore(filePlan) : [];
+          const output = await withToolSignal(signal, () => tool.invoke(invocationArgs as Record<string, unknown>, { signal }));
+          try { recordCodeChanges(before); }
+          catch (error) { return `${String(output)}\n变更预览记录保存失败：${(error as Error).message}。文件操作结果以上述工具返回为准，修改前备份仍可通过文件恢复查看。`; }
+          return output;
         };
         return filePlan ? withFileOperationLock(invoke) : invoke();
       },

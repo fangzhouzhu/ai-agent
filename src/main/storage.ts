@@ -1,3 +1,4 @@
+import type { CodeChange } from '../shared/codeChanges';
 import { app } from "electron";
 import { dirname, join, resolve, relative, isAbsolute } from "path";
 import { randomUUID } from "node:crypto";
@@ -71,6 +72,7 @@ export interface StoredMessage {
   }>;
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
+  fileChanges?: CodeChange[];
   modelInfo?: { model: string; scene: string; skill?: string };
   ragContextId?: string;
   durationMs?: number;

@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { CodeChange, CodeDiff } from '../shared/codeChanges';
+export type { CodeChange, CodeDiff } from '../shared/codeChanges';
 
 export type ChatMessage = {
   role: "user" | "assistant" | "system";
@@ -53,6 +55,7 @@ export type StoredMessage = {
   task?: Task;
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
+  fileChanges?: CodeChange[];
   modelInfo?: ModelRouteInfo;
   ragContextId?: string;
   durationMs?: number;
@@ -97,6 +100,7 @@ export type ChatToolResultEvent = {
   conversationId: string;
   toolName: string;
   result: string;
+  fileChanges?: CodeChange[];
 };
 
 export type ChatToolApprovalRequestEvent = {
@@ -431,6 +435,11 @@ export type BackupActionResult = {
 export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
+  changes: {
+    status: (ids: string[]): Promise<CodeChange[]> => ipcRenderer.invoke('changes:status', ids),
+    diff: (id: string): Promise<CodeDiff> => ipcRenderer.invoke('changes:diff', id),
+    undo: (ids: string[]): Promise<CodeChange[] | null> => ipcRenderer.invoke('changes:undo', ids),
+  },
   projects: {
     list: (): Promise<Project[]> => ipcRenderer.invoke('projects:list'),
     pick: (): Promise<Project | null> => ipcRenderer.invoke('projects:pick'),

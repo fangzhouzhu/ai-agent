@@ -50,7 +50,7 @@ import { recordTrace } from "./runtime/trace";
 import { writeAppLog } from "./runtime/logger";
 import { executeTool } from "./runtime/ToolExecutor";
 import { withToolPermissions } from './runtime/toolPermissions';
-import { withProjectRoot, currentProjectRoot } from './runtime/projectContext';
+import { withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
 import { getConversationMeta } from './storage';
 import { getEffectiveAgentProfile } from './runtime/agentAccess';
@@ -950,6 +950,7 @@ ipcMain.handle(
         conversationId: requestConversationId,
         toolName,
         result,
+        fileChanges: [...(currentProjectChanges()?.values() ?? [])],
       });
       publishDiagnostics({
         toolCount,

@@ -2222,7 +2222,7 @@ const App: React.FC = () => {
         )
       })
 
-      const removeToolResult = window.electronAPI.onToolResult(({ conversationId, toolName, result }) => {
+      const removeToolResult = window.electronAPI.onToolResult(({ conversationId, toolName, result, fileChanges }) => {
         if (conversationId !== convId) return
         if (streamingMsgIdRef.current[convId] !== aiMsgId) return
         setConversations((prev) =>
@@ -2232,7 +2232,7 @@ const App: React.FC = () => {
                   ...c,
                   messages: c.messages.map((m) =>
                     m.id === aiMsgId
-                      ? { ...m, toolResults: [...(m.toolResults ?? []), { toolName, result }] }
+                      ? { ...m, toolResults: [...(m.toolResults ?? []), { toolName, result }], fileChanges: fileChanges ?? m.fileChanges }
                       : m
                   ),
                 }
@@ -2510,7 +2510,7 @@ const App: React.FC = () => {
         )
       })
 
-      const removeToolResult = window.electronAPI.onToolResult(({ conversationId, toolName, result }) => {
+      const removeToolResult = window.electronAPI.onToolResult(({ conversationId, toolName, result, fileChanges }) => {
         if (conversationId !== convId) return
         if (streamingMsgIdRef.current[convId] !== aiMsgId) return
         setConversations((prev) =>
@@ -2520,7 +2520,7 @@ const App: React.FC = () => {
                   ...c,
                   messages: c.messages.map((m) =>
                     m.id === aiMsgId
-                      ? { ...m, toolResults: [...(m.toolResults ?? []), { toolName, result }] }
+                      ? { ...m, toolResults: [...(m.toolResults ?? []), { toolName, result }], fileChanges: fileChanges ?? m.fileChanges }
                       : m
                   ),
                 }

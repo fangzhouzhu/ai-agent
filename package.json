@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.renderer.json",
     "test:model-settings": "node scripts/test-model-settings.mjs",
     "test:projects": "node --test scripts/test-projects.mjs",
+    "test:changes": "node --test scripts/test-code-changes.mjs",
     "test:messages": "node --test scripts/test-message-presentation.mjs",
     "test:search": "node --test scripts/test-chat-search.mjs",
     "test:image-routing": "node --test scripts/test-image-routing.mjs",
@@ -43,6 +44,7 @@
     "react-markdown": "^9.0.1",
     "react-syntax-highlighter": "^15.6.1",
     "remark-gfm": "^4.0.0",
+    "typescript": "^5.6.3",
     "uuid": "^11.0.3",
     "zod": "^3.23.8"
   },
@@ -57,7 +59,6 @@
     "electron": "^33.0.0",
     "electron-builder": "^26.9.0",
     "electron-vite": "^2.3.0",
-    "typescript": "^5.6.3",
     "vite": "^5.4.8"
   }
 }

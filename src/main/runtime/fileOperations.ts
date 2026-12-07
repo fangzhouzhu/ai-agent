@@ -5,6 +5,7 @@ import { app } from 'electron';
 import { assertWorkspaceAccess, assertNotWorkspaceRoot, containsPath, type FileAccess } from './workspaces';
 import { isRestorePending } from '../storage';
 import { atomicWriteJsonSync } from './persistence';
+import { isCodeFile, validateCodeEdit } from './codeValidation';
 
 type Access = { path: string; access: FileAccess; tree?: boolean };
 export type FileOperationPlan = { args: Record<string, unknown>; accesses: Access[]; states: string[]; preview: string; mutates: boolean };
@@ -41,7 +42,7 @@ function pathState(item: Access, budget = { count: 0, bytes: 0 }): string {
   return visit(item.path);
 }
 
-export function prepareFileOperation(name: string, input: unknown): FileOperationPlan | null {
+export function prepareFileOperation(name: string, input: unknown, options?: { restoreSnapshot?: boolean }): FileOperationPlan | null {
   const definitions: Record<string, Array<[string, FileAccess, boolean?]>> = {
     read_file: [['filePath', 'read']], read_json: [['filePath', 'read']], read_csv: [['filePath', 'read']],
     file_exists: [['targetPath', 'read']], path_stat: [['targetPath', 'read']],
@@ -83,13 +84,19 @@ export function prepareFileOperation(name: string, input: unknown): FileOperatio
   let preview = accesses.map(item => `${item.access === 'read' ? '读取' : item.access === 'delete' ? '删除（移入回收站）' : fs.existsSync(item.path) ? '修改（执行前备份文件）' : '创建'}：${item.path}`).join('\n');
   if (['write_file', 'append_file', 'write_json', 'replace_in_file', 'replace_regex_in_file', 'insert_into_file'].includes(name)) {
     const target = accesses[0].path;
-    if (!fs.existsSync(target) || (fs.statSync(target).isFile() && fs.statSync(target).size <= 100_000)) {
+    if (!fs.existsSync(target) || (fs.statSync(target).isFile() && fs.statSync(target).size <= 1_000_000)) {
       const before = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
       let after = before;
       if (name === 'write_file') after = String(args.content);
       if (name === 'append_file') after += String(args.content);
       if (name === 'write_json') after = JSON.stringify(args.data, null, args.pretty === false ? 0 : 2);
-      if (name === 'replace_in_file') after = args.replaceAll ? before.split(String(args.searchText)).join(String(args.replaceText)) : before.replace(String(args.searchText), String(args.replaceText));
+      if (name === 'replace_in_file') {
+        const search = String(args.searchText);
+        if (!search) throw new Error('替换文本不能为空。');
+        const matches = before.split(search).length - 1;
+        if (!args.replaceAll && matches > 1) throw new Error(`替换内容匹配 ${matches} 处，请提供包含上下文的唯一匹配文本，不能只用组件名等短词定位。`);
+        after = args.replaceAll ? before.split(search).join(String(args.replaceText)) : before.replace(search, String(args.replaceText));
+      }
       if (name === 'replace_regex_in_file') after = before.replace(new RegExp(String(args.pattern), String(args.flags || '')), String(args.replaceText));
       if (name === 'insert_into_file') {
         const lines = before.split(/\r?\n/);
@@ -97,9 +104,13 @@ export function prepareFileOperation(name: string, input: unknown): FileOperatio
         lines.splice(args.position === 'before' ? index : index + 1, 0, String(args.text));
         after = lines.join('\n');
       }
+      // Explicit snapshot restoration may restore a pre-existing syntax error.
+      // This option is never accepted from model tool arguments.
+      if (!options?.restoreSnapshot) validateCodeEdit(target, before, after);
       const excerpt = (value: string) => value.length > 1600 ? value.slice(0, 1600) + '\n…（预览已截断）' : value || '（空内容）';
       preview += `\n\n修改前：\n${excerpt(before)}\n\n修改后：\n${excerpt(after)}`;
-    } else preview += '\n文件较大，不展示完整内容；执行前会保留原文件备份。';
+    } else if (isCodeFile(target)) throw new Error('代码文件超过 1 MiB，请缩小编辑范围。');
+    else preview += '\n文件较大，不展示完整内容；执行前会保留原文件备份。';
   }
   return { args, accesses, states, preview, mutates: accesses.some(item => item.access !== 'read') };
 }

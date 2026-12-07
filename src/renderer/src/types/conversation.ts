@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
-import type { DocumentAttachment, ImageAttachment, Task } from "../../../preload/index";
+import type { DocumentAttachment, ImageAttachment, Task, CodeChange } from "../../../preload/index";
 
 export interface MessageModelInfo {
   model: string;
@@ -27,6 +27,7 @@ export interface Message {
   task?: Task;
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
+  fileChanges?: CodeChange[];
   modelInfo?: MessageModelInfo;
   ragContextId?: string;
   durationMs?: number;
@@ -95,6 +96,7 @@ export function toStoredMessage(m: Message) {
     task: m.task,
     toolCalls: m.toolCalls,
     toolResults: m.toolResults,
+    fileChanges: m.fileChanges,
     modelInfo: m.modelInfo,
     ragContextId: m.ragContextId,
     durationMs: m.durationMs,

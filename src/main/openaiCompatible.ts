@@ -367,7 +367,7 @@ export const OPENAI_COMPATIBLE_TOOLS: CompatibleToolDefinition[] = [
     type: "function",
     function: {
       name: "replace_in_file",
-      description: "替换本地文本文件中的指定内容。",
+      description: "用包含上下文的唯一匹配片段替换本地文件内容；不要仅凭 Input 等组件名定位。多处匹配需明确设置 replaceAll。代码编辑前校验语法。",
       parameters: {
         type: "object",
         properties: {

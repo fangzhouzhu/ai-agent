@@ -681,7 +681,7 @@ export const replaceInFileTool = tool(
   {
     name: "replace_in_file",
     description:
-      "Replace text in a local text file. Protected system paths and files larger than 1 MB are refused.",
+      "Replace a unique contextual text block in a local file. Include surrounding code to locate the intended JSX/CSS rather than an import name. Multiple matches require explicit replaceAll. Protected paths and files larger than 1 MB are refused.",
     schema: z.object({
       filePath: z.string().describe("Path of the file to edit."),
       searchText: z.string().describe("Text to search for."),

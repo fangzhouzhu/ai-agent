@@ -1,0 +1,44 @@
+.card { width: min(100%, 680px); border: 1px solid #e6e8ec; border-radius: 12px; overflow: hidden; background: #fff; color: #000; margin: 6px 0; font-size: 14px; }
+.header { display: flex; align-items: center; gap: 10px; padding: 12px; background: #f9fafb; border-bottom: 1px solid #eceef1; }
+.icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 9px; background: #f0f2f5; color: #3e5668; }
+.heading { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.heading > span { font-weight: 500; }
+.heading button, .undo, .more { border: 0; background: transparent; color: #000; font: inherit; cursor: pointer; }
+.heading button { align-self: flex-start; font-size: 13px; padding: 0; }
+.undo { font-size: 13px; padding: 5px; white-space: nowrap; border-radius: 5px; }
+.view, .diffHeader button { border: 1px solid #e1e5e9; background: #fff; color: #000; border-radius: 7px; padding: 5px 9px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.undo:hover, .view:hover, .diffHeader button:hover { background: #edf3f8; }
+.card button:disabled { opacity: .45; cursor: default; }
+.files { padding: 3px 6px; }
+.file { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 7px 7px; border: 0; border-radius: 6px; background: transparent; text-align: left; color: #000; font: inherit; font-size: 13px; cursor: pointer; }
+.file:hover { background: #f2f6f9; }
+.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counts { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.counts > :first-child { color: #08783b; }
+.counts > :last-child { color: #b33030; }
+.reverted { font-size: 12px; }
+.more { display: inline-flex; align-items: center; gap: 10px; padding: 7px 13px 11px; font-size: 13px; }
+.more:hover { color: #315d7e; }
+.error { color: #a32f35; font-size: 13px; margin: 10px 12px; overflow-wrap: anywhere; }
+.dialog { width: min(1040px, calc(100vw - 48px)); max-width: none; height: min(720px, calc(100vh - 80px)); max-height: none; margin: auto; padding: 0; border: 1px solid #dfe5eb; border-radius: 12px; background: #fff; color: #000; box-shadow: 0 20px 70px #172b4d33; overflow: hidden; }
+.dialog::backdrop { background: #13233340; backdrop-filter: blur(3px); }
+.dialog[open] { display: flex; flex-direction: column; }
+.dialogHeader { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid #e7ecf0; }
+.dialogHeader button { display: grid; place-items: center; border: 0; background: #f4f6f8; border-radius: 7px; padding: 5px; cursor: pointer; }
+.workspace { display: flex; flex: 1; min-height: 0; }
+.fileNav { width: 250px; flex-shrink: 0; overflow: auto; padding: 10px; border-right: 1px solid #e7ecf0; background: #f8fafc; }
+.fileNav button { display: flex; flex-direction: column; align-items: stretch; gap: 5px; width: 100%; padding: 9px; border: 0; border-radius: 7px; background: transparent; color: #000; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.fileNav button:hover { background: #eef2f5; }
+.fileNav button[aria-current='page'] { background: #e3eef7; }
+.diffPanel { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.diffHeader { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #edf0f3; font-size: 13px; }
+.diff { flex: 1; min-height: 0; overflow: auto; font-size: 13px; line-height: 22px; }
+.diffLine { display: flex; min-width: max-content; }
+.diffLine[data-kind='added'] { background: #e9f7ed; }
+.diffLine[data-kind='removed'] { background: #ffefef; }
+.lineNumber { display: inline-block; width: 3.5em; padding: 0 8px; flex-shrink: 0; text-align: right; color: #526271; font-variant-numeric: tabular-nums; user-select: none; }
+.sign { width: 22px; flex-shrink: 0; text-align: center; user-select: none; }
+.diffLine code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 13px; white-space: pre; padding-right: 15px; }
+.skipped { background: #edf4fa; color: #315d7e; padding: 3px 12px; }
+.notice { font-size: 12px; line-height: 1.7; padding: 9px 14px; margin: 0; border-top: 1px solid #edf0f3; }
+@media (max-width: 680px) { .dialog { width: calc(100vw - 20px); height: calc(100vh - 40px); } .fileNav { width: 150px; } .view { display: none; } .header { padding: 10px; gap: 6px; } }

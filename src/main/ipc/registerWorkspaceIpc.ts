@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listFileRevisions, restoreFileRevision } from '../runtime/fileOperations';
 import { listProjects, openProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
+import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
 
 function assertMainFrame(event: IpcMainInvokeEvent): void {
   if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error('只允许应用主窗口管理工作区授权。');
@@ -16,6 +17,17 @@ function assertMainFrame(event: IpcMainInvokeEvent): void {
 }
 
 export function registerWorkspaceIpcHandlers(): void {
+  ipcMain.handle('changes:status', (event, ids: string[]) => { assertMainFrame(event); return getCodeChanges(ids); });
+  ipcMain.handle('changes:diff', (event, id: string) => { assertMainFrame(event); return readCodeDiff(id); });
+  ipcMain.handle('changes:undo', async (event, ids: string[]) => {
+    assertMainFrame(event);
+    const changes = getCodeChanges(ids).filter(change => !change.reverted);
+    if (!changes.length) return [];
+    const answer = await dialog.showMessageBox({ type: 'warning', title: '撤销代码改动', message: `撤销这 ${changes.length} 个文件的本轮改动？`, detail: changes.map(change => change.relativePath).join('\n') + '\n仅当文件没有后续修改时才会撤销，并保留撤销前备份。新建文件的撤销需要目录删除权限。', buttons: ['取消', '撤销改动'], defaultId: 0, cancelId: 0, noLink: true });
+    if (answer.response !== 1) return null;
+    assertMainFrame(event);
+    return undoCodeChanges(ids);
+  });
   ipcMain.handle('projects:list', event => { assertMainFrame(event); return listProjects(); });
   ipcMain.handle('projects:pick', async event => {
     assertMainFrame(event);

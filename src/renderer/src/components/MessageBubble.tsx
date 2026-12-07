@@ -8,6 +8,7 @@ import type { Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
+import CodeChangesCard from './CodeChangesCard'
 import { pairToolRuns, cleanScene, toolRunState, toolTarget, readResultContent } from '../messagePresentation'
 
 interface Props {
@@ -1252,6 +1253,7 @@ const MessageBubble: React.FC<Props> = ({
           </details> : <div className={styles.promotedToolCard}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
         )}
 
+        {!isUser && (message.fileChanges?.length ?? 0) > 0 && <CodeChangesCard changes={message.fileChanges!} disabled={Boolean(message.isStreaming || readOnly)} />}
         {!isUser && !message.task && !message.isStreaming && (message.toolCalls?.length ?? 0) > 0 && (
           <ToolProcessPanel toolCalls={message.toolCalls ?? []} toolResults={message.toolResults ?? []} isStreaming={false} />
         )}
