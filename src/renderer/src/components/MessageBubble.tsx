@@ -8,7 +8,7 @@ import type { Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
-import { pairToolRuns, cleanScene } from '../messagePresentation'
+import { pairToolRuns, cleanScene, toolRunState, toolTarget } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -34,6 +34,17 @@ const TOOL_META: Record<string, { icon: string; label: string }> = {
   list_directory: { icon: '📁', label: '目录列表' },
   delete_file: { icon: '🗑️', label: '删除文件' },
   search_files: { icon: '🧭', label: '搜索文件' },
+  search_file_content: { icon: '🔎', label: '搜索内容' },
+  replace_in_file: { icon: '✍️', label: '修改文件' },
+  replace_regex_in_file: { icon: '✍️', label: '正则替换' },
+  append_file: { icon: '✍️', label: '追加内容' },
+  insert_into_file: { icon: '✍️', label: '插入内容' },
+  read_json: { icon: '📄', label: '读取 JSON' },
+  write_json: { icon: '✍️', label: '写入 JSON' },
+  read_csv: { icon: '📄', label: '读取 CSV' },
+  create_directory: { icon: '📁', label: '创建目录' },
+  path_stat: { icon: '📄', label: '文件信息' },
+  file_exists: { icon: '📄', label: '检查路径' },
 }
 
 type DetailItem = { label: string; value: string }
@@ -121,22 +132,7 @@ function parseDetailLines(text: string): DetailItem[] {
 
 function renderInputPreview(input: unknown) {
   if (input == null) return null
-
-  if (typeof input === 'object' && !Array.isArray(input)) {
-    const entries = Object.entries(input as Record<string, unknown>)
-    return (
-      <div className={styles.toolChips}>
-        {entries.map(([key, value]) => (
-          <span key={key} className={styles.toolChip}>
-            <span className={styles.toolChipLabel}>{key}</span>
-            <span>{String(value)}</span>
-          </span>
-        ))}
-      </div>
-    )
-  }
-
-  return <code>{JSON.stringify(input, null, 2)}</code>
+  return <pre className={styles.toolInputBlock}>{JSON.stringify(input, null, 2)}</pre>
 }
 
 async function handleOpenLocalPath(filePath: string): Promise<void> {
@@ -759,17 +755,21 @@ function getPromotedToolResult(
 
 const ToolCallBadge: React.FC<{ toolName: string; input: unknown; result?: string; isStreaming: boolean }> = ({ toolName, input, result, isStreaming }) => {
   const meta = TOOL_META[toolName] ?? { label: toolName }
+  const state = toolRunState(result, isStreaming)
+  const target = toolTarget(input)
+  const outcome = { returned: '已返回', pending: '执行中', missing: '未返回', failed: '失败', cancelled: '已取消' }[state]
   return (
     <details className={styles.toolCall}>
-      <summary className={styles.toolHeader}>
-        <span className={styles.toolStatusDot} data-pending={result === undefined && isStreaming} />
+      <summary className={styles.toolHeader} aria-label={`${meta.label}${target ? ` ${target}` : ''}，${outcome}`}>
+        <span className={styles.toolStatusDot} data-state={state} />
         <span className={styles.toolName}>{meta.label}</span>
-        <span className={styles.toolOutcome}>{result !== undefined ? '已返回' : isStreaming ? '执行中' : '未返回结果'}</span>
+        <span className={styles.toolTarget} title={target}>{target}</span>
+        <span className={styles.toolOutcome} data-state={state}>{state === 'returned' ? '' : outcome}</span>
       </summary>
       <div className={styles.toolDetailBody}>
         <div className={styles.toolRawName}>{toolName}</div>
         {input !== undefined && <div className={styles.toolDetail}><span className={styles.toolLabel}>输入</span>{renderInputPreview(input)}</div>}
-        {result !== undefined && <div className={styles.toolDetail}><span className={styles.toolLabel}>结果</span>{renderResultPreview(toolName, result)}</div>}
+        {result !== undefined && <div className={styles.toolDetail}><span className={styles.toolLabel}>结果 · {outcome}</span><div className={styles.toolResultViewport}>{renderResultPreview(toolName, result)}</div></div>}
       </div>
     </details>
   )
@@ -781,7 +781,12 @@ const ToolProcessPanel: React.FC<{
   isStreaming: boolean
 }> = ({ toolCalls, toolResults, isStreaming }) => {
   const [expanded, setExpanded] = React.useState(false)
+  const [showAll, setShowAll] = React.useState(false)
+  const detailsId = React.useId()
   const runs = pairToolRuns(toolCalls, toolResults)
+  const failedCount = runs.filter(run => toolRunState(run.result, isStreaming) === 'failed').length
+  const startIndex = !showAll && isStreaming ? Math.max(0, runs.length - 6) : 0
+  const visibleRuns = showAll ? runs : runs.slice(startIndex, startIndex + 6)
   const pending = runs.find(run => run.result === undefined)
   const label = isStreaming
     ? pending ? `正在${TOOL_META[pending.toolName]?.label ?? '执行工具'}` : '正在整理回复'
@@ -789,15 +794,19 @@ const ToolProcessPanel: React.FC<{
 
   return (
     <div className={styles.processPanel}>
-      <button type="button" className={styles.processHeader} onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-label={expanded ? '收起工具记录' : '展开工具记录'}>
+      <button type="button" className={styles.processHeader} onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined} aria-label={expanded ? '收起工具记录' : '展开工具记录'}>
         <span className={styles.processTitleWrap}>
           <span className={styles.processIcon}><AppIcon name="tasks" size={14} /></span>
           <span className={styles.processTitle}>{label}</span>
           <span className={styles.processCount}>{runs.length} 次调用</span>
+          {failedCount > 0 && <span className={styles.processFailure}>{failedCount} 项失败</span>}
         </span>
         <span className={styles.processToggle} data-expanded={expanded} aria-hidden="true">›</span>
       </button>
-      {expanded && <div className={styles.processDetails}>{runs.map((run, index) => <ToolCallBadge key={`${run.toolName}-${index}`} {...run} isStreaming={isStreaming} />)}</div>}
+      {expanded && <div id={detailsId} className={styles.processDetails}>
+        {visibleRuns.map((run, index) => <ToolCallBadge key={`${run.toolName}-${startIndex + index}`} {...run} isStreaming={isStreaming} />)}
+        {runs.length > 6 && <button type="button" className={styles.moreToolRuns} onClick={() => setShowAll(value => !value)}>{showAll ? '收起多余记录' : `查看其余 ${runs.length - 6} 条记录`}</button>}
+      </div>}
     </div>
   )
 }

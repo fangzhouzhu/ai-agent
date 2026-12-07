@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const { pairToolRuns, cleanScene } = createTsLoader()('src/renderer/src/messagePresentation.ts')
+const { pairToolRuns, cleanScene, toolRunState, toolTarget } = createTsLoader()('src/renderer/src/messagePresentation.ts')
 
 test('tool records contain one entry per actual call and pair results by name', () => {
   const calls = [
@@ -33,4 +33,21 @@ test('a missing tool result does not borrow a different tool output', () => {
 test('diagnostic timings are separated from scene names including historical labels', () => {
   assert.equal(cleanScene('Agent/工具 · 路由 3 ms · 首字 8786 ms'), 'Agent/工具')
   assert.equal(cleanScene('知识库增强'), '知识库增强')
+})
+
+test('compact tool states distinguish failures, cancellation and missing results from returned content', () => {
+  assert.equal(toolRunState('读取文件失败: ENOENT', false), 'failed')
+  assert.equal(toolRunState('工具执行失败：未授权', false), 'failed')
+  assert.equal(toolRunState('已取消写入文件', false), 'cancelled')
+  assert.equal(toolRunState(undefined, true), 'pending')
+  assert.equal(toolRunState(undefined, false), 'missing')
+  assert.equal(toolRunState('文件读取成功：\n这是失败示例：error: timeout', false), 'returned')
+  assert.equal(toolRunState('在项目中未找到匹配内容。', false), 'returned')
+})
+
+test('compact summaries show paths and search terms without exposing file bodies', () => {
+  assert.equal(toolTarget({ filePath: 'src/input.tsx', content: 'very long source' }), 'src/input.tsx')
+  assert.equal(toolTarget({ dirPath: '.', keyword: 'defaultWindow' }), 'defaultWindow · .')
+  assert.equal(toolTarget({ content: 'very long source' }), '')
+  assert.equal(toolTarget(null), '')
 })

@@ -413,15 +413,18 @@
 }
 
 .processPanel { width: min(100%, 680px); }
-.processHeader { display: inline-flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 5px 0; color: #000000; cursor: pointer; }
-.processHeader:hover { color: #000000; }
-.processTitleWrap { display: inline-flex; align-items: center; gap: 6px; }
+.processHeader { display: inline-flex; align-items: center; max-width: 100%; gap: 8px; border: 0; border-radius: 6px; background: transparent; padding: 4px 0; color: #000; cursor: pointer; min-height: 26px; }
+.processHeader:hover { background: #f5f7f9; }
+.processTitleWrap { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .processIcon { display: inline-flex; }
-.processTitle { font-size: 12px; font-weight: 500; }
-.processCount { font-size: 12px; color: #000000; }
+.processTitle { font-size: 13px; font-weight: 400; }
+.processCount { font-size: 13px; color: #000; }
+.processFailure { font-size: 13px; color: #a32f35; }
 .processToggle { font-size: 17px; line-height: 1; transform: rotate(90deg); transition: transform .16s; }
 .processToggle[data-expanded='true'] { transform: rotate(-90deg); }
-.processDetails { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 4px; }
+.processDetails { display: flex; flex-direction: column; gap: 1px; padding: 3px 0 3px 14px; margin: 2px 0 4px 6px; border-left: 1px solid #e3e9ee; max-height: 360px; overflow: auto; overscroll-behavior: contain; }
+.moreToolRuns { padding: 6px 8px; align-self: flex-start; border: 0; border-radius: 5px; background: transparent; color: #315d7e; font: inherit; font-size: 13px; cursor: pointer; }
+.moreToolRuns:hover { background: #edf3f8; }
 
 .taskPanel {
   width: min(100%, 650px);
@@ -641,29 +644,26 @@
   background: rgba(238, 238, 238, 0.98);
 }
 
-.toolCall { background: #f9f9f9; border: 1px solid #ebebeb; border-radius: 9px; font-size: 12px; color: #000000; }
-.toolHeader { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; padding: 10px 12px; }
+.toolCall { min-width: 0; background: transparent; border: 0; border-radius: 5px; font-size: 13px; color: #000; }
+.toolHeader { display: flex; align-items: center; gap: 8px; min-height: 28px; list-style: none; cursor: pointer; padding: 4px 7px; border-radius: 5px; }
+.toolHeader:hover { background: #f2f5f7; }
 .toolHeader::-webkit-details-marker { display: none; }
-.toolHeader::after { content: '›'; color: #000000; transition: transform .16s; }
+.toolHeader::after { content: '›'; font-size: 16px; line-height: 1; color: #000; transition: transform .16s; }
 .toolCall[open] > .toolHeader::after { transform: rotate(90deg); }
-.toolStatusDot { width: 5px; height: 5px; border-radius: 50%; background: #b4b4b4; }
-.toolStatusDot[data-pending='true'] { background: #969696; }
-.toolName { font-size: 12px; font-weight: 500; color: #000000; }
-.toolOutcome { margin-left: auto; color: #000000; font-size: 12px; }
-.toolRawName { color: #000000; font-size: 12px; font-family: var(--ui-font-family); }
-.toolDetailBody { padding: 0 12px 12px; }
-
-.toolDetail {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.toolLabel {
-  color: #000000;
-  font-size: 12px;
-}
+.toolStatusDot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #7d9586; }
+.toolStatusDot[data-state='pending'] { background: #40769d; }
+.toolStatusDot[data-state='failed'] { background: #b74343; }
+.toolStatusDot[data-state='cancelled'], .toolStatusDot[data-state='missing'] { background: #a18a62; }
+.toolName { flex-shrink: 0; font-size: 13px; font-weight: 400; color: #000; }
+.toolTarget { flex: 1; min-width: 0; direction: rtl; text-align: left; unicode-bidi: plaintext; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #000; font-size: 13px; }
+.toolOutcome { flex-shrink: 0; color: #000; font-size: 12px; }
+.toolOutcome[data-state='failed'] { color: #a32f35; }
+.toolRawName { color: #000; font-size: 12px; font-family: var(--ui-font-family); }
+.toolDetailBody { padding: 5px 8px 10px 20px; }
+.toolDetail { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+.toolLabel { color: #000; font-size: 13px; }
+.toolInputBlock { margin: 0; max-height: 140px; overflow: auto; padding: 8px 10px; background: #f6f8fa; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.6; }
+.toolResultViewport { max-height: 240px; overflow: auto; overscroll-behavior: contain; }
 
 .toolDetail code {
   background: #f1f1f1;

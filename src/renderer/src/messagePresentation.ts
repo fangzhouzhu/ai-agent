@@ -1,5 +1,22 @@
 import type { Message } from './types/conversation'
 
+export function toolRunState(result: string | undefined, streaming: boolean) {
+  if (result === undefined) return streaming ? 'pending' : 'missing'
+  const firstLine = result.trim().split('\n')[0]
+  if (/^(已取消|用户取消|cancelled\b|canceled\b)/i.test(firstLine)) return 'cancelled'
+  if (/^(错误|拒绝|未授权|不允许|禁止|工具参数无效|error\b|failed\b)|^[^:：]{0,32}失败[:：]/i.test(firstLine)) return 'failed'
+  return 'returned'
+}
+
+export function toolTarget(input: unknown): string {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return ''
+  const args = input as Record<string, unknown>
+  const target = args.filePath ?? args.destinationPath ?? args.dirPath ?? args.url ?? args.location ?? args.expression
+  const value = typeof target === 'string' ? target : ''
+  const keyword = typeof args.keyword === 'string' ? args.keyword : ''
+  return keyword ? `${keyword}${value ? ` · ${value}` : ''}` : value
+}
+
 // Results may arrive without an earlier tool returning (abort/error). Pair by
 // tool name and occurrence so another tool's output never appears under a call.
 export function pairToolRuns(calls: NonNullable<Message['toolCalls']>, results: NonNullable<Message['toolResults']>) {
