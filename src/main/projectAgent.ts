@@ -25,6 +25,7 @@ export function isProjectEditRequest(message: string, history: ChatMessage[] = [
 
 const PROJECT_PROMPT = `当前为项目编程会话。用户要求修改、设置、实现或修复功能时，直接操作当前项目代码，不能只复述需求、给教程或输出未写入文件的代码。
 先读取项目目录、AGENTS.md、相关配置及实现文件，找到真实位置后再修改。进入子目录时检查适用的 AGENTS.md；保留用户已有改动。
+文件路径必须来自目录列表或搜索结果，不要猜测文件名、组件目录或扩展名。读取遇到 ENOENT 时根据系统提供的文件搜索结果继续定位；候选不唯一时读取候选确认实现，不得随意选择并覆盖。
 尺寸如 400x、400px、400 像素是界面需求，不能误作算式或调用计算器代替代码修改。代码里的天气、URL、时间等词也不是通用查询指令。
 修改后回读文件核对，说明改动的文件、实际效果和验证范围。没有终端工具时不能声称运行了构建或测试。
 只有文件工具成功执行才能报告已修改；工具失败、权限拒绝或用户取消时明确说明未完成。只读问题只需检查和回答，不强行修改文件。`;
@@ -55,6 +56,9 @@ export async function chatWithProjectAgent(options: {
   const changes: string[] = [];
   let lastFailure = '';
   let cancelled = false;
+  const missingPaths = new Set<string>();
+  const recoveredPaths = new Set<string>();
+  const searchedKeywords = new Set<string>();
   const run = async (name: string, args: Record<string, unknown>): Promise<string> => {
     signal?.throwIfAborted();
     onToolCall(name, args);
@@ -69,7 +73,36 @@ export async function chatWithProjectAgent(options: {
     onToolResult(name, result);
     if (/^(已取消|用户取消)/.test(result)) cancelled = true;
     if (/失败|拒绝|未授权|禁止|不存在|未找到|已取消/.test(result.split('\n')[0])) lastFailure = result.split('\n')[0];
+    if (['read_file', 'read_json', 'read_csv', 'path_stat', 'list_directory'].includes(name) && /\bENOENT\b|no such file|文件不存在|路径不存在/i.test(result)) {
+      const target = args.filePath ?? args.dirPath;
+      if (typeof target === 'string') missingPaths.add(target);
+    }
+    if (['read_file', 'read_json', 'read_csv'].includes(name) && /读取成功/.test(result.split('\n')[0]) && /\bENOENT\b|no such file|文件不存在|路径不存在/i.test(lastFailure)) lastFailure = '';
     return result;
+  };
+  const recoverMissingPaths = async () => {
+    if (!names.has('search_files')) return;
+    for (const target of missingPaths) {
+      missingPaths.delete(target);
+      if (recoveredPaths.has(target) || recoveredPaths.size >= 6) continue;
+      recoveredPaths.add(target);
+      const segments = target.replace(/\\/g, '/').split('/').filter(Boolean);
+      const filename = segments.at(-1) ?? '';
+      const stem = filename.replace(/\.[^.]+$/, '');
+      const parent = segments.at(-2) ?? '';
+      const keywords = [...new Set([stem, parent])].filter(value => value.length >= 2 && !/^(src|renderer|components|pages|app|index|main|project)$/i.test(value));
+      let searched = false;
+      for (const keyword of keywords.slice(0, 2)) {
+        if (searchedKeywords.has(keyword.toLowerCase())) continue;
+        searchedKeywords.add(keyword.toLowerCase());
+        const args = { dirPath: '.', keyword };
+        const id = `project_locate_${searchedKeywords.size}`;
+        messages.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: 'search_files', arguments: JSON.stringify(args) } }] });
+        messages.push({ role: 'tool', tool_call_id: id, content: await run('search_files', args) });
+        searched = true;
+      }
+      if (searched) messages.push({ role: 'system', content: `读取路径 ${target} 不存在。上面是对当前项目执行的真实文件搜索结果；继续读取搜索命中的实际路径，不要重复猜测或把文件不存在当作权限不足。找不到时用 list_directory 或 search_file_content 继续定位。` });
+    }
   };
   // Ground every project turn in the actual project, without general-purpose keyword pre-routing.
   const bootstrap: Array<{ name: string; args: Record<string, unknown> }> = [{ name: 'list_directory', args: { dirPath: '.' } }];
@@ -80,6 +113,7 @@ export async function chatWithProjectAgent(options: {
     messages.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
     messages.push({ role: 'tool', tool_call_id: id, content: await run(name, args) });
   }
+  await recoverMissingPaths();
   let corrected = false;
   for (let round = 0; round < 24; round++) {
     signal?.throwIfAborted();
@@ -129,6 +163,7 @@ export async function chatWithProjectAgent(options: {
       messages.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ filePath }) } }] });
       messages.push({ role: 'tool', tool_call_id: id, content: await run('read_file', { filePath }) });
     }
+    await recoverMissingPaths();
     if (cancelled) break;
   }
   const text = changes.length

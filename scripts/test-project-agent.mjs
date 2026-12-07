@@ -64,6 +64,33 @@ test('a model that only repeats the request cannot report successful completion'
   assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /800px/)
 })
 
+test('ENOENT automatically searches actual project filenames and resumes edits on the real path', async () => {
+  let round = 0
+  const env = environment(options => {
+    if (round++ === 0) return call('read_file', { filePath: 'src\\renderer\\componentsHome\\defaultWindow\\default.tsx' })
+    if (round === 2) {
+      assert.ok(options.messages.some(item => item.role === 'tool' && String(item.content).includes('componentsHome') && String(item.content).includes('defaultWindow.tsx')))
+      return call('read_file', { filePath: 'src/renderer/componentsHome/defaultWindow.tsx' })
+    }
+    if (round === 3) return call('replace_in_file', { filePath: 'src/renderer/componentsHome/defaultWindow.tsx', searchText: '800px', replaceText: '400px' })
+    return { content: '已在真实文件中将输入框宽度修改为400px。', toolCalls: [] }
+  })
+  const folder = path.join(env.project, 'src/renderer/componentsHome')
+  fs.mkdirSync(folder, { recursive: true })
+  fs.writeFileSync(path.join(folder, 'defaultWindow.tsx'), 'export const width = "800px";')
+  assert.match(await env.run(), /真实文件/)
+  assert.match(fs.readFileSync(path.join(folder, 'defaultWindow.tsx'), 'utf8'), /400px/)
+  assert.ok(env.events.some(item => item[0] === 'call' && item[1] === 'search_files' && item[2].keyword === 'defaultWindow'))
+})
+
+test('repeated missing paths do not cause unbounded recovery searches or change unrelated files', async () => {
+  let round = 0
+  const env = environment(() => round++ < 3 ? call('read_file', { filePath: 'missing/component.tsx' }) : { content: '无法定位。', toolCalls: [] })
+  assert.match(await env.run(), /未修改项目文件/)
+  assert.equal(env.events.filter(item => item[0] === 'call' && item[1] === 'search_files').length, 2)
+  assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /800px/)
+})
+
 test('chat agent entry point routes project requests into the project loop before keyword pre-calls', async () => {
   const env = environment(() => ({ content: '已修改完成。', toolCalls: [] }))
   const { chatWithAgent } = env.load('src/main/agent.ts')
