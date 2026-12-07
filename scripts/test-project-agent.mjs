@@ -110,6 +110,57 @@ test('persistent truncation reports the actual blocker with bounded retries', as
   assert.equal(env.requests.length, 3)
 })
 
+test('identical failed tool requests stop before another execution and explain missing arguments', async () => {
+  const env = environment(() => call('replace_in_file', { filePath: 'input.css', lineNumber: 1, position: 'before', text: '// width 400px' }))
+  const answer = await env.run()
+  assert.match(answer, /重复提交相同的失败请求/)
+  assert.match(answer, /searchText：缺少必填参数/)
+  assert.match(answer, /replaceText：缺少必填参数/)
+  assert.equal(env.events.filter(item => item[0] === 'call' && item[1] === 'replace_in_file').length, 1)
+  assert.equal(env.requests.length, 2)
+  assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /800px/)
+})
+
+test('corrected arguments can proceed after validation failure', async () => {
+  let round = 0
+  const env = environment(options => {
+    if (round++ === 0) return call('replace_in_file', { filePath: 'input.css', text: 'width: 400px' })
+    if (round === 2) {
+      assert.ok(options.messages.some(item => item.role === 'tool' && String(item.content).includes('searchText：缺少必填参数')))
+      return call('read_file', { filePath: 'input.css' })
+    }
+    if (round === 3) return call('replace_in_file', { filePath: 'input.css', searchText: '800px', replaceText: '400px' })
+    return { content: '已更正参数并修改文件。', toolCalls: [] }
+  })
+  assert.match(await env.run(), /已更正参数/)
+  assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /400px/)
+})
+
+test('changing irrelevant fields cannot cause unbounded retries against one target', async () => {
+  let line = 0
+  const env = environment(() => call('replace_in_file', { filePath: 'input.css', lineNumber: ++line, position: 'before', text: '// width 400px' }))
+  assert.match(await env.run(), /反复失败/)
+  assert.equal(env.requests.length, 3)
+  assert.equal(env.events.filter(item => item[0] === 'call' && item[1] === 'replace_in_file').length, 3)
+})
+
+test('malformed JSON arguments also have bounded retries', async () => {
+  const env = environment(() => ({ content: '', toolCalls: [{ id: 'bad', type: 'function', function: { name: 'replace_in_file', arguments: '{broken' } }] }))
+  assert.match(await env.run(), /反复提交无效工具参数/)
+  assert.equal(env.requests.length, 3)
+})
+
+test('successful creation invalidates stale read failures before automatic readback', async () => {
+  let round = 0
+  const env = environment(() => {
+    if (round++ === 0) return call('read_file', { filePath: 'created.ts' })
+    if (round === 2) return call('write_file', { filePath: 'created.ts', content: 'export const width = 400;\n' })
+    return { content: '已创建并回读文件。', toolCalls: [] }
+  })
+  assert.match(await env.run(), /已创建并回读/)
+  assert.ok(env.events.some(item => item[0] === 'result' && item[1] === 'read_file' && item[2].includes('export const width = 400')))
+})
+
 test('compatible client sends explicit project budget and preserves API finish reason', async () => {
   let body
   const load = createTsLoader({}, { fetch: async (_url, request) => {

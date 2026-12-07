@@ -7,7 +7,7 @@ import { isRestorePending } from '../storage';
 import { atomicWriteJsonSync } from './persistence';
 import { isCodeFile, validateCodeEdit } from './codeValidation';
 
-type Access = { path: string; access: FileAccess; tree?: boolean };
+type Access = { path: string; access: FileAccess; tree?: boolean; search?: boolean };
 export type FileOperationPlan = { args: Record<string, unknown>; accesses: Access[]; states: string[]; preview: string; mutates: boolean };
 export type FileRevision = { id: string; originalPath: string; createdAt: number; toolName: string; size: number; hash: string };
 const backupRoot = () => path.join(app.getPath('userData'), 'ai-agent', 'file-revisions');
@@ -24,17 +24,20 @@ export function withFileOperationLock<T>(work: () => Promise<T>): Promise<T> {
 
 function pathState(item: Access, budget = { count: 0, bytes: 0 }): string {
   assertWorkspaceAccess(item.path, item.access);
-  const visit = (target: string): string => {
+  const visit = (target: string, depth = 0): string => {
     assertWorkspaceAccess(target, item.access);
     let stat: fs.Stats;
     try { stat = fs.lstatSync(target); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing'; throw error; }
-    if (++budget.count > 2000) throw new Error('单次操作超过 2000 个文件或目录，请缩小范围。');
+    if (++budget.count > (item.search ? 10000 : 2000)) throw new Error(`单次操作超过 ${item.search ? 10000 : 2000} 个文件或目录，请缩小范围。`);
     if (stat.isDirectory()) {
       if (!item.tree) return `dir:${stat.dev}:${stat.ino}:${stat.mtimeMs}`;
-      return createHash('sha256').update(fs.readdirSync(target).sort().map(name => `${name}:${visit(path.join(target, name))}`).join('\n')).digest('hex');
+      if (item.search && depth > 8) return 'search-depth-limit';
+      const entries = fs.readdirSync(target, { withFileTypes: true }).filter(entry => !item.search || !entry.isDirectory() || (!entry.name.startsWith('.') && entry.name !== 'node_modules')).sort((a, b) => a.name.localeCompare(b.name));
+      return createHash('sha256').update(entries.map(entry => `${entry.name}:${visit(path.join(target, entry.name), depth + 1)}`).join('\n')).digest('hex');
     }
     if (!stat.isFile()) throw new Error('只允许操作普通文件和目录。');
+    if (item.search) return `file:${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
     budget.bytes += stat.size;
     if (budget.bytes > MAX_BYTES) throw new Error('单次文件操作超过 50 MiB，请缩小范围。');
     return `${stat.dev}:${stat.ino}:${createHash('sha256').update(fs.readFileSync(target)).digest('hex')}`;
@@ -46,6 +49,8 @@ export function prepareFileOperation(name: string, input: unknown, options?: { r
   const definitions: Record<string, Array<[string, FileAccess, boolean?]>> = {
     read_file: [['filePath', 'read']], read_json: [['filePath', 'read']], read_csv: [['filePath', 'read']],
     file_exists: [['targetPath', 'read']], path_stat: [['targetPath', 'read']],
+    // Searches enforce workspace access per visited path themselves. Do not
+    // hash the entire project (including node_modules) merely to read names.
     list_directory: [['dirPath', 'read']], search_files: [['dirPath', 'read', true]], search_file_content: [['dirPath', 'read', true]],
     write_file: [['filePath', 'write']], append_file: [['filePath', 'write']], write_json: [['filePath', 'write']],
     insert_into_file: [['filePath', 'write']], replace_in_file: [['filePath', 'write']], replace_regex_in_file: [['filePath', 'write']],
@@ -70,7 +75,7 @@ export function prepareFileOperation(name: string, input: unknown, options?: { r
     if (typeof args[key] !== 'string') throw new Error(`缺少有效文件路径：${key}`);
     const normalized = assertWorkspaceAccess(args[key] as string, access);
     args[key] = normalized;
-    return { path: normalized, access, tree };
+    return { path: normalized, access, tree, search: name === 'search_files' || name === 'search_file_content' };
   });
   if (['copy_directory', 'move_directory', 'make_zip'].includes(name)) {
     if (containsPath(accesses[0].path, accesses[1].path) || containsPath(accesses[1].path, accesses[0].path)) throw new Error('源路径与目标路径不能相同或互相包含。');

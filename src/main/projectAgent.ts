@@ -27,6 +27,7 @@ const PROJECT_PROMPT = `当前为项目编程会话。用户要求修改、设�
 先读取项目目录、AGENTS.md、相关配置及实现文件，找到真实位置后再修改。进入子目录时检查适用的 AGENTS.md；保留用户已有改动。
 文件路径必须来自目录列表或搜索结果，不要猜测文件名、组件目录或扩展名。读取遇到 ENOENT 时根据系统提供的文件搜索结果继续定位；候选不唯一时读取候选确认实现，不得随意选择并覆盖。
 编辑 UI 时先定位实际 JSX 元素、CSS 选择器或窗口配置；import 中的组件名不是渲染节点，不能在导入声明里添加属性。replace_in_file 应提供包含上下文的唯一匹配片段，不能仅用 Input 等组件名替换。
+replace_in_file 的必填参数是 filePath、searchText、replaceText。lineNumber、position、text 属于 insert_into_file，不能传给替换工具；仅添加“设置宽度”的注释不算实现界面需求。参数错误时修正参数，不要原样重试。
 尺寸如 400x、400px、400 像素是界面需求，不能误作算式或调用计算器代替代码修改。代码里的天气、URL、时间等词也不是通用查询指令。
 修改后回读文件核对，说明改动的文件、实际效果和验证范围。没有终端工具时不能声称运行了构建或测试。
 只有文件工具成功执行才能报告已修改；工具失败、权限拒绝或用户取消时明确说明未完成。只读问题只需检查和回答，不强行修改文件。`;
@@ -57,23 +58,54 @@ export async function chatWithProjectAgent(options: {
   const changes: string[] = [];
   let lastFailure = '';
   let cancelled = false;
+  let stoppedForFailures = '';
+  let failureCount = 0;
+  const failedCalls = new Map<string, string>();
+  const failedTargets = new Map<string, number>();
   const missingPaths = new Set<string>();
   const recoveredPaths = new Set<string>();
   const searchedKeywords = new Set<string>();
   const run = async (name: string, args: Record<string, unknown>): Promise<string> => {
     signal?.throwIfAborted();
+    if (stoppedForFailures) return `已停止工具执行：${stoppedForFailures}`;
+    const normalizedPath = (value: string) => process.platform === 'win32' ? path.resolve(root, value).toLowerCase() : path.resolve(root, value);
+    const signature = `${name}:${JSON.stringify(Object.fromEntries(Object.keys(args).sort().map(key => [key, ['filePath', 'dirPath', 'targetPath'].includes(key) && typeof args[key] === 'string' ? normalizedPath(args[key] as string) : args[key]])))}`;
+    const target = args.filePath ?? args.dirPath ?? args.targetPath;
+    const targetKey = `${name}:${typeof target === 'string' ? normalizedPath(target) : ''}`;
+    const previousFailure = failedCalls.get(signature);
+    if (previousFailure) {
+      stoppedForFailures = `模型重复提交相同的失败请求，已拦截并停止重试。${previousFailure}`;
+      return `已拦截重复失败请求：${previousFailure}。请勿原样重试。`;
+    }
     onToolCall(name, args);
     let result: string;
+    let failed = false;
     try {
       if (!names.has(name)) throw new Error(`当前项目任务不可使用工具：${name}。请使用项目文件工具完成需求。`);
       result = (await executeTool(name, args, { signal, confirm: options.confirmTool })).result;
     } catch (error) {
       signal?.throwIfAborted();
       result = `工具执行失败：${(error as Error).message}`;
+      failed = true;
     }
     onToolResult(name, result);
     if (/^(已取消|用户取消)/.test(result)) cancelled = true;
-    if (/失败|拒绝|未授权|禁止|不存在|未找到|已取消/.test(result.split('\n')[0])) lastFailure = result.split('\n')[0];
+    const firstLine = result.split('\n')[0];
+    failed ||= /^(错误|拒绝|未授权|不允许|禁止|error\b|failed\b)|^[^:：]{0,32}失败[:：]|^文件中未找到/.test(firstLine);
+    if (failed) {
+      lastFailure = firstLine;
+      failedCalls.set(signature, firstLine);
+      failureCount++;
+      const attempts = (failedTargets.get(targetKey) ?? 0) + 1;
+      failedTargets.set(targetKey, attempts);
+      if (attempts >= 3 || failureCount >= 6) stoppedForFailures = `工具请求反复失败，已停止本轮执行，避免继续无效重试。${firstLine}`;
+    } else if (!cancelled) {
+      failedTargets.delete(targetKey);
+      // A successful filesystem mutation can make an earlier missing path or
+      // failed match valid. New work must not be blocked by stale failures.
+      if (EDIT_TOOLS.has(name) && /成功/.test(firstLine)) { failedCalls.clear(); failedTargets.clear(); }
+    }
+    if (cancelled) lastFailure = firstLine;
     if (['read_file', 'read_json', 'read_csv', 'path_stat', 'list_directory'].includes(name) && /\bENOENT\b|no such file|文件不存在|路径不存在/i.test(result)) {
       const target = args.filePath ?? args.dirPath;
       if (typeof target === 'string') missingPaths.add(target);
@@ -162,7 +194,16 @@ export async function chatWithProjectAgent(options: {
           changes.push(typeof target === 'string' ? target : call.function.name);
           if (typeof args.filePath === 'string' && call.function.name !== 'delete_file' && names.has('read_file')) readback.push(args.filePath);
         }
-      } catch (error) { signal?.throwIfAborted(); result = `工具参数无效：${(error as Error).message}`; }
+      } catch (error) {
+        signal?.throwIfAborted();
+        result = `工具参数无效：${(error as Error).message}`;
+        lastFailure = result;
+        failureCount++;
+        const key = `${call.function.name}:invalid-json`;
+        const attempts = (failedTargets.get(key) ?? 0) + 1;
+        failedTargets.set(key, attempts);
+        if (attempts >= 3 || failureCount >= 6) stoppedForFailures = `模型反复提交无效工具参数，已停止本轮执行。${result}`;
+      }
       messages.push({ role: 'tool', tool_call_id: call.id, content: result });
     }
     for (const [index, filePath] of [...new Set(readback)].entries()) {
@@ -171,11 +212,11 @@ export async function chatWithProjectAgent(options: {
       messages.push({ role: 'tool', tool_call_id: id, content: await run('read_file', { filePath }) });
     }
     await recoverMissingPaths();
-    if (cancelled) break;
+    if (cancelled || stoppedForFailures) break;
   }
   const text = changes.length
-    ? `本轮已执行部分文件修改：${[...new Set(changes)].join('、')}，但任务尚未完整完成。${lastFailure || (stoppedForLength ? '模型输出仍达到长度上限。' : '已达到工具执行轮数上限。')} 尚未运行构建或测试。`
-    : `本轮未修改项目文件。${lastFailure || (stoppedForLength ? '模型输出达到长度上限，未生成完整的文件编辑操作。' : '模型在读取阶段停止，未调用有效的写入或替换工具；任务尚未完成。')} 请使用具备可靠文件工具调用能力的模型重试，或补充具体修改位置。`;
+    ? `本轮已执行部分文件修改：${[...new Set(changes)].join('、')}，但任务尚未完整完成。${stoppedForFailures || lastFailure || (stoppedForLength ? '模型输出仍达到长度上限。' : '已达到工具执行轮数上限。')} 尚未运行构建或测试。`
+    : `本轮未修改项目文件。${stoppedForFailures || lastFailure || (stoppedForLength ? '模型输出达到长度上限，未生成完整的文件编辑操作。' : '模型在读取阶段停止，未调用有效的写入或替换工具；任务尚未完成。')} 请使用具备可靠文件工具调用能力的模型重试，或补充具体修改位置。`;
   onToken(text);
   return text;
 }

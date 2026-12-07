@@ -55,7 +55,15 @@ export async function executeTool(
     }
     // Bind approval to a validated private copy, rather than mutable model args.
     const snapshot = JSON.parse(JSON.stringify(args ?? {}));
-    const validatedArgs = tool.schema && 'parse' in tool.schema && typeof tool.schema.parse === 'function' ? tool.schema.parse(snapshot) : snapshot;
+    let validatedArgs;
+    try {
+      validatedArgs = tool.schema && 'parse' in tool.schema && typeof tool.schema.parse === 'function' ? tool.schema.parse(snapshot) : snapshot;
+    } catch (error) {
+      const issues = (error as { issues?: Array<{ path: (string | number)[]; message: string; received?: string; expected?: string }> }).issues;
+      if (!Array.isArray(issues)) throw error;
+      const detail = issues.map(issue => `${issue.path.join('.') || '参数'}：${issue.received === 'undefined' ? `缺少必填参数${issue.expected ? `（${issue.expected}）` : ''}` : issue.message}`).join('；');
+      throw new Error(`工具 ${toolName} 参数校验失败：${detail}。请按当前工具定义补齐参数，不要混用其他工具的字段。`);
+    }
     const filePlan = prepareFileOperation(toolName, validatedArgs);
     const invocationArgs = filePlan?.args ?? validatedArgs;
     const changesExisting = filePlan?.accesses.some((item, index) => item.access !== 'read' && filePlan.states[index] !== 'missing');
