@@ -1,5 +1,12 @@
 import type { Message } from './types/conversation'
 
+export function readResultContent(result: string): string {
+  // File tools use both Chinese and ASCII punctuation. Only unwrap the outer
+  // success envelope; preserve source indentation and any inner code fences.
+  const match = result.match(/^(?:文件读取成功\s*[（(]\d+\s*行[）)]|JSON 读取成功|CSV 读取成功)[：:]\s*```[^\r\n]*\r?\n([\s\S]*?)\r?\n```\s*$/)
+  return match ? match[1] : result
+}
+
 export function toolRunState(result: string | undefined, streaming: boolean) {
   if (result === undefined) return streaming ? 'pending' : 'missing'
   const firstLine = result.trim().split('\n')[0]

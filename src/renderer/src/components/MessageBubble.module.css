@@ -664,6 +664,7 @@
 .toolLabel { color: #000; font-size: 13px; }
 .toolInputBlock { margin: 0; max-height: 140px; overflow: auto; padding: 8px 10px; background: #f6f8fa; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; line-height: 1.6; }
 .toolResultViewport { max-height: 240px; overflow: auto; overscroll-behavior: contain; }
+.readResultText { margin: 0; padding: 8px 10px; border: 0; border-radius: 6px; background: #f6f8fa; color: #000; font: inherit; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .toolDetail code {
   background: #f1f1f1;

@@ -8,7 +8,7 @@ import type { Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
-import { pairToolRuns, cleanScene, toolRunState, toolTarget } from '../messagePresentation'
+import { pairToolRuns, cleanScene, toolRunState, toolTarget, readResultContent } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -576,6 +576,9 @@ function formatLatency(durationMs?: number): string {
 }
 
 function renderResultPreview(toolName: string, result: string) {
+  if (['read_file', 'read_json', 'read_csv'].includes(toolName)) {
+    return <pre className={styles.readResultText}>{readResultContent(result)}</pre>
+  }
   const trimmed = result.trim()
   const detailItems = parseDetailLines(trimmed)
 
@@ -616,22 +619,6 @@ function renderResultPreview(toolName: string, result: string) {
         <div className={styles.fileActionCard}>
           <div className={styles.fileActionTitle}>计算结果</div>
           <div className={styles.fileActionPath}>{matched[1]} = {matched[2]}</div>
-        </div>
-      )
-    }
-  }
-
-  if (toolName === 'read_file') {
-    const matched = trimmed.match(/^文件读取成功\s*\((\d+)\s*行\):\s*```([\s\S]*?)```$/)
-    if (matched) {
-      const [, lineCount, content] = matched
-      return (
-        <div className={styles.filePreviewCard}>
-          <div className={styles.filePreviewHeader}>
-            <span>已读取文件内容</span>
-            <span>{lineCount} 行</span>
-          </div>
-          <pre className={styles.fileContentPreview}>{content.trim()}</pre>
         </div>
       )
     }
@@ -723,19 +710,6 @@ function renderResultPreview(toolName: string, result: string) {
         <div className={styles.weatherMetrics}>
           {summaryItems.map((item, index) => <div key={`${item.label}-${index}`}><span>{item.label}</span><strong>{item.value}</strong></div>)}
         </div>
-      </div>
-    )
-  }
-
-  if (detailItems.length >= 2) {
-    return (
-      <div className={styles.toolResultGrid}>
-        {detailItems.map((item, index) => (
-          <div key={`${item.label}-${index}`} className={styles.toolResultRow}>
-            <span className={styles.toolResultKey}>{item.label}</span>
-            <span className={styles.toolResultValue}>{item.value}</span>
-          </div>
-        ))}
       </div>
     )
   }

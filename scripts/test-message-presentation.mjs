@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const { pairToolRuns, cleanScene, toolRunState, toolTarget } = createTsLoader()('src/renderer/src/messagePresentation.ts')
+const { pairToolRuns, cleanScene, toolRunState, toolTarget, readResultContent } = createTsLoader()('src/renderer/src/messagePresentation.ts')
 
 test('tool records contain one entry per actual call and pair results by name', () => {
   const calls = [
@@ -50,4 +50,14 @@ test('compact summaries show paths and search terms without exposing file bodies
   assert.equal(toolTarget({ dirPath: '.', keyword: 'defaultWindow' }), 'defaultWindow · .')
   assert.equal(toolTarget({ content: 'very long source' }), '')
   assert.equal(toolTarget(null), '')
+})
+
+test('read previews preserve source text and unwrap both real and historical result punctuation', () => {
+  const source = '  ipcLog: (message: string) => void;\n  on: (channel: string) => void;\nconst example = `\n```\n`;'
+  for (const header of ['文件读取成功（5 行）：', '文件读取成功(5 行):']) {
+    assert.equal(readResultContent(`${header}\n\`\`\`\n${source}\n\`\`\``), source)
+  }
+  assert.equal(readResultContent('JSON 读取成功：\n```json\n{ "a": 1 }\n```'), '{ "a": 1 }')
+  assert.equal(readResultContent('读取文件失败: ENOENT'), '读取文件失败: ENOENT')
+  assert.equal(readResultContent('key: value\nother: value'), 'key: value\nother: value')
 })
