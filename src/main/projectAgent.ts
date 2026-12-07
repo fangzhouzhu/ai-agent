@@ -114,10 +114,12 @@ export async function chatWithProjectAgent(options: {
     messages.push({ role: 'tool', tool_call_id: id, content: await run(name, args) });
   }
   await recoverMissingPaths();
-  let corrected = false;
+  let correctionCount = 0;
+  let generationBudget = 4096;
+  let stoppedForLength = false;
   for (let round = 0; round < 24; round++) {
     signal?.throwIfAborted();
-    let response: { content: string; toolCalls: CompatibleToolCall[] };
+    let response: { content: string; toolCalls: CompatibleToolCall[]; finishReason?: string };
     if (bound) {
       const nativeMessages = messages.map(item => {
         if (item.role === 'system') return new SystemMessage(item.content as string);
@@ -128,14 +130,18 @@ export async function chatWithProjectAgent(options: {
       const result = await bound.invoke(nativeMessages, { signal });
       response = { content: typeof result.content === 'string' ? result.content : '', toolCalls: (result.tool_calls ?? []).map((call, index) => ({ id: call.id || `project_${round}_${index}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } })) };
     } else {
-      response = await invokeOpenAICompatibleChat({ settings: options.settings, model: options.model, messages, tools: compatibleTools, signal });
+      response = await invokeOpenAICompatibleChat({ settings: options.settings, model: options.model, messages, tools: compatibleTools, maxTokens: generationBudget, signal });
     }
     signal?.throwIfAborted();
+    stoppedForLength = response.finishReason === 'length';
     if (!response.toolCalls.length) {
-      if (editing && !changes.length) {
-        if (corrected) break;
-        corrected = true;
-        messages.push({ role: 'assistant', content: response.content || '' }, { role: 'user', content: '尚未执行任何成功的项目文件修改。请读取相关实现并使用文件编辑工具落实需求；不能用复述、计算或示例代替修改。如果不需要修改或被权限阻止，请提供读取到的证据和原因。' });
+      if ((editing && !changes.length) || stoppedForLength) {
+        if (correctionCount >= 2) break;
+        correctionCount++;
+        if (stoppedForLength) generationBudget = 8192;
+        messages.push({ role: 'assistant', content: response.content || '' }, { role: 'user', content: stoppedForLength
+          ? '上一轮输出达到长度上限，尚未完整完成任务。请继续执行，缩短说明；编辑时优先用 replace_in_file 进行小范围替换，避免输出整个文件。不要重做已经成功的修改。'
+          : '当前只完成了读取，尚未执行任何成功的项目文件修改。这不是任务完成状态。请根据已读取的代码，使用 search_file_content 定位目标组件及其样式，读取相关实现，再用 replace_in_file 落实需求。每次只做一个小步骤；不能用复述、计算或示例代替修改。如果确实无法继续，请说明具体原因。' });
         continue;
       }
       const text = response.content?.trim() || (changes.length ? `已执行文件修改：${changes.join('、')}。请检查修改结果；尚未运行构建或测试。` : '已检查项目，模型未提供回答。');
@@ -167,8 +173,8 @@ export async function chatWithProjectAgent(options: {
     if (cancelled) break;
   }
   const text = changes.length
-    ? `本轮已执行部分文件修改：${[...new Set(changes)].join('、')}，但任务尚未完整完成。${lastFailure || '已达到工具执行轮数上限。'} 尚未运行构建或测试。`
-    : `本轮未修改项目文件。${lastFailure || '模型未执行有效的文件修改，任务尚未完成。'} 请重试，或补充需要调整的界面位置。`;
+    ? `本轮已执行部分文件修改：${[...new Set(changes)].join('、')}，但任务尚未完整完成。${lastFailure || (stoppedForLength ? '模型输出仍达到长度上限。' : '已达到工具执行轮数上限。')} 尚未运行构建或测试。`
+    : `本轮未修改项目文件。${lastFailure || (stoppedForLength ? '模型输出达到长度上限，未生成完整的文件编辑操作。' : '模型在读取阶段停止，未调用有效的写入或替换工具；任务尚未完成。')} 请使用具备可靠文件工具调用能力的模型重试，或补充具体修改位置。`;
   onToken(text);
   return text;
 }

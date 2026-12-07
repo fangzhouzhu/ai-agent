@@ -60,7 +60,7 @@ test('a model that only repeats the request cannot report successful completion'
   const answer = await env.run()
   assert.match(answer, /本轮未修改项目文件/)
   assert.doesNotMatch(answer, /已修改完成/)
-  assert.equal(env.requests.length, 2)
+  assert.equal(env.requests.length, 3)
   assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /800px/)
 })
 
@@ -91,6 +91,37 @@ test('repeated missing paths do not cause unbounded recovery searches or change 
   assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /800px/)
 })
 
+test('truncated project output gets a larger budget and resumes real edits instead of reporting completion', async () => {
+  let round = 0
+  const env = environment(options => {
+    if (round++ === 0) { assert.equal(options.maxTokens, 4096); return { content: '', toolCalls: [], finishReason: 'length' } }
+    assert.equal(options.maxTokens, 8192)
+    if (round === 2) return call('read_file', { filePath: 'input.css' })
+    if (round === 3) return call('replace_in_file', { filePath: 'input.css', searchText: '800px', replaceText: '400px' })
+    return { content: '已修改并回读 input.css。', toolCalls: [], finishReason: 'stop' }
+  })
+  assert.match(await env.run(), /已修改并回读/)
+  assert.match(fs.readFileSync(path.join(env.project, 'input.css'), 'utf8'), /400px/)
+})
+
+test('persistent truncation reports the actual blocker with bounded retries', async () => {
+  const env = environment(() => ({ content: '', toolCalls: [], finishReason: 'length' }))
+  assert.match(await env.run(), /输出达到长度上限/)
+  assert.equal(env.requests.length, 3)
+})
+
+test('compatible client sends explicit project budget and preserves API finish reason', async () => {
+  let body
+  const load = createTsLoader({}, { fetch: async (_url, request) => {
+    body = JSON.parse(request.body)
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: '' } }] }), { status: 200 })
+  } })
+  const client = load('src/main/openaiCompatible.ts')
+  const result = await client.invokeOpenAICompatibleChat({ settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' }, model: 'mock', messages: [{ role: 'user', content: '编辑文件' }], maxTokens: 8192 })
+  assert.equal(body.max_tokens, 8192)
+  assert.equal(result.finishReason, 'length')
+})
+
 test('chat agent entry point routes project requests into the project loop before keyword pre-calls', async () => {
   const env = environment(() => ({ content: '已修改完成。', toolCalls: [] }))
   const { chatWithAgent } = env.load('src/main/agent.ts')
@@ -101,7 +132,7 @@ test('chat agent entry point routes project requests into the project loop befor
   ))
   assert.match(answer, /未修改项目文件/)
   assert.equal(env.events.some(item => item[0] === 'call' && item[1] === 'get_weather_current'), false)
-  assert.equal(env.requests.length, 2)
+  assert.equal(env.requests.length, 3)
 })
 
 test('unrelated calculator calls are rejected and cannot substitute for project modifications', async () => {

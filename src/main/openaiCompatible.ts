@@ -879,8 +879,9 @@ export async function invokeOpenAICompatibleChat(options: {
   model: string;
   messages: CompatibleMessage[];
   tools?: CompatibleToolDefinition[];
+  maxTokens?: number;
   signal?: AbortSignal;
-}): Promise<{ content: string; toolCalls: CompatibleToolCall[] }> {
+}): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string }> {
   const { settings, model, messages, tools, signal } = options;
   const resolved = ensureOnlineSettings(settings, model);
   const hasTools = Boolean(tools && tools.length > 0);
@@ -895,7 +896,9 @@ export async function invokeOpenAICompatibleChat(options: {
   const providerHint = getProviderHint(settings);
   const isZhipu =
     providerHint.includes("智谱") || providerHint.includes("bigmodel");
-  const maxTokens = hasTools ? (isZhipu ? 1024 : 1400) : isZhipu ? 1200 : 1800;
+  const defaultMaxTokens = hasTools ? (isZhipu ? 1024 : 1400) : isZhipu ? 1200 : 1800;
+  const maxTokens = options.maxTokens === undefined || !Number.isFinite(options.maxTokens)
+    ? defaultMaxTokens : Math.max(512, Math.min(16384, Math.floor(options.maxTokens)));
 
   const response = await fetch(`${resolved.baseUrl}/chat/completions`, {
     method: "POST",
@@ -925,6 +928,7 @@ export async function invokeOpenAICompatibleChat(options: {
 
   const data = (await response.json()) as {
     choices?: Array<{
+      finish_reason?: string;
       message?: {
         content?: string | null;
         tool_calls?: CompatibleToolCall[];
@@ -939,6 +943,7 @@ export async function invokeOpenAICompatibleChat(options: {
 
   return {
     content: parsed.sanitizedContent,
+    finishReason: data.choices?.[0]?.finish_reason,
     toolCalls:
       message?.tool_calls && message.tool_calls.length > 0
         ? message.tool_calls
