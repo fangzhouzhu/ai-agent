@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import styles from './KnowledgeBase.module.css'
+import AppIcon from './AppIcon'
 import { useAppDialog } from './AppDialogProvider'
 
 type KnowledgeBase = {
@@ -219,11 +220,13 @@ const KnowledgeBasePanel: React.FC<Props> = ({
         <div className={styles.leftHeader}>
           <span className={styles.leftTitle}>知识库</span>
           <button
+            type="button"
             className={styles.addKbBtn}
             onClick={() => setIsAddingKb(true)}
             title="新建知识库"
+            aria-label="新建知识库"
           >
-            +
+            <AppIcon name="plus" size={18} />
           </button>
         </div>
 
