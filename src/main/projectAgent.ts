@@ -24,7 +24,7 @@ export function isProjectEditRequest(message: string, history: ChatMessage[] = [
 }
 
 const SCRIPT_PROMPT = `你在当前代码项目中执行编程任务。使用普通文本对话生成 Node.js 脚本，不使用 Function Calling 或工具调用 JSON。
-每次需要读取、搜索或修改文件时，只输出一个语言标注为 javascript 的完整 Markdown 代码块，代码块闭合后系统会预览确认、执行，并把真实输出作为下一条消息交还给你。每轮只输出一个脚本，不要提前声称执行成功。任务确实完成后才输出简洁中文总结，不再输出脚本。
+每次需要读取、搜索或修改文件时，只输出一个语言标注为 javascript 的完整 Markdown 代码块，代码块闭合后系统会执行，并把真实输出作为下一条消息交还给你。已信任且具有写入授权的项目会自动执行，无需重复确认。每轮只输出一个脚本，不要提前声称执行成功。任务确实完成后才输出简洁中文总结，不再输出脚本。
 脚本可使用 require('fs')、require('fs/promises') 和 require('path')；也支持 import 与顶层 await。可用同步或 promises 文件方法：readFile、writeFile、appendFile、readdir、stat、mkdir、unlink、rename、copyFile，同步方法名加 Sync；existsSync 可用。只支持 UTF-8 文本，readFileSync(path,'utf8') 返回字符串；readdirSync(dir,{withFileTypes:true}) 返回有 isDirectory/isFile 方法的条目。
 console.log 输出供你查看，最多保留约64KiB；不要输出整个大型文件，先搜索并显示相关行与上下文。单个文件限1MiB。递归搜索跳过 .git、node_modules、dist、out、build 和隐藏目录；不要猜测不存在的路径。
 process.cwd() 是当前项目根目录。文件读写通过受控接口执行，保留目录授权、修改前备份、JS/TS语法检查和改动卡片；不支持 shell、child_process、外部命令或第三方模块，不能声称运行过构建或测试。

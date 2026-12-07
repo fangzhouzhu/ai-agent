@@ -140,7 +140,7 @@ const CustomSelect: React.FC<Props> = ({
           }
         }}
         disabled={disabled}
-        title={title}
+        title={title ?? selectedOption?.label}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
       >
@@ -164,6 +164,7 @@ const CustomSelect: React.FC<Props> = ({
                 type="button"
                 role="option"
                 aria-selected={isSelected}
+                title={option.label}
                 disabled={option.disabled}
                 className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? `${styles.optionSelected} ${optionSelectedClassName ?? ''}` : ''}`.trim()}
                 onMouseDown={(event) => event.preventDefault()}

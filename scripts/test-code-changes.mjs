@@ -25,6 +25,19 @@ function environment() {
   return { project, data, load, grant, access, context, changes, executor, run, edit }
 }
 
+test('trusted project file edits skip approval and keep backups; revoking write access takes effect', async () => {
+  const env = environment(), file = path.join(env.project, 'trusted.ts')
+  fs.writeFileSync(file, 'export const value = 1;\n')
+  await env.run(async () => {
+    await env.executor.executeTool('replace_in_file', { filePath: 'trusted.ts', searchText: '= 1', replaceText: '= 2' })
+    assert.equal(env.context.currentProjectChanges().size, 1)
+    assert.ok(env.load('src/main/runtime/fileOperations.ts').listFileRevisions().length > 0)
+    env.access.updateWorkspace(env.grant.id, { allowWrite: false, allowDelete: false })
+    await assert.rejects(env.executor.executeTool('write_file', { filePath: 'trusted.ts', content: 'export const value = 3;' }), /未授权写入/)
+  })
+  assert.match(fs.readFileSync(file, 'utf8'), /= 2/)
+})
+
 test('rejects ambiguous component-name replacements and invalid import edits before approval or disk writes', async () => {
   const env = environment(), target = path.join(env.project, 'component.tsx')
   const original = "import { Input } from 'antd';\nexport const view = <Input />;\n"

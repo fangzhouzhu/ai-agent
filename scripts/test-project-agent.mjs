@@ -43,8 +43,7 @@ test('project conversations generate plain text scripts without function calling
   assert.match(await env.run(), /已将输入框/)
   assert.match(fs.readFileSync(path.join(env.project, 'input.tsx'), 'utf8'), /width: 400/)
   assert.equal(env.events.filter(item => item[0] === 'call').every(item => item[1] === 'run_project_script'), true)
-  assert.equal(env.approvals.length, 1)
-  assert.match(env.approvals[0].preview, /readFileSync/)
+  assert.equal(env.approvals.length, 0)
   assert.equal(JSON.parse(env.events.find(item => item[0] === 'result')[2]).status, 'completed')
 })
 
@@ -65,9 +64,22 @@ test('script runner preserves code validation, backups, file changes and project
   assert.ok(env.load('src/main/runtime/fileOperations.ts').listFileRevisions().length > 0)
 })
 
+test('trusted projects execute repeated scripts without a confirmation callback', async () => {
+  const env = environment()
+  assert.equal((await env.execute('console.log("read")', { confirm: undefined })).status, 'completed')
+  assert.equal((await env.execute(editScript, { confirm: async () => { throw new Error('unexpected confirmation') } })).status, 'completed')
+  assert.equal(env.approvals.length, 0)
+  assert.match(fs.readFileSync(path.join(env.project, 'input.tsx'), 'utf8'), /width: 400/)
+})
+
 test('cancelling approval, read-only requests and timeouts do not permit writes', async () => {
   const env = environment(), file = path.join(env.project, 'input.tsx')
+  const access = env.load('src/main/runtime/workspaces.ts')
+  const grant = access.listWorkspaces().find(item => item.root === env.project)
+  access.updateWorkspace(grant.id, { allowWrite: false, allowDelete: false })
   assert.equal((await env.execute(editScript, { confirm: async () => false })).status, 'cancelled')
+  await assert.rejects(env.execute(editScript, { confirm: undefined }), /需要预览确认/)
+  access.updateWorkspace(grant.id, { allowWrite: true, allowDelete: false })
   const readOnly = await env.execute(editScript, { readOnly: true })
   assert.equal(readOnly.status, 'failed'); assert.match(readOnly.error, /只读分析/)
   const timedOut = await env.execute('while(true) {}', { timeoutMs: 100 })
@@ -94,7 +106,7 @@ test('promises, imports, directory entries and Unicode output work in real Node 
 test('identical failed scripts stop, and answer-only output cannot claim completed changes', async () => {
   const env = environment(() => code(`require('fs').readFileSync('missing.ts','utf8')`))
   assert.match(await env.run(), /重复生成相同的失败脚本/)
-  assert.equal(env.approvals.length, 1)
+  assert.equal(env.approvals.length, 0)
   const noEdit = environment(() => ({ content: '已修改完成。', toolCalls: [] }))
   assert.match(await noEdit.run(), /尚未产生项目文件改动/)
   assert.equal(noEdit.requests.length, 3)

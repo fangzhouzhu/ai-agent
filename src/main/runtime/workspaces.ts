@@ -129,6 +129,19 @@ export function assertNotWorkspaceRoot(target: string): void {
   if (listWorkspaces().some(grant => path.relative(canonicalPath(grant.root), canonicalPath(target)) === '')) throw new Error('不能移动、删除或覆盖工作区根目录。');
 }
 
+// Opening a project grants persistent write access. Recheck that grant for
+// every operation so revoking access also ends automatic project approval.
+export function hasTrustedProjectAccess(): boolean {
+  const root = currentProjectRoot();
+  if (!root) return false;
+  try {
+    assertWorkspaceAccess(root, 'write');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function describeWorkspaces(): string {
   const projectRoot = currentProjectRoot();
   if (projectRoot) return `当前代码项目：${projectRoot}\n文件工具仅允许访问此项目；相对路径以此目录为基准。先检查现有代码再修改，遵循项目中的 AGENTS.md，完成后说明修改和验证结果。`;

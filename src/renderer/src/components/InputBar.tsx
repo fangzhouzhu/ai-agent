@@ -50,11 +50,6 @@ type SkillConfig = {
   enabled: boolean
 }
 
-type AgentOption = {
-  id: string
-  name: string
-}
-
 type InputContextMenuState = {
   x: number
   y: number
@@ -83,10 +78,6 @@ interface Props {
   localModels: string[]
   onlineModelCandidates: string[]
   skills: SkillConfig[]
-  agents: AgentOption[]
-  selectedAgentId: string
-  canSelectAgent: boolean
-  onSelectAgent: (agentId: string) => void | Promise<void>
   onUpdateRoute: (routeKey: RouteKey, patch: Partial<RouteModelConfig>) => void | Promise<void>
   onApplyOnlineProfile: (profileId: string) => void | Promise<void>
 }
@@ -239,10 +230,6 @@ const InputBar: React.FC<Props> = ({
   localModels,
   onlineModelCandidates,
   skills,
-  agents,
-  selectedAgentId,
-  canSelectAgent,
-  onSelectAgent,
   onUpdateRoute,
   onApplyOnlineProfile,
 }) => {
@@ -254,10 +241,48 @@ const InputBar: React.FC<Props> = ({
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0)
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
+  const addMenuRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const inputStageRef = useRef<HTMLDivElement>(null)
   const suggestionDropdownRef = useRef<HTMLDivElement>(null)
   const isBusy = isLoading || isRagProcessing
+
+  useEffect(() => {
+    if (isBusy) setIsAddMenuOpen(false)
+  }, [isBusy])
+
+  useEffect(() => {
+    if (!isAddMenuOpen) return
+    addMenuRef.current?.querySelector('button')?.focus()
+
+    const closeOnOutside = (event: PointerEvent | FocusEvent) => {
+      const target = event.target
+      if (target instanceof Node &&
+          !addMenuRef.current?.contains(target) &&
+          !addButtonRef.current?.contains(target)) {
+        setIsAddMenuOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setIsAddMenuOpen(false)
+      addButtonRef.current?.focus()
+    }
+    const closeOnResize = () => setIsAddMenuOpen(false)
+    document.addEventListener('pointerdown', closeOnOutside)
+    document.addEventListener('focusin', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    window.addEventListener('resize', closeOnResize)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside)
+      document.removeEventListener('focusin', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+      window.removeEventListener('resize', closeOnResize)
+    }
+  }, [isAddMenuOpen])
   const unifiedRoute = modelConfig.chat
   const activeOnlineProfile =
     modelConfig.onlineProfiles.find((item) => item.id === modelConfig.activeOnlineProfileId) ?? null
@@ -616,6 +641,25 @@ const InputBar: React.FC<Props> = ({
   return (
     <div className={styles.container}>
       <div className={styles.inner}>
+        {isAddMenuOpen && (
+          <div ref={addMenuRef} id="composer-add-menu" className={styles.addMenu} role="menu" aria-label="添加">
+            <div className={styles.addMenuHeading}>添加</div>
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.addMenuItem}
+              disabled={isBusy}
+              onClick={() => {
+                setIsAddMenuOpen(false)
+                addButtonRef.current?.focus()
+                void onPickFiles()
+              }}
+            >
+              <AppIcon name="attach" size={17} />
+              <span>文件和文件夹</span>
+            </button>
+          </div>
+        )}
         {(isRagProcessing || (!hideRagFiles && ragFiles.length > 0)) && (
           <div className={styles.fileList}>
             {isRagProcessing && (
@@ -780,51 +824,50 @@ const InputBar: React.FC<Props> = ({
           <div className={styles.composerFooter}>
             <div className={styles.footerControls}>
               <button
+                ref={addButtonRef}
+                type="button"
                 className={styles.uploadBtn}
-                onClick={() => void onPickFiles()}
+                onClick={() => {
+                  setContextMenu(null)
+                  setIsAddMenuOpen((open) => !open)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    setIsAddMenuOpen(true)
+                  }
+                }}
                 disabled={isBusy}
-                title="上传文档用于 RAG 分析"
+                title="添加文件和文件夹"
+                aria-label="添加文件和文件夹"
+                aria-haspopup="menu"
+                aria-expanded={isAddMenuOpen}
+                aria-controls={isAddMenuOpen ? 'composer-add-menu' : undefined}
               >
-                <AppIcon name="attach" size={15} />
-                <span>添加文档</span>
+                <AppIcon name="plus" size={19} />
               </button>
 
-              <CustomSelect
-                rootClassName={styles.agentSelectWrap}
-                triggerClassName={styles.agentSelect}
-                menuClassName={styles.selectMenu}
-                optionClassName={styles.selectOption}
-                optionSelectedClassName={styles.selectOptionSelected}
-                value={selectedAgentId}
-                onChange={(value) => onSelectAgent(value)}
-                disabled={!canSelectAgent}
-                title={canSelectAgent ? '选择当前新对话使用的智能体' : '对话开始后不可再次切换智能体'}
-                options={[
-                  { value: '', label: '通用' },
-                  ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
-                ]}
-              />
 
+            </div>
+
+            <div className={styles.footerActions}>
+              <span className={styles.hint}>Enter 发送，Shift+Enter 换行</span>
               <CustomSelect
                 rootClassName={styles.modelSelectWrap}
                 triggerClassName={styles.modelSelect}
-                menuClassName={styles.selectMenu}
+                menuClassName={`${styles.selectMenu} ${styles.modelMenu}`}
                 optionClassName={styles.selectOption}
                 optionSelectedClassName={styles.selectOptionSelected}
                 value={currentValue}
                 onChange={handleModelChange}
                 disabled={normalizedOptions.length === 0}
-                title="发送消息时所有场景统一生效"
+                title={normalizedOptions.find((option) => option.value === currentValue)?.label}
                 options={
                   normalizedOptions.length === 0
                     ? [{ value: '', label: '未检测到可用模型' }]
                     : normalizedOptions.map((option) => ({ value: option.value, label: option.label }))
                 }
               />
-            </div>
-
-            <div className={styles.footerActions}>
-              <span className={styles.hint}>Enter 发送，Shift+Enter 换行</span>
               {isLoading ? (
                 <button className={styles.stopBtn} onClick={onAbort} title="停止生成">
                   <svg viewBox="0 0 24 24" fill="currentColor">

@@ -7,6 +7,7 @@ import { withToolSignal } from './toolContext';
 import { assertToolAllowed, requiresToolConfirmation } from './toolPermissions';
 import { prepareFileOperation, validateFileOperation, backupFileOperation, withFileOperationLock } from './fileOperations';
 import { captureCodeBefore, recordCodeChanges } from './codeChanges';
+import { hasTrustedProjectAccess } from './workspaces';
 
 export type ToolApprovalRequest = {
   toolName: string;
@@ -69,7 +70,7 @@ export async function executeTool(
     const changesExisting = filePlan?.accesses.some((item, index) => item.access !== 'read' && filePlan.states[index] !== 'missing');
     let confirmed = false;
 
-    if (requiresToolConfirmation(toolName) || changesExisting) {
+    if ((requiresToolConfirmation(toolName) || changesExisting) && !(filePlan && hasTrustedProjectAccess())) {
       if (!options.confirm) throw new Error(`工具 ${policy.displayName || toolName} 需要用户确认，当前执行入口不支持确认。`);
       const approved = await runWithSignal(() => options.confirm!({ toolName, args: JSON.parse(JSON.stringify(invocationArgs)), preview: filePlan?.preview, policy: policy && { ...policy, requiresConfirmation: true } }), { signal: options.signal });
       if (!approved) {
@@ -97,7 +98,7 @@ export async function executeTool(
         const invoke = async () => {
           signal.throwIfAborted();
           assertToolAllowed(toolName);
-          if (requiresToolConfirmation(toolName) && !confirmed) throw new Error('工具确认策略已变化，请重新发起操作。');
+          if (requiresToolConfirmation(toolName) && !confirmed && !(filePlan && hasTrustedProjectAccess())) throw new Error('工具确认策略已变化，请重新发起操作。');
           if (filePlan) {
             validateFileOperation(filePlan);
             revisions = backupFileOperation(filePlan, toolName);

@@ -6,12 +6,6 @@ import styles from './Sidebar.module.css'
 import AppIcon from './AppIcon'
 import { useAppDialog } from './AppDialogProvider'
 
-type AgentSummary = {
-  id: string
-  name: string
-  avatar?: string
-}
-
 interface Props {
   collapsed: boolean
   projects: Project[]
@@ -20,7 +14,6 @@ interface Props {
   onSelectProject: (id: string) => void
   projectError: string
   conversations: Conversation[]
-  agents: AgentSummary[]
   activeId: string | null
   onSelect: (id: string) => void
   onNew: () => void
@@ -28,32 +21,15 @@ interface Props {
   onRename: (id: string, title: string) => void | Promise<void>
   onOpenSettings: () => void
   onSearch: () => void
-  currentView: 'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat'
-  onViewChange: (view: 'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat') => void
+  currentView: 'chat' | 'task' | 'kb' | 'skills' | 'wechat'
+  onViewChange: (view: 'chat' | 'task' | 'kb' | 'skills' | 'wechat') => void
   runningTaskCount: number
-}
-
-function getAgentTextLogo(name: string): string {
-  const trimmed = name.trim()
-  if (!trimmed) return 'AI'
-
-  const alphaNumeric = trimmed.match(/[A-Za-z0-9]+/g)
-  if (alphaNumeric && alphaNumeric.length > 0) {
-    return alphaNumeric
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join('')
-      .toUpperCase()
-  }
-
-  return trimmed.slice(0, 2).toUpperCase()
 }
 
 const Sidebar: React.FC<Props> = ({
   collapsed,
   projects, activeProjectId, onOpenProject, onSelectProject, projectError,
   conversations,
-  agents,
   activeId,
   onSelect,
   onNew,
@@ -101,7 +77,7 @@ const Sidebar: React.FC<Props> = ({
     keepMoreOpen()
     const rect = moreTriggerRef.current?.getBoundingClientRect()
     if (!rect) return
-    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 106)), left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)) })
+    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 150)), left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)) })
     setMoreOpen(true)
   }
   const focusMoreItem = (last = false) => requestAnimationFrame(() => {
@@ -136,7 +112,6 @@ const Sidebar: React.FC<Props> = ({
   }, [onNew])
 
   const sortedConversations = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
-  const agentMap = new Map(agents.map((agent) => [agent.id, agent]))
 
   useEffect(() => {
     if (!menuOpenId) return
@@ -180,24 +155,8 @@ const Sidebar: React.FC<Props> = ({
             {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
           </button>
           <button
-            aria-label="智能体" title="智能体"
-            className={`${styles.navItem} ${currentView === 'agents' ? styles.navItemActive : ''}`}
-            onClick={() => onViewChange('agents')}
-          >
-            <span className={styles.navIcon}><AppIcon name="agent" /></span>
-            <span>智能体</span>
-          </button>
-          <button
-            aria-label="微信 ClawBot" title="微信 ClawBot"
-            className={`${styles.navItem} ${currentView === 'wechat' ? styles.navItemActive : ''}`}
-            onClick={() => onViewChange('wechat')}
-          >
-            <span className={styles.navIcon}><AppIcon name="wechat" /></span>
-            <span>微信 ClawBot</span>
-          </button>
-          <button
             ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
-            className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' ? styles.navItemActive : ''}`}
+            className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' ? styles.navItemActive : ''}`}
             onMouseEnter={openMore} onMouseLeave={closeMoreSoon} onClick={openMore} onBlur={handleMoreBlur}
             onKeyDown={event => {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); focusMoreItem(event.key === 'ArrowUp') }
@@ -219,7 +178,7 @@ const Sidebar: React.FC<Props> = ({
                   items[next]?.focus()
                 }
               }}>
-              {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: 'Skills' }] as const).map(item => (
+              {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: 'Skills' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
                 <button key={item.view} type="button" role="menuitem" aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
                   <AppIcon name={item.icon} size={18} /><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true">✓</span>}
                 </button>
@@ -267,9 +226,6 @@ const Sidebar: React.FC<Props> = ({
               ) : (
                 <div className={styles.list}>
                   {sortedConversations.map((conv) => {
-                    const agent = conv.agentProfileId ? agentMap.get(conv.agentProfileId) : null
-                    const agentLogo = agent ? (agent.avatar?.trim() || getAgentTextLogo(agent.name)) : null
-
                     return (
                       <div
                         key={conv.id}
@@ -285,19 +241,13 @@ const Sidebar: React.FC<Props> = ({
                         }}
                         role="button"
                         tabIndex={0}
-                        title={agent ? `${agent.name} · ${conv.title}` : conv.title}
+                        title={conv.title}
                       >
                         <span
-                          className={`${styles.itemBadge} ${
-                            agent ? styles.itemBadgeAgent : styles.itemBadgeDefault
-                          }`}
+                          className={`${styles.itemBadge} ${styles.itemBadgeDefault}`}
                           aria-hidden="true"
                         >
-                          {agent ? (
-                            <span className={styles.itemBadgeText}>{agentLogo}</span>
-                          ) : (
-                            <AppIcon name="chat" size={17} />
-                          )}
+                          <AppIcon name="chat" size={17} />
                         </span>
                         <span className={styles.itemTitle}>{conv.title}</span>
                         <div className={styles.itemMenuWrap} ref={menuOpenId === conv.id ? menuRef : null}>

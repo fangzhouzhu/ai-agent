@@ -174,37 +174,6 @@ type SkillConfig = {
 
 type AgentMode = 'general' | 'domain' | 'workflow'
 
-function getAgentModeLabel(mode: AgentMode): string {
-  if (mode === 'general') return '通用助手'
-  if (mode === 'workflow') return '流程助手'
-  return '专业助手'
-}
-
-const agentModeDescriptions: Record<
-  AgentMode,
-  {
-    title: string
-    description: string
-    example: string
-  }
-> = {
-  domain: {
-    title: '专业助手',
-    description: '适合固定专业场景，强调身份、知识边界和回答口径。',
-    example: '例如 HR、法务、财务、产品顾问。',
-  },
-  workflow: {
-    title: '流程助手',
-    description: '适合有明确步骤的任务，强调按流程推进、检查和交付结果。',
-    example: '例如面试流程、入职办理、周报生成、数据整理。',
-  },
-  general: {
-    title: '通用助手',
-    description: '适合日常聊天和泛问答，不强绑定某个专业角色或固定流程。',
-    example: '例如日常咨询、灵感发散、普通问答。',
-  },
-}
-
 type AgentProfile = {
   id: string
   name: string
@@ -238,12 +207,6 @@ type AgentProfile = {
   isDefault?: boolean
   createdAt: number
   updatedAt: number
-}
-
-const GENERAL_AGENT_ID = 'general-assistant'
-
-function isLockedAgent(agent: Pick<AgentProfile, 'id' | 'isDefault'>): boolean {
-  return agent.id === GENERAL_AGENT_ID || Boolean(agent.isDefault)
 }
 
 type ApiTestState = {
@@ -560,42 +523,6 @@ function formatSkillKeywords(keywords: string[]): string {
   return keywords.join(', ')
 }
 
-function createEmptyAgent(): AgentProfile {
-  const now = Date.now()
-  return {
-    id: uuidv4(),
-    name: '',
-    description: '',
-    systemPrompt: '',
-    mode: 'domain',
-    knowledge: {
-      defaultKbIds: [],
-      ragOnly: false,
-      minScore: 0.6,
-      topK: 6,
-      fallbackToChat: true,
-      citationRequired: false,
-    },
-    tools: {
-      enabledToolNames: [],
-      allowNetwork: false,
-      allowWrite: false,
-      allowDelete: false,
-      requireConfirmationForRisky: true,
-    },
-    models: {
-      forceAgent: true,
-    },
-    memory: {
-      enableConversationSummary: false,
-      enableUserPreferenceMemory: false,
-    },
-    skills: [],
-    createdAt: now,
-    updatedAt: now,
-  }
-}
-
 function normalizeDraftSkills(skills: SkillConfig[]): SkillConfig[] {
   return skills
     .map((skill) => ({
@@ -626,28 +553,6 @@ const App: React.FC = () => {
   const [modelConfig, setModelConfig] = useState<ModelRouteConfig>(defaultModelConfig)
   const [draftModelConfig, setDraftModelConfig] = useState<ModelRouteConfig>(defaultModelConfig)
   const [agents, setAgents] = useState<AgentProfile[]>([])
-  const [agentEditorDraft, setAgentEditorDraft] = useState<AgentProfile | null>(null)
-  const [agentToolOptions, setAgentToolOptions] = useState<ToolPolicy[]>([])
-  const [agentToolLoadError, setAgentToolLoadError] = useState('')
-  const [showAgentModal, setShowAgentModal] = useState(false)
-  useEffect(() => {
-    if (!showAgentModal) return
-    let active = true
-    setAgentToolLoadError('')
-    window.electronAPI.listToolPolicies().then(policies => {
-      if (active) setAgentToolOptions(policies)
-    }).catch(() => {
-      if (active) setAgentToolLoadError('工具列表加载失败，请关闭后重新打开。已有权限不会被清空。')
-    })
-    return () => { active = false }
-  }, [showAgentModal])
-  const [agentModalMode, setAgentModalMode] = useState<'new' | 'edit'>('new')
-  const [activeAgentMenuId, setActiveAgentMenuId] = useState<string | null>(null)
-  const [agentKbPickerOpen, setAgentKbPickerOpen] = useState(false)
-  const [agentKbSearch, setAgentKbSearch] = useState('')
-  const [agentModeInfoOpen, setAgentModeInfoOpen] = useState(false)
-  const [agentModeInfoPosition, setAgentModeInfoPosition] = useState({ top: 0, left: 0 })
-  const [pendingAgentId, setPendingAgentId] = useState<string | null>(null)
   const [wechatBotConfig, setWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [draftWechatBotConfig, setDraftWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [showModelConfig, setShowModelConfig] = useState(false)
@@ -692,7 +597,7 @@ const App: React.FC = () => {
     message: '',
   })
   const [ragContextId, setRagContextId] = useState(() => uuidv4())
-  const [currentView, setCurrentView] = useState<'chat' | 'task' | 'agents' | 'kb' | 'skills' | 'wechat'>('chat')
+  const [currentView, setCurrentView] = useState<'chat' | 'task' | 'kb' | 'skills' | 'wechat'>('chat')
   const [showSearch, setShowSearch] = useState(false)
   const [searchJump, setSearchJump] = useState<{ messageId: string; requestId: number } | null>(null)
 
@@ -717,9 +622,6 @@ const App: React.FC = () => {
   const tokenQueueRef = useRef<Record<string, string>>({})
   const typingTimerRef = useRef<Record<string, ReturnType<typeof setInterval> | null>>({})
   const skillFormRef = useRef<HTMLFormElement | null>(null)
-  const agentKbPickerRef = useRef<HTMLDivElement | null>(null)
-  const agentModeInfoRef = useRef<HTMLDivElement | null>(null)
-  const agentModeInfoButtonRef = useRef<HTMLButtonElement | null>(null)
   const activeTraceInsight = useMemo(() => buildTraceInsight(activeTraceEvents), [activeTraceEvents])
 
   const refreshModelConfig = useCallback(async (group = 'all', failedOnly = false) => {
@@ -751,7 +653,7 @@ const App: React.FC = () => {
       } },
       { id: 'logs', group: 'diagnostics', label: '日志信息', load: () => window.electronAPI.diagnostics.getLogInfo(), apply: setDiagnosticLogInfo },
       { id: 'agents', group: 'core', label: '智能体', load: () => window.electronAPI.agents.list(), apply: (saved: AgentProfile[]) => {
-        setAgents(saved); setPendingAgentId(current => saved.some(agent => agent.id === current) ? current : null)
+        setAgents(saved)
       } },
       { id: 'knowledge', group: 'core', label: '知识库', load: () => window.electronAPI.kb.list(), apply: setKnowledgeBases },
     ]
@@ -1066,9 +968,6 @@ const App: React.FC = () => {
   const activeProjectId = activeConversation?.projectId ?? (!activeId ? pendingProjectId : null)
   const activeProject = projects.find(project => project.id === activeProjectId) ?? null
   const activeConversationAgent = agents.find((agent) => agent.id === activeConversation?.agentProfileId) ?? null
-  const pendingAgent = agents.find((agent) => agent.id === pendingAgentId) ?? null
-  const selectableAgents = agents.filter((agent) => !isLockedAgent(agent))
-  const currentAgentModeDescription = agentModeDescriptions[agentEditorDraft?.mode ?? 'domain']
   const activeIsLoading = activeId ? loadingConversationIds.includes(activeId) : false
 
   const isConversationLoading = useCallback(
@@ -1089,139 +988,6 @@ const App: React.FC = () => {
     setLoadingConversationIds((prev) => prev.filter((id) => id !== conversationId))
   }, [])
 
-  const cloneAgent = useCallback((agent: AgentProfile): AgentProfile => ({
-    ...agent,
-    knowledge: { ...agent.knowledge, defaultKbIds: [...agent.knowledge.defaultKbIds] },
-    tools: { ...agent.tools, enabledToolNames: [...agent.tools.enabledToolNames] },
-    models: { ...agent.models },
-    memory: { ...agent.memory },
-    skills: [...agent.skills],
-  }), [])
-
-  const toggleDraftKnowledgeBase = useCallback((kbId: string) => {
-    setAgentEditorDraft((prev) => {
-      if (!prev) return prev
-
-      const exists = prev.knowledge.defaultKbIds.includes(kbId)
-      return {
-        ...prev,
-        knowledge: {
-          ...prev.knowledge,
-          defaultKbIds: exists
-            ? prev.knowledge.defaultKbIds.filter((id) => id !== kbId)
-            : [...prev.knowledge.defaultKbIds, kbId],
-        },
-      }
-    })
-  }, [])
-
-  const selectedKnowledgeBases = knowledgeBases.filter((kb) =>
-    agentEditorDraft?.knowledge.defaultKbIds.includes(kb.id)
-  )
-
-  const filteredKnowledgeBases = useMemo(() => {
-    const keyword = agentKbSearch.trim().toLowerCase()
-    if (!keyword) return knowledgeBases
-
-    return knowledgeBases.filter((kb) =>
-      [kb.name, kb.description]
-        .filter(Boolean)
-        .some((value) => value.toLowerCase().includes(keyword))
-    )
-  }, [agentKbSearch, knowledgeBases])
-
-  useEffect(() => {
-    if (!agentKbPickerOpen) return
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!agentKbPickerRef.current?.contains(event.target as Node)) {
-        setAgentKbPickerOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => document.removeEventListener('mousedown', handlePointerDown)
-  }, [agentKbPickerOpen])
-
-  useEffect(() => {
-    if (!agentModeInfoOpen) return
-
-    const updatePosition = () => {
-      const rect = agentModeInfoButtonRef.current?.getBoundingClientRect()
-      if (!rect) return
-      setAgentModeInfoPosition({
-        top: rect.bottom + 10,
-        left: Math.min(rect.left - 8, window.innerWidth - 300),
-      })
-    }
-
-    updatePosition()
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!agentModeInfoRef.current?.contains(event.target as Node)) {
-        setAgentModeInfoOpen(false)
-      }
-    }
-
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('scroll', updatePosition, true)
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => {
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('scroll', updatePosition, true)
-      document.removeEventListener('mousedown', handlePointerDown)
-    }
-  }, [agentModeInfoOpen])
-
-  useEffect(() => {
-    if (!showAgentModal) {
-      setAgentKbPickerOpen(false)
-      setAgentKbSearch('')
-      setAgentModeInfoOpen(false)
-    }
-  }, [showAgentModal])
-
-  const persistAgent = useCallback(async (agent: AgentProfile) => {
-    const saved = await window.electronAPI.agents.save(agent)
-    setAgents((prev) => {
-      const exists = prev.some((item) => item.id === saved.id)
-      const next = exists ? prev.map((item) => item.id === saved.id ? saved : item) : [saved, ...prev]
-      return next.sort((a, b) => b.updatedAt - a.updatedAt)
-    })
-    if (agentEditorDraft?.id === saved.id) {
-      setAgentEditorDraft(cloneAgent(saved))
-    }
-    return saved
-  }, [agentEditorDraft?.id, cloneAgent])
-
-  const handleSelectConversationAgent = useCallback(async (agentId: string) => {
-    const normalizedAgentId = agentId === GENERAL_AGENT_ID ? '' : agentId
-
-    if (activeConversation && activeConversation.messages.length > 0) {
-      return
-    }
-
-    if (!activeConversation) {
-      setPendingAgentId(normalizedAgentId || null)
-      return
-    }
-
-    const updatedConversation: Conversation = {
-      ...activeConversation,
-      agentProfileId: normalizedAgentId || null,
-      updatedAt: Date.now(),
-    }
-    setConversations((prev) => prev.map((item) => item.id === updatedConversation.id ? updatedConversation : item))
-    await window.electronAPI.storage.updateMeta({
-      id: updatedConversation.id,
-      title: updatedConversation.title,
-      agentProfileId: updatedConversation.agentProfileId,
-      projectId: updatedConversation.projectId,
-      createdAt: updatedConversation.createdAt,
-      updatedAt: updatedConversation.updatedAt,
-    })
-  }, [activeConversation])
-
   // 保存单条对话到磁盘
   const persistConversation = useCallback((conv: Conversation) => {
     const meta: ConvMeta = {
@@ -1240,7 +1006,6 @@ const App: React.FC = () => {
 
   // 新建对话
   const handleNew = useCallback(() => {
-    setPendingAgentId(null)
     setPendingProjectId(null)
     setActiveId(null)
     setCurrentView('chat')
@@ -1426,78 +1191,6 @@ const App: React.FC = () => {
     setSkillEditorMode(nextActive ? 'edit' : null)
     setSkillEditorSessionId(uuidv4())
   }, [draftSkills, skillEditorDraft, skillEditorMode])
-
-  const handleAddAgent = useCallback(() => {
-    const nextAgent = createEmptyAgent()
-    setAgentEditorDraft(nextAgent)
-    setAgentModalMode('new')
-    setShowAgentModal(true)
-  }, [])
-
-  const handleSelectAgentDraft = useCallback((agent: AgentProfile) => {
-    if (isLockedAgent(agent)) {
-      return
-    }
-    setAgentEditorDraft(cloneAgent(agent))
-    setAgentModalMode('edit')
-    setShowAgentModal(true)
-  }, [cloneAgent])
-
-  const handleSaveAgent = useCallback(async () => {
-    if (!agentEditorDraft) return
-    if (isLockedAgent(agentEditorDraft)) {
-      window.alert('内置通用智能体不允许修改')
-      return
-    }
-    if (!agentEditorDraft.name.trim()) {
-      window.alert('请先填写智能体名称')
-      return
-    }
-    const saved = await persistAgent({
-      ...agentEditorDraft,
-      name: agentEditorDraft.name.trim(),
-      description: agentEditorDraft.description.trim(),
-      systemPrompt: agentEditorDraft.systemPrompt.trim(),
-    })
-    setAgentEditorDraft(cloneAgent(saved))
-    setShowAgentModal(false)
-  }, [agentEditorDraft, cloneAgent, persistAgent])
-
-  const handleDeleteAgent = useCallback(async (agentId: string) => {
-    const target = agents.find((agent) => agent.id === agentId)
-    if (target && isLockedAgent(target)) {
-      window.alert('内置通用智能体不允许删除')
-      return
-    }
-    const ok = await window.electronAPI.agents.delete(agentId)
-    if (!ok) return
-    setAgents((prev) => prev.filter((agent) => agent.id !== agentId))
-    setConversations((prev) => prev.map((conv) => conv.agentProfileId === agentId ? { ...conv, agentProfileId: null } : conv))
-    if (pendingAgentId === agentId) {
-      setPendingAgentId(null)
-    }
-    setAgentEditorDraft(null)
-    setShowAgentModal(false)
-  }, [agents, pendingAgentId])
-
-  useEffect(() => {
-    if (!activeAgentMenuId) return
-
-    const handlePointerDown = () => {
-      setActiveAgentMenuId(null)
-    }
-
-    window.addEventListener('pointerdown', handlePointerDown)
-    return () => window.removeEventListener('pointerdown', handlePointerDown)
-  }, [activeAgentMenuId])
-
-  const handleStartAgentChat = useCallback((agentId: string) => {
-    setPendingAgentId(agentId === GENERAL_AGENT_ID ? null : agentId)
-    setActiveId(null)
-    setCurrentView('chat')
-    setRagContextId(uuidv4())
-    window.electronAPI.storage.setActive(null)
-  }, [])
 
   const handleOpenModelConfig = useCallback(async (
     initialTab: 'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics' = 'models',
@@ -2362,7 +2055,7 @@ const App: React.FC = () => {
       if (convId && isConversationLoading(convId)) return
       let targetConv = conversations.find((c) => c.id === convId)
       if (!convId) {
-        const conv = { ...createConversation(pendingProjectId ? null : pendingAgent?.id ?? null), projectId: pendingProjectId }
+        const conv = { ...createConversation(null), projectId: pendingProjectId }
         targetConv = conv
         setConversations((prev) => [conv, ...prev])
         setActiveId(conv.id)
@@ -2623,14 +2316,14 @@ const App: React.FC = () => {
           Boolean(
             (targetConv?.agentProfileId
               ? agents.find((agent) => agent.id === targetConv?.agentProfileId)
-              : pendingAgent)?.models.forceAgent
+              : null)?.models.forceAgent
           ),
           documentAttachments.map((file) => file.id),
           userMsg.attachments ?? [],
           buildKnowledgeOptions(
             (targetConv?.agentProfileId
               ? agents.find((agent) => agent.id === targetConv?.agentProfileId)
-              : pendingAgent) ?? null
+              : null) ?? null
           ),
         )
       } catch (error) {
@@ -2640,11 +2333,11 @@ const App: React.FC = () => {
         })
       }
     },
-    [agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingAgent, pendingProjectId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
+    [agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingProjectId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
   )
 
   const selectProject = async (id: string) => {
-    setPendingProjectId(id); setPendingAgentId(null); setActiveId(null); setCurrentView('chat')
+    setPendingProjectId(id); setActiveId(null); setCurrentView('chat')
     setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
   }
   const openProject = async () => {
@@ -2652,7 +2345,7 @@ const App: React.FC = () => {
       const project = await window.electronAPI.projects.pick()
       if (!project) return
       setProjects(await window.electronAPI.projects.list()); setProjectError('')
-      setPendingProjectId(project.id); setPendingAgentId(null); setActiveId(null); setCurrentView('chat')
+      setPendingProjectId(project.id); setActiveId(null); setCurrentView('chat')
       setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
     } catch (e) { setProjectError(String(e)) }
   }
@@ -2671,12 +2364,6 @@ const App: React.FC = () => {
     <>
       {!activeProject && <div className={`${styles.topbar} conversation-header`}>
         <span className={styles.convTitle}>{activeConversation?.title ?? '新对话'}</span>
-        <div className={styles.agentPillRow}>
-          <span className={styles.chatModePill}>
-            {activeConversationAgent && !isLockedAgent(activeConversationAgent) ? getAgentModeLabel(activeConversationAgent.mode) : '通用助手'}
-          </span>
-          {activeConversationAgent && !isLockedAgent(activeConversationAgent) && <span className={styles.agentPill}>{activeConversationAgent.name}</span>}
-        </div>
       </div>}
 
       <ChatArea
@@ -2706,10 +2393,6 @@ const App: React.FC = () => {
         localModels={selectableModels}
         onlineModelCandidates={onlineModelCandidates}
         skills={draftSkills}
-        agents={selectableAgents.map((agent) => ({ id: agent.id, name: agent.name }))}
-        selectedAgentId={activeConversation ? (activeConversation.agentProfileId ?? '') : (pendingAgent?.id ?? '')}
-        canSelectAgent={!activeConversation || (activeConversation.loaded && activeConversation.messages.length === 0)}
-        onSelectAgent={(agentId) => void handleSelectConversationAgent(agentId)}
         onUpdateRoute={handleInlineRouteUpdate}
         onApplyOnlineProfile={handleInlineApplyOnlineProfile}
       />
@@ -2732,7 +2415,6 @@ const App: React.FC = () => {
         onOpenProject={() => void openProject()}
         onSelectProject={id => void selectProject(id)}
         conversations={conversations}
-        agents={agents.map((agent) => ({ id: agent.id, name: agent.name, avatar: agent.avatar }))}
         activeId={activeId}
         onSelect={handleSelect}
         onNew={handleNew}
@@ -2745,99 +2427,7 @@ const App: React.FC = () => {
         runningTaskCount={runningTaskCount}
       />
       <div className={styles.main}>
-        {currentView === 'agents' ? (
-          <div className={styles.agentPage}>
-            <div className={styles.agentPageHeader}>
-              <div>
-                <h2 className={styles.agentPageTitle}>智能体中心</h2>
-                <p className={styles.agentPageHint}>
-                  在这里创建、配置并管理智能体。卡片上的“进入聊天”会以该智能体开始新的对话。
-                </p>
-              </div>
-              <div className={styles.agentPageHeaderActions}>
-                <button className={styles.agentPageHeaderBtn} onClick={() => handleAddAgent()}>
-                  新建智能体
-                </button>
-              </div>
-            </div>
-
-            <div className={styles.agentWorkspace}>
-              <div className={styles.agentCardGrid}>
-                {agents.map((agent) => (
-                  <div
-                    key={agent.id}
-                    className={styles.agentOverviewCard}
-                  >
-                    <div className={styles.agentOverviewTop}>
-                      <span className={styles.agentOverviewAvatar}>{agent.avatar || agent.name.slice(0, 1)}</span>
-                      <div className={styles.agentOverviewTopActions}>
-                        <span className={styles.agentOverviewMode}>{getAgentModeLabel(agent.mode)}</span>
-                        {!isLockedAgent(agent) && (
-                          <div className={styles.agentCardMenuWrap}>
-                            <button
-                              type="button"
-                              className={styles.agentCardMenuBtn}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setActiveAgentMenuId((prev) => prev === agent.id ? null : agent.id)
-                              }}
-                              title="更多操作"
-                              aria-label="更多操作"
-                            >
-                              <span className={styles.agentCardMenuIcon} />
-                            </button>
-                            {activeAgentMenuId === agent.id && (
-                              <div
-                                className={styles.agentCardMenu}
-                                onPointerDown={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  className={styles.agentCardMenuItem}
-                                  onClick={() => {
-                                    setActiveAgentMenuId(null)
-                                    handleSelectAgentDraft(agent)
-                                  }}
-                                >
-                                  编辑
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`${styles.agentCardMenuItem} ${styles.agentCardMenuItemDanger}`}
-                                  onClick={async () => {
-                                    setActiveAgentMenuId(null)
-                                    if (await confirm({ message: `确定删除智能体“${agent.name || '未命名智能体'}”吗？`, tone: 'danger' })) {
-                                      void handleDeleteAgent(agent.id)
-                                    }
-                                  }}
-                                >
-                                  删除
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className={styles.agentOverviewName}>{agent.name}</div>
-                    <div className={styles.agentOverviewDesc}>
-                      {agent.description || '未填写智能体说明'}
-                    </div>
-                    <div className={styles.agentOverviewMeta}>
-                      <span>{agent.knowledge.defaultKbIds.length} 个知识库</span>
-                      <span>{agent.models.forceAgent ? '强 Agent' : '轻聊天'}</span>
-                    </div>
-                    <div className={styles.agentOverviewActions}>
-                      <button className={styles.miniPrimaryBtn} onClick={() => handleStartAgentChat(agent.id)}>
-                        进入聊天
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : currentView === 'kb' ? (
+        {currentView === 'kb' ? (
           <KnowledgeBasePanel activeKbId={activeKbId} onActiveKbIdChange={setActiveKbId} />
         ) : currentView === 'skills' ? (
           <SkillsPanel />
@@ -2849,320 +2439,13 @@ const App: React.FC = () => {
         ) : currentView === 'wechat' ? (
           <WechatBotPanel onOpenSettings={() => void handleOpenModelConfig('wechat')} />
         ) : (
-          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} agentLabel={activeConversationAgent && !isLockedAgent(activeConversationAgent) ? activeConversationAgent.name : '项目编程'} onUpdate={async name => {
+          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} agentLabel="项目编程" onUpdate={async name => {
             const next = await window.electronAPI.projects.update(activeProject.id, name)
             setProjects(next)
             if (name === null) handleNew()
           }}>{chatContent}</ProjectWorkbench> : chatContent
         )}
       </div>
-
-      {showAgentModal && agentEditorDraft && (
-        <div className={styles.modalOverlay}>
-          <div className={styles.agentModal} onMouseDown={(e) => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <div>
-                <h3 className={styles.modalTitle}>{agentModalMode === 'new' ? '新建智能体' : '编辑智能体'}</h3>
-              </div>
-              <button
-                type="button"
-                className={styles.modalClose}
-                onClick={() => setShowAgentModal(false)}
-                aria-label="关闭"
-                title="关闭"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className={styles.agentModalBody}>
-              <div className={styles.fieldGrid}>
-                <label className={styles.fieldItem}>
-                  <span>名称</span>
-                  <input
-                    className={styles.fieldInput}
-                    value={agentEditorDraft.name}
-                    onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, name: e.target.value } : prev)}
-                    placeholder="例如：产品助手 / 法务助手"
-                  />
-                </label>
-                <div className={styles.fieldItem}>
-                  <span className={styles.fieldLabelRow}>
-                    <span>模式</span>
-                    <div className={styles.infoPopoverWrap}>
-                      <button
-                        ref={agentModeInfoButtonRef}
-                        type="button"
-                        className={styles.infoIconBtn}
-                        onClick={() => setAgentModeInfoOpen((prev) => !prev)}
-                        aria-label="查看模式说明"
-                        title="查看模式说明"
-                      >
-                        i
-                      </button>
-                    </div>
-                  </span>
-                  <CustomSelect
-                    rootClassName={styles.fieldSelectWrap}
-                    triggerClassName={styles.fieldSelect}
-                    menuClassName={styles.fieldSelectMenu}
-                    optionClassName={styles.fieldSelectOption}
-                    optionSelectedClassName={styles.fieldSelectOptionSelected}
-                    value={agentEditorDraft.mode}
-                    onChange={(value) => setAgentEditorDraft((prev) => prev ? { ...prev, mode: value as AgentMode } : prev)}
-                    options={[
-                      { value: 'domain', label: '专业助手' },
-                      { value: 'workflow', label: '流程助手' },
-                      { value: 'general', label: '通用助手' },
-                    ]}
-                  />
-                  <div className={styles.fieldHint}>
-                    当前模式：{currentAgentModeDescription.title}。{currentAgentModeDescription.description}
-                    {currentAgentModeDescription.example}
-                  </div>
-                </div>
-              </div>
-
-              {agentModeInfoOpen && (
-                <div
-                  ref={agentModeInfoRef}
-                  className={styles.infoPopover}
-                  style={{
-                    top: `${Math.max(16, agentModeInfoPosition.top)}px`,
-                    left: `${Math.max(16, agentModeInfoPosition.left)}px`,
-                  }}
-                >
-                  <div className={styles.infoPopoverTitle}>模式说明</div>
-                  <div className={styles.infoPopoverText}>
-                    专业助手：面向某个专业角色，回答更稳定、口径更统一。
-                  </div>
-                  <div className={styles.infoPopoverText}>
-                    流程助手：面向一类固定任务，适合拆步骤、按阶段推进。
-                  </div>
-                  <div className={styles.infoPopoverText}>
-                    通用助手：像默认助手一样处理日常问题，适用范围最广。
-                  </div>
-                </div>
-              )}
-
-              <label className={styles.fieldItem}>
-                <span>描述</span>
-                <input
-                  className={styles.fieldInput}
-                  value={agentEditorDraft.description}
-                  onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, description: e.target.value } : prev)}
-                  placeholder="一句话说明这个智能体擅长什么"
-                />
-              </label>
-
-              <label className={styles.fieldItem}>
-                <span>系统提示词</span>
-                <textarea
-                  className={styles.fieldTextarea}
-                  rows={8}
-                  value={agentEditorDraft.systemPrompt}
-                  onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, systemPrompt: e.target.value } : prev)}
-                  placeholder="定义该智能体的角色、边界和回答风格"
-                />
-              </label>
-
-              <div className={styles.fieldGrid}>
-                <label className={styles.fieldItem}>
-                  <span>最小相关度</span>
-                  <input
-                    className={styles.fieldInput}
-                    type="number"
-                    min={0.1}
-                    max={0.9}
-                    step={0.05}
-                    value={agentEditorDraft.knowledge.minScore}
-                    onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, knowledge: { ...prev.knowledge, minScore: Number(e.target.value) || 0.6 } } : prev)}
-                  />
-                </label>
-                <label className={styles.fieldItem}>
-                  <span>Top K</span>
-                  <input
-                    className={styles.fieldInput}
-                    type="number"
-                    min={1}
-                    max={20}
-                    step={1}
-                    value={agentEditorDraft.knowledge.topK}
-                    onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, knowledge: { ...prev.knowledge, topK: Number(e.target.value) || 6 } } : prev)}
-                  />
-                </label>
-              </div>
-
-              <div className={styles.agentToggleGrid}>
-                <label className={styles.toggleRow}>
-                  <input
-                    type="checkbox"
-                    checked={agentEditorDraft.knowledge.ragOnly}
-                    onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, knowledge: { ...prev.knowledge, ragOnly: e.target.checked } } : prev)}
-                  />
-                  <span>仅基于知识库回答</span>
-                </label>
-                <label className={styles.toggleRow}>
-                  <input
-                    type="checkbox"
-                    checked={agentEditorDraft.knowledge.fallbackToChat}
-                    onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, knowledge: { ...prev.knowledge, fallbackToChat: e.target.checked } } : prev)}
-                  />
-                  <span>无命中时回退普通回答</span>
-                </label>
-                <label className={styles.toggleRow}>
-                  <input
-                    type="checkbox"
-                    checked={agentEditorDraft.knowledge.citationRequired}
-                    onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, knowledge: { ...prev.knowledge, citationRequired: e.target.checked } } : prev)}
-                  />
-                  <span>要求引用证据</span>
-                </label>
-                <label className={styles.toggleRow}>
-                  <input
-                    type="checkbox"
-                    checked={agentEditorDraft.models.forceAgent}
-                    onChange={(e) => setAgentEditorDraft((prev) => prev ? { ...prev, models: { ...prev.models, forceAgent: e.target.checked } } : prev)}
-                  />
-                  <span>默认走 Agent 路由</span>
-                </label>
-              </div>
-
-              <div className={styles.fieldItem}>
-                <span>工具权限</span>
-                <div className={styles.fieldHint}>聊天与从该对话创建的后台任务共用这些限制。已有任务在重新运行时读取最新权限。</div>
-                <div className={styles.agentToggleGrid}>
-                  {([
-                    ['allowNetwork', '允许联网工具'],
-                    ['allowWrite', '允许写入和修改文件'],
-                    ['allowDelete', '允许删除文件'],
-                    ['requireConfirmationForRisky', '写入、删除和系统操作前确认'],
-                  ] as const).map(([key, label]) => (
-                    <label className={styles.toggleRow} key={key}>
-                      <input type="checkbox" checked={agentEditorDraft.tools[key]}
-                        onChange={event => setAgentEditorDraft(prev => prev ? { ...prev, tools: { ...prev.tools, [key]: event.target.checked } } : prev)} />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </div>
-                <label className={styles.fieldItem}>
-                  <span>限定可用工具（可多选）</span>
-                  <select multiple className={styles.fieldInput} size={6}
-                    value={agentEditorDraft.tools.enabledToolNames}
-                    disabled={!agentToolOptions.length}
-                    onChange={event => {
-                      const names = Array.from(event.target.selectedOptions, option => option.value)
-                      setAgentEditorDraft(prev => prev ? { ...prev, tools: { ...prev.tools, enabledToolNames: names } } : prev)
-                    }}>
-                    {agentToolOptions.map(policy => <option key={policy.name} value={policy.name}>{policy.displayName}</option>)}
-                    {agentEditorDraft.tools.enabledToolNames.filter(name => !agentToolOptions.some(policy => policy.name === name)).map(name => <option key={name} value={name}>{name}（不可用）</option>)}
-                  </select>
-                </label>
-                <button type="button" className={styles.secondaryBtn}
-                  onClick={() => setAgentEditorDraft(prev => prev ? { ...prev, tools: { ...prev.tools, enabledToolNames: [] } } : prev)}>不限制工具名称</button>
-                <div className={styles.fieldHint}>未选择时允许所有已注册工具，仍受上方联网、写入、删除开关限制。按住 Ctrl / Command 可多选。全局要求确认的工具始终需要确认。联网开关不控制在线模型请求。</div>
-                {agentToolLoadError && <div role="alert">{agentToolLoadError}</div>}
-              </div>
-
-              <div className={styles.agentKbSection}>
-                <div className={styles.agentKbSectionHeader}>
-                  <div>
-                    <div className={styles.modalLabel}>关联知识库</div>
-                    <div className={styles.agentKbSectionHint}>
-                      可为当前智能体选择一个或多个知识库，聊天时会优先使用这里的绑定配置。
-                    </div>
-                  </div>
-                  <span className={styles.agentKbCount}>
-                    已选 {agentEditorDraft.knowledge.defaultKbIds.length} 个
-                  </span>
-                </div>
-
-                {knowledgeBases.length === 0 ? (
-                  <div className={styles.agentKbEmpty}>
-                    <div className={styles.emptyHint}>当前还没有知识库，先创建知识库后再绑定到智能体。</div>
-                    <button
-                      className={styles.miniBtn}
-                      onClick={() => {
-                        setShowAgentModal(false)
-                        setCurrentView('kb')
-                      }}
-                    >
-                      前往知识库
-                    </button>
-                  </div>
-                ) : (
-                  <div className={styles.agentKbPicker} ref={agentKbPickerRef}>
-                    <button
-                      type="button"
-                      className={`${styles.agentKbTrigger} ${agentKbPickerOpen ? styles.agentKbTriggerOpen : ''}`}
-                      onClick={() => setAgentKbPickerOpen((prev) => !prev)}
-                    >
-                      <span className={styles.agentKbTriggerText}>
-                        {selectedKnowledgeBases.length > 0
-                          ? selectedKnowledgeBases.map((kb) => kb.name).join('、')
-                          : '请选择知识库'}
-                      </span>
-                      <span className={styles.agentKbTriggerArrow}>{agentKbPickerOpen ? '▴' : '▾'}</span>
-                    </button>
-
-                    {agentKbPickerOpen && (
-                      <div className={styles.agentKbDropdown}>
-                        <div className={styles.agentKbSearchWrap}>
-                          <input
-                            className={styles.agentKbSearchInput}
-                            value={agentKbSearch}
-                            onChange={(e) => setAgentKbSearch(e.target.value)}
-                            placeholder="搜索知识库名称或描述"
-                          />
-                        </div>
-                        <div className={styles.agentKbDropdownList}>
-                          {filteredKnowledgeBases.length === 0 && (
-                            <div className={styles.agentKbNoResult}>没有匹配的知识库</div>
-                          )}
-                          {filteredKnowledgeBases.map((kb) => {
-                            const selected = agentEditorDraft.knowledge.defaultKbIds.includes(kb.id)
-                            return (
-                              <label key={kb.id} className={styles.agentKbOption}>
-                                <input
-                                  type="checkbox"
-                                  checked={selected}
-                                  onChange={() => toggleDraftKnowledgeBase(kb.id)}
-                                />
-                                <div className={styles.agentKbOptionBody}>
-                                  <div className={styles.agentKbOptionTop}>
-                                    <span className={styles.agentKbOptionName}>{kb.name}</span>
-                                    <span className={styles.agentKbOptionMeta}>
-                                      {kb.docCount} 文档 / {kb.chunkCount} 片段
-                                    </span>
-                                  </div>
-                                  <div className={styles.agentKbOptionDesc}>
-                                    {kb.description || '未填写知识库说明'}
-                                  </div>
-                                </div>
-                              </label>
-                            )
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className={styles.agentModalFooter}>
-              <div className={styles.profileActions} style={{ marginLeft: 'auto' }}>
-                <button className={styles.miniBtn} onClick={() => setShowAgentModal(false)}>
-                  取消
-                </button>
-                <button className={styles.miniPrimaryBtn} onClick={() => void handleSaveAgent()}>
-                  保存智能体
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {showModelConfig && (
         <div

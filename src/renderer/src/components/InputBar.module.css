@@ -1,20 +1,28 @@
 .container { position: relative; z-index: 2; padding: 16px 36px 24px; flex-shrink: 0; }
 .inner { max-width: 860px; margin: 0 auto; border-radius: 18px; border: 1px solid #e4e4e4; background: white; box-shadow: 0 4px 24px #25252507, 0 1px 3px #25252503; overflow: visible; transition: border-color .2s, box-shadow .2s; }
 .inner:focus-within { border-color: #bebebe; box-shadow: 0 4px 24px #5f5f5f0c, 0 0 0 3px #f0f0f0; }
-.uploadBtn, .agentSelect, .modelSelect { height: 30px; border: 1px solid #ebebeb; border-radius: 8px; background: #fafafa; color: #000000; font-size: 12px; font-weight: 500; box-shadow: none; cursor: pointer; }
-.uploadBtn { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
-.uploadBtn:hover:not(:disabled), .agentSelect:hover, .modelSelect:hover { border-color: #d8d8d8; background: #f3f3f3; color: #000000; }
-.agentSelect, .modelSelect { width: 100%; min-width: 0; padding: 0 9px; }
-.agentSelectWrap { width: 86px; min-width: 86px; }
+.uploadBtn, .modelSelect { height: 30px; border: 1px solid #ebebeb; border-radius: 8px; background: #fafafa; color: #000000; font-size: 12px; font-weight: 500; box-shadow: none; cursor: pointer; }
+.uploadBtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; flex-shrink: 0; border: none; border-radius: 50%; background: #f2f2f2; padding: 0; }
+.inner { position: relative; }
+.addMenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 8; padding: 7px; border: 1px solid #e8e8e8; border-radius: 18px; background: #fff; box-shadow: 0 4px 20px #2525250a; max-height: min(320px, 50vh); overflow-y: auto; }
+.addMenuHeading { padding: 3px 6px 7px; color: #999; font-size: 13px; }
+.addMenuItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 6px; border: 0; border-radius: 13px; background: transparent; color: var(--ui-color-body); font-family: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.addMenuItem svg { flex-shrink: 0; color: #858585; }
+.addMenuItem:hover:not(:disabled), .addMenuItem:focus-visible { background: #f2f3f3; outline: none; }
+.uploadBtn:focus-visible { outline: 2px solid #999; outline-offset: 2px; }
+.addMenuItem:disabled { opacity: .65; cursor: default; }
+.uploadBtn:hover:not(:disabled), .modelSelect:hover { border-color: #d8d8d8; background: #f3f3f3; color: #000000; }
+.modelSelect { width: 100%; min-width: 0; padding: 0 9px; }
 .modelSelectWrap { width: 172px; min-width: 125px; }
 .selectMenu { min-width: 180px; }
+.modelMenu { left: auto; right: 0; max-width: calc(100vw - 48px); box-sizing: border-box; }
 .selectOption { font-size: 12px; font-weight: 500; color: #000000; }
 .selectOptionSelected { color: #000000; }
 .modeSwitch { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 8px; background: #f5f5f5; }
 .modeBtn { border: 0; padding: 4px 10px; border-radius: 5px; background: none; color: #000000; font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: none; }
 .modeBtnActive { background: white; color: #000000; box-shadow: 0 1px 3px #2525250a; font-weight: 600; }
 .modeBtn:hover:not(:disabled) { color: #000000; }
-.uploadBtn:disabled, .agentSelect:disabled, .modelSelect:disabled, .modeBtn:disabled { opacity: .65; cursor: default; }
+.uploadBtn:disabled, .modelSelect:disabled, .modeBtn:disabled { opacity: .65; cursor: default; }
 .hint { font-size: 12px; color: #000000; white-space: nowrap; }
 
 .fileList {
@@ -387,19 +395,9 @@
     margin-bottom: 6px;
   }
 
-  .composerFooter {
-    flex-direction: column;
-    align-items: stretch;
-  }
+  .footerActions { gap: 8px; min-width: 0; }
 
-  .footerControls,
-  .footerActions {
-    width: 100%;
-  }
-
-  .footerActions {
-    justify-content: space-between;
-  }
+  .modelSelectWrap { width: 172px; min-width: 0; flex-shrink: 1; }
 
   .modelSelect {
     width: 100%;
