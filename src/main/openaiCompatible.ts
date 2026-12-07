@@ -880,6 +880,7 @@ export async function invokeOpenAICompatibleChat(options: {
   messages: CompatibleMessage[];
   tools?: CompatibleToolDefinition[];
   maxTokens?: number;
+  preserveMessages?: boolean;
   signal?: AbortSignal;
 }): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string }> {
   const { settings, model, messages, tools, signal } = options;
@@ -890,7 +891,7 @@ export async function invokeOpenAICompatibleChat(options: {
       item.role === "tool" ||
       (item.role === "assistant" && item.tool_calls?.length),
   );
-  const trimmedMessages = hasActiveToolMessages
+  const trimmedMessages = hasActiveToolMessages || options.preserveMessages
     ? messages
     : limitMessages(messages, hasTools ? 8 : 10);
   const providerHint = getProviderHint(settings);

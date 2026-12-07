@@ -9,7 +9,8 @@ import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
-import { pairToolRuns, cleanScene, toolRunState, toolTarget, readResultContent } from '../messagePresentation'
+import ProjectScriptPanel from './ProjectScriptPanel'
+import { cleanScene, readResultContent } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -728,64 +729,6 @@ function getPromotedToolResult(
   return result ? { toolName: result.toolName, result: result.result } : null
 }
 
-const ToolCallBadge: React.FC<{ toolName: string; input: unknown; result?: string; isStreaming: boolean }> = ({ toolName, input, result, isStreaming }) => {
-  const meta = TOOL_META[toolName] ?? { label: toolName }
-  const state = toolRunState(result, isStreaming)
-  const target = toolTarget(input)
-  const outcome = { returned: '已返回', pending: '执行中', missing: '未返回', failed: '失败', cancelled: '已取消' }[state]
-  return (
-    <details className={styles.toolCall}>
-      <summary className={styles.toolHeader} aria-label={`${meta.label}${target ? ` ${target}` : ''}，${outcome}`}>
-        <span className={styles.toolStatusDot} data-state={state} />
-        <span className={styles.toolName}>{meta.label}</span>
-        <span className={styles.toolTarget} title={target}>{target}</span>
-        <span className={styles.toolOutcome} data-state={state}>{state === 'returned' ? '' : outcome}</span>
-      </summary>
-      <div className={styles.toolDetailBody}>
-        <div className={styles.toolRawName}>{toolName}</div>
-        {input !== undefined && <div className={styles.toolDetail}><span className={styles.toolLabel}>输入</span>{renderInputPreview(input)}</div>}
-        {result !== undefined && <div className={styles.toolDetail}><span className={styles.toolLabel}>结果 · {outcome}</span><div className={styles.toolResultViewport}>{renderResultPreview(toolName, result)}</div></div>}
-      </div>
-    </details>
-  )
-}
-
-const ToolProcessPanel: React.FC<{
-  toolCalls: NonNullable<Message['toolCalls']>
-  toolResults: NonNullable<Message['toolResults']>
-  isStreaming: boolean
-}> = ({ toolCalls, toolResults, isStreaming }) => {
-  const [expanded, setExpanded] = React.useState(false)
-  const [showAll, setShowAll] = React.useState(false)
-  const detailsId = React.useId()
-  const runs = pairToolRuns(toolCalls, toolResults)
-  const failedCount = runs.filter(run => toolRunState(run.result, isStreaming) === 'failed').length
-  const startIndex = !showAll && isStreaming ? Math.max(0, runs.length - 6) : 0
-  const visibleRuns = showAll ? runs : runs.slice(startIndex, startIndex + 6)
-  const pending = runs.find(run => run.result === undefined)
-  const label = isStreaming
-    ? pending ? `正在${TOOL_META[pending.toolName]?.label ?? '执行工具'}` : '正在整理回复'
-    : '工具记录'
-
-  return (
-    <div className={styles.processPanel}>
-      <button type="button" className={styles.processHeader} onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined} aria-label={expanded ? '收起工具记录' : '展开工具记录'}>
-        <span className={styles.processTitleWrap}>
-          <span className={styles.processIcon}><AppIcon name="tasks" size={14} /></span>
-          <span className={styles.processTitle}>{label}</span>
-          <span className={styles.processCount}>{runs.length} 次调用</span>
-          {failedCount > 0 && <span className={styles.processFailure}>{failedCount} 项失败</span>}
-        </span>
-        <span className={styles.processToggle} data-expanded={expanded} aria-hidden="true">›</span>
-      </button>
-      {expanded && <div id={detailsId} className={styles.processDetails}>
-        {visibleRuns.map((run, index) => <ToolCallBadge key={`${run.toolName}-${startIndex + index}`} {...run} isStreaming={isStreaming} />)}
-        {runs.length > 6 && <button type="button" className={styles.moreToolRuns} onClick={() => setShowAll(value => !value)}>{showAll ? '收起多余记录' : `查看其余 ${runs.length - 6} 条记录`}</button>}
-      </div>}
-    </div>
-  )
-}
-
 const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
   const [expanded, setExpanded] = React.useState(false)
   const model = message.modelInfo
@@ -1147,9 +1090,7 @@ const MessageBubble: React.FC<Props> = ({
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper}`}>
       <div className={styles.content}>
-        {!isUser && message.isStreaming && (message.toolCalls?.length ?? 0) > 0 && (
-          <ToolProcessPanel toolCalls={message.toolCalls ?? []} toolResults={message.toolResults ?? []} isStreaming />
-        )}
+        {!isUser && message.isStreaming && <ProjectScriptPanel message={message} />}
 
         {message.task && (
           <TaskMessagePanel task={message.task} />
@@ -1254,9 +1195,7 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         {!isUser && (message.fileChanges?.length ?? 0) > 0 && <CodeChangesCard changes={message.fileChanges!} disabled={Boolean(message.isStreaming || readOnly)} />}
-        {!isUser && !message.task && !message.isStreaming && (message.toolCalls?.length ?? 0) > 0 && (
-          <ToolProcessPanel toolCalls={message.toolCalls ?? []} toolResults={message.toolResults ?? []} isStreaming={false} />
-        )}
+        {!isUser && !message.task && !message.isStreaming && <ProjectScriptPanel message={message} />}
 
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>

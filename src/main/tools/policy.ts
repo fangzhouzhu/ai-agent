@@ -17,6 +17,7 @@ export type ToolPolicy = {
 };
 
 export const toolPolicies: Record<string, ToolPolicy> = {
+  run_project_script: { name: 'run_project_script', displayName: '项目 Node.js 脚本', risk: ['system', 'network'], requiresConfirmation: true, description: '确认后在独立 Node.js 进程运行项目脚本，文件访问仍经过工作区权限与代码校验。需 Node.js 22.13+。通用 JavaScript 环境可能使用网络。' },
   get_current_time: { name: 'get_current_time', displayName: '获取时间', risk: ['read'], requiresConfirmation: false, description: '读取当前日期与时间。' },
   calculator: { name: 'calculator', displayName: '计算器', risk: ['read'], requiresConfirmation: false, description: '计算数学表达式。' },
   unit_convert: { name: 'unit_convert', displayName: '单位换算', risk: ['read'], requiresConfirmation: false, description: '执行单位换算。' },

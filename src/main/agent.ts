@@ -1207,7 +1207,7 @@ export async function chatWithAgent(
 
   if (currentProjectRoot()) {
     return chatWithProjectAgent({
-      history, message: userMessage, systemPrompt: buildSystemPrompt(skill, { enableTools: true }),
+      history, message: userMessage, systemPrompt: buildSystemPrompt(skill, { enableTools: false }),
       provider: route.provider, model: route.model, settings: modelConfig.online,
       attachments, signal, onToken, onToolCall, onToolResult, confirmTool,
     });
