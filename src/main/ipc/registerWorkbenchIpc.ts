@@ -24,6 +24,7 @@ import { flushTaskWrites, hasActiveTasks } from '../taskRunner';
 import { registerWorkspaceIpcHandlers } from './registerWorkspaceIpc';
 
 type WorkbenchIpcDependencies = {
+  restartApp: () => Promise<void>;
   isChatBusy: () => boolean;
   checkWechatBotBinding: () => Promise<unknown>;
   refreshWechatBotQr: () => Promise<unknown>;
@@ -183,10 +184,7 @@ export function registerWorkbenchIpcHandlers(
     };
   });
 
-  ipcMain.handle("diagnostics:relaunch-app", () => {
-    app.relaunch();
-    app.exit(0);
-  });
+  ipcMain.handle("diagnostics:relaunch-app", () => dependencies.restartApp());
 
   ipcMain.handle("kb:get-ui-state", async () => {
     return getKbUiState();

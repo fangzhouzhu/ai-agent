@@ -26,6 +26,7 @@ import {
 import { chatWithAgent, getAgentProvider, getAgentModel } from "./agent";
 import type { SkillConfig } from "./storage";
 import { isRestorePending } from './storage';
+import { isShutdownPending } from './runtime/shutdown';
 import { getAgentProfile } from './storage';
 import { withToolPermissions, filterAllowedTools, describeAllowedTools } from './runtime/toolPermissions';
 import { artifactPathFromToolResult, resolveArtifactRequirements, verifyTaskArtifacts, type ArtifactRequirements, type TaskVerification } from './runtime/artifactValidation';
@@ -121,7 +122,7 @@ export function hasActiveTasks(): boolean { return activeRuns.size > 0; }
 export async function stopTasksForQuit(): Promise<void> {
   for (const id of activeRuns.keys()) cancelTask(id);
   while (activeRuns.size > 0) await new Promise(resolve => setTimeout(resolve, 0));
-  await flushTaskWrites();
+  if (!isRestorePending()) await retryTaskSave();
 }
 
 function taskSignal(task: Task): AbortSignal {
@@ -306,6 +307,7 @@ export function pauseTask(id: string): boolean {
 }
 
 export function resumeTask(id: string): boolean {
+  if (isShutdownPending()) return false;
   if (isRestorePending()) return false;
   const task = tasks.get(id);
   if (!task || (task.status !== "paused" && task.status !== "blocked"))
@@ -344,6 +346,7 @@ export function deleteTask(id: string): boolean {
  * 执行进度通过 IPC 事件 `task:update` 实时推送。
  */
 export function createAndRunTask(prompt: string, agentProfileId?: string | null): string {
+  if (isShutdownPending()) throw new Error('应用正在保存并退出。');
   if (isRestorePending()) throw new Error('备份已恢复，请重启应用后创建任务。');
   if (agentProfileId && !getAgentProfile(agentProfileId)) throw new Error('智能体不存在，请重新选择。');
   const id = uuidv4();
@@ -383,6 +386,7 @@ export function createAndRunTask(prompt: string, agentProfileId?: string | null)
  * 重新运行一个已完成/失败/取消的任务（清空步骤重跑）。
  */
 export function rerunTask(id: string): boolean {
+  if (isShutdownPending()) return false;
   if (isRestorePending()) return false;
   const task = tasks.get(id);
   if (!task || activeRuns.has(id) || task.status === "running" || task.status === "pending")

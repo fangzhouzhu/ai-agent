@@ -1,3 +1,6 @@
+import { ShutdownCoordinator, trackShutdownWork, drainShutdownWork, withShutdownTimeout } from './runtime/shutdown';
+import { saveRenderersBeforeQuit } from './runtime/rendererShutdown';
+import { isRestorePending } from './storage';
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import {
@@ -784,8 +787,9 @@ function createWindow(): void {
   mainWindow.once("ready-to-show", showMainWindow);
   mainWindow.webContents.once("did-finish-load", showMainWindow);
   mainWindow.on("close", (event) => {
-    if (isQuitting) return;
+    if (shutdown.canExit) return;
     event.preventDefault();
+    if (isQuitting) return;
     mainWindow.hide();
   });
 
@@ -842,7 +846,7 @@ ipcMain.handle(
   ) => {
     const projectId = conversationId ? getConversationMeta(conversationId)?.projectId : null;
     const root = projectId ? getProject(projectId).root : undefined;
-    return withProjectRoot(root, () => withToolPermissions(getEffectiveAgentProfile(conversationId)?.tools, async () => {
+    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(getEffectiveAgentProfile(conversationId)?.tools, async () => {
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();
@@ -1473,7 +1477,7 @@ ${context}
         chatRequests.delete(requestConversationId);
       }
     }
-    }));
+    })));
   },
 );
 
@@ -1505,6 +1509,7 @@ ipcMain.handle(
 registerAppIpcHandlers();
 registerKnowledgeIpcHandlers();
 registerWorkbenchIpcHandlers({
+  restartApp: () => shutdown.request(true),
   isChatBusy: () => chatRequests.size > 0,
   checkWechatBotBinding,
   refreshWechatBotQr,
@@ -1721,6 +1726,7 @@ ipcMain.handle("rag:pick-files", async (event) => {
 import { handleLocalAgentRequest } from './runtime/localAgentServer';
 import { captureEvidence, type EvidenceSnapshot, type EvidenceSource } from '../shared/evidence';
 const CENTIBOT_AGENT_PORT = 18790;
+const localAgentControllers = new Set<AbortController>();
 let centibotAgentServer: ReturnType<typeof createServer> | null = null;
 
 function focusPrimaryWindow(): void {
@@ -1811,6 +1817,7 @@ function sendSseChunk(res: ServerResponse, payload: unknown): void {
 async function handleCentibotAgentRequest(
   req: IncomingMessage,
   res: ServerResponse,
+  signal?: AbortSignal,
 ): Promise<void> {
   if (req.method === "OPTIONS") {
     sendJson(res, 200, {});
@@ -2036,7 +2043,7 @@ async function handleCentibotAgentRequest(
             },
             appendWechatToolCall,
             appendWechatToolResult,
-            undefined,
+            signal,
             route.matchedSkill?.skill,
             undefined,
             wechatRouteOverride ?? undefined,
@@ -2062,7 +2069,7 @@ async function handleCentibotAgentRequest(
                 ],
               });
             },
-            undefined,
+            signal,
             wechatRouteOverride?.model ??
               (route.useAdvancedModel ? getAgentModel() : getChatModel()),
             wechatRouteOverride?.provider ??
@@ -2109,7 +2116,7 @@ async function handleCentibotAgentRequest(
           },
           appendWechatToolCall,
           appendWechatToolResult,
-          undefined,
+          signal,
           route.matchedSkill?.skill,
           undefined,
           wechatRouteOverride ?? undefined,
@@ -2119,7 +2126,7 @@ async function handleCentibotAgentRequest(
           effectiveHistory,
           userText,
           () => {},
-          undefined,
+          signal,
           wechatRouteOverride?.model ??
             (route.useAdvancedModel ? getAgentModel() : getChatModel()),
           wechatRouteOverride?.provider ??
@@ -2169,7 +2176,10 @@ function startCentibotAgentServer(): void {
   if (centibotAgentServer) return;
 
   centibotAgentServer = createServer((req, res) => {
-    void handleLocalAgentRequest(req, res, handleCentibotAgentRequest).catch(error => {
+    const controller = new AbortController();
+    localAgentControllers.add(controller);
+    res.once('close', () => controller.abort());
+    void trackShutdownWork(() => handleLocalAgentRequest(req, res, (request, response) => handleCentibotAgentRequest(request, response, controller.signal))).finally(() => localAgentControllers.delete(controller)).catch(error => {
       writeAppLog('error', 'server', 'Local Agent request failed', String(error));
       if (!res.headersSent) sendJson(res, 500, { error: { message: 'Local Agent request failed' } });
       else res.end();
@@ -2269,25 +2279,32 @@ app.on("window-all-closed", () => {
   }
 });
 
-let writesFlushedForQuit = false;
-let quitFlushStarted = false;
-app.on("before-quit", (event) => {
-  isQuitting = true;
-  if (!writesFlushedForQuit) {
+const shutdown = new ShutdownCoordinator({
+  stopWork: async () => {
+    isQuitting = true;
+    stopOpenClawGateway();
+    for (const request of chatRequests.values()) request.controller.abort();
+    for (const controller of localAgentControllers) controller.abort();
+    await withShutdownTimeout(Promise.all([stopTasksForQuit(), drainShutdownWork()]).then(() => undefined));
+  },
+  saveRenderer: async () => { if (!isRestorePending()) await saveRenderersBeforeQuit(); },
+  flush: flushStorageWrites,
+  relaunch: () => app.relaunch(),
+  quit: () => app.quit(),
+  failed: error => {
+    isQuitting = false;
+    writeAppLog('error', 'shutdown', '退出已取消，数据保存未完成', String(error));
+    showPrimaryWindow();
+    dialog.showErrorBox('尚未退出 Centibot', '数据保存或停止执行失败，应用已保留。请重试保存后再退出。\n'+String(error));
+  },
+});
+app.on('before-quit', event => {
+  if (!shutdown.canExit) {
     event.preventDefault();
-    if (!quitFlushStarted) {
-      quitFlushStarted = true;
-      for (const request of chatRequests.values()) request.controller.abort();
-      void stopTasksForQuit().catch(error => writeAppLog('error', 'shutdown', '任务保存失败', String(error)))
-        .then(() => flushStorageWrites())
-        .catch(error => writeAppLog('error', 'shutdown', '数据保存失败', String(error)))
-        .finally(() => { writesFlushedForQuit = true; app.quit(); });
-    }
+    void shutdown.request().catch(() => {});
     return;
   }
-  appTray?.destroy();
-  appTray = null;
-  centibotAgentServer?.close();
-  centibotAgentServer = null;
+  appTray?.destroy(); appTray = null;
+  centibotAgentServer?.close(); centibotAgentServer = null;
   stopOpenClawGateway();
 });

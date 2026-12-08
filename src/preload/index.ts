@@ -436,6 +436,14 @@ export type BackupActionResult = {
 export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
+  onPrepareQuit: (save: () => Promise<void>) => {
+    const handler = async (_event: unknown, request: { id: string }) => {
+      try { await save(); ipcRenderer.send('app:prepared-quit', { id: request.id }); }
+      catch { ipcRenderer.send('app:prepared-quit', { id: request.id, error: '窗口数据保存失败，请重试保存。' }); }
+    };
+    ipcRenderer.on('app:prepare-quit', handler);
+    return () => { ipcRenderer.removeListener('app:prepare-quit', handler); };
+  },
   changes: {
     status: (ids: string[]): Promise<CodeChange[]> => ipcRenderer.invoke('changes:status', ids),
     diff: (id: string): Promise<CodeDiff> => ipcRenderer.invoke('changes:diff', id),

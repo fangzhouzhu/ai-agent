@@ -543,6 +543,8 @@ function normalizeDraftSkills(skills: SkillConfig[]): SkillConfig[] {
 const App: React.FC = () => {
   const { confirm } = useAppDialog()
   const [conversations, setConversations] = useState<Conversation[]>([])
+  const currentConversations = useRef(conversations)
+  currentConversations.current = conversations
   const [activeId, setActiveId] = useState<string | null>(null)
   const [loadingConversationIds, setLoadingConversationIds] = useState<string[]>([])
   const loadingConversationIdsRef = useRef<Set<string>>(new Set())
@@ -1028,6 +1030,13 @@ const App: React.FC = () => {
       setConversationSaveErrors(prev => ({ ...prev, [conv.id]: error instanceof Error ? error.message : '磁盘写入失败' }))
     })
   }, [])
+
+  useEffect(() => window.electronAPI.onPrepareQuit(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    for (const conversation of currentConversations.current.filter(item => item.loaded)) {
+      await persistConversation({ ...conversation, messages: conversation.messages.map(message => message.isStreaming ? { ...message, isStreaming: false, isStopped: true } : message) })
+    }
+  }), [persistConversation])
 
   // 新建对话
   const handleNew = useCallback(() => {
