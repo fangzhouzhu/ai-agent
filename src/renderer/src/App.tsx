@@ -560,7 +560,6 @@ const App: React.FC = () => {
   const [agents, setAgents] = useState<AgentProfile[]>([])
   const [wechatBotConfig, setWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [draftWechatBotConfig, setDraftWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
-  const [showModelConfig, setShowModelConfig] = useState(false)
   const [settingsTab, setSettingsTab] = useState<'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics'>('models')
   const [draftSkills, setDraftSkills] = useState<SkillConfig[]>([])
   const [skillEditorDraft, setSkillEditorDraft] = useState<SkillConfig | null>(null)
@@ -618,7 +617,7 @@ const App: React.FC = () => {
     message: '',
   })
   const [ragContextId, setRagContextId] = useState(() => uuidv4())
-  const [currentView, setCurrentView] = useState<'chat' | 'task' | 'kb' | 'skills' | 'wechat'>('chat')
+  const [currentView, setCurrentView] = useState<'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'>('chat')
   const [showSearch, setShowSearch] = useState(false)
   const [searchJump, setSearchJump] = useState<{ messageId: string; requestId: number } | null>(null)
 
@@ -698,10 +697,10 @@ const App: React.FC = () => {
   }, [])
 
   useEffect(() => {
-    if (!showModelConfig || loadedSettingsTabs.current.has(settingsTab)) return
+    if (currentView !== 'settings' || loadedSettingsTabs.current.has(settingsTab)) return
     loadedSettingsTabs.current.add(settingsTab)
     void refreshModelConfig(settingsTab)
-  }, [showModelConfig, settingsTab, refreshModelConfig])
+  }, [currentView, settingsTab, refreshModelConfig])
 
   const handleOpenLogDirectory = useCallback(async () => {
     const result = await window.electronAPI.diagnostics.openLogDirectory()
@@ -1242,7 +1241,7 @@ const App: React.FC = () => {
     loadedSettingsTabs.current.clear()
     setModelSaveError('')
     setSettingsTab(initialTab)
-    setShowModelConfig(true)
+    setCurrentView('settings')
   }, [refreshModelConfig])
 
   const handleCloseSettings = useCallback(async () => {
@@ -1250,7 +1249,7 @@ const App: React.FC = () => {
     if (JSON.stringify(draftModelConfig) !== JSON.stringify(modelConfig) &&
       !await confirm({ message: '模型配置尚未保存，确定放弃修改并关闭？' })) return false
     apiTestRequestRef.current += 1
-    setShowModelConfig(false)
+    setCurrentView('chat')
     return true
   }, [draftModelConfig, modelConfig, confirm, isSavingModelConfig])
 
@@ -1428,7 +1427,7 @@ const App: React.FC = () => {
         const next = normalizeModelConfig(saved)
         setModelConfig(next)
         setDraftModelConfig(next)
-        setShowModelConfig(false)
+        setCurrentView('chat')
       } catch (error) {
         setModelSaveError(error instanceof Error ? error.message : '保存失败，请重试。')
       } finally {
@@ -1438,13 +1437,13 @@ const App: React.FC = () => {
     }
 
     if (settingsTab === 'skills') { await handleSaveSkills(); return }
-    if (settingsTab !== 'wechat') { setShowModelConfig(false); return }
+    if (settingsTab !== 'wechat') { setCurrentView('chat'); return }
     setIsSavingModelConfig(true)
     setModelSaveError('')
     try {
       const next = normalizeWechatBotConfig(await window.electronAPI.saveWechatBotSettings(draftWechatBotConfig))
       setWechatBotConfig(next); setDraftWechatBotConfig(next)
-      setShowModelConfig(false)
+      setCurrentView('chat')
     } catch (error) { setModelSaveError(error instanceof Error ? error.message : '保存失败，请重试。') }
     finally { setIsSavingModelConfig(false) }
   }, [draftModelConfig, draftWechatBotConfig, settingsTab, apiTestState.models, handleSaveSkills])
@@ -1596,7 +1595,7 @@ const App: React.FC = () => {
   }, [])
 
   useEffect(() => {
-    if (!showModelConfig || settingsTab !== 'wechat') return
+    if (currentView !== 'settings' || settingsTab !== 'wechat') return
 
     let disposed = false
     const syncStatus = async () => {
@@ -1624,7 +1623,7 @@ const App: React.FC = () => {
       disposed = true
       window.clearInterval(timer)
     }
-  }, [applyWechatBotStatus, showModelConfig, settingsTab])
+  }, [applyWechatBotStatus, currentView, settingsTab])
 
   const selectableModels = models.filter((model) => !/embed/i.test(model))
   const hasEmbeddingModel = models.some((model) => /nomic-embed-text/i.test(model))
@@ -2383,7 +2382,7 @@ const App: React.FC = () => {
       {capability.status === 'unavailable' && <div role="alert" className={styles.capabilityNotice}>
         <span>{capability.message}</span>
         <button onClick={() => void ensureCapability(capability.kind, activeProjectId ?? undefined)}>重新检查</button>
-        {capability.action && <button onClick={() => { setSettingsTab(capability.action === 'tools' ? 'tools' : 'models'); setShowModelConfig(true) }}>打开{capability.action === 'tools' ? '工具权限' : '模型设置'}</button>}
+        {capability.action && <button onClick={() => void handleOpenModelConfig(capability.action === 'tools' ? 'tools' : 'models')}>打开{capability.action === 'tools' ? '工具权限' : '模型设置'}</button>}
       </div>}
       <InputBar
         draft={composerDraft}
@@ -2484,27 +2483,15 @@ const App: React.FC = () => {
           />
         ) : currentView === 'wechat' ? (
           <WechatBotPanel onOpenSettings={() => void handleOpenModelConfig('wechat')} />
-        ) : (
-          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent
-        )}
-      </div>
-
-      {showModelConfig && (
-        <div
-          className={styles.modalOverlay}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) handleCloseSettings()
-          }}
-        >
-          <div className={styles.modal} role="dialog" aria-modal="true" aria-label="设置" onMouseDown={(e) => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
+        ) : currentView === 'settings' ? (
+          <div className={styles.settingsPage}>
+            <div className={styles.settingsHeader}>
               <div>
                 <h3 className={styles.modalTitle}>设置</h3>
               </div>
               <button
                 type="button"
                 className={styles.modalClose}
-                onMouseDown={(e) => e.stopPropagation()}
                 onClick={handleCloseSettings}
                 aria-label="关闭设置"
                 title="关闭"
@@ -3142,8 +3129,10 @@ const App: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
-      )}
+        ) : (
+          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent
+        )}
+      </div>
     </div>
   )
 }

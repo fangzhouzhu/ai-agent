@@ -24,8 +24,8 @@ interface Props {
   onRename: (id: string, title: string) => void | Promise<void>
   onOpenSettings: () => void
   onSearch: () => void
-  currentView: 'chat' | 'task' | 'kb' | 'skills' | 'wechat'
-  onViewChange: (view: 'chat' | 'task' | 'kb' | 'skills' | 'wechat') => void
+  currentView: 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'
+  onViewChange: (view: 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings') => void
   runningTaskCount: number
 }
 
