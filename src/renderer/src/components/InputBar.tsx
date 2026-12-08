@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
 import AppIcon from './AppIcon'
 import ApprovalModeSelect from './ApprovalModeSelect'
+import ProjectSelect from './ProjectSelect'
 
 type ModelProvider = 'ollama' | 'openai-compatible'
 type RouteKey = 'chat' | 'agent' | 'rag'
@@ -59,7 +60,21 @@ type InputContextMenuState = {
   canPaste: boolean
 }
 
+export type InputBarDraft = {
+  input: string
+  imageAttachments: ImageAttachment[]
+  selectedSkills: SkillConfig[]
+  sendMode: 'chat' | 'task'
+}
+
 interface Props {
+  draft?: InputBarDraft
+  onDraftChange?: React.Dispatch<React.SetStateAction<InputBarDraft>>
+  projects?: Array<{ id: string; name: string }>
+  selectedProjectId?: string | null
+  onSelectProject?: (id: string | null) => void
+  onNewProject?: () => void
+
   onBeforeSend?: () => Promise<boolean>
   projectMode?: boolean
   onSend: (
@@ -218,6 +233,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
 }
 
 const InputBar: React.FC<Props> = ({
+  draft: externalDraft, onDraftChange, projects = [], selectedProjectId = null, onSelectProject, onNewProject,
   projectMode = false,
   onSend,
   onBeforeSend,
@@ -236,11 +252,14 @@ const InputBar: React.FC<Props> = ({
   onUpdateRoute,
   onApplyOnlineProfile,
 }) => {
-  const [input, setInput] = useState('')
-  const [imageAttachments, setImageAttachments] = useState<ImageAttachment[]>([])
-  const [sendMode, setSendMode] = useState<'chat' | 'task'>('chat')
+  const [localDraft, setLocalDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' })
+  const { input, imageAttachments, selectedSkills, sendMode } = externalDraft ?? localDraft
+  const updateDraft = onDraftChange ?? setLocalDraft
+  const setInput = (input: string) => updateDraft(current => ({ ...current, input }))
+  const setImageAttachments: React.Dispatch<React.SetStateAction<ImageAttachment[]>> = value => updateDraft(current => ({ ...current, imageAttachments: typeof value === 'function' ? value(current.imageAttachments) : value }))
+  const setSelectedSkills: React.Dispatch<React.SetStateAction<SkillConfig[]>> = value => updateDraft(current => ({ ...current, selectedSkills: typeof value === 'function' ? value(current.selectedSkills) : value }))
+  const setSendMode = (sendMode: 'chat' | 'task') => updateDraft(current => ({ ...current, sendMode }))
   useEffect(() => { if (projectMode) setSendMode('chat') }, [projectMode])
-  const [selectedSkills, setSelectedSkills] = useState<SkillConfig[]>([])
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0)
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
@@ -248,6 +267,7 @@ const InputBar: React.FC<Props> = ({
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const addMenuRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => resizeTextarea(textareaRef.current), [input])
   const inputStageRef = useRef<HTMLDivElement>(null)
   const suggestionDropdownRef = useRef<HTMLDivElement>(null)
   const [preparing, setPreparing] = useState(false)
@@ -649,6 +669,7 @@ const InputBar: React.FC<Props> = ({
 
   return (
     <div className={styles.container}>
+      {onSelectProject && <div className={styles.projectRow}><ProjectSelect projects={projects} value={selectedProjectId} onChange={onSelectProject} onCreate={onNewProject} disabled={isBusy} /></div>}
       <div className={styles.inner}>
         {isAddMenuOpen && (
           <div ref={addMenuRef} id="composer-add-menu" className={styles.addMenu} role="menu" aria-label="添加">

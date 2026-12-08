@@ -91,7 +91,7 @@
   cursor: not-allowed;
 }
 
-.composer { display: flex; flex-direction: column; gap: 16px; padding: 14px 16px 12px; }
+.composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 10px; }
 
 .inputStage {
   position: relative;
@@ -107,7 +107,7 @@
   cursor: text;
 }
 
-.inputTopRow { display: flex; align-items: center; justify-content: flex-start; margin-bottom: 12px; }
+.inputTopRow { display: flex; align-items: center; justify-content: flex-start; margin-bottom: 2px; }
 
 .selectedSkillRow {
   display: flex;
@@ -406,3 +406,5 @@
 }
 
 @media (max-width: 1150px) { .container { padding-left: 24px; padding-right: 24px; } }
+
+.projectRow { max-width: 860px; margin: 0 auto 6px; display: flex; align-items: center; }

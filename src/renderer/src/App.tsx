@@ -7,7 +7,7 @@ import ProjectWorkbench from './components/ProjectWorkbench'
 import type { Project } from '../../preload'
 import { useMemo } from 'react'
 import ChatArea from './components/ChatArea'
-import InputBar from './components/InputBar'
+import InputBar, { type InputBarDraft } from './components/InputBar'
 import KnowledgeBasePanel from './components/KnowledgeBase'
 import SkillsPanel from './components/SkillsPanel'
 import TaskPanel from './components/TaskPanel'
@@ -631,6 +631,7 @@ const App: React.FC = () => {
   }, [collapsed])
 
   const [projects, setProjects] = useState<Project[]>([])
+  const [composerDraft, setComposerDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' })
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null)
   const [projectError, setProjectError] = useState('')
   useEffect(() => { window.electronAPI.projects.list().then(setProjects).catch(e => setProjectError(String(e))) }, [])
@@ -2377,7 +2378,7 @@ const App: React.FC = () => {
     [agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingProjectId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
   )
 
-  const selectProject = async (id: string) => {
+  const selectProject = async (id: string | null) => {
     setPendingProjectId(id); setActiveId(null); setCurrentView('chat')
     setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
   }
@@ -2425,6 +2426,12 @@ const App: React.FC = () => {
         {capability.action && <button onClick={() => { setSettingsTab(capability.action === 'tools' ? 'tools' : 'models'); setShowModelConfig(true) }}>打开{capability.action === 'tools' ? '工具权限' : '模型设置'}</button>}
       </div>}
       <InputBar
+        draft={composerDraft}
+        onDraftChange={setComposerDraft}
+        projects={projects}
+        selectedProjectId={activeProjectId}
+        onSelectProject={id => { if (id !== activeProjectId) void selectProject(id) }}
+        onNewProject={() => void openProject()}
         onBeforeSend={async () => {
           if (activeProjectId && !await ensureCapability('project', activeProjectId)) return false
           return ensureCapability('chat')

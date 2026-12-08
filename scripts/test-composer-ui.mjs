@@ -1,0 +1,40 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+const require = createRequire(import.meta.url);
+const root = process.cwd();
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-composer-ui-'));
+const fixture = path.join(root, 'scripts', `.composer-${process.pid}.tsx`);
+const html = path.join(root, `.composer-${process.pid}.html`);
+const electronFile = path.join(output, 'capture.cjs');
+fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`);
+fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import InputBar from '../src/renderer/src/components/InputBar'; import Dialog from '../src/renderer/src/components/AppDialogProvider'; import '../src/renderer/src/styles/global.css';
+window.electronAPI={approvalMode:{get:async()=> 'auto'}};
+function Fixture(){const [project,setProject]=useState(null);const [draft,setDraft]=useState({input:'第一行\\n第二行',imageAttachments:[],selectedSkills:[],sendMode:'chat'});return <div style={{height:'100vh',display:'flex',flexDirection:'column',justifyContent:'flex-end'}}><InputBar key={project||'none'} draft={draft} onDraftChange={setDraft} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={setProject} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project}}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'ollama',model:'test'},agent:{provider:'ollama',model:'test'},rag:{provider:'ollama',model:'test'},onlineProfiles:[],activeOnlineProfileId:null}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{}} onApplyOnlineProfile={()=>{}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
+const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+try {
+  await server.listen();
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/${path.basename(html)}`;
+  fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'))break;await new Promise(r=>setTimeout(r,50));}
+const js=code=>win.webContents.executeJavaScript(code); const wait=()=>new Promise(r=>setTimeout(r,100));
+const click=async text=>{await js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+')?.click()');await wait()};
+await click('选择项目');assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索项目');
+await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"money");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();
+assert.equal(await js('document.querySelectorAll("[data-project-option]").length'),3);
+await click('moneyBoom');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
+assert.ok(await js('document.body.textContent.includes("项目编程")'));
+await click('moneyBoom');await js('document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("[aria-label=选择工作项目]"))'),false);
+await click('moneyBoom');await click('不在项目中工作');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
+await click('选择项目');fs.writeFileSync(path.join(${JSON.stringify(output)},'project-menu.png'),(await win.webContents.capturePage()).toPNG());
+await click('新建项目');assert.equal(await js('window.created'),true);
+await click('选择项目');await click('ai-agent');await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();assert.equal((await js('window.sent')).project,'a');
+win.setSize(560,760);await wait();assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
+assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project search, selection, no project, create, Escape, remount draft preservation, send context, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
+  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+  const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });
+  if (code !== 0) throw new Error(`UI verification failed: ${code}`);
+} finally { await server.close(); for (const file of [fixture, html]) if (fs.existsSync(file)) fs.unlinkSync(file); }
