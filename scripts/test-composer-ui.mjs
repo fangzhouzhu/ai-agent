@@ -26,7 +26,7 @@ await click('选择项目');assert.equal(await js('document.activeElement.getAtt
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"money");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();
 assert.equal(await js('document.querySelectorAll("[data-project-option]").length'),3);
 await click('moneyBoom');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
-assert.ok(await js('document.body.textContent.includes("项目编程")'));
+assert.ok(await js('Array.from(document.querySelectorAll("button")).some(button => button.textContent.trim() === "项目")'));
 await click('moneyBoom');await js('document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("[aria-label=选择工作项目]"))'),false);
 await click('moneyBoom');await click('不在项目中工作');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
 await click('选择项目');fs.writeFileSync(path.join(${JSON.stringify(output)},'project-menu.png'),(await win.webContents.capturePage()).toPNG());

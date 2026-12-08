@@ -726,7 +726,7 @@ const InputBar: React.FC<Props> = ({
                     onClick={() => setSendMode('chat')}
                     disabled={isBusy}
                   >
-                    {projectMode ? '项目编程' : '对话'}
+                    {projectMode ? '项目' : '对话'}
                   </button>
                   <button
                     type="button"
