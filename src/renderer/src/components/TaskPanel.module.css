@@ -873,17 +873,16 @@
   }
 }
 
-/* Actions sit below the title, keeping purpose and consequences visible. */
-.header { flex-direction: column; align-items: stretch; gap: 17px; }
+/* Compact, single-row toolbar below the task title. */
+.header { flex-direction: column; align-items: stretch; gap: 12px; }
 .header h1 { max-width: none; }
-.actions { max-width: none; width: 100%; justify-content: flex-start; gap: 9px; align-items: center; }
-.actions .controlButton { display: flex; gap: 9px; align-items: center; text-align: left; padding: 9px 13px; min-height: 48px; border-radius: 9px; }
-.controlButton svg, .deleteButton svg { height: 17px; width: 17px; flex-shrink: 0; }
-.controlButton span { display: block; font-size: 12px; font-weight: 600; }
-.controlButton small { display: block; font-size: 9px; font-weight: 400; opacity: .65; margin-top: 4px; }
+.actions { max-width: none; width: 100%; justify-content: flex-start; gap: 6px; align-items: center; flex-wrap: nowrap; overflow-x: auto; }
+.actions button { display: inline-flex; align-items: center; flex-shrink: 0; height: 32px; box-sizing: border-box; padding: 6px 9px; border-radius: 6px; }
+.actions .controlButton { gap: 6px; border-color: transparent; }
+.controlButton svg, .deleteButton svg { height: 15px; width: 15px; flex-shrink: 0; }
+.controlButton span { font-size: 11px; font-weight: 500; }
 .actions .controlButton:hover { border-color: #81a18f; background: #f0f6f3; }
 .actions .stopButton { color: #a56b42; border-color: #b58b632c; }
 .actions .stopButton:hover { background: #b58b6309; border-color: #b58b6370; }
 .actions .deleteButton { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ui-color-muted, #8b969f); font-size: 11px; }
 .actions .deleteButton:hover { color: #b36859; background: #b3685908; }
-@media (max-width: 740px) { .actions .controlButton { padding: 8px 10px; } .actions .deleteButton { margin-left: 0; } }
