@@ -15,6 +15,7 @@ import CustomSelect from './components/CustomSelect'
 import ModelSettings from './components/ModelSettings'
 import WorkspacePermissions from './components/WorkspacePermissions'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
+import { trackConversationSave } from './conversationPersistence'
 import { prepareModelSettings, validateOnlineConnection } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
 import { useAppDialog } from './components/AppDialogProvider'
@@ -573,6 +574,8 @@ const App: React.FC = () => {
     currentFile: '',
   })
   const [isBackupBusy, setIsBackupBusy] = useState(false)
+  const pendingConversationSaves = useRef(new Map<string, Conversation>())
+  const [conversationSaveErrors, setConversationSaveErrors] = useState<Record<string, string>>({})
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null)
   const [isSavingModelConfig, setIsSavingModelConfig] = useState(false)
   const [modelSaveError, setModelSaveError] = useState('')
@@ -1001,7 +1004,14 @@ const App: React.FC = () => {
     const messages = conv.messages
       .filter((m) => !m.isStreaming)
       .map(toStoredMessage)
-    return window.electronAPI.storage.save(meta, messages)
+    const save = window.electronAPI.storage.save(meta, messages)
+    // Attach a rejection handler even for completion callbacks that cannot await.
+    // Keep returning the original promise so awaited callers still see failure.
+    return trackConversationSave(pendingConversationSaves.current, conv, save, () => {
+      setConversationSaveErrors(prev => { const next = { ...prev }; delete next[conv.id]; return next })
+    }, (_id, error) => {
+      setConversationSaveErrors(prev => ({ ...prev, [conv.id]: error instanceof Error ? error.message : '磁盘写入失败' }))
+    })
   }, [])
 
   // 新建对话
@@ -1021,8 +1031,14 @@ const App: React.FC = () => {
 
   // 删除对话
   const handleDelete = useCallback(
-    (id: string) => {
-      window.electronAPI.storage.delete(id)
+    async (id: string) => {
+      try { await window.electronAPI.storage.delete(id) }
+      catch (error) {
+        window.alert(`删除对话失败，记录已保留：${error instanceof Error ? error.message : '请重试'}`)
+        return
+      }
+      pendingConversationSaves.current.delete(id)
+      setConversationSaveErrors(prev => { const next = { ...prev }; delete next[id]; return next })
       setConversations((prev) => prev.filter((c) => c.id !== id))
       if (activeId === id) {
         const remaining = conversations.filter((c) => c.id !== id)
@@ -2401,6 +2417,16 @@ const App: React.FC = () => {
 
   return (
     <div className={styles.app}>
+      {Object.keys(conversationSaveErrors).length > 0 && <div role="alert" style={{ position: 'fixed', top: 42, left: '25%', right: 24, zIndex: 10000, padding: 12, background: '#fff3e0', border: '1px solid #d98b27', borderRadius: 8 }}>
+        <strong>有 {Object.keys(conversationSaveErrors).length} 个对话尚未保存，请暂勿退出。</strong>
+        <span> {Object.values(conversationSaveErrors)[0]} </span>
+        <button onClick={() => {
+          for (const id of Object.keys(conversationSaveErrors)) {
+            const pending = pendingConversationSaves.current.get(id)
+            if (pending) void persistConversation(pending).catch(() => {})
+          }
+        }}>重试保存</button>
+      </div>}
       {showSearch && <ConversationSearch projects={projects} onClose={() => setShowSearch(false)} onSelect={hit => {
         handleSelect(hit.conversationId)
         setSearchJump(hit.messageId ? { messageId: hit.messageId, requestId: Date.now() } : null)
@@ -2928,7 +2954,7 @@ const App: React.FC = () => {
                       disabled={isBackupBusy}
                       onClick={() => void handleExportBackup()}
                     >
-                      {isBackupBusy ? '处理中...' : '导出备份'}
+                      {isBackupBusy ? '处理中...' : '导出备份（不含连接密钥）'}
                     </button>
                     <button
                       className={`${styles.secondaryBtn} ${styles.dangerBtn} ${styles.diagnosticsActionBtn}`}
