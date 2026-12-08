@@ -7,6 +7,7 @@ export function withToolSignal<T>(signal: AbortSignal, work: () => Promise<T>): 
 }
 
 export function throwIfToolAborted(): void { toolSignal.getStore()?.throwIfAborted() }
+export function currentToolSignal(): AbortSignal | undefined { return toolSignal.getStore() }
 
 // Search helpers and their fallback fetches inherit the invoking tool's signal,
 // while preserving shorter per-request deadlines.

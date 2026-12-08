@@ -1,6 +1,7 @@
 import { tool, type DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { fetchWithToolSignal as fetch } from '../runtime/toolContext';
+import { extractReportImages } from '../runtime/reportImages';
 
 function normalizeText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -392,21 +393,23 @@ export const fetchUrlTool = tool(
       const bodyText = normalizeText(decodeHtmlEntities(stripHtml(articleMatch?.[2] || bodyMatch?.[1] || html)));
 
       if (!bodyText) {
-        return `网页标题: ${title}\n链接: ${url}\n\n未提取到正文内容`;
+        return `网页标题: ${title}\n链接: ${res.url || url}\n\n未提取到正文内容`;
       }
 
       const excerpt = bodyText.slice(0, limit);
       const truncated =
         bodyText.length > excerpt.length ? "\n\n[内容已截断]" : "";
 
-      return `网页标题: ${title}\n链接: ${url}\n\n正文:\n${excerpt}${truncated}`;
+      const images = extractReportImages(html, res.url || url);
+      const imageInfo = images.length ? `\n图片候选: ${JSON.stringify(images)}\n图片候选仅供核对图意，不能仅凭所在页面认定其与某个对象对应。` : '';
+      return `网页标题: ${title}\n链接: ${res.url || url}${imageInfo}\n\n正文:\n${excerpt}${truncated}`;
     } catch (e: any) {
       return `网页抓取失败: ${e.message}`;
     }
   },
   {
     name: "fetch_url",
-    description: "抓取指定网页内容，返回标题和清洗后的正文摘要。",
+    description: "抓取指定网页，返回标题、正文摘要及带来源页面的图片候选；图片需核对图意后选用。",
     schema: z.object({
       url: z.string().url().describe("要抓取的网页链接"),
       maxLength: z

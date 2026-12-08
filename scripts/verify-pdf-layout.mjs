@@ -70,11 +70,12 @@ const fixtures = [
   { file: 'report-layout.pdf', title: '公开资料核验报告', content: portrait, landscape: false, last: '附录 10' },
   { file: 'wide-table.pdf', title: '多字段资料对照报告', content: wide, landscape: true, last: '样例项目 28' },
   { file: 'tall-row.pdf', title: '超长记录测试', content: tall, landscape: false, last: '长记录结束标记' },
+  { file: 'illustrated-report.pdf', title: '图文排版验证', content: '# 图文排版验证\n\n## 视觉材料\n\n下图为自动测试生成的示意图，用于验证图片清晰度、比例、图注与来源，并非业务数据。\n\n![示意图：三项指标对照](https://images.example.org/chart.png "https://example.org/report")\n\n## 下载失败时保留说明\n\n![无法访问的样例图片](https://images.example.org/denied.png "https://example.org/report")\n\n## 正文继续交付\n\n图片获取失败不影响这里的说明、表格和来源链接。\n\n| 检查项 | 结果 |\n| --- | --- |\n| 图片比例 | 自动适应版心 |\n| 图注和来源 | 保留 |', landscape: false, last: '图注和来源', illustrated: true },
 ];
 
 const entry = path.join(temporary, 'print.cjs');
 fs.writeFileSync(entry, `
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 app.disableHardwareAcceleration();
@@ -83,7 +84,17 @@ app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   try {
     const { createTsLoader } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'scripts/lib/load-typescript.mjs')).href)});
-    const { renderPdfReport } = createTsLoader()('src/main/runtime/pdfReport.ts');
+    const width = 640, height = 320;
+    const bitmap = Buffer.alloc(width * height * 4, 255);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const bar = (x > 90 && x < 190 && y > 160 && y < 275) || (x > 270 && x < 370 && y > 100 && y < 275) || (x > 450 && x < 550 && y > 45 && y < 275);
+      const offset = (y * width + x) * 4;
+      bitmap[offset] = bar ? 104 : 244; bitmap[offset + 1] = bar ? 117 : 247; bitmap[offset + 2] = bar ? 34 : 246;
+    }
+    const png = nativeImage.createFromBitmap(bitmap, { width, height }).toPNG();
+    const { renderPdfReport } = createTsLoader({ './reportImageRequest': {
+      requestReportImage: async url => url.includes('denied') ? new Response('denied', {status:403}) : new Response(png, {headers:{'content-type':'image/png'}}),
+    } })('src/main/runtime/pdfReport.ts');
     for (const fixture of ${JSON.stringify(fixtures)}) {
       fs.writeFileSync(path.join(${JSON.stringify(output)}, fixture.file), await renderPdfReport(fixture.title, fixture.content));
       if (BrowserWindow.getAllWindows().length) throw new Error('Print window leaked');
@@ -110,10 +121,16 @@ try {
         return text;
       },
     });
-    assert.ok(parsed.numpages > 1, fixture.file);
+    assert.ok(parsed.numpages >= (fixture.illustrated ? 1 : 2), fixture.file);
     assert.ok(parsed.text.includes(fixture.last), fixture.last);
     assert.ok(!parsed.text.includes('| --- |'));
     assert.ok(!parsed.text.includes('**'));
+    if (fixture.illustrated) {
+      assert.ok(fs.readFileSync(path.join(output, fixture.file)).includes(Buffer.from('/Subtype /Image')), 'PDF contains an embedded image object');
+      assert.ok(parsed.text.includes('查看图片来源'));
+      assert.ok(parsed.text.includes('图片未能嵌入'));
+      assert.ok(parsed.text.includes('HTTP 403'));
+    }
     if (fixture.file === 'tall-row.pdf') {
       assert.ok(pages[0].text.includes('用于检查超过一页'), 'a long row does not leave the first page empty');
       const continuous = parsed.text.replace(/\s/g, '').replace(/第\d+\/\d+页/g, '').replace(/字段长内容/g, '');

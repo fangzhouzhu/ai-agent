@@ -17,7 +17,7 @@
     "test:search": "node --test scripts/test-chat-search.mjs",
     "test:image-routing": "node --test scripts/test-image-routing.mjs",
     "test:task-ui": "node scripts/test-task-workspace-ui.mjs",
-    "test:pdf": "node --test scripts/test-pdf-reports.mjs && node scripts/verify-pdf-layout.mjs",
+    "test:pdf": "node --test scripts/test-pdf-reports.mjs scripts/test-report-images.mjs && node scripts/verify-pdf-layout.mjs",
     "test:tasks": "node --test scripts/test-general-tasks.mjs scripts/test-reasoning-tools.mjs scripts/test-task-workflow.mjs",
     "test:system": "node --test scripts/test-system.mjs scripts/test-file-safety.mjs scripts/test-diagnostics.mjs scripts/test-artifacts.mjs scripts/test-pdf-reports.mjs",
     "test:knowledge": "node --test scripts/test-rag-rebuild.mjs scripts/test-evidence.mjs",

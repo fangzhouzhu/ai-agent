@@ -17,5 +17,6 @@ export type TaskEvidence = {
   url: string; title: string; host: string; excerpt: string; fetchedAt: number;
   authority: 'official-candidate' | 'unclassified';
   publicationDate: null; // A successful fetch does not prove publication date or factual correctness.
+  images?: Array<{ url: string; alt: string; sourceUrl: string }>;
 };
 

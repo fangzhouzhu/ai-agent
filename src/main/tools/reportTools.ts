@@ -35,7 +35,7 @@ export const generatePdfTool = tool(
   {
     name: "generate_pdf",
     description:
-      "根据提供的标题和 Markdown 格式内容，生成一份 PDF 报告文件。支持标题、加粗、表格、列表、引用、代码和可点击来源链接，宽表格自动横向排版。返回生成文件的路径。",
+      "根据标题和 Markdown 正文生成 PDF，支持表格、图文、加粗、列表与来源链接。用 ![图注](图片URL \"来源页面URL\") 嵌入已核对的公开图片，最多 8 张；图片无法获取时保留说明，正文继续生成。宽表格自动横向排版。返回文件路径。",
     schema: z.object({
       filePath: z
         .string()
@@ -43,7 +43,7 @@ export const generatePdfTool = tool(
       title: z.string().describe("报告标题，显示在首页"),
       content: z
         .string()
-        .describe("报告正文，支持 Markdown 标题、表格、加粗、列表、引用、代码和链接"),
+        .describe("Markdown 正文，支持标题、表格、加粗、列表、引用、代码、链接，以及 ![图注](图片URL \"来源页面URL\") 配图"),
     }),
   },
 );

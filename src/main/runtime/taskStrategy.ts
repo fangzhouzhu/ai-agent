@@ -1,4 +1,5 @@
 import type { TaskStrategy, TaskEvidence } from '../../shared/taskStrategy';
+import MarkdownIt from 'markdown-it';
 export type { TaskStrategy, TaskEvidence } from '../../shared/taskStrategy';
 
 /** Domain policies affect evidence and planning, never the executor or tool protocol. */
@@ -62,8 +63,13 @@ export function collectTaskEvidence(result: string, strategy: TaskStrategy, now 
     parsed.hash = '';
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
     const official = strategy.officialHosts.some(suffix => host === suffix || host.endsWith(`.${suffix}`));
+    let images: NonNullable<TaskEvidence['images']> = [];
+    try {
+      const candidates = JSON.parse(result.match(/^图片候选[:：]\s*(.+)$/m)?.[1] || '[]');
+      if (Array.isArray(candidates)) images = candidates.slice(0, 8).filter(item => item && typeof item.alt === 'string' && typeof item.url === 'string' && typeof item.sourceUrl === 'string' && /^https?:\/\//.test(item.url) && /^https?:\/\//.test(item.sourceUrl)).map(item => ({ url: item.url, alt: item.alt.slice(0, 240), sourceUrl: item.sourceUrl }));
+    } catch { /* Older checkpoints and malformed candidate metadata remain text-only. */ }
     return { url: parsed.href, host, title: result.match(/^网页标题[:：]\s*(.+)/m)?.[1]?.trim() || host,
-      excerpt: body.slice(0, 2000), fetchedAt: now, authority: official ? 'official-candidate' : 'unclassified', publicationDate: null };
+      excerpt: body.slice(0, 2000), fetchedAt: now, authority: official ? 'official-candidate' : 'unclassified', publicationDate: null, ...(images.length ? { images } : {}) };
   } catch { return null; }
 }
 export function evaluateTaskEvidence(strategy: TaskStrategy, evidence: TaskEvidence[], answer?: string): string[] {
@@ -74,12 +80,24 @@ export function evaluateTaskEvidence(strategy: TaskStrategy, evidence: TaskEvide
   if (new Set(sources.map(item => item.host)).size < strategy.minHosts) issues.push(`需覆盖 ${strategy.minHosts} 个不同站点`);
   if (strategy.requireOfficialSource && !sources.some(item => item.authority === 'official-candidate')) issues.push('尚缺可识别的官方来源；需要监管/主管机构原文或适用指南');
   if (answer !== undefined) {
+    const imageUrls = new Set<string>();
+    const canonicalUrl = (value: string) => { try { const parsed = new URL(value); parsed.hash = ''; return parsed.href; } catch { return value; } };
+    for (const block of new MarkdownIt({ html: false }).parse(answer, {})) for (const token of block.children ?? []) {
+      if (token.type !== 'image') continue;
+      const image = canonicalUrl(String(token.attrGet('src') || ''));
+      const source = String(token.attrGet('title') || '');
+      imageUrls.add(image);
+      const candidate = sources.flatMap(item => item.images ?? []).find(item => canonicalUrl(item.url) === image);
+      if (!candidate) issues.push(`配图尚无已抓取页面的依据：${image}`);
+      else if (source && canonicalUrl(source) !== canonicalUrl(candidate.sourceUrl)) issues.push(`配图标注的来源与抓取页面不一致：${image}`);
+    }
     const cited = answer.match(/https?:\/\/[^\s<>"\u3000-\u9fff\uff00-\uffef]+/g) ?? [];
     let verifiedCitation = false;
     for (const link of cited) {
       const cleaned = link.replace(/[)\]。,;；]+$/, '');
       let canonical = cleaned;
       try { const parsed = new URL(cleaned); parsed.hash = ''; canonical = parsed.href; } catch {}
+      if (imageUrls.has(canonical)) continue;
       if (!sources.some(item => item.url === canonical)) issues.push(`引用尚未抓取验证：${cleaned}`);
       else verifiedCitation = true;
     }

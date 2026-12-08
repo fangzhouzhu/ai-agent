@@ -560,7 +560,7 @@ export const OPENAI_COMPATIBLE_TOOLS: CompatibleToolDefinition[] = [
     type: "function",
     function: {
       name: "fetch_url",
-      description: "抓取网页标题和清洗后的正文摘要。",
+      description: "抓取网页标题、正文摘要和带来源的图片候选。选用图片前需核对图意与正文的对应关系。",
       parameters: {
         type: "object",
         properties: {
@@ -594,7 +594,7 @@ export const OPENAI_COMPATIBLE_TOOLS: CompatibleToolDefinition[] = [
     function: {
       name: "generate_pdf",
       description:
-        "根据标题和 Markdown 格式正文生成 PDF 报告文件，返回生成文件的路径。",
+        "根据标题和 Markdown 正文生成图文 PDF 报告，支持表格、图片、加粗和来源链接，返回文件路径。",
       parameters: {
         type: "object",
         properties: {
@@ -606,7 +606,7 @@ export const OPENAI_COMPATIBLE_TOOLS: CompatibleToolDefinition[] = [
           content: {
             type: "string",
             description:
-              "报告正文，支持 Markdown 格式（# 标题、- 列表项、普通段落）",
+              "Markdown 正文，支持标题、表格、列表，以及 ![准确图注](已核对的图片URL \"来源页面URL\") 配图，最多 8 张。",
           },
         },
         required: ["filePath", "title", "content"],

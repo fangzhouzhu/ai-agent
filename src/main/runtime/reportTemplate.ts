@@ -1,14 +1,26 @@
 import MarkdownIt from 'markdown-it';
+import type { ReportImageAsset } from './reportImages';
 
 const markdown = new MarkdownIt({ html: false, breaks: true, linkify: false });
-// Reports never load remote images or interpret model-produced HTML.
-markdown.renderer.rules.image = (tokens, index) =>
-  `<span class="image-description">${markdown.utils.escapeHtml(tokens[index].content || '图片')}</span>`;
+// Only downloaded and decoded image bytes reach Chromium; remote URLs never do.
+markdown.renderer.rules.image = (tokens, index, _options, env) => {
+  const token = tokens[index];
+  const escape = markdown.utils.escapeHtml;
+  let url = String(token.attrGet('src') || '');
+  try { url = new URL(url).href; } catch {}
+  const asset = (env as { images?: Map<string, ReportImageAsset> } | undefined)?.images?.get(url);
+  const caption = escape(token.content || '资料配图');
+  const source = asset?.sourceUrl && /^https?:\/\//i.test(asset.sourceUrl) ? `<a href="${escape(asset.sourceUrl)}">查看图片来源</a>` : '';
+  if (!asset?.dataUrl || !/^data:image\/(png|jpeg|webp);base64,/.test(asset.dataUrl)) {
+    return `<span class="report-image image-unavailable">图片未能嵌入：${caption}<span class="image-caption">${escape(asset?.error || '未取得可用图片')} ${source}</span></span>`;
+  }
+  return `<span class="report-image"><img src="${escape(asset.dataUrl)}" alt="${caption}"><span class="image-caption">${caption} · ${source}</span></span>`;
+};
 const defaultValidateLink = markdown.validateLink.bind(markdown);
 markdown.validateLink = url => /^(https?:\/\/|mailto:|#)/i.test(url) && defaultValidateLink(url);
 
 /** One print template for every task domain; formatting never rewrites findings. */
-export function createReportHtml(title: string, content: string): { html: string; landscape: boolean } {
+export function createReportHtml(title: string, content: string, images = new Map<string, ReportImageAsset>()): { html: string; landscape: boolean } {
   const tokens = markdown.parse(content, {});
   if (tokens[0]?.type === 'heading_open' && tokens[1]?.type === 'inline' &&
       tokens[1].content.trim() === title.trim()) tokens.splice(0, 3);
@@ -27,11 +39,11 @@ export function createReportHtml(title: string, content: string): { html: string
     }
   }
   const landscape = maxColumns >= 6;
-  const body = markdown.renderer.render(tokens, markdown.options, {});
+  const body = markdown.renderer.render(tokens, markdown.options, { images });
   const safeTitle = markdown.utils.escapeHtml(title);
   return { landscape, html: `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>${safeTitle}</title><style>
 * { box-sizing: border-box; }
 html { color: #233247; background: white; font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
@@ -64,7 +76,10 @@ code { font-family: "Microsoft YaHei", "Noto Sans CJK SC", monospace; font-size:
 pre { padding: 12pt; background: #f3f5f7; border: .6pt solid #dce3e8; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 9pt; line-height: 1.65; }
 pre code { background: none; padding: 0; }
 hr { border: 0; border-top: .7pt solid #dbe4e1; margin: 18pt 0; }
-.image-description { color: #687a80; font-style: italic; }
+.report-image { display: block; margin: 15pt 0; padding: 10pt; border: .6pt solid #dce5e1; border-radius: 4pt; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+.report-image img { display: block; max-width: 90%; max-height: 100mm; width: auto; height: auto; margin: 0 auto; object-fit: contain; }
+.image-caption { display: block; margin-top: 7pt; font-size: 8.5pt; line-height: 1.6; color: #687a80; }
+.image-unavailable { text-align: left; color: #687a80; background: #f7f9f8; border-style: dashed; font-size: 9pt; }
 @media print { html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head><body><header class="report-header"><div class="eyebrow">CENTIBOT / 任务成果</div><h1 class="report-title">${safeTitle}</h1></header><main>${body}</main></body></html>` };
 }
