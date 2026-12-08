@@ -1,6 +1,7 @@
 import { app, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listFileRevisions, restoreFileRevision } from '../runtime/fileOperations';
 import { listProjects, openProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
@@ -19,6 +20,25 @@ function assertMainFrame(event: IpcMainInvokeEvent): void {
 }
 
 export function registerWorkspaceIpcHandlers(): void {
+  const projectSources = new Map<number, { token: string; path: string }>();
+  ipcMain.handle('projects:pick-source', async event => {
+    assertMainFrame(event);
+    const selection = await dialog.showOpenDialog({ title: '添加项目源文件夹', properties: ['openDirectory', 'createDirectory'] });
+    assertMainFrame(event);
+    if (selection.canceled || !selection.filePaths[0]) return null;
+    const source = { token: randomUUID(), path: selection.filePaths[0] };
+    projectSources.set(event.sender.id, source);
+    return source;
+  });
+  ipcMain.handle('projects:create', (event, token: string, name: string) => {
+    assertMainFrame(event);
+    const source = projectSources.get(event.sender.id);
+    if (!source || source.token !== token) throw new Error('请先选择项目源文件夹。');
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) throw new Error('项目名称需为 1–100 个字符。');
+    const project = openProject(source.path, name);
+    projectSources.delete(event.sender.id);
+    return project;
+  });
   ipcMain.handle('approval-mode:get', event => { assertMainFrame(event); return getApprovalMode(); });
   ipcMain.handle('approval-mode:set', (event, mode: ApprovalMode) => { assertMainFrame(event); return setApprovalMode(mode); });
   ipcMain.handle('changes:status', (event, ids: string[]) => { assertMainFrame(event); return getCodeChanges(ids); });

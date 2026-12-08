@@ -34,17 +34,19 @@ export function getProject(id: string): Project {
   return project;
 }
 
-export function openProject(folder: string): Project {
+export function openProject(folder: string, name?: string): Project {
   if (isRestorePending()) throw new Error('备份恢复后请重启再打开项目。');
-  const grants = addWorkspace(folder);
+  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) throw new Error('项目名称需为 1–100 个字符。');
   const root = fs.realpathSync.native(folder);
+  const projects = listProjects();
+  if (name !== undefined && projects.some(item => item.root === root)) throw new Error('此文件夹已属于现有项目，请从项目列表中选择。');
+  const grants = addWorkspace(folder);
   const grant = grants.find(item => !item.builtin && item.root === root);
   if (!grant) throw new Error('不能将应用内部目录作为项目。');
   updateWorkspace(grant.id, { allowWrite: true, allowDelete: grant.allowDelete });
-  const projects = listProjects();
   const existing = projects.find(item => item.id === grant.id);
   if (existing) return existing;
-  const project = { id: grant.id, name: path.basename(root), root, createdAt: Date.now() };
+  const project = { id: grant.id, name: name?.trim() ?? path.basename(root), root, createdAt: Date.now() };
   atomicWriteJsonSync(storePath(), JSON.stringify([...projects, project]));
   return project;
 }

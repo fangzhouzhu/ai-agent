@@ -4,6 +4,7 @@ import Sidebar from './components/Sidebar'
 import ConversationSearch from './components/ConversationSearch'
 import AppIcon from './components/AppIcon'
 import ProjectWorkbench from './components/ProjectWorkbench'
+import CreateProjectDialog from './components/CreateProjectDialog'
 import type { Project } from '../../preload'
 import { useMemo } from 'react'
 import ChatArea from './components/ChatArea'
@@ -631,6 +632,7 @@ const App: React.FC = () => {
   }, [collapsed])
 
   const [projects, setProjects] = useState<Project[]>([])
+  const [showCreateProject, setShowCreateProject] = useState(false)
   const [composerDraft, setComposerDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' })
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null)
   const [projectError, setProjectError] = useState('')
@@ -2348,15 +2350,7 @@ const App: React.FC = () => {
     setPendingProjectId(id); setActiveId(null); setCurrentView('chat')
     setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
   }
-  const openProject = async () => {
-    try {
-      const project = await window.electronAPI.projects.pick()
-      if (!project) return
-      setProjects(await window.electronAPI.projects.list()); setProjectError('')
-      setPendingProjectId(project.id); setActiveId(null); setCurrentView('chat')
-      setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
-    } catch (e) { setProjectError(String(e)) }
-  }
+  const openProject = () => setShowCreateProject(true)
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.isComposing) {
@@ -2433,6 +2427,12 @@ const App: React.FC = () => {
           }
         }}>重试保存</button>
       </div>}
+      {showCreateProject && <CreateProjectDialog onClose={() => setShowCreateProject(false)} onCreated={async project => {
+        setProjects(current => [...current.filter(item => item.id !== project.id), project])
+        setProjectError('')
+        setShowCreateProject(false)
+        await selectProject(project.id)
+      }} />}
       {showSearch && <ConversationSearch projects={projects} onClose={() => setShowSearch(false)} onSelect={hit => {
         handleSelect(hit.conversationId)
         setSearchJump(hit.messageId ? { messageId: hit.messageId, requestId: Date.now() } : null)

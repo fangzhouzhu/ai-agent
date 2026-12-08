@@ -3,6 +3,7 @@ import { test, after } from 'node:test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-projects-'))
@@ -37,6 +38,42 @@ test('opening, renaming and removing projects persist without deleting source or
   assert.equal(projects.listProjects().length, 0)
   assert.equal(storage.listConversations()[0].projectId, project.id)
   assert.equal(fs.readFileSync(path.join(folder, 'main.ts'), 'utf8'), 'export const value = 1\n')
+})
+
+test('named project creation validates names and preserves existing projects', () => {
+  const { folder, projects } = environment()
+  assert.throws(() => projects.openProject(folder, '   '), /项目名称/)
+  assert.throws(() => projects.openProject(folder, 'x'.repeat(101)), /项目名称/)
+  assert.equal(projects.listProjects().length, 0)
+  const project = projects.openProject(folder, '  自定义项目  ')
+  assert.equal(project.name, '自定义项目')
+  assert.throws(() => projects.openProject(folder, '重复项目'), /现有项目/)
+  assert.equal(projects.listProjects()[0].name, '自定义项目')
+  assert.equal(projects.openProject(folder).id, project.id)
+})
+
+test('source selection defers project creation and creation requires the same window token', async () => {
+  const handlers = new Map()
+  const created = []
+  let cancelled = false
+  const load = createTsLoader({
+    electron: { app: { isPackaged: true, getAppPath: () => root, getPath: () => root }, ipcMain: { handle: (name, handler) => handlers.set(name, handler) }, dialog: { showOpenDialog: async () => ({ canceled: cancelled, filePaths: [root] }) } },
+    '../runtime/projects': { openProject: (...args) => { created.push(args); return { id: 'new' } } },
+  })
+  load('src/main/ipc/registerWorkspaceIpc.ts').registerWorkspaceIpcHandlers()
+  const frame = { url: pathToFileURL(path.join(root, 'out/renderer/index.html')).href }
+  const event = { senderFrame: frame, sender: { id: 1, mainFrame: frame } }
+  cancelled = true
+  assert.equal(await handlers.get('projects:pick-source')(event), null)
+  cancelled = false
+  const source = await handlers.get('projects:pick-source')(event)
+  assert.equal(created.length, 0)
+  assert.throws(() => handlers.get('projects:create')(event, 'arbitrary-path', 'name'), /先选择/)
+  assert.throws(() => handlers.get('projects:create')({ ...event, sender: { ...event.sender, id: 2 } }, source.token, 'name'), /先选择/)
+  assert.throws(() => handlers.get('projects:create')(event, source.token, undefined), /项目名称/)
+  handlers.get('projects:create')(event, source.token, 'name')
+  assert.deepEqual(created, [[root, 'name']])
+  assert.throws(() => handlers.get('projects:create')(event, source.token, 'name'), /先选择/)
 })
 
 test('editor saves keep backups and refuse stale versions, deleted files and accidental overwrite', async () => {
