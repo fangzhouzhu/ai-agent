@@ -1705,7 +1705,7 @@ ipcMain.handle("rag:pick-files", async (event) => {
 
 
 
-import { authorizeLocalAgent } from './runtime/localAgentAccess';
+import { handleLocalAgentRequest } from './runtime/localAgentServer';
 const CENTIBOT_AGENT_PORT = 18790;
 let centibotAgentServer: ReturnType<typeof createServer> | null = null;
 
@@ -1798,10 +1798,6 @@ async function handleCentibotAgentRequest(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
-  if (!authorizeLocalAgent(req.headers)) {
-    sendJson(res, 401, { error: { message: 'Local Agent authentication required' } });
-    return;
-  }
   if (req.method === "OPTIONS") {
     sendJson(res, 200, {});
     return;
@@ -2159,7 +2155,11 @@ function startCentibotAgentServer(): void {
   if (centibotAgentServer) return;
 
   centibotAgentServer = createServer((req, res) => {
-    void withToolPermissions({ enabledToolNames: ['get_current_time', 'calculator', 'unit_convert', 'get_weather_current', 'currency_convert', 'web_search', 'fetch_url'], allowNetwork: true, allowWrite: false, allowDelete: false, requireConfirmationForRisky: true }, () => handleCentibotAgentRequest(req, res));
+    void handleLocalAgentRequest(req, res, handleCentibotAgentRequest).catch(error => {
+      writeAppLog('error', 'server', 'Local Agent request failed', String(error));
+      if (!res.headersSent) sendJson(res, 500, { error: { message: 'Local Agent request failed' } });
+      else res.end();
+    });
   });
 
   centibotAgentServer.listen(CENTIBOT_AGENT_PORT, "127.0.0.1", () => {
