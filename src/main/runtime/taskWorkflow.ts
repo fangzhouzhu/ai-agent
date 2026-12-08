@@ -20,6 +20,7 @@ export interface WorkflowHost {
   acceptPlan(raw: string): string;
   limits(): { calls: number; searches: number; rounds: number; qualityRetries: number };
   check(answer: string): string[];
+  limitedResult?(issues: string[]): string;
   deliver(answer: string): Promise<void>;
   save(state: WorkflowState): Promise<void>;
   event(kind: 'plan' | 'thinking' | 'tool_call' | 'tool_result' | 'output', title: string, detail: string): void;
@@ -35,6 +36,12 @@ function partial(state: WorkflowState): string {
 }
 /** Explicit, checkpointed phases. Only the working phase may select tools. */
 export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Promise<string> {
+  // Evidence repair has its own bounded allowance, even after collection exhausted its budget.
+  const limitsForRun = () => {
+    const base = host.limits();
+    const repairs = Math.min(state.repairs, base.qualityRetries);
+    return { ...base, calls: base.calls + repairs * 4, searches: base.searches + repairs * 2, rounds: base.rounds + repairs * 4 };
+  };
   const enter = async (phase: TaskPhase) => { state.phase = phase; await host.save(state); };
   if (state.pending?.mutating && !Object.hasOwn(state.receipts, state.pending.id)) throw new WorkflowBlockedError(`上次执行 ${state.pending.name} 时中断，结果尚不确定。请先核对文件或外部状态，不能自动重复执行。`, 'UNCERTAIN_SIDE_EFFECT');
   if (state.phase === 'planning') {
@@ -54,7 +61,7 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
   }
   while (state.phase === 'working') {
     await host.ready();
-    const limits = host.limits();
+    const limits = limitsForRun();
     // Resume an interrupted batch by completing its outstanding calls before asking the model again.
     const lastAssistant = [...state.messages].reverse().find(message => message.role === 'assistant' && message.tool_calls?.length);
     let calls = lastAssistant?.tool_calls?.filter(call => !state.messages.some(message => message.role === 'tool' && message.tool_call_id === call.id)) ?? [];
@@ -131,14 +138,16 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
   if (state.phase === 'checking') {
     const issues = host.check(state.draft);
     if (issues.length) {
-      if (state.repairs++ < host.limits().qualityRetries && state.calls < host.limits().calls && state.round < host.limits().rounds) {
+      if (state.repairs < host.limits().qualityRetries) {
+        state.repairs++;
         host.event('thinking', '补充缺失证据', issues.join('；'));
-        state.messages.push({ role: 'user', content: `证据核对尚未通过：${issues.join('；')}。请有针对性地补充原文或修正引用，避免反复检索同一来源。` });
+        state.messages.push({ role: 'user', content: `证据核对尚未通过：${issues.join('；')}。请自行抓取缺失引用，失败时搜索替代原文，删除无法验证的断言和引用。不要要求用户补充信息，避免反复检索同一来源。` });
         await enter('working');
         return runWorkflow(state, host);
       }
-      await host.save(state);
-      throw new WorkflowBlockedError(`资料尚不足以交付：${issues.join('；')}。已保留已有资料与草稿。`);
+      // Never promote the unchecked draft to a verified report. Deliver a conservative gap report.
+      state.draft = host.limitedResult?.(issues) || `## 任务结果与限制\n\n自动核对已达到重试上限，本次未形成可核实的完整结论。\n\n${issues.map(issue => `- ${issue}`).join('\n')}\n\n未核实的草稿不作为结论，无需补充输入。`;
+      host.event('thinking', '按已核实范围交付', issues.join('；'));
     }
     await enter('delivering');
   }

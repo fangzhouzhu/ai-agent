@@ -95,12 +95,12 @@ for (const topic of ['最近3个月新发布的手机', '最近3个月法律政�
   });
 }
 
-test('missing evidence blocks after bounded retries and never writes a premature PDF', async t => {
+test('missing evidence automatically delivers a gap report after bounded retries', async t => {
   const result = await runScenario(t, '研究医疗指南并生成pdf', n => n === 1 ? { content: 'plan', toolCalls: [] }
     : n === 2 ? { content: '', toolCalls: [call('pdf', 'generate_pdf', { content: '无来源结论' })] }
-    : { content: '无法核实', toolCalls: [] }, () => { throw new Error('must not execute'); });
-  assert.equal(result.task.status, 'blocked');
-  assert.equal(result.executed.length, 0);
+    : { content: '无法核实', toolCalls: [] }, (tool, args) => { assert.equal(tool, 'generate_pdf'); assert.match(args.content, /任务结果与限制/); assert.doesNotMatch(args.content, /无来源结论/); return `PDF 已生成：${args.filePath}`; });
+  assert.equal(result.task.status, 'completed');
+  assert.equal(result.executed.length, 1);
   assert.equal(result.requests.length, 5);
   assert.ok(result.task.evidenceIssues.length);
 });
@@ -124,19 +124,14 @@ test('generic requested PDF uses task result and sources, not a fixed industry r
 });
 
 
-test('missing input waits without tool calls, then replans with submitted information', async t => {
-  const result = await runScenario(t, '翻译以下法律合同文档', n => ({ content: n === 1 ? 'TASK_DOMAINS: legal\nINPUT_REQUIRED: 请提供要翻译的合同条款。' : n === 2 ? '翻译条款' : 'Payment is due tomorrow.', toolCalls: [] }), () => { throw new Error('must not execute'); });
-  assert.equal(result.task.status, 'waiting_for_input');
-  assert.match(result.task.inputRequest, /合同条款/);
+test('planner input requests become autonomous plans without waiting for user input', async t => {
+  const result = await runScenario(t, '翻译以下法律合同文档', n => ({ content: n === 1 ? 'TASK_DOMAINS: legal\nINPUT_REQUIRED: 请提供要翻译的合同条款。' : 'INPUT_REQUIRED: 缺少合同原文', toolCalls: [] }), () => { throw new Error('must not execute'); });
+  assert.equal(result.task.status, 'completed');
+  assert.equal(result.task.inputRequest, undefined);
   assert.equal(result.executed.length, 0);
-  assert.equal(result.runner.submitTaskInput(result.task.id, '   '), false);
-  assert.equal(result.runner.submitTaskInput(result.task.id, '明日支付款项'), true);
-  for (let i = 0; result.runner.hasActiveTasks() && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 5));
-  await result.runner.flushTaskWrites();
-  assert.equal(result.runner.getTask(result.task.id).status, 'completed');
-  assert.equal(result.runner.getTask(result.task.id).inputRequest, undefined);
-  assert.match(JSON.stringify(result.requests[1]), /明日支付款项/);
-  assert.equal(result.runner.submitTaskInput(result.task.id, 'late'), false);
+  assert.match(result.task.result, /缺少合同原文/);
+  assert.match(result.task.result, /无需补充输入/);
+  assert.ok(result.requests.length <= 5);
 });
 
 test('large tool batches obey the hard budget while returning a result for every call', async t => {
@@ -164,7 +159,7 @@ test('duplicate fetches are reused, and invalid argument objects never reach too
 test('semantic planner hints elevate implicit professional questions without permitting unknown policy IDs', async t => {
   const result = await runScenario(t, '反复咳嗽该怎么办', n => n === 1 ? { content: 'TASK_DOMAINS: medical, unrestricted\n1. 核对适用指南', toolCalls: [] }
     : { content: '暂缺资料', toolCalls: [] }, () => { throw new Error('must not execute'); });
-  assert.equal(result.task.status, 'blocked');
+  assert.equal(result.task.status, 'completed');
   assert.deepEqual([...result.task.strategy.domains], ['medical']);
   assert.equal(result.task.strategy.requireOfficialSource, true);
   assert.equal(resolve('法律咨询', new Date(), ['general']).domains.includes('legal'), true);
@@ -175,7 +170,7 @@ test('semantic research mode applies evidence checks to new topics without keywo
   const result = await runScenario(t, '比较两家供应商的服务表现', n => n === 1 ? { content: 'TASK_DOMAINS: general\nTASK_MODE: research\n1. 收集服务证据', toolCalls: [] }
     : { content: '尚无来源', toolCalls: [] }, () => { throw new Error('must not execute'); });
   assert.equal(result.task.strategy.mode, 'research');
-  assert.equal(result.task.status, 'blocked');
+  assert.equal(result.task.status, 'completed');
   assert.equal(resolve('最新医疗指南', new Date(), ['general'], 'response').evidenceRequired, true);
 });
 

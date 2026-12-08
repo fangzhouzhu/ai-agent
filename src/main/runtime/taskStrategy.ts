@@ -4,7 +4,7 @@ export type { TaskStrategy, TaskEvidence } from '../../shared/taskStrategy';
 /** Domain policies affect evidence and planning, never the executor or tool protocol. */
 export const domainPolicies = [
   { id: 'legal', match: /法律|法规|诉讼|律师|劳动仲裁|合同纠纷|legal|litigation/i,
-    guidance: '核对适用国家/地区、法律版本、生效时间和事实条件。优先立法机关、司法机关和监管机构原文；区分法律规定、案例和解释。缺少管辖地区或案情时提出具体问题，不臆造案情或给出确定胜诉结论。',
+    guidance: '核对适用国家/地区、法律版本、生效时间和事实条件。优先立法机关、司法机关和监管机构原文；区分法律规定、案例和解释。缺少管辖地区或案情时完成一般性分析并说明适用限制，自行查找可用资料，不要求用户补充，不臆造案情或给出确定胜诉结论。',
     hosts: ['gov.cn', 'court.gov.cn', 'gov', 'legislation.gov.uk', 'justice.gov', 'europa.eu'] },
   { id: 'medical', match: /医疗|疾病|诊断|症状|治疗|用药|药物|医学|medical|clinical/i,
     guidance: '区分健康科普、诊断和治疗决策。优先卫生主管部门、临床指南和原始研究，注明适用人群、发布日期和证据局限。缺少病史等关键条件时说明缺口，不自行确定诊断、处方或剂量；涉及紧急症状时优先建议及时线下评估。',

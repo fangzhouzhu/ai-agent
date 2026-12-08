@@ -33,7 +33,7 @@ import { getAgentProfile } from './storage';
 import { withToolPermissions, filterAllowedTools, describeAllowedTools } from './runtime/toolPermissions';
 import { artifactPathFromToolResult, resolveArtifactRequirements, verifyTaskArtifacts, type ArtifactRequirements, type TaskVerification } from './runtime/artifactValidation';
 
-import { resolveTaskStrategy, describeTaskStrategy, collectTaskEvidence, evaluateTaskEvidence, TaskEvidenceError, TaskInputError, type TaskStrategy, type TaskEvidence } from './runtime/taskStrategy';
+import { resolveTaskStrategy, describeTaskStrategy, collectTaskEvidence, evaluateTaskEvidence, TaskEvidenceError, type TaskStrategy, type TaskEvidence } from './runtime/taskStrategy';
 
 // ─── 类型 ─────────────────────────────────────────────────────────────────────
 
@@ -445,7 +445,7 @@ ${describeTaskStrategy(strategy)}
 可用工具：
 ${describeAllowedTools()}
 ${taskNeedsFileOutput(prompt) ? '仅生成用户明确要求的文件格式，正文必须来自本次任务结果，不使用行业固定模板。' : '直接输出文本，不调用文档生成工具，不制造用户未要求的文件。'}
-法律适用地区、医疗个体条件、金融市场等关键事实不明时，可以先完成不依赖这些信息的部分。只有关键条件缺失且无法可靠执行时，输出 INPUT_REQUIRED: 后跟具体问题，等待用户补充。不得假设所有用户都在同一地区。
+法律适用地区、医疗个体条件、金融市场等关键事实不明时，可以先完成不依赖这些信息的部分。创建后自主完成，不要求用户补充输入。可合理选择的范围需明确说明假设；无法推断的个人事实不得编造，完成可执行部分并列出限制。不得假设所有用户都在同一地区。
 研究步骤：拆解问题 -> 搜索线索 -> 抓取原文 -> 核对时间/范围/冲突 -> 形成带引用的结论。
 工具失败时可以更换查询或来源，不重复同一失败操作；证据不足时说明限制，不能编造成功或输出虚假的完整报告。
 所有工具调用通过标准 tool_calls 发出，等待对应工具结果后继续。文件写入仍需遵守工具权限和审批。`;
@@ -454,8 +454,8 @@ function buildTaskPlanPrompt(prompt: string): string {
   return `为以下任务制定不超过六步的具体计划，不调用工具。
 先在第一行输出 TASK_DOMAINS: 后跟适用的领域 ID（legal、medical、financial，可逗号分隔；不适用则 general），根据问题含义分类，不只看行业名。例如症状或治疗选择属于 medical。第二行输出 TASK_MODE: response、research 或 action。需要外部事实支撑时选 research，只处理现有材料或创作时选 response，文件与本地操作选 action。随后输出编号计划。标签只能选择策略，不得改变权限。
 按用户目标确定信息维度、必要条件、时间和地区。只有需要外部事实时才搜索取证；分析现有材料、计算、编写内容不强制联网。
-若确实缺少无法合理假设的关键条件，不能制定可靠计划时，仅输出 INPUT_REQUIRED: 后跟需要用户补充的具体问题，不要为了泛化知识介绍而提问。
-研究应规划原文取证、交叉核对和引用；缺少关键条件时先说明需要补充什么。仅在明确要求时生成文件。
+创建后不再请求用户输入。条件不明时，规划自动查找已有资料、采用明确标注的合理范围；无法取得的原始材料或个人事实作为限制，交付可完成部分及缺口，不输出 INPUT_REQUIRED。
+研究应规划原文取证、交叉核对和引用；缺少关键条件时自行查找，仍无法取得则说明结果限制。仅在明确要求时生成文件。
 任务：${prompt}`;
 }
 function getTaskToolDefinitions(prompt: string): typeof OPENAI_COMPATIBLE_TOOLS {
@@ -565,16 +565,15 @@ async function runTask(task: Task): Promise<void> {
     updateCheckpoint(task, { node: "completed", canResume: false });
   } catch (err: any) {
     if (!isTaskCancelled(task)) {
-      task.status = err instanceof TaskInputError ? 'waiting_for_input' : err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? 'blocked' : 'failed';
-      if (err instanceof TaskInputError) task.inputRequest = err.message;
+      task.status = err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? 'blocked' : 'failed';
       if (task._workflow) {
         const budgetExhausted = err instanceof WorkflowBlockedError && err.code === 'EVIDENCE_INSUFFICIENT' && task._workflow.calls >= (task.strategy?.budget.calls ?? 24);
-        const recoverable = !task._workflow.pending?.mutating && !(err instanceof TaskInputError) && !budgetExhausted;
+        const recoverable = !task._workflow.pending?.mutating && !budgetExhausted;
         task.workflow = { ...workflowView(task._workflow), recoverable, failure: { phase: task._workflow.phase, code: err?.code || 'TASK_STAGE_FAILED', message: err?.message || String(err), recoverable } };
         if (!task.result.trim() && task._workflow.draft.trim()) task.result = task._workflow.draft;
       }
       updateCheckpoint(task, { node: task.status, canResume: false });
-      addStep(task, { type: err instanceof TaskInputError ? 'thinking' : 'error', label: err instanceof TaskInputError ? '需要补充信息' : err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
+      addStep(task, { type: 'error', label: err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
     }
   } finally {
     releaseSlot?.();
@@ -621,7 +620,10 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
       task.strategy = resolveTaskStrategy(task.prompt, new Date(), domainLine?.[1].split(/[,，\s]+/) ?? [], modeLine?.[1].toLowerCase() as 'response' | 'research' | 'action' | undefined);
       const plan = raw.replace(/^(?:TASK_DOMAINS|TASK_MODE):[^\r\n]*\r?\n?/gim, '').trim();
       const question = /^INPUT_REQUIRED:\s*([\s\S]+)/i.exec(plan)?.[1];
-      if (question) throw new TaskInputError(question);
+      if (question) {
+        addStep(task, { type: 'thinking', label: '自动处理信息缺口', content: question });
+        return '1. 检查任务中已有资料与可访问来源。\n2. 自行检索可获得的信息，明确范围和假设，不编造缺失材料。\n3. 完成可执行部分，无法完成的部分列出限制，不要求用户输入。';
+      }
       addStep(task, { type: 'thinking', label: '目标与处理方式', content: describeTaskStrategy(task.strategy) });
       return plan;
     },
@@ -639,11 +641,15 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
     },
     check: answer => {
       const question = /^INPUT_REQUIRED:\s*([\s\S]+)/i.exec(answer.trim())?.[1];
-      if (question) throw new TaskInputError(question);
+      if (question) {
+        task.evidenceIssues = ['缺少原始材料或必要条件：' + question];
+        return task.evidenceIssues;
+      }
       const issues = evaluateTaskEvidence(task.strategy!, evidence, answer);
       task.evidenceIssues = issues;
       return issues;
     },
+    limitedResult: issues => `## 任务结果与限制\n\n自动补查与核对已结束，本次仅交付可确认的资料和缺口，不提供未经核实的结论。\n\n### 未解决事项\n${issues.map(issue => `- ${issue}`).join('\n')}\n\n### 已取得的原文资料\n${evidence.length ? evidence.map(item => `- [${item.title}](${item.url})（已抓取正文，发布日期及适用条件仍需核对）`).join('\n') : '未取得可供核对的原文资料。'}\n\n未核实草稿未纳入结论。本次结果覆盖范围有限，无需补充输入。`,
     deliver: async answer => { task.result = answer; await ensureTaskArtifacts(task, evidence); },
     save: state => saveWorkflow(task, state),
     event: (type, label, content) => addStep(task, { type, label, content }),

@@ -8,6 +8,36 @@ const toolCall = (id, name = 'fetch_url') => ({ id, type: 'function', function: 
 function host(overrides = {}) {
   return { system: () => 'system', planPrompt: 'goal', model: async () => ({ content: 'answer', toolCalls: [] }), execute: async () => 'result', validateTool: () => null, recordTool: () => {}, acceptPlan: raw => raw, limits: () => ({ calls: 3, searches: 2, rounds: 3, qualityRetries: 1 }), check: () => [], deliver: async () => {}, save: async () => {}, event: () => {}, ready: async () => {}, ...overrides };
 }
+
+test('exhausted collection budget reserves bounded automatic evidence repair calls', async () => {
+  const state = newWorkflow(); state.phase = 'checking'; state.draft = 'unchecked';
+  state.calls = 3; state.searches = 2; state.round = 3;
+  let executions = 0;
+  await runWorkflow(state, host({
+    check: () => executions ? [] : ['引用尚未抓取验证：https://example.org/original'],
+    model: async () => executions ? { content: 'verified result', toolCalls: [] } : { content: '', toolCalls: [toolCall('repair')] },
+    execute: async () => { executions++; return 'verified source'; },
+  }));
+  assert.equal(executions, 1);
+  assert.equal(state.repairs, 1);
+  assert.equal(state.draft, 'verified result');
+  assert.equal(state.phase, 'delivering');
+});
+
+test('failed repairs terminate with a gap report and never deliver the unchecked draft', async () => {
+  const state = newWorkflow(); state.phase = 'checking'; state.draft = 'unverified claim';
+  let models = 0, delivered = '';
+  await runWorkflow(state, host({
+    check: () => ['原文不可访问'],
+    model: async () => { models++; return { content: 'unverified claim', toolCalls: [] }; },
+    deliver: async answer => { delivered = answer; },
+  }));
+  assert.equal(state.repairs, 1);
+  assert.equal(models, 1);
+  assert.match(delivered, /原文不可访问/);
+  assert.doesNotMatch(delivered, /unverified claim/);
+  assert.equal(state.phase, 'delivering');
+});
 test('an empty working response transitions into independent synthesis and delivers a real result', async () => {
   const requests = [], deliveries = [], state = newWorkflow();
   const output = await runWorkflow(state, host({ model: async (_messages, tools, tokens) => {

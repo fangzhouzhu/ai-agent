@@ -42,12 +42,11 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const [goal, setGoal] = useState('');
     const [requirements, setRequirements] = useState('');
     const [format, setFormat] = useState('text');
-    const [input, setInput] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const selectedId = selectedTaskId ?? localId;
     const selected = tasks.find(task => task.id === selectedId);
-    const select = useCallback((id: string | null) => { setLocalId(id); onSelectedTaskIdChange?.(id); setComposing(!id); setTab('overview'); setInput(''); setError(''); }, [onSelectedTaskIdChange]);
+    const select = useCallback((id: string | null) => { setLocalId(id); onSelectedTaskIdChange?.(id); setComposing(!id); setTab('overview'); setError(''); }, [onSelectedTaskIdChange]);
     useEffect(() => {
         let disposed = false;
         void window.electronAPI.task.list().then(list => {
@@ -66,7 +65,6 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     useEffect(() => { if (selectedTaskId) {
         setComposing(false);
         setTab('overview');
-        setInput('');
         setError('');
     } }, [selectedTaskId]);
     const action = async (work: () => Promise<unknown>) => {
@@ -115,7 +113,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     <main className={styles.main}>
       {error && <div className={styles.error} role="alert">{error}<button onClick={() => setError('')} aria-label="关闭提示">×</button></div>}
       {composing || !selected ? <div className={styles.compose}>
-        <span className={styles.eyebrow}>NEW TASK</span><h1>把目标变成成果</h1><p className={styles.lead}>描述要完成的事。任务会按需研究、执行、核对，并保留每一步进度。</p>
+        <span className={styles.eyebrow}>NEW TASK</span><h1>把目标变成成果</h1><p className={styles.lead}>描述要完成的事。创建后自动研究、补查和交付，无需再次填写信息；无法核实的部分会在成果中说明。</p>
         <form onSubmit={event => { event.preventDefault(); void create(); }}>
           <label htmlFor="task-goal">需要完成什么？</label>
           <textarea id="task-goal" value={goal} maxLength={24000} onChange={event => setGoal(event.target.value)} placeholder="例如：比较两种方案，列出依据、差异与适用条件……" rows={5} required onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -149,7 +147,8 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             </div>;
         })}</div>
         {selected.persistenceError && <div className={styles.notice} role="alert"><strong>进度尚未保存</strong><p>{selected.persistenceError}</p><button onClick={() => void action(() => window.electronAPI.task.retrySave())}>重试保存</button></div>}
-        {attention.has(selected.status) && <section className={styles.notice} role="status"><strong>{selected.status === 'waiting_for_input' ? '补充条件后继续' : selected.status === 'waiting_for_approval' ? '等待工具操作确认' : `${phaseName(selected)}阶段需要处理`}</strong><p>{selected.inputRequest || selected.workflow?.failure?.message || lastError || '请检查已有资料与任务范围。'}</p>{recoverable && <small>已完成的资料与工具结果已保存，继续时将复用。</small>}</section>}
+        {attention.has(selected.status) && <section className={styles.notice} role="status"><strong>{selected.status === 'waiting_for_input' ? '旧任务已暂停' : selected.status === 'waiting_for_approval' ? '等待工具操作确认' : `${phaseName(selected)}阶段需要处理`}</strong><p>{selected.inputRequest || selected.workflow?.failure?.message || lastError || '执行遇到异常，已有进度已保留。'}</p>{recoverable && <small>已完成的资料与工具结果已保存，继续时将复用。</small>}</section>}
+        {selected.status === 'completed' && !!selected.evidenceIssues?.length && <section className={styles.notice} role="status"><strong>已交付有限范围结果</strong><p>自动补查后仍有无法核实的事项，成果已列明缺口，未核实草稿未作为结论。无需补充输入。</p></section>}
         <nav className={styles.tabs} aria-label="任务内容">{[['overview', '概览'], ['result', selected.status === 'completed' ? '成果' : '草稿与成果'], ['sources', `资料 ${selected.evidence?.length || 0}`], ['activity', '执行记录']].map(([id, title]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{title}</button>)}</nav>
         <div className={styles.content}>
           {tab === 'overview' && <>
@@ -170,9 +169,6 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
               <summary><span className={styles.eventIcon}><StepIcon type={step.type} /></span><div className={styles.eventTitle}><small>步骤 {String(index + 1).padStart(2, '0')} · {stepKinds[step.type]}</small><strong>{step.label}</strong></div><time>{time(step.timestamp)}</time><svg className={styles.chevron} viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
               <div className={styles.eventBody}>{step.type === 'plan' || step.type === 'output' ? <Markdown text={step.content} /> : <pre>{step.content}</pre>}</div>
           </details>)}{!selected.steps.length && <p className={styles.muted}>任务正在准备中。</p>}</div>}
-
-          {(selected.status === 'waiting_for_input' || selected.status === 'blocked') && <form className={styles.inputCard} onSubmit={event => { event.preventDefault(); void action(async () => { const accepted = await window.electronAPI.task.submitInput(selected.id, input); if (accepted)
-            setInput(''); return accepted; }); }}><h3>补充信息或调整范围</h3><p>{selected.inputRequest || '可以提供来源、说明范围或补充其他条件。修改目标后将重新规划。'}</p><textarea aria-label="补充任务信息" rows={3} value={input} maxLength={64000} onChange={event => setInput(event.target.value)}/><button className={styles.primary} disabled={busy || !input.trim()} type="submit">补充并重新规划</button></form>}
         </div>
       </>}
     </main>
