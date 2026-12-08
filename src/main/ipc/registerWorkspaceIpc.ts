@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listFileRevisions, restoreFileRevision } from '../runtime/fileOperations';
-import { listProjects, openProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
+import { listProjects, openProject, editProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
 import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
 import { getApprovalMode, setApprovalMode } from '../runtime/approvalMode';
 import type { ApprovalMode } from '../../shared/approvalMode';
@@ -21,6 +21,14 @@ function assertMainFrame(event: IpcMainInvokeEvent): void {
 
 export function registerWorkspaceIpcHandlers(): void {
   const projectSources = new Map<number, { token: string; path: string }>();
+  ipcMain.handle('projects:edit', (event, id: string, name: string, token?: string) => {
+    assertMainFrame(event);
+    const source = token === undefined ? undefined : projectSources.get(event.sender.id);
+    if (token !== undefined && (!source || source.token !== token)) throw new Error('请重新选择项目源文件夹。');
+    const project = editProject(id, name, source?.path);
+    if (source) projectSources.delete(event.sender.id);
+    return project;
+  });
   ipcMain.handle('projects:pick-source', async event => {
     assertMainFrame(event);
     const selection = await dialog.showOpenDialog({ title: '添加项目源文件夹', properties: ['openDirectory', 'createDirectory'] });

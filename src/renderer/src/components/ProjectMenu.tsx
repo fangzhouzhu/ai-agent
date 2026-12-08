@@ -44,7 +44,7 @@ export default function ProjectMenu({ name, pinned, onPin, onEdit, onRemove }: P
     if (!menu.current?.contains(event.relatedTarget as Node) && !trigger.current?.contains(event.relatedTarget as Node)) close()
   }
   return <>
-    <button ref={trigger} type="button" className={styles.projectToggle} aria-label={`项目 ${name} 的选项`} aria-haspopup="menu" aria-expanded={!!position}
+    <button ref={trigger} type="button" className={`${styles.projectToggle} ${styles.projectMenuTrigger} ${position ? styles.projectMenuOpen : ''}`} aria-label={`项目 ${name} 的选项`} aria-haspopup="menu" aria-expanded={!!position}
       onMouseEnter={open} onMouseLeave={leave} onClick={open} onBlur={blur}
       onKeyDown={event => {
         if (event.key === 'Escape') close()

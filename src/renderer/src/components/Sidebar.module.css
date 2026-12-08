@@ -96,3 +96,6 @@
 .moreMenuItemLabel { flex: 1; }
 .moreMenuCheck { color: #315d7e; font-size: 16px; }
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: #ececec; }
+
+.projectMenuTrigger { opacity: 0; pointer-events: none; }
+.projectRow:hover .projectMenuTrigger, .projectRow:focus-within .projectMenuTrigger, .projectMenuOpen { opacity: 1; pointer-events: auto; }

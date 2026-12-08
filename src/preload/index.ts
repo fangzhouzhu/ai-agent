@@ -456,6 +456,7 @@ const api = {
   },
   checkCapability: (kind: import('../shared/capabilities').CapabilityKind, projectId?: string): Promise<import('../shared/capabilities').CapabilityResult> => ipcRenderer.invoke('capabilities:check', kind, projectId),
   projects: {
+    edit: (id: string, name: string, token?: string): Promise<Project> => ipcRenderer.invoke('projects:edit', id, name, token),
     pickSource: (): Promise<{ token: string; path: string } | null> => ipcRenderer.invoke('projects:pick-source'),
     create: (token: string, name: string): Promise<Project> => ipcRenderer.invoke('projects:create', token, name),
     list: (): Promise<Project[]> => ipcRenderer.invoke('projects:list'),

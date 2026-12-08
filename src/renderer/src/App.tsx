@@ -632,6 +632,7 @@ const App: React.FC = () => {
   }, [collapsed])
 
   const [projects, setProjects] = useState<Project[]>([])
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [showCreateProject, setShowCreateProject] = useState(false)
   const [composerDraft, setComposerDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' })
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null)
@@ -2427,6 +2428,14 @@ const App: React.FC = () => {
           }
         }}>重试保存</button>
       </div>}
+      {editingProject && <CreateProjectDialog key={editingProject.id} project={editingProject} onClose={() => setEditingProject(null)} onCreated={project => {
+        setProjects(current => current.map(item => item.id === project.id ? project : item))
+        setEditingProject(null)
+      }} onRemoved={id => {
+        setProjects(current => current.filter(item => item.id !== id))
+        setEditingProject(null)
+        if (id === activeProjectId) handleNew()
+      }} />}
       {showCreateProject && <CreateProjectDialog onClose={() => setShowCreateProject(false)} onCreated={async project => {
         setProjects(current => [...current.filter(item => item.id !== project.id), project])
         setProjectError('')
@@ -2446,6 +2455,7 @@ const App: React.FC = () => {
         projectError={projectError}
         onOpenProject={() => void openProject()}
         onSelectProject={id => void selectProject(id)}
+        onEditProject={setEditingProject}
         onUpdateProject={async (id, name) => {
           setProjects(await window.electronAPI.projects.update(id, name))
           if (name === null && id === activeProjectId) handleNew()
@@ -2475,11 +2485,7 @@ const App: React.FC = () => {
         ) : currentView === 'wechat' ? (
           <WechatBotPanel onOpenSettings={() => void handleOpenModelConfig('wechat')} />
         ) : (
-          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} onUpdate={async name => {
-            const next = await window.electronAPI.projects.update(activeProject.id, name)
-            setProjects(next)
-            if (name === null) handleNew()
-          }}>{chatContent}</ProjectWorkbench> : chatContent
+          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent
         )}
       </div>
 

@@ -52,6 +52,26 @@ test('named project creation validates names and preserves existing projects', (
   assert.equal(projects.openProject(folder).id, project.id)
 })
 
+test('editing a project preserves its identity and authorizes the selected replacement folder', () => {
+  const { folder, other, projects, access } = environment()
+  const original = projects.openProject(folder, 'original')
+  assert.throws(() => projects.editProject(original.id, ' '), /项目名称/)
+  assert.equal(projects.getProject(original.id).root, fs.realpathSync.native(folder))
+  const edited = projects.editProject(original.id, 'renamed', other)
+  assert.equal(edited.id, original.id)
+  assert.equal(edited.createdAt, original.createdAt)
+  assert.equal(projects.getProject(original.id).root, fs.realpathSync.native(other))
+  fs.writeFileSync(path.join(other, 'source.ts'), 'new source')
+  assert.equal(projects.readProjectFile(original.id, 'source.ts').content, 'new source')
+  const second = projects.openProject(folder)
+  assert.throws(() => projects.editProject(original.id, 'duplicate', folder), /其他项目/)
+  assert.equal(projects.getProject(original.id).name, 'renamed')
+  const grant = access.listWorkspaces().find(item => item.root === edited.root)
+  access.updateWorkspace(grant.id, null)
+  assert.throws(() => projects.getProject(original.id), /授权已撤销/)
+  assert.equal(projects.getProject(second.id).root, fs.realpathSync.native(folder))
+})
+
 test('source selection defers project creation and creation requires the same window token', async () => {
   const handlers = new Map()
   const created = []

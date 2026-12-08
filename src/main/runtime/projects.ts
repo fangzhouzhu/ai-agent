@@ -28,7 +28,7 @@ export function listProjects(): Project[] {
 export function getProject(id: string): Project {
   const project = listProjects().find(item => item.id === id);
   if (!project) throw new Error('项目不存在，请重新打开项目。');
-  const grant = listWorkspaces().find(item => item.id === id && item.root === project.root);
+  const grant = listWorkspaces().find(item => item.root === project.root);
   if (!grant) throw new Error('项目目录授权已撤销，请重新打开项目。');
   assertWorkspaceAccess(project.root);
   return project;
@@ -44,9 +44,9 @@ export function openProject(folder: string, name?: string): Project {
   const grant = grants.find(item => !item.builtin && item.root === root);
   if (!grant) throw new Error('不能将应用内部目录作为项目。');
   updateWorkspace(grant.id, { allowWrite: true, allowDelete: grant.allowDelete });
-  const existing = projects.find(item => item.id === grant.id);
+  const existing = projects.find(item => item.root === root);
   if (existing) return existing;
-  const project = { id: grant.id, name: name?.trim() ?? path.basename(root), root, createdAt: Date.now() };
+  const project = { id: projects.some(item => item.id === grant.id) ? randomUUID() : grant.id, name: name?.trim() ?? path.basename(root), root, createdAt: Date.now() };
   atomicWriteJsonSync(storePath(), JSON.stringify([...projects, project]));
   return project;
 }
@@ -59,6 +59,24 @@ export function updateProject(id: string, name: string | null): Project[] {
   const next = name === null ? items.filter(item => item.id !== id) : items.map(item => item.id === id ? { ...item, name: name.trim() } : item);
   atomicWriteJsonSync(storePath(), JSON.stringify(next));
   return next;
+}
+
+export function editProject(id: string, name: string, folder?: string): Project {
+  if (isRestorePending()) throw new Error('备份恢复后请重启再修改项目。');
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) throw new Error('项目名称需为 1–100 个字符。');
+  const projects = listProjects();
+  const current = projects.find(item => item.id === id);
+  if (!current) throw new Error('项目不存在。');
+  const root = folder === undefined ? current.root : fs.realpathSync.native(folder);
+  if (projects.some(item => item.id !== id && item.root === root)) throw new Error('此文件夹已属于其他项目。');
+  if (folder !== undefined) {
+    const grant = addWorkspace(root).find(item => !item.builtin && item.root === root);
+    if (!grant) throw new Error('不能将应用内部目录作为项目。');
+    updateWorkspace(grant.id, { allowWrite: true, allowDelete: grant.allowDelete });
+  }
+  const updated = { ...current, name: name.trim(), root };
+  atomicWriteJsonSync(storePath(), JSON.stringify(projects.map(item => item.id === id ? updated : item)));
+  return updated;
 }
 
 function projectPath(id: string, relative: string, write = false): string {

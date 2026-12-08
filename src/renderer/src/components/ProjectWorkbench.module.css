@@ -59,3 +59,6 @@
 
 .projectIcon { display: flex; color: #000000; }
 .name span { color: #000000; font-size: 12px; font-weight: 400; border-left: 1px solid #e3e3e3; padding-left: 12px; }
+
+.header .menuTrigger { opacity: 0; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: transparent; padding: 5px; }
+.header:hover .menuTrigger, .header:focus-within .menuTrigger { opacity: 1; pointer-events: auto; }

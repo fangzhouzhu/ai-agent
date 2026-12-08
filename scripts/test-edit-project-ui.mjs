@@ -1,0 +1,41 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+const require = createRequire(import.meta.url);
+const root = process.cwd();
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-edit-project-ui-'));
+const fixture = path.join(root, 'scripts', `.edit-project-${process.pid}.tsx`);
+const html = path.join(root, `.edit-project-${process.pid}.html`);
+const electronFile = path.join(output, 'capture.cjs');
+fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`);
+fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import CreateProjectDialog from '../src/renderer/src/components/CreateProjectDialog'; import ProjectMenu from '../src/renderer/src/components/ProjectMenu'; import sidebarStyles from '../src/renderer/src/components/Sidebar.module.css'; import '../src/renderer/src/styles/global.css';
+const project={id:'existing',name:'ai-agent',root:'D:/github/ai-agent',createdAt:1};window.electronAPI={projects:{pickSource:async()=>({token:'replacement',path:'D:/github/new-folder'}),edit:async(id,name,token)=>{window.saved={id,name,token};return {...project,name}},update:async(id,name)=>{window.removed={id,name}}}};
+function Fixture(){const [open,setOpen]=useState(true);return <><div className={sidebarStyles.projectRow} style={{margin:100,width:220}}><span>ai-agent</span><ProjectMenu name="ai-agent" pinned={false} onPin={()=>{}} onEdit={()=>setOpen(true)} onRemove={()=>{}} /></div><button onClick={()=>setOpen(true)}>编辑项目</button>{open&&<CreateProjectDialog project={project} onClose={()=>setOpen(false)} onCreated={()=>setOpen(false)} onRemoved={()=>setOpen(false)}/>}</>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Fixture/>);`);
+const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+try {
+  await server.listen();
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/${path.basename(html)}`;
+  fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("dialog[open]"))'))break;await new Promise(r=>setTimeout(r,50));}
+const js=code=>win.webContents.executeJavaScript(code); const wait=()=>new Promise(r=>setTimeout(r,100));
+const click=async text=>{await js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+')?.click()');await wait()};
+assert.equal(await js('document.querySelector("input").value'),'ai-agent');
+assert.equal(await js('document.querySelector("button[type=submit]").disabled'),false);
+await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'edit-project.png'),(await win.webContents.capturePage()).toPNG());
+await click('取消');assert.equal(await js('window.saved'),undefined);
+const triggerSelector='button[aria-label="项目 ai-agent 的选项"]';
+await js('document.activeElement.blur()');assert.equal(await js('getComputedStyle(document.querySelector('+JSON.stringify(triggerSelector)+')).opacity'),'0');
+const rect=await js('(()=>{const r=document.querySelector('+JSON.stringify(triggerSelector)+').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()');win.webContents.sendInputEvent({type:'mouseMove',...rect});await wait();assert.equal(await js('getComputedStyle(document.querySelector('+JSON.stringify(triggerSelector)+')).opacity'),'1');
+await js('document.querySelector('+JSON.stringify(triggerSelector)+').click()');await wait();await click('编辑');await js('document.querySelector("input").focus()');
+await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"renamed");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();await click('保存');assert.equal((await js('window.saved')).name,'renamed');
+await click('编辑项目');await js('document.querySelector("button[aria-label=移除源文件夹]").click()');await wait();assert.equal(await js('document.querySelector("button[type=submit]").disabled'),true);
+await click('添加文件夹');assert.equal((await js('window.saved')).token,undefined);await click('保存');assert.deepEqual(await js('window.saved'),{id:'existing',name:'ai-agent',token:'replacement'});
+await click('编辑项目');await click('移除本地项目');assert.deepEqual(await js('window.removed'),{id:'existing',name:null});
+assert.deepEqual(errors,[]);console.log('Edit project UI checks passed: hover menu, initial fields, cancel, rename, source replacement, deferred save, remove local project.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e,errors);app.exit(1)}});`);
+  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+  const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });
+  if (code !== 0) throw new Error(`UI verification failed: ${code}`);
+} finally { await server.close(); for (const file of [fixture, html]) if (fs.existsSync(file)) fs.unlinkSync(file); }

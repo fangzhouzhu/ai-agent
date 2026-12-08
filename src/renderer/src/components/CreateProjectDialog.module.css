@@ -23,3 +23,8 @@
 .dialog button:disabled { opacity: .45; cursor: default; }
 .dialog button:focus-visible { outline: 2px solid #398cff; outline-offset: 2px; }
 .error { margin: 12px 0 0; color: #b54b40; font-size: 12px; overflow-wrap: anywhere; }
+
+.editSource { border: 1px solid #e9ebed; border-radius: 12px; background: white; overflow: hidden; }
+.editSource .folder { box-sizing: border-box; padding: 10px 12px; }
+.editSource .add { width: 100%; padding: 12px; border-radius: 0; border-top: 1px solid #eceeef; background: transparent; }
+.remove { margin-right: auto; border: 0; border-radius: 10px; padding: 7px 14px; background: #fbdedd; color: #ca4339; font: inherit; font-size: 14px; cursor: pointer; }
