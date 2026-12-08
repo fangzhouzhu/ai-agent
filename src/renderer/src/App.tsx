@@ -561,6 +561,7 @@ const App: React.FC = () => {
   const [wechatBotConfig, setWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [draftWechatBotConfig, setDraftWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [settingsTab, setSettingsTab] = useState<'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics'>('models')
+  const [settingsSearch, setSettingsSearch] = useState('')
   const [draftSkills, setDraftSkills] = useState<SkillConfig[]>([])
   const [skillEditorDraft, setSkillEditorDraft] = useState<SkillConfig | null>(null)
   const [skillEditorMode, setSkillEditorMode] = useState<'new' | 'edit' | null>(null)
@@ -2501,51 +2502,32 @@ const App: React.FC = () => {
 
             <div className={styles.modalLayout}>
               <aside className={styles.settingsSidebar}>
-                <div className={styles.settingsNavTitle}>设置菜单</div>
-                <button
-                  type="button"
-                  className={`${styles.settingsNavItem} ${settingsTab === 'models' ? styles.settingsNavItemActive : ''}`}
-                  onClick={() => setSettingsTab('models')}
-                >
-                  <span className={styles.settingsNavIcon}><AppIcon name="sliders" size={19} /></span>
-                  <span className={styles.settingsNavText}>
-                    <span>模型设置</span>
-                    <small>服务商与默认模型</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.settingsNavItem} ${settingsTab === 'wechat' ? styles.settingsNavItemActive : ''}`}
-                  onClick={() => setSettingsTab('wechat')}
-                >
-                  <span className={styles.settingsNavIcon}><AppIcon name="wechat" size={19} /></span>
-                  <span className={styles.settingsNavText}>
-                    <span>微信 Bot</span>
-                    <small>群机器人绑定</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.settingsNavItem} ${settingsTab === 'tools' ? styles.settingsNavItemActive : ''}`}
-                  onClick={() => setSettingsTab('tools')}
-                >
-                  <span className={styles.settingsNavIcon}><AppIcon name="shield" size={19} /></span>
-                  <span className={styles.settingsNavText}>
-                    <span>工具权限</span>
-                    <small>风险等级与确认</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.settingsNavItem} ${settingsTab === 'diagnostics' ? styles.settingsNavItemActive : ''}`}
-                  onClick={() => setSettingsTab('diagnostics')}
-                >
-                  <span className={styles.settingsNavIcon}><AppIcon name="activity" size={19} /></span>
-                  <span className={styles.settingsNavText}>
-                    <span>日志诊断</span>
-                    <small>Trace 与运行状态</small>
-                  </span>
-                </button>
+                <div className={styles.settingsSearchBox}>
+                  <AppIcon name="search" size={14} />
+                  <input
+                    type="search"
+                    aria-label="搜索设置项"
+                    placeholder="搜索设置…"
+                    value={settingsSearch}
+                    onChange={(e) => setSettingsSearch(e.target.value)}
+                  />
+                </div>
+                {([
+                  { id: 'models', icon: 'sliders' as const, label: '模型设置' },
+                  { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
+                  { id: 'tools', icon: 'shield' as const, label: '工具权限' },
+                  { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
+                ]).filter(item => item.label.toLowerCase().includes(settingsSearch.trim().toLowerCase())).map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`${styles.settingsNavItem} ${settingsTab === item.id ? styles.settingsNavItemActive : ''}`}
+                    onClick={() => setSettingsTab(item.id as typeof settingsTab)}
+                  >
+                    <span className={styles.settingsNavIcon}><AppIcon name={item.icon} size={16} /></span>
+                    <span className={styles.settingsNavText}>{item.label}</span>
+                  </button>
+                ))}
               </aside>
 
               <div className={styles.modalContent}>

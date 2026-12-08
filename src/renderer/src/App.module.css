@@ -97,27 +97,31 @@
   overflow: visible;
 }
 
-.settingsSidebar { width: 204px; flex-shrink: 0; padding: 18px 12px; border-right: 1px solid #e6ecf2; background: #f7f9fc; overflow-y: auto; }
+.settingsSidebar { width: 180px; flex-shrink: 0; padding: 12px 10px; border-right: 1px solid #e6ecf2; background: #f7f9fc; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+
+.settingsSearchBox { display: flex; align-items: center; gap: 6px; padding: 6px 10px; margin-bottom: 6px; border: 1px solid #e0e7ed; border-radius: 8px; background: #fff; color: #8a97a3; }
+
+.settingsSearchBox:focus-within { border-color: #b8c8d8; }
+
+.settingsSearchBox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 12.5px; color: #000; }
+
+.settingsSearchBox input::placeholder { color: #9aa6b1; }
 
 .settingsNavTitle { padding: 0 12px 12px; color: #000; font-size: 13px; font-weight: 400; }
 
-.settingsNavItem { width: 100%; display: flex; align-items: center; gap: 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: #000; padding: 10px; text-align: left; cursor: pointer; transition: background .16s, border-color .16s; }
+.settingsNavItem { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #000; padding: 6px 10px; text-align: left; cursor: pointer; transition: background .16s, border-color .16s; min-height: 32px; }
 
-.settingsNavItem + .settingsNavItem { margin-top: 5px; }
+.settingsNavItem + .settingsNavItem { margin-top: 0; }
 
 .settingsNavItem:hover { background: #eef3f8; }
 
 .settingsNavItemActive { background: #e7f0f8; border-color: #d4e3ef; box-shadow: none; }
 
-.settingsNavIcon { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: #456983; background: #edf2f7; border: 0; }
+.settingsNavIcon { width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: #456983; background: #edf2f7; border: 0; }
 
 .settingsNavItemActive .settingsNavIcon { color: #2e5b7e; background: #d9e8f4; box-shadow: none; }
 
-.settingsNavText { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-
-.settingsNavText span { font-size: 14px; font-weight: 400; white-space: nowrap; }
-
-.settingsNavText small { color: #000; font-size: 13px; font-weight: 400; white-space: nowrap; }
+.settingsNavText { min-width: 0; font-size: 13px; font-weight: 400; white-space: nowrap; }
 
 .modalContent {
   flex: 1;
@@ -1073,14 +1077,10 @@
 
   .settingsNavItem {
     gap: 6px;
-    padding: 8px 6px;
+    padding: 6px;
   }
 
-  .settingsNavText small {
-    display: none;
-  }
-
-  .settingsNavText span {
+  .settingsNavText {
     font-size: 12px;
   }
 
