@@ -12,7 +12,6 @@ interface Props {
   isLoading: boolean
   onCopyMessage: (message: Message) => void
   onEditUserMessage: (messageId: string, content: string) => void
-  onDeleteMessage: (messageId: string) => void
   onRegenerateMessage: (messageId: string) => void
 }
 
@@ -57,7 +56,6 @@ const ChatArea: React.FC<Props> = ({
   isLoading,
   onCopyMessage,
   onEditUserMessage,
-  onDeleteMessage,
   onRegenerateMessage,
 }) => {
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -161,7 +159,6 @@ const ChatArea: React.FC<Props> = ({
                   isLast={msg.role === 'user' ? idx === lastUserIdx : idx === lastAiIdx}
                   onCopy={onCopyMessage}
                   onEdit={onEditUserMessage}
-                  onDelete={onDeleteMessage}
                   onRegenerate={onRegenerateMessage}
                 />
                 </div>

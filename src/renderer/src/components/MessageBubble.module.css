@@ -953,16 +953,6 @@
   cursor: not-allowed;
 }
 
-.dangerBtn {
-  color: #000000;
-}
-
-.dangerBtn:hover {
-  color: #d33a48;
-  border-color: rgba(245, 169, 178, 0.74);
-  background: #f6f6f6;
-}
-
 .actionBtn svg {
   width: 14px;
   height: 14px;

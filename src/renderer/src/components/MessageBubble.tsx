@@ -20,7 +20,6 @@ interface Props {
   readOnly?: boolean
   onCopy: (message: Message) => void
   onEdit: (messageId: string, content: string) => void
-  onDelete: (messageId: string) => void
   onRegenerate: (messageId: string) => void
 }
 
@@ -924,16 +923,6 @@ const EditIcon: React.FC = () => (
   </svg>
 )
 
-const DeleteIcon: React.FC = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 6h18" />
-    <path d="M8 6V4h8v2" />
-    <path d="M19 6l-1 14H6L5 6" />
-    <path d="M10 11v6" />
-    <path d="M14 11v6" />
-  </svg>
-)
-
 const RegenerateIcon: React.FC = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -991,7 +980,6 @@ const MessageBubble: React.FC<Props> = ({
   readOnly = false,
   onCopy,
   onEdit,
-  onDelete,
   onRegenerate,
 }) => {
   const isUser = message.role === 'user'
@@ -1218,27 +1206,9 @@ const MessageBubble: React.FC<Props> = ({
                     <EditIcon />
                   </button>
                 )}
-                <button
-                  className={`${styles.actionBtn} ${styles.dangerBtn}`}
-                  onClick={() => onDelete(message.id)}
-                  disabled={isLoading}
-                  title="删除消息"
-                  aria-label="删除消息"
-                >
-                  <DeleteIcon />
-                </button>
               </>
             ) : (
               <>
-                <button
-                  className={`${styles.actionBtn} ${styles.dangerBtn}`}
-                  onClick={() => onDelete(message.id)}
-                  disabled={isLoading}
-                  title="删除消息"
-                  aria-label="删除消息"
-                >
-                  <DeleteIcon />
-                </button>
                 {!message.task && isLast && (
                   <button className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading} title="重新生成" aria-label="重新生成">
                     <RegenerateIcon />

@@ -287,7 +287,6 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
                     }
                   }}
                   onEdit={() => {}}
-                  onDelete={() => {}}
                   onRegenerate={() => {}}
                 />
               )

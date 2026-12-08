@@ -1821,40 +1821,6 @@ const App: React.FC = () => {
     [activeId, persistConversation]
   )
 
-  const handleDeleteMessage = useCallback(
-    async (messageId: string) => {
-      if (!activeId) return
-      const targetConv = conversations.find((c) => c.id === activeId)
-      const targetMessage = targetConv?.messages.find((message) => message.id === messageId)
-      if (!targetMessage) return
-
-      const confirmed = await confirm({
-        message: targetMessage.role === 'user' ? '确定删除这条个人消息吗？' : '确定删除这条 AI 回复吗？',
-        description: '删除后将从当前对话中移除，且无法恢复。',
-        tone: 'danger',
-      })
-      if (!confirmed) return
-
-      setConversations((prev) => {
-        const updated = prev.map((c) => {
-          if (c.id !== activeId) return c
-          const nextMessages = c.messages.filter((m) => m.id !== messageId)
-          const firstUser = nextMessages.find((m) => m.role === 'user')
-          return {
-            ...c,
-            title: firstUser ? generateTitle(firstUser.content) : '新对话',
-            messages: nextMessages,
-            updatedAt: Date.now(),
-          }
-        })
-        const updatedConv = updated.find((c) => c.id === activeId)
-        if (updatedConv) persistConversation(updatedConv)
-        return updated
-      })
-    },
-    [activeId, confirm, conversations, persistConversation]
-  )
-
   const handleRegenerateMessage = useCallback(
     async (messageId: string) => {
       if (activeIsLoading || isRagProcessing || !activeId) return
@@ -2416,7 +2382,6 @@ const App: React.FC = () => {
         isLoading={activeIsLoading || (activeConversation !== null && !activeConversation.loaded)}
         onCopyMessage={handleCopyMessage}
         onEditUserMessage={handleEditUserMessage}
-        onDeleteMessage={handleDeleteMessage}
         onRegenerateMessage={handleRegenerateMessage}
       />
 
