@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { app } from "electron";
 import { writeAppLog } from "./runtime/logger";
+import { localAgentToken } from './runtime/localAgentAccess';
 
 type OpenClawConfig = Record<string, unknown>;
 
@@ -291,7 +292,7 @@ function buildOpenClawConfig(): OpenClawConfig {
         centibot: {
           api: "openai-completions",
           baseUrl: "http://127.0.0.1:18790/v1",
-          apiKey: "centibot-local",
+          apiKey: localAgentToken,
           contextWindow: 128000,
           maxTokens: 32000,
           models: [

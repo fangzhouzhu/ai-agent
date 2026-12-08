@@ -1705,6 +1705,7 @@ ipcMain.handle("rag:pick-files", async (event) => {
 
 
 
+import { authorizeLocalAgent } from './runtime/localAgentAccess';
 const CENTIBOT_AGENT_PORT = 18790;
 let centibotAgentServer: ReturnType<typeof createServer> | null = null;
 
@@ -1783,7 +1784,6 @@ function sendJson(
 ): void {
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "content-type, authorization",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   });
@@ -1798,6 +1798,10 @@ async function handleCentibotAgentRequest(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
+  if (!authorizeLocalAgent(req.headers)) {
+    sendJson(res, 401, { error: { message: 'Local Agent authentication required' } });
+    return;
+  }
   if (req.method === "OPTIONS") {
     sendJson(res, 200, {});
     return;
@@ -1825,7 +1829,7 @@ async function handleCentibotAgentRequest(
       chatCompletionsUrl: `http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
       modelsUrl: `http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/models`,
       model: "centibot-current",
-      apiKeyRequired: false,
+      apiKeyRequired: true,
       streaming: true,
     });
     return;
@@ -1960,7 +1964,6 @@ async function handleCentibotAgentRequest(
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
-        "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Headers": "content-type, authorization",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       });
@@ -2156,7 +2159,7 @@ function startCentibotAgentServer(): void {
   if (centibotAgentServer) return;
 
   centibotAgentServer = createServer((req, res) => {
-    void handleCentibotAgentRequest(req, res);
+    void withToolPermissions({ enabledToolNames: [], allowNetwork: true, allowWrite: false, allowDelete: false, requireConfirmationForRisky: true }, () => handleCentibotAgentRequest(req, res));
   });
 
   centibotAgentServer.listen(CENTIBOT_AGENT_PORT, "127.0.0.1", () => {
