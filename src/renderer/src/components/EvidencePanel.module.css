@@ -1,0 +1,5 @@
+.panel { margin: 12px 0; padding: 12px; border: 1px solid var(--ui-border); border-radius: 8px; overflow-wrap: anywhere; }
+.panel summary { cursor: pointer; }
+.note { margin: 8px 0; font-size: 12px; line-height: 1.6; }
+.source { margin-top: 10px; }
+.source blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid var(--ui-border-strong); white-space: pre-wrap; }

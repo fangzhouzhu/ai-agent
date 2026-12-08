@@ -51,6 +51,9 @@ function keywordScore(text: string, queryTokens: string[]): number {
 }
 
 export interface RetrievedChunk {
+  documentId: string;
+  chunkId: string;
+  version: string;
   index: number;
   source: string;
   kbName: string;
@@ -72,12 +75,7 @@ export async function retrieveFromKbs(
       query,
     );
 
-  const results: Array<{
-    source: string;
-    kbName: string;
-    content: string;
-    score: number;
-  }> = [];
+  const results: Omit<RetrievedChunk, 'index'>[] = [];
 
   for (const kbId of kbIds) {
     const kb = getKnowledgeBase(kbId);
@@ -96,10 +94,14 @@ export async function retrieveFromKbs(
 
     for (const hit of hits) {
       const doc = kbDocs.find((item) => (item.activeIndexId ?? item.id) === hit.documentId);
+      if (!doc) continue;
       const kw = keywordScore(hit.text, queryTokens);
       const hybridScore = hit.score * 0.7 + kw * 0.3;
 
       results.push({
+        documentId: doc.id,
+        chunkId: hit.id,
+        version: hit.documentId,
         kbName: kb.name,
         source: doc?.fileName ?? hit.documentId,
         content: hit.text,
@@ -110,13 +112,16 @@ export async function retrieveFromKbs(
 
   const unique = results.filter(
     (result, index, arr) =>
-      arr.findIndex((item) => item.content === result.content) === index,
+      arr.findIndex((item) => item.documentId === result.documentId && item.content === result.content) === index,
   );
 
   unique.sort((a, b) => b.score - a.score);
   const relevant = unique.filter((item) => item.score >= minScore);
 
   return relevant.slice(0, topK).map((item, index) => ({
+    documentId: item.documentId,
+    chunkId: item.chunkId,
+    version: item.version,
     index: index + 1,
     source: item.source,
     kbName: item.kbName,

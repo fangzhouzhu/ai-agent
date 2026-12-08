@@ -41,7 +41,13 @@ for (const item of read('evals/agent-routing.json')) {
 for (const item of read('evals/rag-citations.json')) {
   chunks = item.chunks;
   requests.length = 0;
-  await agent.chatWithRag([{ role: 'assistant', content: '已移除文档中的旧结论' }], item.question, ['active'], () => {});
+  const answer = await agent.chatWithRag([{ role: 'assistant', content: '已移除文档中的旧结论' }], item.question, ['active'], () => {});
+  if (!chunks.length) {
+    assert.equal(requests.length, 0, 'No-evidence answer must not ask model to invent facts');
+    assert.ok(answer.includes('未找到明确依据'));
+    console.log(`✓ ${item.id}: no evidence fails closed without model call`);
+    continue;
+  }
   const messages = requests.at(-1).messages;
   const prompt = messages.map(m => m.content).join('\n');
   for (const expected of item.expectedPromptIncludes) assert.ok(prompt.includes(expected), `${item.id}: missing RAG prompt contract ${expected}`);

@@ -10,6 +10,7 @@ import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import ProjectScriptPanel from './ProjectScriptPanel'
+import EvidencePanel from './EvidencePanel'
 import { cleanScene, readResultContent } from '../messagePresentation'
 
 interface Props {
@@ -1194,6 +1195,7 @@ const MessageBubble: React.FC<Props> = ({
           </details> : <div className={styles.promotedToolCard}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
         )}
 
+        {!isUser && <EvidencePanel evidence={message.modelInfo?.evidence} />}
         {!isUser && (message.fileChanges?.length ?? 0) > 0 && <CodeChangesCard changes={message.fileChanges!} disabled={Boolean(message.isStreaming || readOnly)} />}
         {!isUser && !message.task && !message.isStreaming && <ProjectScriptPanel message={message} />}
 

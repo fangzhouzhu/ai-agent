@@ -93,9 +93,12 @@ export async function ingestFile(filePath: string): Promise<RagFileMeta> {
     ],
   );
 
+  const documentId = randomUUID();
+  docs.forEach((doc, index) => { doc.metadata.documentId = documentId; doc.metadata.chunkId = `${documentId}:${index}`; doc.metadata.version = documentId; });
+
   const store = await MemoryVectorStore.fromDocuments(docs, embeddings);
   const entry: RagEntry = {
-    id: randomUUID(),
+    id: documentId,
     name: basename(filePath),
     path: filePath,
     chunks: docs.length,
@@ -178,16 +181,10 @@ export async function retrieveRelevantChunks(fileIds: string[], query: string) {
   }
 
   const uniqueDocs = docs.filter((doc, index, arr) => {
-    const source = String(
-      doc.metadata.sourceName || doc.metadata.source || "未知来源",
-    );
-    const key = `${source}::${doc.pageContent}`;
+    const key = `${doc.metadata.documentId}::${doc.pageContent}`;
     return (
       arr.findIndex((item) => {
-        const itemSource = String(
-          item.metadata.sourceName || item.metadata.source || "未知来源",
-        );
-        return `${itemSource}::${item.pageContent}` === key;
+        return `${item.metadata.documentId}::${item.pageContent}` === key;
       }) === index
     );
   });
@@ -198,6 +195,9 @@ export async function retrieveRelevantChunks(fileIds: string[], query: string) {
       doc.metadata.sourceName || doc.metadata.source || "未知来源",
     ),
     content: doc.pageContent,
+    documentId: String(doc.metadata.documentId),
+    chunkId: String(doc.metadata.chunkId),
+    version: String(doc.metadata.version),
   }));
 }
 

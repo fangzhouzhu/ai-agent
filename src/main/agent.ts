@@ -1,4 +1,5 @@
 import { extractMathExpression } from './queryRouting';
+import type { EvidenceSource } from '../shared/evidence';
 import { currentProjectRoot } from './runtime/projectContext';
 import { chatWithProjectAgent } from './projectAgent';
 import { filterAllowedTools, describeAllowedTools } from './runtime/toolPermissions';
@@ -1503,9 +1504,17 @@ export async function chatWithRag(
   onToken: (token: string) => void,
   signal?: AbortSignal,
   skill?: SkillConfig | null,
+  onSources?: (sources: EvidenceSource[]) => void,
 ): Promise<string> {
   const route = modelConfig.rag;
   const chunks = await retrieveRelevantChunks(fileIds, userMessage);
+  signal?.throwIfAborted();
+  onSources?.(chunks);
+  if (!chunks.length) {
+    const answer = '在当前已上传文件中未找到明确依据，请重新上传文件或换一种问法。';
+    onToken(answer);
+    return answer;
+  }
   const activeFileNames = listRagFiles()
     .filter((file) => fileIds.includes(file.id))
     .map((file) => file.name);

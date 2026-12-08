@@ -76,6 +76,7 @@ export type ModelRouteDiagnostics = {
 };
 
 export type ModelRouteInfo = {
+  evidence?: import('../shared/evidence').EvidenceSnapshot;
   model: string;
   scene: string;
   skill?: string;

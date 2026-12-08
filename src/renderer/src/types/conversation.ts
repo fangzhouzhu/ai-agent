@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from "uuid";
 import type { DocumentAttachment, ImageAttachment, Task, CodeChange } from "../../../preload/index";
 
 export interface MessageModelInfo {
+  evidence?: import('../../../shared/evidence').EvidenceSnapshot;
   model: string;
   scene: string;
   skill?: string;

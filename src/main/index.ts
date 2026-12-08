@@ -860,6 +860,7 @@ ipcMain.handle(
       skill?: string;
       routeMs?: number;
       diagnostics?: ChatModelDiagnostics;
+      evidence?: EvidenceSnapshot;
     } | null = null;
     let firstTokenSent = false;
     let firstToolCallAt: number | null = null;
@@ -964,6 +965,7 @@ ipcMain.handle(
       skill?: string;
       routeMs?: number;
       diagnostics?: ChatModelDiagnostics;
+      evidence?: EvidenceSnapshot;
     }) => {
       latestModelInfo = {
         ...modelInfo,
@@ -976,6 +978,10 @@ ipcMain.handle(
         conversationId: requestConversationId,
         modelInfo: latestModelInfo,
       });
+    };
+    const emitEvidence = (sources: EvidenceSource[], mode: EvidenceSnapshot['mode'] = 'retrieved') => {
+      if (signal.aborted || !latestModelInfo) return;
+      emitModelInfo({ ...latestModelInfo, evidence: captureEvidence(sources, mode) });
     };
     const emitAttachments = (nextAttachments: ImageAttachment[]) => {
       webContents.send("chat:attachments", {
@@ -1055,6 +1061,7 @@ ipcMain.handle(
       const effectiveHistory = !currentProjectRoot() && useRealtimeTool ? [] : history;
       const activeAttachments = attachments ?? [];
       const runFallbackChat = async (reason: string) => {
+        emitEvidence([], 'fallback');
         const fallbackModelInfo = {
           model: describeRouteModel(
             fallbackUseTools || fallbackUseAdvanced ? "agent" : "chat",
@@ -1068,6 +1075,7 @@ ipcMain.handle(
         };
         emitModelInfo({
           ...fallbackModelInfo,
+          evidence: captureEvidence([], 'fallback'),
           scene: `${fallbackModelInfo.scene} · 路由 ${routeMs} ms`,
           routeMs,
         });
@@ -1219,6 +1227,8 @@ ipcMain.handle(
             effectiveMinScore,
           );
 
+          emitEvidence(chunks);
+
           // 没有命中时不要再把空上下文交给模型，避免看起来“命中了 RAG 但没有回答”。
           if (chunks.length === 0) {
             if (!effectiveRagOnly || effectiveFallbackToChat) {
@@ -1293,6 +1303,7 @@ ${context}
             },
             signal,
             matchedSkill?.skill,
+            emitEvidence,
           );
         }
       } else if (useSkillAttachments) {
@@ -1301,6 +1312,7 @@ ${context}
             skillAttachmentPaths,
             message,
           );
+          emitEvidence(chunks);
 
           if (chunks.length > 0) {
             const context = chunks
@@ -1706,6 +1718,7 @@ ipcMain.handle("rag:pick-files", async (event) => {
 
 
 import { handleLocalAgentRequest } from './runtime/localAgentServer';
+import { captureEvidence, type EvidenceSnapshot, type EvidenceSource } from '../shared/evidence';
 const CENTIBOT_AGENT_PORT = 18790;
 let centibotAgentServer: ReturnType<typeof createServer> | null = null;
 
