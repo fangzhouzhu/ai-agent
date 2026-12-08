@@ -85,8 +85,8 @@ export async function retrieveFromKbs(
 
     const kbDocs = listDocuments(kbId);
     const readyDocIds = kbDocs
-      .filter((doc) => doc.status === "ready")
-      .map((doc) => doc.id);
+      .filter((doc) => doc.status === "ready" || Boolean(doc.activeIndexId) || doc.chunkCount > 0)
+      .map((doc) => doc.activeIndexId ?? doc.id);
     if (readyDocIds.length === 0) continue;
 
     const embeddings = getEmbeddings(kb.embeddingModel);
@@ -95,7 +95,7 @@ export async function retrieveFromKbs(
     const hits = await similaritySearch(kbId, queryEmbedding, fetchK, readyDocIds);
 
     for (const hit of hits) {
-      const doc = kbDocs.find((item) => item.id === hit.documentId);
+      const doc = kbDocs.find((item) => (item.activeIndexId ?? item.id) === hit.documentId);
       const kw = keywordScore(hit.text, queryTokens);
       const hybridScore = hit.score * 0.7 + kw * 0.3;
 

@@ -7,6 +7,7 @@ import {
   updateKnowledgeBase,
   deleteKnowledgeBase,
   listDocuments,
+  recoverInterruptedIndexes,
 } from "../ragRepository";
 import {
   ingestDocumentToKb,
@@ -16,6 +17,7 @@ import {
 import { deleteKbVectors } from "../ragStore";
 
 export function registerKnowledgeIpcHandlers(): void {
+  recoverInterruptedIndexes();
   ipcMain.handle("rag:list", () => {
     return listRagFiles();
   });

@@ -27,6 +27,9 @@ export interface KbDocument {
   status: "pending" | "parsing" | "chunking" | "embedding" | "ready" | "failed";
   chunkCount: number;
   errorMessage?: string;
+  activeIndexId?: string;
+  previousIndexId?: string;
+  buildingIndexId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -122,6 +125,14 @@ export function getDocument(id: string): KbDocument | null {
   return listDocuments().find((d) => d.id === id) ?? null;
 }
 
+export function recoverInterruptedIndexes(): void {
+  for (const doc of listDocuments()) {
+    if (['pending', 'parsing', 'chunking', 'embedding'].includes(doc.status)) {
+      updateDocument(doc.id, { status: doc.activeIndexId || doc.chunkCount > 0 ? 'ready' : 'failed', errorMessage: '上次索引因应用退出而中断，请重试。已有索引仍可使用。', buildingIndexId: undefined });
+    }
+  }
+}
+
 export function addDocument(doc: KbDocument): void {
   const docs = readJSON<KbDocument[]>(getDocFile(), []);
   docs.push(doc);
@@ -151,7 +162,7 @@ export function removeDocument(id: string): KbDocument | null {
 
 export function recalcKbStats(kbId: string): void {
   const allDocs = listDocuments(kbId);
-  const readyDocs = allDocs.filter((d) => d.status === "ready");
+  const readyDocs = allDocs.filter((d) => d.status === "ready" || Boolean(d.activeIndexId) || d.chunkCount > 0);
   const chunkCount = readyDocs.reduce((s, d) => s + d.chunkCount, 0);
   updateKnowledgeBase(kbId, {
     docCount: allDocs.length,

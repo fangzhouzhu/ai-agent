@@ -15,11 +15,29 @@ import {
   listDocuments,
   recalcKbStats,
   getKnowledgeBase,
+  getDocument,
 } from "./ragRepository";
 import { appendChunks, removeDocumentChunks } from "./ragStore";
 import { getRagFilesDir } from "./storage";
 
 const embeddingsCache = new Map<string, OllamaEmbeddings>();
+const indexingJobs = new Map<string, Promise<void>>();
+const deletingDocuments = new Set<string>();
+
+function startIndex(doc: KbDocument, model: string, size: number, overlap: number): Promise<void> {
+  if (deletingDocuments.has(doc.id)) return Promise.reject(new Error('文档正在删除'));
+  const existing = indexingJobs.get(doc.id);
+  if (existing) return existing;
+  const job = indexDocumentAsync(doc, model, size, overlap).catch(error => {
+    if (!deletingDocuments.has(doc.id) && getDocument(doc.id)) {
+      updateDocument(doc.id, { status: doc.activeIndexId || doc.chunkCount > 0 ? 'ready' : 'failed', buildingIndexId: undefined, errorMessage: String(error) });
+      sendProgress({ docId: doc.id, kbId: doc.knowledgeBaseId, status: 'failed', message: String(error) });
+    }
+    throw error;
+  }).finally(() => indexingJobs.delete(doc.id));
+  indexingJobs.set(doc.id, job);
+  return job;
+}
 
 function getEmbeddings(model: string): OllamaEmbeddings {
   const cached = embeddingsCache.get(model);
@@ -157,14 +175,13 @@ export async function ingestDocumentToKb(
   recalcKbStats(kbId);
 
   // Async indexing — errors are caught and persisted to document status
-  indexDocumentAsync(
+  startIndex(
     doc,
     kb.embeddingModel,
     kb.chunkSize,
     kb.chunkOverlap,
   ).catch((err) => {
     console.error("Indexing error:", err);
-    updateDocument(docId, { status: "failed", errorMessage: String(err) });
     recalcKbStats(kbId);
     sendProgress({ docId, kbId, status: "failed", message: String(err) });
   });
@@ -179,6 +196,11 @@ async function indexDocumentAsync(
   chunkOverlap: number,
 ): Promise<void> {
   const { id: docId, knowledgeBaseId: kbId } = doc;
+  const indexId = randomUUID();
+  const ensureCurrent = () => {
+    if (deletingDocuments.has(docId) || !getDocument(docId) || !getKnowledgeBase(kbId)) throw new Error('索引已取消：文档或知识库已删除');
+  };
+  updateDocument(docId, { buildingIndexId: indexId, errorMessage: undefined });
 
   // 1. Parse
   sendProgress({
@@ -228,11 +250,13 @@ async function indexDocumentAsync(
     const batch = docs.slice(i, i + batchSize);
     const texts = batch.map((c) => c.pageContent);
     const vectors = await embeddings.embedDocuments(texts);
+    ensureCurrent();
+    if (vectors.length !== batch.length || vectors.some(vector => !vector.length || vector.some(n => !Number.isFinite(n)))) throw new Error('嵌入模型返回无效向量');
 
     for (let j = 0; j < batch.length; j++) {
       storedChunks.push({
         id: randomUUID(),
-        documentId: docId,
+        documentId: indexId,
         knowledgeBaseId: kbId,
         chunkIndex: i + j,
         text: batch[j].pageContent,
@@ -252,8 +276,17 @@ async function indexDocumentAsync(
   }
 
   // 4. Persist
-  await appendChunks(kbId, storedChunks);
-  updateDocument(docId, { status: "ready", chunkCount: storedChunks.length });
+  ensureCurrent();
+  try {
+    await appendChunks(kbId, storedChunks);
+    ensureCurrent();
+    updateDocument(docId, { status: "ready", chunkCount: storedChunks.length, activeIndexId: indexId, previousIndexId: doc.activeIndexId ?? (doc.chunkCount > 0 ? doc.id : undefined), buildingIndexId: undefined, errorMessage: undefined });
+  } catch (error) {
+    await removeDocumentChunks(kbId, indexId).catch(() => {});
+    throw error;
+  }
+  // Retain one previous generation for metadata backup recovery.
+  if (doc.previousIndexId) await removeDocumentChunks(kbId, doc.previousIndexId).catch(() => {});
   recalcKbStats(kbId);
 
   sendProgress({
@@ -269,7 +302,13 @@ export async function removeDocumentFromKb(docId: string): Promise<void> {
   const doc = listDocuments().find((d) => d.id === docId);
   if (!doc) return;
 
-  await removeDocumentChunks(doc.knowledgeBaseId, docId);
+  deletingDocuments.add(docId);
+  try {
+  await indexingJobs.get(docId)?.catch(() => {});
+  const latest = getDocument(docId) ?? doc;
+  for (const id of new Set([docId, latest.activeIndexId, latest.previousIndexId, latest.buildingIndexId].filter((id): id is string => Boolean(id)))) {
+    await removeDocumentChunks(doc.knowledgeBaseId, id);
+  }
 
   if (fs.existsSync(doc.storedPath)) {
     fs.unlinkSync(doc.storedPath);
@@ -277,6 +316,7 @@ export async function removeDocumentFromKb(docId: string): Promise<void> {
 
   removeDocument(docId);
   recalcKbStats(doc.knowledgeBaseId);
+  } finally { deletingDocuments.delete(docId); }
 }
 
 export async function rebuildDocumentIndex(docId: string): Promise<void> {
@@ -286,14 +326,7 @@ export async function rebuildDocumentIndex(docId: string): Promise<void> {
   const kb = getKnowledgeBase(doc.knowledgeBaseId);
   if (!kb) throw new Error(`知识库不存在: ${doc.knowledgeBaseId}`);
 
-  await removeDocumentChunks(doc.knowledgeBaseId, docId);
-  updateDocument(docId, {
-    status: "pending",
-    chunkCount: 0,
-    errorMessage: undefined,
-  });
-
-  await indexDocumentAsync(
+  await startIndex(
     doc,
     kb.embeddingModel,
     kb.chunkSize,

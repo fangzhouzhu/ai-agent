@@ -27,6 +27,7 @@ type KbDocument = {
   status: 'pending' | 'parsing' | 'chunking' | 'embedding' | 'ready' | 'failed'
   chunkCount: number
   errorMessage?: string
+  activeIndexId?: string
   createdAt: number
   updatedAt: number
 }
@@ -394,6 +395,8 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                         >
                           {statusLabel[displayStatus] ?? displayStatus}
                         </span>
+                        {(doc.activeIndexId || doc.chunkCount > 0) && displayStatus !== 'ready' && <small>旧索引可查询</small>}
+                        {doc.errorMessage && <small title={doc.errorMessage}>{doc.errorMessage}</small>}
                         {progress && displayStatus !== 'ready' && displayStatus !== 'failed' && (
                           <div className={styles.progressBar}>
                             <div
@@ -405,7 +408,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                       </span>
                       <span className={styles.colDate}>{formatDate(doc.createdAt)}</span>
                       <span className={styles.colActions}>
-                        {doc.status === 'failed' && (
+                        {['ready', 'failed'].includes(doc.status) && (
                           <button
                             className={styles.rebuildBtn}
                             onClick={() => void handleRebuildDoc(doc.id)}
