@@ -2159,7 +2159,7 @@ function startCentibotAgentServer(): void {
   if (centibotAgentServer) return;
 
   centibotAgentServer = createServer((req, res) => {
-    void withToolPermissions({ enabledToolNames: [], allowNetwork: true, allowWrite: false, allowDelete: false, requireConfirmationForRisky: true }, () => handleCentibotAgentRequest(req, res));
+    void withToolPermissions({ enabledToolNames: ['get_current_time', 'calculator', 'unit_convert', 'get_weather_current', 'currency_convert', 'web_search', 'fetch_url'], allowNetwork: true, allowWrite: false, allowDelete: false, requireConfirmationForRisky: true }, () => handleCentibotAgentRequest(req, res));
   });
 
   centibotAgentServer.listen(CENTIBOT_AGENT_PORT, "127.0.0.1", () => {
