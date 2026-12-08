@@ -137,56 +137,56 @@ const Sidebar: React.FC<Props> = ({
         <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" size={19} /></button>
       </div>
 
-      <div id="sidebar-navigation" className={styles.scrollArea}>
-        <nav className={styles.primaryNav}>
-          <button className={`${styles.navItem} ${styles.newChatBtn}`} onClick={handleNewChat} aria-label="新对话" title="新对话">
-            <span className={styles.navIcon}>
-              <AppIcon name="compose" />
-            </span>
-            <span>新对话</span>
-          </button>
-          <button
-            aria-label="任务中心" title="任务中心"
-            className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
-            onClick={() => onViewChange('task')}
-          >
-            <span className={styles.navIcon}><AppIcon name="tasks" /></span>
-            <span>任务中心</span>
-            {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
-          </button>
-          <button
-            ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
-            className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' ? styles.navItemActive : ''}`}
-            onMouseEnter={openMore} onMouseLeave={closeMoreSoon} onClick={openMore} onBlur={handleMoreBlur}
+      <nav className={styles.primaryNav}>
+        <button className={`${styles.navItem} ${styles.newChatBtn}`} onClick={handleNewChat} aria-label="新对话" title="新对话">
+          <span className={styles.navIcon}>
+            <AppIcon name="compose" />
+          </span>
+          <span>新对话</span>
+        </button>
+        <button
+          aria-label="任务中心" title="任务中心"
+          className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
+          onClick={() => onViewChange('task')}
+        >
+          <span className={styles.navIcon}><AppIcon name="tasks" /></span>
+          <span>任务中心</span>
+          {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
+        </button>
+        <button
+          ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
+          className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' ? styles.navItemActive : ''}`}
+          onMouseEnter={openMore} onMouseLeave={closeMoreSoon} onClick={openMore} onBlur={handleMoreBlur}
+          onKeyDown={event => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); focusMoreItem(event.key === 'ArrowUp') }
+            if (event.key === 'Escape') { keepMoreOpen(); setMoreOpen(false) }
+          }}
+        >
+          <span className={styles.navIcon}><AppIcon name="more" /></span><span>更多</span>
+        </button>
+        {moreOpen && createPortal(
+          <div ref={moreMenuRef} id="sidebar-more-menu" role="menu" aria-label="更多功能" className={styles.moreMenu} style={morePosition}
+            onMouseEnter={keepMoreOpen} onMouseLeave={closeMoreSoon} onBlur={handleMoreBlur}
             onKeyDown={event => {
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); focusMoreItem(event.key === 'ArrowUp') }
-              if (event.key === 'Escape') { keepMoreOpen(); setMoreOpen(false) }
-            }}
-          >
-            <span className={styles.navIcon}><AppIcon name="more" /></span><span>更多</span>
-          </button>
-          {moreOpen && createPortal(
-            <div ref={moreMenuRef} id="sidebar-more-menu" role="menu" aria-label="更多功能" className={styles.moreMenu} style={morePosition}
-              onMouseEnter={keepMoreOpen} onMouseLeave={closeMoreSoon} onBlur={handleMoreBlur}
-              onKeyDown={event => {
-                if (event.key === 'Escape') { event.preventDefault(); keepMoreOpen(); setMoreOpen(false); moreTriggerRef.current?.focus() }
-                const items = Array.from(moreMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
-                const index = items.indexOf(document.activeElement as HTMLButtonElement)
-                if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-                  event.preventDefault()
-                  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-                  items[next]?.focus()
-                }
-              }}>
-              {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: 'Skills' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
-                <button key={item.view} type="button" role="menuitem" aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
-                  <AppIcon name={item.icon} size={18} /><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true">✓</span>}
-                </button>
-              ))}
-            </div>, document.body
-          )}
-        </nav>
+              if (event.key === 'Escape') { event.preventDefault(); keepMoreOpen(); setMoreOpen(false); moreTriggerRef.current?.focus() }
+              const items = Array.from(moreMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+              const index = items.indexOf(document.activeElement as HTMLButtonElement)
+              if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                event.preventDefault()
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+                items[next]?.focus()
+              }
+            }}>
+            {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: 'Skills' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
+              <button key={item.view} type="button" role="menuitem" aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
+                <AppIcon name={item.icon} size={18} /><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true">✓</span>}
+              </button>
+            ))}
+          </div>, document.body
+        )}
+      </nav>
 
+      <div id="sidebar-navigation" className={styles.scrollArea}>
         <section className={styles.section}>
           <div className={styles.sectionTitle}>
             {!collapsed && <button type="button" className={styles.groupToggle} aria-label={projectsExpanded ? '收起项目列表' : '展开项目列表'} aria-expanded={projectsExpanded} aria-controls="project-list" onClick={() => setProjectsExpanded(value => !value)}>
