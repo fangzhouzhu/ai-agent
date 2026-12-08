@@ -105,6 +105,12 @@ export async function getKbChunkCount(kbId: string): Promise<number> {
   return tbl.countRows();
 }
 
+export async function getDocumentChunkCount(kbId: string, indexId: string): Promise<number> {
+  const db = await getDb();
+  const table = await db.openTable(kbId);
+  return table.countRows("`documentId` = '" + indexId.replace(/'/g, "''") + "'");
+}
+
 export async function similaritySearch(
   kbId: string,
   queryEmbedding: number[],

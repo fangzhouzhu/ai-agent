@@ -17,7 +17,7 @@ import {
   getKnowledgeBase,
   getDocument,
 } from "./ragRepository";
-import { appendChunks, removeDocumentChunks } from "./ragStore";
+import { appendChunks, removeDocumentChunks, getDocumentChunkCount } from "./ragStore";
 import { getRagFilesDir } from "./storage";
 
 const embeddingsCache = new Map<string, OllamaEmbeddings>();
@@ -282,6 +282,7 @@ async function indexDocumentAsync(
   ensureCurrent();
   try {
     await appendChunks(kbId, storedChunks);
+    if (!storedChunks.length || await getDocumentChunkCount(kbId, indexId) !== storedChunks.length) throw new Error('新索引写入校验失败，旧索引已保留。');
     ensureCurrent();
     updateDocument(docId, { status: "ready", chunkCount: storedChunks.length, activeIndexId: indexId, previousIndexId: doc.activeIndexId ?? (doc.chunkCount > 0 ? doc.id : undefined), buildingIndexId: undefined, errorMessage: undefined });
   } catch (error) {

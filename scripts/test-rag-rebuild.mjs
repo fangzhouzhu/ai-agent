@@ -15,6 +15,7 @@ function setup(t) {
     electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },
     '@langchain/ollama': { OllamaEmbeddings: class { async embedDocuments(texts) { if (gate) await gate; if (fail) throw new Error('embedding offline'); return texts.map(() => [1, 0]); } } },
     './ragStore': {
+      getDocumentChunkCount: async (_, id) => rows.filter(row => row.documentId === id).length,
       appendChunks: async (_, chunks) => { rows.push(...chunks); if (failWrite) throw new Error('disk write failed'); },
       removeDocumentChunks: async (_, id) => { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].documentId === id) rows.splice(i, 1); },
     },
