@@ -1321,6 +1321,7 @@ export async function chatWithAgent(
           role: "assistant",
           content: response.content || "",
           tool_calls: response.toolCalls,
+          reasoning_content: response.reasoningContent,
         });
 
         for (const toolCall of response.toolCalls) {

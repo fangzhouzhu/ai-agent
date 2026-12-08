@@ -29,6 +29,7 @@ export type CompatibleMessage = {
   name?: string;
   tool_call_id?: string;
   tool_calls?: CompatibleToolCall[];
+  reasoning_content?: string;
 };
 
 export type CompatibleToolCall = {
@@ -882,7 +883,7 @@ export async function invokeOpenAICompatibleChat(options: {
   maxTokens?: number;
   preserveMessages?: boolean;
   signal?: AbortSignal;
-}): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string }> {
+}): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string; reasoningContent?: string }> {
   const { settings, model, messages, tools, signal } = options;
   const resolved = ensureOnlineSettings(settings, model);
   const hasTools = Boolean(tools && tools.length > 0);
@@ -895,6 +896,13 @@ export async function invokeOpenAICompatibleChat(options: {
     ? messages
     : limitMessages(messages, hasTools ? 8 : 10);
   const providerHint = getProviderHint(settings);
+  // Synthetic tool history and older saved replies have no model reasoning.
+  // DeepSeek still requires the field to be present when tools are enabled.
+  const requestMessages = hasTools && /deepseek/i.test(`${providerHint} ${resolved.model}`)
+    ? trimmedMessages.map(message => message.role === "assistant"
+      ? { ...message, reasoning_content: message.reasoning_content ?? "" }
+      : message)
+    : trimmedMessages;
   const isZhipu =
     providerHint.includes("智谱") || providerHint.includes("bigmodel");
   const defaultMaxTokens = hasTools ? (isZhipu ? 1024 : 1400) : isZhipu ? 1200 : 1800;
@@ -906,7 +914,7 @@ export async function invokeOpenAICompatibleChat(options: {
     headers: buildHeaders(resolved.apiKey),
     body: JSON.stringify({
       model: resolved.model,
-      messages: trimmedMessages,
+      messages: requestMessages,
       tools,
       tool_choice: hasTools ? "auto" : undefined,
       thinking: isZhipu && !hasTools ? { type: "disabled" } : undefined,
@@ -932,6 +940,7 @@ export async function invokeOpenAICompatibleChat(options: {
       finish_reason?: string;
       message?: {
         content?: string | null;
+        reasoning_content?: string;
         tool_calls?: CompatibleToolCall[];
       };
     }>;
@@ -944,6 +953,7 @@ export async function invokeOpenAICompatibleChat(options: {
 
   return {
     content: parsed.sanitizedContent,
+    reasoningContent: message?.reasoning_content,
     finishReason: data.choices?.[0]?.finish_reason,
     toolCalls:
       message?.tool_calls && message.tool_calls.length > 0
