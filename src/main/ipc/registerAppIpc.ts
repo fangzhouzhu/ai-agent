@@ -38,6 +38,7 @@ import {
   resumeTask,
   deleteTask,
   rerunTask,
+  submitTaskInput,
   retryTaskSave,
 } from "../taskRunner";
 
@@ -203,6 +204,8 @@ export function registerAppIpcHandlers(): void {
   ipcMain.handle("task:resume", (_event, id: string) => {
     return resumeTask(id);
   });
+
+  ipcMain.handle("task:submit-input", (_event, id: string, input: string) => submitTaskInput(id, input));
 
   ipcMain.handle("task:rerun", (_event, id: string) => {
     return rerunTask(id);

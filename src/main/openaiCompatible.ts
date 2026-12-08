@@ -875,6 +875,23 @@ async function tryFetchBalance(
   return "当前服务暂不支持自动查询余额";
 }
 
+/** Catch invalid tool chains before an expensive provider request. */
+export function assertCompatibleToolHistory(messages: CompatibleMessage[]): void {
+  const pending = new Set<string>();
+  for (const message of messages) {
+    if (message.role === 'tool') {
+      if (!message.tool_call_id || !pending.delete(message.tool_call_id)) throw new Error('工具历史无效：结果缺少匹配的 tool_calls，请重新运行任务。');
+      continue;
+    }
+    if (pending.size) throw new Error('工具历史无效：尚有工具调用未返回结果，请重新运行任务。');
+    for (const call of message.tool_calls ?? []) {
+      if (message.role !== 'assistant' || !call.id || pending.has(call.id)) throw new Error('工具历史无效：调用 ID 缺失或重复。');
+      pending.add(call.id);
+    }
+  }
+  if (pending.size) throw new Error('工具历史无效：工具调用与结果不完整。');
+}
+
 export async function invokeOpenAICompatibleChat(options: {
   settings: OnlineProviderSettings;
   model: string;
@@ -885,6 +902,7 @@ export async function invokeOpenAICompatibleChat(options: {
   signal?: AbortSignal;
 }): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string; reasoningContent?: string }> {
   const { settings, model, messages, tools, signal } = options;
+  assertCompatibleToolHistory(messages);
   const resolved = ensureOnlineSettings(settings, model);
   const hasTools = Boolean(tools && tools.length > 0);
   const hasActiveToolMessages = messages.some(

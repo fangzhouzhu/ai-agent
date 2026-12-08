@@ -228,6 +228,10 @@ export type Task = {
   result: string;
   outputFiles: string[];
   artifactRequirements?: { requireFile: boolean; formats: string[] };
+  strategy?: import('../shared/taskStrategy').TaskStrategy;
+  evidence?: import('../shared/taskStrategy').TaskEvidence[];
+  evidenceIssues?: string[];
+  inputRequest?: string;
   verification?: {
     checkedAt: number;
     passed: boolean;
@@ -770,6 +774,7 @@ const api = {
   },
 
   task: {
+    submitInput: (id: string, input: string): Promise<boolean> => ipcRenderer.invoke("task:submit-input", id, input),
     retrySave: (): Promise<void> => ipcRenderer.invoke('task:retry-save'),
     create: (prompt: string, agentProfileId?: string | null): Promise<string> =>
       ipcRenderer.invoke("task:create", prompt, agentProfileId),

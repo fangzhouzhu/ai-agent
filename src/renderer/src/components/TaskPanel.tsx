@@ -48,6 +48,8 @@ const TaskPanel: React.FC<Props> = ({ selectedTaskId, onSelectedTaskIdChange }) 
   const [expandedSteps, setExpandedSteps] = useState<Set<string>>(new Set())
   const [prompt, setPrompt] = useState('')
   const [isCreating, setIsCreating] = useState(false)
+  const [taskInput, setTaskInput] = useState('')
+  const [isSubmittingInput, setIsSubmittingInput] = useState(false)
   const stepsEndRef = useRef<HTMLDivElement>(null)
   const selectedId = selectedTaskId ?? internalSelectedId
   const setSelectedId = useCallback(
@@ -88,6 +90,8 @@ const TaskPanel: React.FC<Props> = ({ selectedTaskId, onSelectedTaskIdChange }) 
   }, [selectedId, tasks])
 
   const selectedTask = tasks.find((t) => t.id === selectedId) ?? null
+
+  useEffect(() => { setTaskInput('') }, [selectedId])
 
   const handleCreate = useCallback(async () => {
     const text = prompt.trim()
@@ -199,7 +203,7 @@ const TaskPanel: React.FC<Props> = ({ selectedTaskId, onSelectedTaskIdChange }) 
             <div className={styles.emptyIcon}>⚡</div>
             <div className={styles.emptyTitle}>任务中心</div>
             <div className={styles.emptyDesc}>
-              在左侧描述一个端到端任务，AI 会自动联网搜索、分析数据，并生成报告文件。<br />
+              在左侧描述一个端到端任务，AI 会按需研究资料、分析问题或执行操作，并按要求交付文本或文件。<br />
               任务在后台独立执行，不影响普通对话。
             </div>
           </div>
@@ -331,10 +335,25 @@ const TaskPanel: React.FC<Props> = ({ selectedTaskId, onSelectedTaskIdChange }) 
                   当前任务停在 {selectedTask.checkpoint?.node ?? '未知'}，可继续执行或重新运行
                 </div>
               )}
-              {(selectedTask.status === 'waiting_for_approval' || selectedTask.status === 'waiting_for_input') && (
+              {selectedTask.status === 'waiting_for_approval' && (
                 <div className={styles.waitingHint}>
                   任务正在等待用户处理
                 </div>
+              )}
+
+              {(selectedTask.status === 'waiting_for_input' || selectedTask.status === 'blocked') && (
+                <form onSubmit={async event => {
+                  event.preventDefault()
+                  if (isSubmittingInput || !taskInput.trim()) return
+                  setIsSubmittingInput(true)
+                  try {
+                    if (await window.electronAPI.task.submitInput(selectedTask.id, taskInput)) setTaskInput('')
+                  } finally { setIsSubmittingInput(false) }
+                }}>
+                  <p>{selectedTask.inputRequest || '可补充来源、范围或其他条件后重新执行。'}</p>
+                  <textarea aria-label="补充任务信息" className={styles.promptInput} value={taskInput} onChange={event => setTaskInput(event.target.value)} rows={3} maxLength={64000} />
+                  <button className={styles.createBtn} disabled={!taskInput.trim() || isSubmittingInput} type="submit">{isSubmittingInput ? '提交中…' : '补充并重新执行'}</button>
+                </form>
               )}
 
               <div ref={stepsEndRef} />
