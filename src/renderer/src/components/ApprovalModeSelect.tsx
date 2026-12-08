@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import type { ApprovalMode } from '../../../shared/approvalMode'
 import AppIcon, { type IconName } from './AppIcon'
 import styles from './ApprovalModeSelect.module.css'
+import { useAppDialog } from './AppDialogProvider'
 
 const modes: { value: ApprovalMode; label: string; description: string; icon: IconName }[] = [
   { value: 'ask', label: '请求批准', description: '编辑文件、访问网络和执行脚本前请求批准', icon: 'user' },
@@ -10,6 +11,7 @@ const modes: { value: ApprovalMode; label: string; description: string; icon: Ic
 ]
 
 export default function ApprovalModeSelect({ disabled }: { disabled: boolean }) {
+  const { confirm } = useAppDialog()
   const [mode, setMode] = useState<ApprovalMode>('auto')
   const [ready, setReady] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -47,14 +49,33 @@ export default function ApprovalModeSelect({ disabled }: { disabled: boolean }) 
   }, [open])
 
   const select = async (value: ApprovalMode) => {
+    if (saving) return
     setSaving(true)
+    setOpen(false)
     setError('')
     try {
+      if (value === 'full' && mode !== 'full') {
+        const approved = await confirm({
+          title: '要开启完全访问权限吗？',
+          message: 'Centibot 将自动执行已授权的操作，不再逐次请求批准。',
+          description: '开启后，Centibot 将自动执行已授权的工具操作，不再逐次请求你的批准，包括：\n\n'
+            + '文件和文件夹\n在已授权的目录中读取、创建、修改文件，并在具有删除权限时删除文件。\n\n'
+            + '项目脚本\n自动运行模型生成的项目 Node.js 脚本，读取和修改项目文件。\n\n'
+            + '互联网\n使用已启用的联网工具访问网站、查询信息或向外部服务发送数据。\n\n'
+            + '这可能造成文件误改、数据丢失或敏感信息泄露，也可能受到不可信内容中的指令影响。请仅在信任当前任务和资料时开启。\n\n'
+            + '目录授权和工具权限仍然生效。你可以随时在批准模式菜单中切回“请求批准”或“帮我批准”。',
+          confirmText: '确认开启',
+          cancelText: '取消',
+          tone: 'danger',
+        })
+        if (!approved) return
+      }
       setMode(await window.electronAPI.approvalMode.set(value))
-      setOpen(false)
-      requestAnimationFrame(() => triggerRef.current?.focus())
     } catch { setError('批准模式保存失败，请重试。') }
-    finally { setSaving(false) }
+    finally {
+      setSaving(false)
+      requestAnimationFrame(() => triggerRef.current?.focus())
+    }
   }
 
   return <div className={styles.root} ref={rootRef}>
