@@ -1,7 +1,7 @@
 import React from 'react'
 import brandLogo from '../assets/brand/centibot.svg'
 
-export type IconName = 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'attach' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search'
+export type IconName = 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search'
 
 const paths: Record<IconName, React.ReactNode> = {
   pin: <><path d="m16 3 5 5-4 2-3 5-2 1-4-4 1-2 5-3 2-4ZM8 16l-5 5" /></>,
@@ -20,6 +20,7 @@ const paths: Record<IconName, React.ReactNode> = {
   code: <><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 20" /></>,
   document: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" /><path d="M14 3v6h6M8 13h8m-8 4h5" /></>,
   arrow: <path d="M5 12h14m-5-5 5 5-5 5" />,
+  arrowLeft: <path d="M19 12H5m5-5-5 5 5 5" />,
   attach: <path d="m8 13 7-7a3.5 3.5 0 0 1 5 5L10 21a5 5 0 0 1-7-7L13 4m-7 12 9-9" />,
   send: <path d="M12 19V5m-6 6 6-6 6 6" />,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></>,

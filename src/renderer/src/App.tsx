@@ -2447,7 +2447,7 @@ const App: React.FC = () => {
         setShowSearch(false)
       }} />}
       <TitleBar collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} />
-      <Sidebar
+      {currentView !== 'settings' && <Sidebar
         collapsed={collapsed}
         projects={projects}
         activeProjectId={activeProjectId}
@@ -2470,7 +2470,7 @@ const App: React.FC = () => {
         currentView={currentView}
         onViewChange={setCurrentView}
         runningTaskCount={runningTaskCount}
-      />
+      />}
       <div className={styles.main}>
         {currentView === 'kb' ? (
           <KnowledgeBasePanel activeKbId={activeKbId} onActiveKbIdChange={setActiveKbId} />
@@ -2486,18 +2486,17 @@ const App: React.FC = () => {
         ) : currentView === 'settings' ? (
           <div className={styles.settingsPage}>
             <div className={styles.settingsHeader}>
-              <div>
-                <h3 className={styles.modalTitle}>设置</h3>
-              </div>
               <button
                 type="button"
-                className={styles.modalClose}
+                className={styles.settingsBackBtn}
                 onClick={handleCloseSettings}
-                aria-label="关闭设置"
-                title="关闭"
+                aria-label="返回主界面"
+                title="返回主界面"
               >
-                <AppIcon name="close" size={19} />
+                <AppIcon name="arrowLeft" size={18} />
               </button>
+              <h3 className={styles.modalTitle}>设置</h3>
+              <span className={styles.settingsHeaderSpacer} />
             </div>
 
             <div className={styles.modalLayout}>
