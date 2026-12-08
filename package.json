@@ -17,6 +17,8 @@
     "test:search": "node --test scripts/test-chat-search.mjs",
     "test:image-routing": "node --test scripts/test-image-routing.mjs",
     "test:system": "node --test scripts/test-system.mjs scripts/test-file-safety.mjs scripts/test-diagnostics.mjs scripts/test-artifacts.mjs",
+    "test:knowledge": "node --test scripts/test-rag-rebuild.mjs scripts/test-evidence.mjs",
+    "test:readiness": "node --test scripts/test-capabilities.mjs scripts/test-conversation-persistence.mjs scripts/test-local-agent.mjs",
     "evals": "node scripts/run-evals.mjs",
     "dist:win": "electron-vite build && electron-builder --win",
     "dist:mac": "electron-vite build && electron-builder --mac",

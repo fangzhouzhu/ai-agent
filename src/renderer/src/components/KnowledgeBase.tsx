@@ -92,6 +92,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   const [newKbDesc, setNewKbDesc] = useState('')
   const [isLoadingDocs, setIsLoadingDocs] = useState(false)
   const [isAddingFiles, setIsAddingFiles] = useState(false)
+  const [operationError, setOperationError] = useState('')
   const [editingKbId, setEditingKbId] = useState<string | null>(null)
   const [editingKbName, setEditingKbName] = useState('')
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -189,10 +190,13 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   const handleAddFiles = useCallback(async () => {
     if (!activeKbId) return
     setIsAddingFiles(true)
+    setOperationError('')
     try {
       await window.electronAPI.kb.addFiles(activeKbId)
       await refreshDocs(activeKbId)
       await refreshKbs()
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '添加文档失败，请重试。')
     } finally {
       setIsAddingFiles(false)
     }
@@ -210,13 +214,17 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   }, [activeKbId, confirm, refreshDocs, refreshKbs])
 
   const handleRebuildDoc = useCallback(async (docId: string) => {
-    await window.electronAPI.kb.rebuildDoc(docId)
-  }, [])
+    setOperationError('')
+    try { await window.electronAPI.kb.rebuildDoc(docId) }
+    catch (error) { setOperationError(error instanceof Error ? error.message : '重建失败，旧索引已保留。') }
+    if (activeKbId) await refreshDocs(activeKbId)
+  }, [activeKbId, refreshDocs])
 
   const activeKb = knowledgeBases.find((item) => item.id === activeKbId) ?? null
 
   return (
     <div className={styles.container}>
+      {operationError && <div role="alert">{operationError}<button onClick={() => setOperationError('')}>关闭</button></div>}
       <div className={styles.leftPanel}>
         <div className={styles.leftHeader}>
           <span className={styles.leftTitle}>知识库</span>

@@ -15,6 +15,7 @@ import {
   rebuildDocumentIndex,
 } from "../ragIndexer";
 import { deleteKbVectors } from "../ragStore";
+import { checkCapability } from '../runtime/capabilities';
 
 export function registerKnowledgeIpcHandlers(): void {
   recoverInterruptedIndexes();
@@ -70,6 +71,8 @@ export function registerKnowledgeIpcHandlers(): void {
   });
 
   ipcMain.handle("kb:add-files", async (event, kbId: string) => {
+    const readiness = await checkCapability('document');
+    if (readiness.status !== 'available') throw new Error(readiness.message);
     const result = await dialog.showOpenDialog({
       properties: ["openFile", "multiSelections"],
       filters: [

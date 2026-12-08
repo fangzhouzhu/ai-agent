@@ -1,3 +1,4 @@
+import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities'
 ﻿import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Sidebar from './components/Sidebar'
 import ConversationSearch from './components/ConversationSearch'
@@ -574,6 +575,20 @@ const App: React.FC = () => {
     currentFile: '',
   })
   const [isBackupBusy, setIsBackupBusy] = useState(false)
+  const [capability, setCapability] = useState<CapabilityResult>({ kind: 'chat', status: 'unchecked', message: '使用前将按需检查模型和运行条件。' })
+  const capabilityRequest = useRef(0)
+  const ensureCapability = useCallback(async (kind: CapabilityKind, projectId?: string) => {
+    const request = ++capabilityRequest.current
+    setCapability({ kind, status: 'checking', message: '正在检查使用条件…' })
+    try {
+      const result = await window.electronAPI.checkCapability(kind, projectId)
+      if (request === capabilityRequest.current) setCapability(result)
+      return result.status === 'available'
+    } catch {
+      if (request === capabilityRequest.current) setCapability({ kind, status: 'unavailable', message: '检查失败，请重新检查。', action: kind === 'project' ? 'tools' : 'models' })
+      return false
+    }
+  }, [])
   const pendingConversationSaves = useRef(new Map<string, Conversation>())
   const [conversationSaveErrors, setConversationSaveErrors] = useState<Record<string, string>>({})
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null)
@@ -1657,6 +1672,7 @@ const App: React.FC = () => {
   const activeSkillDraft = skillEditorDraft
 
   const handlePickRagFiles = useCallback(async () => {
+    if (!await ensureCapability('document')) return
     setIsRagProcessing(true)
     setRagStatusText('正在准备上传并分析文档...')
 
@@ -1684,7 +1700,7 @@ const App: React.FC = () => {
       setRagStatusText('')
       window.alert(message)
     }
-  }, [])
+  }, [ensureCapability])
 
   const handleRemoveRagFile = useCallback(async (id: string) => {
     try {
@@ -2016,7 +2032,7 @@ const App: React.FC = () => {
       })
       const removeError = window.electronAPI.onError(({ conversationId, error }) =>
         conversationId === convId
-          ? finalize({ content: `错误：${error}`, isError: true })
+          ? (setCapability({ kind: 'chat', status: 'unavailable', message: '请求失败，请检查连接或查看消息中的具体错误。', action: 'models' }), finalize({ content: `错误：${error}`, isError: true }))
           : undefined
       )
 
@@ -2305,7 +2321,7 @@ const App: React.FC = () => {
 
       const removeError = window.electronAPI.onError(({ conversationId, error }) =>
         conversationId === convId
-          ? finalize({ content: `错误：${error}`, isError: true })
+          ? (setCapability({ kind: 'chat', status: 'unavailable', message: '请求失败，请检查连接或查看消息中的具体错误。', action: 'models' }), finalize({ content: `错误：${error}`, isError: true }))
           : undefined
       )
 
@@ -2394,7 +2410,16 @@ const App: React.FC = () => {
         onRegenerateMessage={handleRegenerateMessage}
       />
 
+      {capability.status !== 'available' && <div role={capability.status === 'unavailable' ? 'alert' : 'status'} className={styles.capabilityNotice}>
+        <span>{capability.message}</span>
+        <button disabled={capability.status === 'checking'} onClick={() => void ensureCapability(capability.kind, activeProjectId ?? undefined)}>重新检查</button>
+        {capability.action && <button onClick={() => { setSettingsTab(capability.action === 'tools' ? 'tools' : 'models'); setShowModelConfig(true) }}>打开{capability.action === 'tools' ? '工具权限' : '模型设置'}</button>}
+      </div>}
       <InputBar
+        onBeforeSend={async () => {
+          if (activeProjectId && !await ensureCapability('project', activeProjectId)) return false
+          return ensureCapability('chat')
+        }}
         projectMode={Boolean(activeProject)}
         onSend={handleSend}
         onAbort={handleAbort}

@@ -60,6 +60,7 @@ type InputContextMenuState = {
 }
 
 interface Props {
+  onBeforeSend?: () => Promise<boolean>
   projectMode?: boolean
   onSend: (
     message: string,
@@ -219,6 +220,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
 const InputBar: React.FC<Props> = ({
   projectMode = false,
   onSend,
+  onBeforeSend,
   onAbort,
   isLoading,
   isRagProcessing,
@@ -248,7 +250,9 @@ const InputBar: React.FC<Props> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const inputStageRef = useRef<HTMLDivElement>(null)
   const suggestionDropdownRef = useRef<HTMLDivElement>(null)
-  const isBusy = isLoading || isRagProcessing
+  const [preparing, setPreparing] = useState(false)
+  const preparingRef = useRef(false)
+  const isBusy = isLoading || isRagProcessing || preparing
 
   useEffect(() => {
     if (isBusy) setIsAddMenuOpen(false)
@@ -487,10 +491,14 @@ const InputBar: React.FC<Props> = ({
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
-  const handleSend = () => {
+  const handleSend = async () => {
     const skillPrefix = selectedSkills.map((skill) => `#${skill.name}`).join(' ')
     const message = [skillPrefix, input.trim()].filter(Boolean).join(' ').trim()
-    if ((!message && imageAttachments.length === 0) || isBusy) return
+    if ((!message && imageAttachments.length === 0) || isBusy || preparingRef.current) return
+    preparingRef.current = true
+    setPreparing(true)
+    try { if (onBeforeSend && !await onBeforeSend()) return }
+    finally { preparingRef.current = false; setPreparing(false) }
 
     setInput('')
     setImageAttachments([])

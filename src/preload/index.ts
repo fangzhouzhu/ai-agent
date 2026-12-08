@@ -441,6 +441,7 @@ const api = {
     diff: (id: string): Promise<CodeDiff> => ipcRenderer.invoke('changes:diff', id),
     undo: (ids: string[]): Promise<CodeChange[] | null> => ipcRenderer.invoke('changes:undo', ids),
   },
+  checkCapability: (kind: import('../shared/capabilities').CapabilityKind, projectId?: string): Promise<import('../shared/capabilities').CapabilityResult> => ipcRenderer.invoke('capabilities:check', kind, projectId),
   projects: {
     list: (): Promise<Project[]> => ipcRenderer.invoke('projects:list'),
     pick: (): Promise<Project | null> => ipcRenderer.invoke('projects:pick'),

@@ -1,5 +1,7 @@
 import { ipcMain, shell } from "electron";
 import { searchConversations } from '../conversationSearch';
+import { checkCapability } from '../runtime/capabilities';
+import type { CapabilityKind } from '../../shared/capabilities';
 import {
   fetchOllamaModels,
   applyModelSettings,
@@ -54,6 +56,7 @@ function persistModelConfig(patch: ModelSettings): Promise<ModelSettings> {
 }
 
 export function registerAppIpcHandlers(): void {
+  ipcMain.handle('capabilities:check', (_event, kind: CapabilityKind, projectId?: string) => checkCapability(kind, projectId));
   const searchVersions = new WeakMap<Electron.WebContents, number>();
   ipcMain.handle('storage:search', (event, query: string) => {
     const version = (searchVersions.get(event.sender) ?? 0) + 1;
