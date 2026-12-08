@@ -10,6 +10,10 @@ const active = new Set<Task['status']>(['running', 'pending', 'paused', 'waiting
 const attention = new Set<Task['status']>(['failed', 'blocked', 'waiting_for_input', 'waiting_for_approval']);
 const time = (value: number) => new Date(value).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const phaseName = (task: Task) => TASK_PHASES.find(phase => phase.id === task.workflow?.phase)?.label || (task.status === 'completed' ? '验收完成' : task.status === 'pending' ? '等待调度' : '任务记录');
+function ActionIcon({ kind }: { kind: 'pause' | 'resume' | 'stop' | 'restart' | 'delete' }) {
+    const paths = { pause: 'M8 5v14M16 5v14', resume: 'm8 5 11 7-11 7V5Z', stop: 'M6 6h12v12H6Z', restart: 'M20 7v5h-5M20 12a8 8 0 1 0-2 5', delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5' };
+    return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[kind]} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
 function CheckIcon() {
     return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
@@ -125,14 +129,14 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         <div className={styles.examples}>{['整理资料并注明来源', '分析问题与比较方案', '基于现有内容生成报告'].map(example => <button key={example} onClick={() => setGoal(example)}>{example} ↗</button>)}</div>
       </div> : <>
         <header className={styles.header}><div><div className={styles.breadcrumb}>任务工作台 <span>/ {labels[selected.status]}</span></div><h1>{selected.title.replace(/^>\s*/, '')}</h1><div className={styles.meta}><span className={`${styles.status} ${styles[selected.status]}`}>{labels[selected.status]}</span><span>创建于 {time(selected.createdAt)}</span></div></div>
-          <div className={styles.actions}>
-            {selected.status === 'running' && <button disabled={busy} onClick={() => void action(() => window.electronAPI.task.pause(selected.id))}>暂停</button>}
-            {(selected.status === 'paused' || recoverable) && <button className={styles.primary} disabled={busy} onClick={() => void action(() => window.electronAPI.task.resume(selected.id))}>{selected.status === 'paused' ? '继续任务' : '从断点继续'}</button>}
-            {['pending', 'running', 'paused', 'waiting_for_approval', 'waiting_for_input', 'blocked'].includes(selected.status) && <button disabled={busy} onClick={() => void action(() => window.electronAPI.task.cancel(selected.id))}>停止</button>}
-            {!active.has(selected.status) && <button disabled={busy} onClick={() => void action(async () => { if (!await confirm({ message: '从头开始执行此任务？已生成的文件会保留，当前执行记录将重新建立。' }))
-            return; return window.electronAPI.task.rerun(selected.id); })}>重新开始</button>}
-            <button className={styles.quiet} disabled={busy} onClick={() => void action(async () => { if (!await confirm({ message: '删除此任务记录？已生成的文件不会删除。', tone: 'danger' }))
-            return; await window.electronAPI.task.delete(selected.id); setTasks(current => current.filter(task => task.id !== selected.id)); select(null); })}>删除</button>
+          <div className={styles.actions} aria-label="任务操作">
+            {selected.status === 'running' && <button className={styles.controlButton} title="暂停后保留进度，可随时继续" disabled={busy} onClick={() => void action(() => window.electronAPI.task.pause(selected.id))}><ActionIcon kind="pause" /><span>暂停任务<small>保留当前进度</small></span></button>}
+            {(selected.status === 'paused' || recoverable) && <button className={`${styles.primary} ${styles.controlButton}`} title="继续处理，复用已完成的工作" disabled={busy} onClick={() => void action(() => window.electronAPI.task.resume(selected.id))}><ActionIcon kind="resume" /><span>{selected.status === 'paused' ? '继续任务' : '从断点继续'}<small>复用已有进度</small></span></button>}
+            {['pending', 'running', 'paused', 'waiting_for_approval', 'waiting_for_input', 'blocked'].includes(selected.status) && <button className={`${styles.controlButton} ${styles.stopButton}`} title="结束本次执行，已有资料和文件会保留" disabled={busy} onClick={() => void action(async () => { if (await confirm({ title: '停止任务', message: '结束本次执行？已取得的资料和文件会保留；暂停可稍后继续。', confirmText: '停止执行' })) return window.electronAPI.task.cancel(selected.id); })}><ActionIcon kind="stop" /><span>停止执行<small>结束本次运行</small></span></button>}
+            {!active.has(selected.status) && <button className={styles.controlButton} title="从头执行，重新建立执行记录" disabled={busy} onClick={() => void action(async () => { if (!await confirm({ message: '从头开始执行此任务？已生成的文件会保留，当前执行记录将重新建立。' }))
+            return; return window.electronAPI.task.rerun(selected.id); })}><ActionIcon kind="restart" /><span>重新开始<small>从头执行目标</small></span></button>}
+            <button className={`${styles.quiet} ${styles.deleteButton}`} title="仅删除任务记录，保留已生成文件" disabled={busy} onClick={() => void action(async () => { if (!await confirm({ message: '删除此任务记录？已生成的文件不会删除。', tone: 'danger' }))
+            return; await window.electronAPI.task.delete(selected.id); setTasks(current => current.filter(task => task.id !== selected.id)); select(null); })}><ActionIcon kind="delete" /><span>删除记录</span></button>
           </div>
         </header>
         <div className={styles.progress} aria-label="任务阶段">{TASK_PHASES.map((phase, index) => {
