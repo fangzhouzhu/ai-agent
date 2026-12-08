@@ -2979,6 +2979,16 @@ const App: React.FC = () => {
                   <div className={styles.diagnosticsActions}>
                     <button
                       className={`${styles.secondaryBtn} ${styles.diagnosticsActionBtn}`}
+                      disabled={isBackupBusy}
+                      title="先保存当前数据，再重新启动应用"
+                      onClick={() => void window.electronAPI.diagnostics.relaunchApp().catch((error) => {
+                        window.alert(`重启未完成：${error instanceof Error ? error.message : String(error)}`)
+                      })}
+                    >
+                      保存并重启
+                    </button>
+                    <button
+                      className={`${styles.secondaryBtn} ${styles.diagnosticsActionBtn}`}
                       onClick={() => void handleOpenLogDirectory()}
                     >
                       打开日志目录
