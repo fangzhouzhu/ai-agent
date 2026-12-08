@@ -1607,7 +1607,7 @@ const App: React.FC = () => {
 
       applyWechatBotStatus(status)
 
-      if (status.status !== 'bound') {
+      if (status.status !== 'bound' && !status.qrDataUrl) {
         const refreshed = await window.electronAPI.refreshWechatBotQr()
         if (disposed) return
         applyWechatBotStatus(refreshed)

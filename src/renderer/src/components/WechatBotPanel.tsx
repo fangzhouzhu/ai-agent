@@ -111,7 +111,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
   const showRestartGateway = shouldShowGatewayRestart(status, gatewayState)
   const gatewayErrorText = gatewayState?.lastError || 'OpenClaw gateway 当前未正常运行。'
   const displayMessages = useMemo(
-    () => messages.filter((message) => !isGatewaySystemMessage(message)),
+    () => messages.filter((message) => !isGatewaySystemMessage(message) && message.text !== '已刷新微信 ClawBot 绑定二维码'),
     [messages]
   )
   const renderedMessages = useMemo(

@@ -445,12 +445,6 @@ async function refreshWechatBotQr(): Promise<WechatBotStatus> {
       status: "waiting_scan",
       lastError: "",
     });
-    appendWechatBotMessage({
-      role: "system",
-      text: "已刷新微信 ClawBot 绑定二维码",
-      status: "received",
-      source: "system",
-    });
 
     return updateWechatBotStatus({
       status: "waiting_scan",
@@ -501,7 +495,6 @@ async function checkWechatBotBinding(): Promise<WechatBotStatus> {
         status: "error",
         source: "system",
       });
-      updateWechatBotStatus({ status: "error", message });
     });
 
     return buildBoundWechatBotStatus({
@@ -576,7 +569,9 @@ async function checkWechatBotBinding(): Promise<WechatBotStatus> {
         userId,
         baseUrl: payload.baseurl,
       });
-      await restartOpenClawGateway();
+      void restartOpenClawGateway().catch((error) => {
+        writeAppLog("error", "openclaw", "绑定成功，但网关启动失败", String(error));
+      });
 
       saveWechatBotSettings({
         enabled: true,

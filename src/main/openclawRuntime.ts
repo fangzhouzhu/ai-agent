@@ -293,8 +293,6 @@ function buildOpenClawConfig(): OpenClawConfig {
           api: "openai-completions",
           baseUrl: "http://127.0.0.1:18790/v1",
           apiKey: localAgentToken,
-          contextWindow: 128000,
-          maxTokens: 32000,
           models: [
             {
               id: "centibot-current",
