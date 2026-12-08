@@ -17,6 +17,7 @@
     "test:search": "node --test scripts/test-chat-search.mjs",
     "test:image-routing": "node --test scripts/test-image-routing.mjs",
     "test:task-ui": "node scripts/test-task-workspace-ui.mjs",
+    "test:pdf": "node --test scripts/test-pdf-reports.mjs && node scripts/verify-pdf-layout.mjs",
     "test:tasks": "node --test scripts/test-general-tasks.mjs scripts/test-reasoning-tools.mjs scripts/test-task-workflow.mjs",
     "test:system": "node --test scripts/test-system.mjs scripts/test-file-safety.mjs scripts/test-diagnostics.mjs scripts/test-artifacts.mjs scripts/test-pdf-reports.mjs",
     "test:knowledge": "node --test scripts/test-rag-rebuild.mjs scripts/test-evidence.mjs",
@@ -40,6 +41,7 @@
     "jszip": "3.10.1",
     "langchain": "^0.3.0",
     "mammoth": "^1.12.0",
+    "markdown-it": "^15.0.3",
     "pdf-parse": "^1.1.1",
     "pdfkit": "^0.18.0",
     "pptxgenjs": "^4.0.1",
@@ -54,6 +56,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.0.0",
     "@types/plist": "^3.0.5",
     "@types/react": "^18.3.1",
