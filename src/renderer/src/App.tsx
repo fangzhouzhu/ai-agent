@@ -2419,9 +2419,9 @@ const App: React.FC = () => {
         onRegenerateMessage={handleRegenerateMessage}
       />
 
-      {capability.status !== 'available' && <div role={capability.status === 'unavailable' ? 'alert' : 'status'} className={styles.capabilityNotice}>
+      {capability.status === 'unavailable' && <div role="alert" className={styles.capabilityNotice}>
         <span>{capability.message}</span>
-        <button disabled={capability.status === 'checking'} onClick={() => void ensureCapability(capability.kind, activeProjectId ?? undefined)}>重新检查</button>
+        <button onClick={() => void ensureCapability(capability.kind, activeProjectId ?? undefined)}>重新检查</button>
         {capability.action && <button onClick={() => { setSettingsTab(capability.action === 'tools' ? 'tools' : 'models'); setShowModelConfig(true) }}>打开{capability.action === 'tools' ? '工具权限' : '模型设置'}</button>}
       </div>}
       <InputBar
