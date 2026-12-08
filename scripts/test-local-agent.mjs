@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTsLoader } from './lib/load-typescript.mjs';
 import { createServer, request } from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 test('local agent rejects missing credentials, browser origins and foreign hosts', () => {
   const { authorizeLocalAgent, localAgentToken } = createTsLoader()('src/main/runtime/localAgentAccess.ts');
@@ -42,4 +45,20 @@ test('real HTTP ingress rejects before dispatch and isolates tool permissions', 
     assert.equal(await send({ authorization: `Bearer ${localAgentToken}`, origin: 'https://example.com' }), 401); assert.equal(calls, 0);
     assert.equal(await send({ authorization: `Bearer ${localAgentToken}` }), 200); assert.equal(calls, 1);
   } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('gateway config refresh replaces the previous launch token without touching real account state', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-gateway-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const startup = () => createTsLoader({ electron: { app: { getPath: () => root } }, './runtime/logger': { writeAppLog: () => {} } });
+  const first = startup();
+  first('src/main/openclawRuntime.ts').writeOpenClawConfig();
+  const configPath = path.join(root, 'openclaw-runtime/state/openclaw.json');
+  const oldToken = JSON.parse(fs.readFileSync(configPath)).models.providers.centibot.apiKey;
+  assert.equal(oldToken, first('src/main/runtime/localAgentAccess.ts').localAgentToken);
+  const second = startup();
+  second('src/main/openclawRuntime.ts').writeOpenClawConfig();
+  const newToken = JSON.parse(fs.readFileSync(configPath)).models.providers.centibot.apiKey;
+  assert.notEqual(newToken, oldToken);
+  assert.equal(newToken, second('src/main/runtime/localAgentAccess.ts').localAgentToken);
 });
