@@ -2395,7 +2395,7 @@ const App: React.FC = () => {
         onDraftChange={setComposerDraft}
         projects={projects}
         selectedProjectId={activeProjectId}
-        onSelectProject={id => { if (id !== activeProjectId) void selectProject(id) }}
+        onSelectProject={!activeId ? id => { if (id !== activeProjectId) void selectProject(id) } : undefined}
         onNewProject={() => void openProject()}
         onBeforeSend={async () => {
           if (activeProjectId && !await ensureCapability('project', activeProjectId)) return false
