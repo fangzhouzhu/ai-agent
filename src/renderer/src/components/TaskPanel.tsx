@@ -10,6 +10,15 @@ const active = new Set<Task['status']>(['running', 'pending', 'paused', 'waiting
 const attention = new Set<Task['status']>(['failed', 'blocked', 'waiting_for_input', 'waiting_for_approval']);
 const time = (value: number) => new Date(value).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const phaseName = (task: Task) => TASK_PHASES.find(phase => phase.id === task.workflow?.phase)?.label || (task.status === 'completed' ? '验收完成' : task.status === 'pending' ? '等待调度' : '任务记录');
+function CheckIcon() {
+    return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+const stepKinds = { plan: '计划', thinking: '进度', tool_call: '执行', tool_result: '返回', output: '成果', error: '异常' };
+function StepIcon({ type }: { type: keyof typeof stepKinds }) {
+    if (type === 'output') return <CheckIcon />;
+    const paths = { plan: 'M8 6h12M8 12h12M8 18h8M4 6h.01M4 12h.01M4 18h.01', thinking: 'm12 3 2.8 6.2L21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8L12 3Z', tool_call: 'm8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16', tool_result: 'M14 3H5v18h14V8l-5-5ZM14 3v5h5M8 12h8M8 16h6', error: 'M12 8v5m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z' };
+    return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[type]} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
 function Markdown({ text }: {
     text: string;
 }) {
@@ -126,7 +135,15 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             return; await window.electronAPI.task.delete(selected.id); setTasks(current => current.filter(task => task.id !== selected.id)); select(null); })}>删除</button>
           </div>
         </header>
-        <div className={styles.progress} aria-label="任务阶段">{TASK_PHASES.map((phase, index) => <div key={phase.id} className={`${styles.phase} ${index < phaseIndex || selected.status === 'completed' ? styles.phaseDone : ''} ${index === phaseIndex ? styles.phaseCurrent : ''}`} aria-current={index === phaseIndex ? 'step' : undefined}><span>{index < phaseIndex || selected.status === 'completed' ? '✓' : index + 1}</span>{phase.label}</div>)}</div>
+        <div className={styles.progress} aria-label="任务阶段">{TASK_PHASES.map((phase, index) => {
+            const done = index < phaseIndex || selected.status === 'completed';
+            const current = index === phaseIndex && selected.status !== 'completed';
+            const stateLabel = selected.status === 'paused' ? '已暂停' : attention.has(selected.status) ? '待处理' : '进行中';
+            return <div key={phase.id} className={`${styles.phase} ${done ? styles.phaseDone : ''} ${current ? styles.phaseCurrent : ''}`} aria-current={current ? 'step' : undefined}>
+                <span className={styles.phaseIcon}>{done ? <CheckIcon /> : current ? <span className={styles.currentDot} /> : index + 1}</span>
+                <div className={styles.phaseText}><strong>{phase.label}</strong><small>{done ? '已完成' : current ? stateLabel : '待开始'}</small></div>
+            </div>;
+        })}</div>
         {selected.persistenceError && <div className={styles.notice} role="alert"><strong>进度尚未保存</strong><p>{selected.persistenceError}</p><button onClick={() => void action(() => window.electronAPI.task.retrySave())}>重试保存</button></div>}
         {attention.has(selected.status) && <section className={styles.notice} role="status"><strong>{selected.status === 'waiting_for_input' ? '补充条件后继续' : selected.status === 'waiting_for_approval' ? '等待工具操作确认' : `${phaseName(selected)}阶段需要处理`}</strong><p>{selected.inputRequest || selected.workflow?.failure?.message || lastError || '请检查已有资料与任务范围。'}</p>{recoverable && <small>已完成的资料与工具结果已保存，继续时将复用。</small>}</section>}
         <nav className={styles.tabs} aria-label="任务内容">{[['overview', '概览'], ['result', selected.status === 'completed' ? '成果' : '草稿与成果'], ['sources', `资料 ${selected.evidence?.length || 0}`], ['activity', '执行记录']].map(([id, title]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{title}</button>)}</nav>
@@ -134,7 +151,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
           {tab === 'overview' && <>
             <div className={styles.summaryGrid}><div><span>当前阶段</span><strong>{phaseName(selected)}</strong></div><div><span>工具调用</span><strong>{selected.workflow?.calls ?? selected.checkpoint?.toolCallCount ?? 0}<small> / {selected.strategy?.budget.calls ?? '—'}</small></strong></div><div><span>已保留资料</span><strong>{selected.evidence?.length || 0}<small> 份</small></strong></div></div>
             <section className={styles.section}><h3>任务目标</h3><p className={styles.request}>{selected.prompt}</p></section>
-            <section className={styles.section}><h3>执行计划</h3>{selected.steps.some(step => step.type === 'plan') ? <Markdown text={selected.steps.filter(step => step.type === 'plan').at(-1)!.content}/> : <p className={styles.muted}>{selected.status === 'running' ? '正在理解目标并制定计划…' : '暂无计划。'}</p>}</section>
+            <section className={styles.section}><h3>执行计划</h3>{selected.steps.some(step => step.type === 'plan') ? <div className={styles.planSteps}><Markdown text={selected.steps.filter(step => step.type === 'plan').at(-1)!.content}/></div> : <p className={styles.muted}>{selected.status === 'running' ? '正在理解目标并制定计划…' : '暂无计划。'}</p>}</section>
             {selected.evidenceIssues?.length ? <section className={styles.section}><h3>待核对事项</h3><ul>{selected.evidenceIssues.map(issue => <li key={issue}>{issue}</li>)}</ul></section> : null}
           </>}
           {tab === 'result' && <>
@@ -145,7 +162,11 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             {selected.verification && <section className={styles.section}><h3>{selected.verification.passed ? '成果验收通过' : '成果尚未通过验收'}</h3>{selected.verification.checks.map((check, index) => <p key={index}>{check.ok ? '✓' : '·'} {check.message}</p>)}</section>}
           </>}
           {tab === 'sources' && <><p className={styles.muted}>这里只收录提取到正文的来源。搜索摘要和检索接口不计为原文证据；发布日期仍需核对。</p>{selected.evidence?.length ? selected.evidence.map(source => <article className={styles.source} key={source.url}><div className={styles.sourceMeta}><span>{source.authority === 'official-candidate' ? '官方来源候选' : '网页来源'}</span><time>抓取于 {time(source.fetchedAt)}</time></div><h3><a href={source.url} target="_blank" rel="noreferrer">{source.title} ↗</a></h3><small>{source.host} · 发布日期未核实</small><p>{source.excerpt.slice(0, 420)}</p></article>) : <div className={styles.empty}><h3>暂无原文资料</h3><p>无需外部研究的任务可以直接交付；研究任务会在此保留抓取的来源。</p></div>}</>}
-          {tab === 'activity' && <div className={styles.activity}>{selected.steps.map(step => <details key={step.id} className={step.type === 'error' ? styles.activityError : ''}><summary><span className={styles.eventDot}/><strong>{step.label}</strong><time>{time(step.timestamp)}</time></summary><pre>{step.content}</pre></details>)}{!selected.steps.length && <p className={styles.muted}>任务正在准备中。</p>}</div>}
+          {tab === 'activity' && <div className={styles.activity}>{selected.steps.map((step, index) => <details key={step.id} className={`${styles.activityStep} ${step.type === 'error' ? styles.activityError : ''} ${step.type === 'output' ? styles.activitySuccess : ''}`}>
+              <summary><span className={styles.eventIcon}><StepIcon type={step.type} /></span><div className={styles.eventTitle}><small>步骤 {String(index + 1).padStart(2, '0')} · {stepKinds[step.type]}</small><strong>{step.label}</strong></div><time>{time(step.timestamp)}</time><svg className={styles.chevron} viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
+              <div className={styles.eventBody}>{step.type === 'plan' || step.type === 'output' ? <Markdown text={step.content} /> : <pre>{step.content}</pre>}</div>
+          </details>)}{!selected.steps.length && <p className={styles.muted}>任务正在准备中。</p>}</div>}
+
           {(selected.status === 'waiting_for_input' || selected.status === 'blocked') && <form className={styles.inputCard} onSubmit={event => { event.preventDefault(); void action(async () => { const accepted = await window.electronAPI.task.submitInput(selected.id, input); if (accepted)
             setInput(''); return accepted; }); }}><h3>补充信息或调整范围</h3><p>{selected.inputRequest || '可以提供来源、说明范围或补充其他条件。修改目标后将重新规划。'}</p><textarea aria-label="补充任务信息" rows={3} value={input} maxLength={64000} onChange={event => setInput(event.target.value)}/><button className={styles.primary} disabled={busy || !input.trim()} type="submit">补充并重新规划</button></form>}
         </div>
