@@ -1,4 +1,4 @@
-import { stripOpenClawConversationMetadata } from '../../../shared/openclawMessages'
+import { stripOpenClawConversationMetadata, wechatReplyText } from '../../../shared/openclawMessages'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   OpenClawGatewayState,
@@ -115,7 +115,9 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
     () => messages
       .map((message) => message.role === 'user'
         ? { ...message, text: stripOpenClawConversationMetadata(message.text) }
-        : message)
+        : message.role === 'assistant'
+          ? { ...message, text: wechatReplyText(message.text) }
+          : message)
       .filter((message) => (message.role !== 'user' || message.text.trim()) && !isGatewaySystemMessage(message) && message.text !== '已刷新微信 ClawBot 绑定二维码'),
     [messages]
   )

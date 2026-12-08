@@ -93,3 +93,21 @@ test('OpenClaw transport context is removed without losing user text', () => {
   const cleaned = messages.map(message => ({ ...message, content: strip(message.content) }));
   assert.equal(cleaned.reverse().find(message => message.role === 'user' && message.content.trim()).content, '8 + 9');
 });
+
+
+test('WeChat displays only user text and answer across every stream split', () => {
+  const { stripOpenClawConversationMetadata: strip, wechatReplyText, createWechatReplyStream } = createTsLoader()('src/shared/openclawMessages.ts');
+  assert.equal(strip('[Tue 2026-12-08 14:00 GMT+8] 8+2=？'), '8+2=？');
+  assert.equal(strip('[Tue 2026-12-08 14:00:12 GMT+08:00] 1+1'), '1+1');
+  assert.equal(strip('[用户引用] 1+1'), '[用户引用] 1+1');
+  const raw = '<think>\nThe user asks arithmetic.\n</think>\n8 + 2 = **10**';
+  assert.equal(wechatReplyText(raw), '8 + 2 = **10**');
+  assert.equal(wechatReplyText('<think>unfinished'), '');
+  for (let split = 0; split <= raw.length; split++) {
+    const push = createWechatReplyStream();
+    assert.equal(push(raw.slice(0, split)) + push(raw.slice(split)), '8 + 2 = **10**');
+  }
+  const push = createWechatReplyStream();
+  assert.equal([...raw].map(char => push(char)).join(''), '8 + 2 = **10**');
+  assert.equal(wechatReplyText('hello <world>'), 'hello <world>');
+});

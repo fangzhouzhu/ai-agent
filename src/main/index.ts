@@ -1,4 +1,4 @@
-import { stripOpenClawConversationMetadata } from '../shared/openclawMessages';
+import { stripOpenClawConversationMetadata, wechatReplyText, createWechatReplyStream } from '../shared/openclawMessages';
 import { ShutdownCoordinator, trackShutdownWork, drainShutdownWork, withShutdownTimeout } from './runtime/shutdown';
 import { saveRenderersBeforeQuit } from './runtime/rendererShutdown';
 import { isRestorePending } from './storage';
@@ -1942,7 +1942,7 @@ async function handleCentibotAgentRequest(
       status: WechatBotMessage["status"] = "sent",
     ) => {
       updateWechatBotMessage(assistantMessageId, {
-        text: text || "(空回复)",
+        text: wechatReplyText(text).trim() || "(空回复)",
         status,
         isStreaming: false,
         durationMs: Math.max(0, Date.now() - responseStartedAt),
@@ -1976,6 +1976,7 @@ async function handleCentibotAgentRequest(
       const created = Math.floor(Date.now() / 1000);
       const model = payload.model || "centibot-current";
       let replyText = "";
+      const filterReplyToken = createWechatReplyStream();
       const sendStop = () => {
         sendSseChunk(res, {
           id,
@@ -2011,7 +2012,9 @@ async function handleCentibotAgentRequest(
           await chatWithAgent(
             effectiveHistory,
             userText,
-            (token) => {
+            (rawToken) => {
+              const token = filterReplyToken(rawToken);
+              if (!token) return;
               replyText += token;
               updateWechatBotMessage(assistantMessageId, { text: replyText });
               sendSseChunk(res, {
@@ -2039,7 +2042,9 @@ async function handleCentibotAgentRequest(
           await chatStream(
             effectiveHistory,
             userText,
-            (token) => {
+            (rawToken) => {
+              const token = filterReplyToken(rawToken);
+              if (!token) return;
               replyText += token;
               updateWechatBotMessage(assistantMessageId, { text: replyText });
               sendSseChunk(res, {
@@ -2092,13 +2097,14 @@ async function handleCentibotAgentRequest(
     }
 
     let content = "";
+    const filterReplyToken = createWechatReplyStream();
     try {
       if (route.useTools) {
         await chatWithAgent(
           effectiveHistory,
           userText,
           (token) => {
-            content += token;
+            content += filterReplyToken(token);
             updateWechatBotMessage(assistantMessageId, { text: content });
           },
           appendWechatToolCall,
@@ -2120,6 +2126,7 @@ async function handleCentibotAgentRequest(
             (route.useAdvancedModel ? getAgentProvider() : getChatProvider()),
           route.matchedSkill?.skill,
         );
+        content = wechatReplyText(content).trim();
         updateWechatBotMessage(assistantMessageId, { text: content });
       }
 
