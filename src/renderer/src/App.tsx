@@ -2446,6 +2446,10 @@ const App: React.FC = () => {
         projectError={projectError}
         onOpenProject={() => void openProject()}
         onSelectProject={id => void selectProject(id)}
+        onUpdateProject={async (id, name) => {
+          setProjects(await window.electronAPI.projects.update(id, name))
+          if (name === null && id === activeProjectId) handleNew()
+        }}
         conversations={conversations}
         activeId={activeId}
         onSelect={handleSelect}
@@ -2471,7 +2475,7 @@ const App: React.FC = () => {
         ) : currentView === 'wechat' ? (
           <WechatBotPanel onOpenSettings={() => void handleOpenModelConfig('wechat')} />
         ) : (
-          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} agentLabel="项目编程" onUpdate={async name => {
+          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} onUpdate={async name => {
             const next = await window.electronAPI.projects.update(activeProject.id, name)
             setProjects(next)
             if (name === null) handleNew()

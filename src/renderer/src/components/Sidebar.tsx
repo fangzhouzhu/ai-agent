@@ -4,6 +4,7 @@ import type { Conversation } from '../types/conversation'
 import type { Project } from '../../../preload'
 import styles from './Sidebar.module.css'
 import AppIcon from './AppIcon'
+import ProjectMenu from './ProjectMenu'
 import { useAppDialog } from './AppDialogProvider'
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
   activeProjectId: string | null
   onOpenProject: () => void
   onSelectProject: (id: string) => void
+  onUpdateProject: (id: string, name: string | null) => Promise<void>
   projectError: string
   conversations: Conversation[]
   activeId: string | null
@@ -28,7 +30,7 @@ interface Props {
 
 const Sidebar: React.FC<Props> = ({
   collapsed,
-  projects, activeProjectId, onOpenProject, onSelectProject, projectError,
+  projects, activeProjectId, onOpenProject, onSelectProject, onUpdateProject, projectError,
   conversations,
   activeId,
   onSelect,
@@ -42,6 +44,25 @@ const Sidebar: React.FC<Props> = ({
   runningTaskCount,
 }) => {
   const { confirm, prompt } = useAppDialog()
+  const [pinnedProjects, setPinnedProjects] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('centibot-pinned-projects') ?? '[]')
+      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
+    } catch { return [] }
+  })
+  const [projectActionError, setProjectActionError] = useState('')
+  const togglePin = (id: string) => setPinnedProjects(previous => {
+    const next = previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]
+    try { localStorage.setItem('centibot-pinned-projects', JSON.stringify(next)) } catch { /* Keep usable in memory. */ }
+    return next
+  })
+  const updateProject = async (project: Project, remove = false) => {
+    const name = remove ? null : await prompt({ title: '编辑项目', initialValue: project.name })
+    if (!remove && !name?.trim()) return
+    if (remove && !await confirm({ title: '移除项目？', message: '仅从列表移除，磁盘文件、聊天记录和目录授权仍会保留。', confirmText: '移除' })) return
+    try { await onUpdateProject(project.id, name?.trim() ?? null); setProjectActionError('') }
+    catch (error) { setProjectActionError(String(error)) }
+  }
   const [projectsExpanded, setProjectsExpanded] = useState(() => {
     try { return localStorage.getItem('centibot-projects-expanded') !== 'false' }
     catch { return true }
@@ -195,19 +216,18 @@ const Sidebar: React.FC<Props> = ({
             <button type="button" className={styles.projectAdd} onClick={onOpenProject} title="打开本地项目（允许读写）" aria-label="打开本地项目"><AppIcon name="plus" size={16} /></button>
           </div>
           {projectError && <div className={styles.emptyText} role="alert">{projectError}</div>}
+          {projectActionError && <div className={styles.emptyText} role="alert">{projectActionError}</div>}
           {(collapsed || projectsExpanded) && <div id="project-list" className={styles.sectionBody}>
             {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}>打开本地项目</button>}
-            {projects.map(project => {
+            {[...projects].sort((a, b) => Number(pinnedProjects.includes(b.id)) - Number(pinnedProjects.includes(a.id))).map(project => {
               const expanded = projectExpanded[project.id] ?? false
               const chats = sortedConversations.filter(conv => conv.projectId === project.id)
               return <div key={project.id}>
                 <div className={styles.projectRow}>
-                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: true })); onSelectProject(project.id) }}>
-                    <span className={styles.navIcon}><AppIcon name="folder" /></span><span className={styles.itemTitle}>{project.name}</span>
+                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} aria-expanded={!collapsed && expanded} aria-controls={!collapsed ? `project-chats-${project.id}` : undefined} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded })); onSelectProject(project.id) }}>
+                    <span className={styles.navIcon}><AppIcon name="folder" /></span><span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
-                  {!collapsed && <button type="button" className={styles.projectToggle} aria-label={`${expanded ? '收起' : '展开'}项目 ${project.name}`} aria-expanded={expanded} aria-controls={`project-chats-${project.id}`} onClick={() => setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded }))}>
-                    <span className={styles.chevron} data-expanded={expanded}>›</span>
-                  </button>}
+                  {!collapsed && <ProjectMenu name={project.name} pinned={pinnedProjects.includes(project.id)} onPin={() => togglePin(project.id)} onEdit={() => void updateProject(project)} onRemove={() => void updateProject(project, true)} />}
                 </div>
                 {!collapsed && expanded && <div id={`project-chats-${project.id}`} className={styles.projectChats}>
                   {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => <button key={conv.id} className={`${styles.navItem} ${styles.projectChat} ${currentView === 'chat' && activeId === conv.id ? styles.navItemActive : ''}`} onClick={() => onSelect(conv.id)} title={conv.title}><span className={styles.itemTitle}>{conv.title}</span></button>)}

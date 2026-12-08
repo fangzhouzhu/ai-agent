@@ -59,5 +59,3 @@
 
 .projectIcon { display: flex; color: #000000; }
 .name span { color: #000000; font-size: 12px; font-weight: 400; border-left: 1px solid #e3e3e3; padding-left: 12px; }
-
-.agentBadge { margin-left: auto; border-radius: 999px; padding: 4px 10px; background: #edf4fa; color: #000000; font-size: 12px; font-weight: 500; }

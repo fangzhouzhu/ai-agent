@@ -6,11 +6,10 @@ import AppIcon from './AppIcon'
 
 type Props = React.PropsWithChildren<{
   project: Project
-  agentLabel: string
   onUpdate: (name: string | null) => Promise<void>
 }>
 
-const ProjectWorkbench: React.FC<Props> = ({ project, agentLabel, onUpdate, children }) => {
+const ProjectWorkbench: React.FC<Props> = ({ project, onUpdate, children }) => {
   const { confirm, prompt } = useAppDialog()
   const [error, setError] = useState('')
 
@@ -38,7 +37,6 @@ const ProjectWorkbench: React.FC<Props> = ({ project, agentLabel, onUpdate, chil
       <header className={`${styles.header} conversation-header`}>
         <span className={styles.projectIcon}><AppIcon name="folder" size={18} /></span>
         <strong className={styles.name}>{project.name}</strong>
-        <span className={styles.agentBadge}>{agentLabel}</span>
         <button onClick={() => void rename()}>重命名</button>
         <button onClick={() => void remove()}>移除</button>
       </header>

@@ -95,4 +95,4 @@
 .moreMenuItemActive:hover { background: #d0e2f2; }
 .moreMenuItemLabel { flex: 1; }
 .moreMenuCheck { color: #315d7e; font-size: 16px; }
-.navItem[aria-expanded='true']:not(.navItemActive) { background: #ececec; }
+.primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: #ececec; }
