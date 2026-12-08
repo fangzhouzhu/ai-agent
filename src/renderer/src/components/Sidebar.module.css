@@ -80,13 +80,14 @@
 .groupToggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; padding: 0; border: 0; background: none; color: #000; font: inherit; text-align: left; cursor: pointer; }
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 12px; font-size: 17px; line-height: 1; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
-.projectRow { display: flex; align-items: center; gap: 2px; }
-.projectRowActive { background: #e8f1f8; border-radius: 9px; }
+.projectRow { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 9px; transition: background .16s; }
+.projectRow:hover { background: #ececec; }
+.projectRowActive, .projectRowActive:hover { background: #e8f1f8; }
 .projectRowActive > .navItemActive { background: transparent; }
-.projectRow > .navItem { flex: 1; min-width: 0; }
+.projectRow > .navItem { flex: 1; min-width: 0; padding-right: 4px; }
 .projectToggle { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 26px; padding: 0; border: 0; border-radius: 5px; color: #000; background: transparent; cursor: pointer; }
-.projectToggle:hover { background: #e8eff5; }
-.projectChats { margin: 2px 0 4px 20px; padding-left: 10px; border-left: 1px solid #dde5ed; }
+.projectToggle:hover { background: #dfdfdf; }
+.projectChats { margin: 2px 0 4px 22px; padding-left: 10px; border-left: 1px solid #dde5ed; }
 .projectChat { font-size: 13px; min-height: 28px; }
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: #000; }
 .moreMenu { position: fixed; z-index: 1000; width: 208px; padding: 6px; border: 1px solid #e0e7ed; border-radius: 10px; background: #fff; box-shadow: 0 8px 30px #263b4d24; }
@@ -99,5 +100,5 @@
 .moreMenuCheck { color: #315d7e; font-size: 16px; }
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: #ececec; }
 
-.projectMenuTrigger { opacity: 1; pointer-events: auto; }
+.projectMenuTrigger { opacity: 0; pointer-events: none; transition: opacity .15s; }
 .projectRow:hover .projectMenuTrigger, .projectRow:focus-within .projectMenuTrigger, .projectMenuOpen { opacity: 1; pointer-events: auto; }
