@@ -86,7 +86,7 @@ export async function removeDocumentChunks(
   const names = await db.tableNames();
   if (!names.includes(kbId)) return;
   const tbl = await db.openTable(kbId);
-  await tbl.delete(`"documentId" = '${documentId.replace(/'/g, "''")}'`);
+  await tbl.delete("`documentId` = '" + documentId.replace(/'/g, "''") + "'");
 }
 
 export async function deleteKbVectors(kbId: string): Promise<void> {
@@ -122,7 +122,12 @@ export async function similaritySearch(
   let query = tbl
     .vectorSearch(queryEmbedding)
     .distanceType("cosine")
-    .limit(filterDocIds ? totalRows : topK);
+    .limit(topK);
+
+  if (filterDocIds) {
+    if (!filterDocIds.length) return [];
+    query = query.where("`documentId` IN (" + filterDocIds.map(id => `'${id.replace(/'/g, "''")}'`).join(',') + ")");
+  }
 
   const results = await query.toArray();
 

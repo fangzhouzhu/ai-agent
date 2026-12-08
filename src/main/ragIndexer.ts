@@ -201,6 +201,9 @@ async function indexDocumentAsync(
     if (deletingDocuments.has(docId) || !getDocument(docId) || !getKnowledgeBase(kbId)) throw new Error('索引已取消：文档或知识库已删除');
   };
   updateDocument(docId, { buildingIndexId: indexId, errorMessage: undefined });
+  if (doc.buildingIndexId && doc.buildingIndexId !== doc.activeIndexId) {
+    await removeDocumentChunks(kbId, doc.buildingIndexId);
+  }
 
   // 1. Parse
   sendProgress({

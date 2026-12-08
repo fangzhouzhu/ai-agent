@@ -9,20 +9,20 @@ function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-rag-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, 'source.txt'); fs.writeFileSync(file, 'new document text');
-  let fail = false, gate = null;
+  let fail = false, failWrite = false, gate = null;
   const rows = [{ id: 'old-chunk', documentId: 'doc', text: 'old text' }];
   const load = createTsLoader({
     electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },
     '@langchain/ollama': { OllamaEmbeddings: class { async embedDocuments(texts) { if (gate) await gate; if (fail) throw new Error('embedding offline'); return texts.map(() => [1, 0]); } } },
     './ragStore': {
-      appendChunks: async (_, chunks) => { rows.push(...chunks); },
+      appendChunks: async (_, chunks) => { rows.push(...chunks); if (failWrite) throw new Error('disk write failed'); },
       removeDocumentChunks: async (_, id) => { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].documentId === id) rows.splice(i, 1); },
     },
   });
   const repo = load('src/main/ragRepository.ts'), indexer = load('src/main/ragIndexer.ts');
   const kb = repo.createKnowledgeBase({ name: 'test' });
   repo.addDocument({ id: 'doc', knowledgeBaseId: kb.id, fileName: 'source.txt', storedPath: file, originalPath: file, status: 'ready', chunkCount: 1, createdAt: 1, updatedAt: 1 });
-  return { repo, indexer, rows, file, fail: () => { fail = true; }, gate: value => { gate = value; } };
+  return { repo, indexer, rows, file, fail: () => { fail = true; }, failWrite: () => { failWrite = true; }, gate: value => { gate = value; } };
 }
 
 test('failed embedding and parsing preserve the previous queryable index', async t => {
@@ -44,6 +44,25 @@ test('successful rebuild switches to new rows and retains old generation for rec
   assert.equal(doc.previousIndexId, 'doc');
   assert.ok(env.rows.some(row => row.documentId === doc.activeIndexId));
   assert.ok(env.rows.some(row => row.documentId === 'doc'));
+});
+
+test('partial vector write failure discards staged rows and preserves active generation', async t => {
+  const env = setup(t); env.failWrite();
+  await assert.rejects(env.indexer.rebuildDocumentIndex('doc'), /disk write/);
+  assert.equal(env.rows.length, 1); assert.equal(env.rows[0].documentId, 'doc');
+  assert.equal(env.repo.getDocument('doc').status, 'ready');
+});
+
+test('real LanceDB prefilters generations before choosing nearest results', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-lance-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const store = createTsLoader({ './storage': { getRagVectorsDir: () => root } })('src/main/ragStore.ts');
+  const row = (id, documentId, embedding) => ({ id, documentId, knowledgeBaseId: 'kb', chunkIndex: 0, text: id, embedding, keywords: [] });
+  await store.appendChunks('kb', [row('old', 'old-index', [1, 0]), row('new', 'new-index', [0.9, 0.1])]);
+  const result = await store.similaritySearch('kb', [1, 0], 1, ['new-index']);
+  assert.equal(result.length, 1); assert.equal(result[0].id, 'new');
+  await store.removeDocumentChunks('kb', 'old-index');
+  assert.equal(await store.getKbChunkCount('kb'), 1);
 });
 
 test('concurrent rebuilds coalesce and deletion cannot be undone by late completion', async t => {

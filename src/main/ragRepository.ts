@@ -128,7 +128,7 @@ export function getDocument(id: string): KbDocument | null {
 export function recoverInterruptedIndexes(): void {
   for (const doc of listDocuments()) {
     if (['pending', 'parsing', 'chunking', 'embedding'].includes(doc.status)) {
-      updateDocument(doc.id, { status: doc.activeIndexId || doc.chunkCount > 0 ? 'ready' : 'failed', errorMessage: '上次索引因应用退出而中断，请重试。已有索引仍可使用。', buildingIndexId: undefined });
+      updateDocument(doc.id, { status: doc.activeIndexId || doc.chunkCount > 0 ? 'ready' : 'failed', errorMessage: '上次索引因应用退出而中断，请重试。已有索引仍可使用。' });
     }
   }
 }
