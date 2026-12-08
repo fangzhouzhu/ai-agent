@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 // Both replacements happen in the target directory (and therefore on one volume).
-export async function atomicWriteJson(file: string, serialized: string): Promise<void> {
+export async function atomicWriteJson(file: string, serialized: string, protectPrevious?: (value: unknown) => unknown): Promise<void> {
   await fs.promises.mkdir(dirname(file), { recursive: true })
   const temporary = `${file}.${randomUUID()}.tmp`
   const previous = `${temporary}.bak`
@@ -11,8 +11,9 @@ export async function atomicWriteJson(file: string, serialized: string): Promise
     await fs.promises.writeFile(temporary, serialized, 'utf8')
     try {
       // Do not overwrite a usable backup with an already corrupt primary file.
-      JSON.parse(await fs.promises.readFile(file, 'utf8'))
-      await fs.promises.copyFile(file, previous)
+      const parsed = JSON.parse(await fs.promises.readFile(file, 'utf8'))
+      if (protectPrevious) await fs.promises.writeFile(previous, JSON.stringify(protectPrevious(parsed), null, 2), 'utf8')
+      else await fs.promises.copyFile(file, previous)
       await fs.promises.rename(previous, `${file}.bak`)
     } catch (error) {
       if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error

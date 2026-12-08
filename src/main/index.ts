@@ -70,6 +70,7 @@ import {
   getModelSettings,
   saveModelSettings,
   flushStorageWrites,
+  migrateSettingsCredentials,
   getSkills,
   getWechatBotSettings,
   saveWechatBotSettings,
@@ -2211,6 +2212,14 @@ process.on("unhandledRejection", (reason) => {
 });
 
 app.whenReady().then(async () => {
+  try { await migrateSettingsCredentials(); }
+  catch (error) {
+    writeAppLog('error', 'credentials', '凭据保护迁移未完成', String(error));
+    dialog.showErrorBox('连接凭据保护未完成', '原配置已保留。请检查系统凭据服务或磁盘权限后重试。\n' + String(error));
+    createWindow();
+    createTray();
+    return;
+  }
   writeAppLog("info", "app", "Application ready");
   const savedSettings = getModelSettings();
   applyModelSettings(savedSettings);

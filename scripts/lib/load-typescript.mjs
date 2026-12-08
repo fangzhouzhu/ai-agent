@@ -7,6 +7,15 @@ import ts from 'typescript'
 const require = createRequire(import.meta.url)
 // Tests execute the actual TypeScript modules while substituting external I/O.
 export function createTsLoader(mocks = {}, globals = {}) {
+  // Explicit Electron test doubles use deterministic fake protection. Production
+  // never falls back to this codec; credential tests override it for failures.
+  if (mocks.electron?.app && !Object.hasOwn(mocks.electron, 'safeStorage')) {
+    mocks = { ...mocks, electron: { ...mocks.electron, safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString: value => Buffer.from('test-only:' + Buffer.from(value).toString('base64')),
+      decryptString: bytes => Buffer.from(bytes.toString().slice('test-only:'.length), 'base64').toString(),
+    } } };
+  }
   const cache = new Map()
   function load(file) {
     const absolute = path.resolve(file)

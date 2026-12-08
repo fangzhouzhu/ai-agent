@@ -5,6 +5,7 @@ import { dirname, join, resolve, relative, isAbsolute } from "path";
 import { randomUUID } from "node:crypto";
 import { atomicWriteJson, readJsonWithBackup } from "./runtime/persistence";
 import * as fs from "fs";
+import { protectSettings, unlockSettings } from './runtime/credentials';
 
 export function getDataDir(): string {
   const dir = join(app.getPath("userData"), "ai-agent");
@@ -28,6 +29,8 @@ const pendingFileOps = new Map<string, Promise<void>>();
 const pendingJsonCache = new Map<string, string>();
 let settingsQueue: Promise<void> = Promise.resolve();
 const pendingSettings = new Set<Promise<void>>();
+const failedWrites = new Map<string, unknown>();
+let credentialProtectionError: unknown = null;
 
 export interface BackupFileEntry {
   relativePath: string;
@@ -271,6 +274,8 @@ function readJSON<T>(filePath: string, fallback: T): T {
 
 export async function flushStorageWrites(): Promise<void> {
   while (pendingFileOps.size || pendingSettings.size) await Promise.all([...pendingFileOps.values(), ...pendingSettings]);
+  if (failedWrites.size) throw new Error('存在尚未保存的数据，请重试保存后再退出。');
+  if (credentialProtectionError) throw new Error('连接凭据尚未安全保存，请重试保存设置。');
 }
 
 function enqueueFileOperation(filePath: string, operation: () => Promise<void>): Promise<void> {
@@ -294,7 +299,11 @@ function writeJSON(filePath: string, data: unknown, admittedBeforeMaintenance = 
   pendingJsonCache.set(filePath, serialized);
   return enqueueFileOperation(filePath, async () => {
     try {
-      await atomicWriteJson(filePath, serialized);
+      await atomicWriteJson(filePath, serialized, filePath === SETTINGS_FILE() ? protectSettings : undefined);
+      failedWrites.delete(filePath);
+    } catch (error) {
+      failedWrites.set(filePath, error);
+      throw error;
     } finally {
       if (pendingJsonCache.get(filePath) === serialized) pendingJsonCache.delete(filePath);
     }
@@ -307,6 +316,7 @@ function deleteFile(filePath: string): Promise<void> {
   return enqueueFileOperation(filePath, async () => {
     await fs.promises.rm(filePath, { force: true });
     await fs.promises.rm(`${filePath}.bak`, { force: true });
+    failedWrites.delete(filePath);
   });
 }
 
@@ -500,15 +510,37 @@ export function setActiveId(id: string | null): Promise<void> {
 }
 
 export function getModelSettings(): ModelSettings {
-  return readJSON<ModelSettings>(SETTINGS_FILE(), {});
+  return unlockSettings<ModelSettings>(readJSON(SETTINGS_FILE(), {}));
+}
+
+async function protectPreviousSettings(): Promise<void> {
+  const backup = `${SETTINGS_FILE()}.bak`;
+  let raw: string;
+  try { raw = await fs.promises.readFile(backup, 'utf8'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
+  const protectedBackup = JSON.stringify(protectSettings(JSON.parse(raw)), null, 2);
+  if (raw === protectedBackup) return;
+  const temporary = `${backup}.${randomUUID()}.tmp`;
+  try {
+    await fs.promises.writeFile(temporary, protectedBackup, 'utf8');
+    await fs.promises.rename(temporary, backup);
+  } finally { await fs.promises.rm(temporary, { force: true }); }
+}
+
+export async function migrateSettingsCredentials(): Promise<void> {
+  if (!fs.existsSync(SETTINGS_FILE()) && !fs.existsSync(`${SETTINGS_FILE()}.bak`)) return;
+  await saveModelSettings({});
 }
 
 export function saveModelSettings(settings: ModelSettings): Promise<void> {
   if (storageMaintenance) return Promise.reject(new Error('备份恢复后请重启应用再修改设置。'));
-  const operation = settingsQueue.catch(() => undefined).then(() => {
+  const operation = settingsQueue.catch(() => undefined).then(async () => {
     const prev = getModelSettings();
-    return writeJSON(SETTINGS_FILE(), { ...prev, ...settings }, true);
-  }).finally(() => pendingSettings.delete(operation));
+    const protectedSettings = protectSettings({ ...prev, ...settings });
+    await protectPreviousSettings();
+    await writeJSON(SETTINGS_FILE(), protectedSettings, true);
+    credentialProtectionError = null;
+  }).catch(error => { credentialProtectionError = error; throw error; }).finally(() => pendingSettings.delete(operation));
   settingsQueue = operation;
   pendingSettings.add(operation);
   return operation;
