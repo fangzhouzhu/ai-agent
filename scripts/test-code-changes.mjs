@@ -38,6 +38,25 @@ test('trusted project file edits skip approval and keep backups; revoking write 
   assert.match(fs.readFileSync(file, 'utf8'), /= 2/)
 })
 
+test('ask mode prompts for trusted edits and full mode skips prompts while respecting grants', async () => {
+  const env = environment(), modes = env.load('src/main/runtime/approvalMode.ts')
+  const file = path.join(env.project, 'mode.ts')
+  fs.writeFileSync(file, 'export const value = 1;\n')
+  modes.setApprovalMode('ask')
+  let asked = 0
+  await env.run(async () => {
+    const result = await env.executor.executeTool('write_file', { filePath: 'mode.ts', content: 'export const value = 2;' }, { confirm: async () => { asked++; return false } })
+    assert.match(result.result, /已取消/)
+  })
+  assert.equal(asked, 1)
+  assert.match(fs.readFileSync(file, 'utf8'), /= 1/)
+  modes.setApprovalMode('full')
+  await env.executor.executeTool('write_file', { filePath: file, content: 'export const value = 3;' })
+  assert.match(fs.readFileSync(file, 'utf8'), /= 3/)
+  env.access.updateWorkspace(env.grant.id, { allowWrite: false, allowDelete: false })
+  await assert.rejects(env.executor.executeTool('write_file', { filePath: file, content: 'export const value = 4;' }), /未授权写入/)
+})
+
 test('rejects ambiguous component-name replacements and invalid import edits before approval or disk writes', async () => {
   const env = environment(), target = path.join(env.project, 'component.tsx')
   const original = "import { Input } from 'antd';\nexport const view = <Input />;\n"

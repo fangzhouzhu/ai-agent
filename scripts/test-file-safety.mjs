@@ -293,6 +293,13 @@ test('workspace IPC uses native folder selection and restore confirmation, rejec
   load('src/main/ipc/registerWorkspaceIpc.ts').registerWorkspaceIpcHandlers()
   const frame = { url: pathToFileURL(path.join(env.dir, 'out/renderer/index.html')).href }
   const event = { sender: { mainFrame: frame }, senderFrame: frame }
+  assert.equal(env.handlers['approval-mode:get'](event), 'auto')
+  assert.throws(() => env.handlers['approval-mode:set']({ ...event, senderFrame: { url: frame.url } }, 'full'), /主窗口/)
+  assert.equal(env.handlers['approval-mode:get'](event), 'auto')
+  assert.throws(() => env.handlers['approval-mode:set'](event, 'invalid'), /无效/)
+  assert.equal(env.handlers['approval-mode:set'](event, 'full'), 'full')
+  assert.equal(env.handlers['approval-mode:get'](event), 'full')
+  env.handlers['approval-mode:set'](event, 'auto')
   assert.throws(() => env.handlers['workspaces:list']({ ...event, senderFrame: { url: frame.url } }), /主窗口/)
   const other = { url: pathToFileURL(path.join(env.dir, 'other.html')).href }
   assert.throws(() => env.handlers['workspaces:list']({ sender: { mainFrame: other }, senderFrame: other }), /来源无效/)

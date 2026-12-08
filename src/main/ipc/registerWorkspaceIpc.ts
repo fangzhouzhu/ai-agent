@@ -5,6 +5,8 @@ import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/worksp
 import { listFileRevisions, restoreFileRevision } from '../runtime/fileOperations';
 import { listProjects, openProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
 import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
+import { getApprovalMode, setApprovalMode } from '../runtime/approvalMode';
+import type { ApprovalMode } from '../../shared/approvalMode';
 
 function assertMainFrame(event: IpcMainInvokeEvent): void {
   if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error('只允许应用主窗口管理工作区授权。');
@@ -17,6 +19,8 @@ function assertMainFrame(event: IpcMainInvokeEvent): void {
 }
 
 export function registerWorkspaceIpcHandlers(): void {
+  ipcMain.handle('approval-mode:get', event => { assertMainFrame(event); return getApprovalMode(); });
+  ipcMain.handle('approval-mode:set', (event, mode: ApprovalMode) => { assertMainFrame(event); return setApprovalMode(mode); });
   ipcMain.handle('changes:status', (event, ids: string[]) => { assertMainFrame(event); return getCodeChanges(ids); });
   ipcMain.handle('changes:diff', (event, id: string) => { assertMainFrame(event); return readCodeDiff(id); });
   ipcMain.handle('changes:undo', async (event, ids: string[]) => {

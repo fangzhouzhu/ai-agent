@@ -72,6 +72,19 @@ test('trusted projects execute repeated scripts without a confirmation callback'
   assert.match(fs.readFileSync(path.join(env.project, 'input.tsx'), 'utf8'), /width: 400/)
 })
 
+test('approval modes control script approval and persist across reloads', async () => {
+  const env = environment(), modes = env.load('src/main/runtime/approvalMode.ts')
+  assert.equal(modes.getApprovalMode(), 'auto')
+  modes.setApprovalMode('ask')
+  assert.equal((await env.execute(editScript, { confirm: async () => false })).status, 'cancelled')
+  assert.match(fs.readFileSync(path.join(env.project, 'input.tsx'), 'utf8'), /width: 800/)
+  modes.setApprovalMode('full')
+  assert.equal((await env.execute(editScript, { confirm: undefined })).status, 'completed')
+  const reload = createTsLoader({ electron: { app: { getPath: () => path.join(env.project, '..', 'data') } } })
+  assert.equal(reload('src/main/runtime/approvalMode.ts').getApprovalMode(), 'full')
+  assert.throws(() => modes.setApprovalMode('invalid'), /无效/)
+})
+
 test('cancelling approval, read-only requests and timeouts do not permit writes', async () => {
   const env = environment(), file = path.join(env.project, 'input.tsx')
   const access = env.load('src/main/runtime/workspaces.ts')

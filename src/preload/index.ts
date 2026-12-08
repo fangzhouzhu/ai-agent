@@ -448,6 +448,10 @@ const api = {
     read: (id: string, relative: string): Promise<ProjectFile> => ipcRenderer.invoke('projects:read', id, relative),
     save: (id: string, relative: string, content: string, version: string | null): Promise<ProjectFile> => ipcRenderer.invoke('projects:save', id, relative, content, version),
   },
+  approvalMode: {
+    get: (): Promise<import('../shared/approvalMode').ApprovalMode> => ipcRenderer.invoke('approval-mode:get'),
+    set: (mode: import('../shared/approvalMode').ApprovalMode): Promise<import('../shared/approvalMode').ApprovalMode> => ipcRenderer.invoke('approval-mode:set', mode),
+  },
   workspaces: {
     list: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:list'),
     pick: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:pick'),

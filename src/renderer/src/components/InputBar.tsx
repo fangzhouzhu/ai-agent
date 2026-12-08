@@ -3,6 +3,7 @@ import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
 import AppIcon from './AppIcon'
+import ApprovalModeSelect from './ApprovalModeSelect'
 
 type ModelProvider = 'ollama' | 'openai-compatible'
 type RouteKey = 'chat' | 'agent' | 'rag'
@@ -846,12 +847,12 @@ const InputBar: React.FC<Props> = ({
               >
                 <AppIcon name="plus" size={19} />
               </button>
+              <ApprovalModeSelect disabled={isBusy} />
 
 
             </div>
 
             <div className={styles.footerActions}>
-              <span className={styles.hint}>Enter 发送，Shift+Enter 换行</span>
               <CustomSelect
                 rootClassName={styles.modelSelectWrap}
                 triggerClassName={styles.modelSelect}

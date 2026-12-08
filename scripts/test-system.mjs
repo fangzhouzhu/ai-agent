@@ -505,6 +505,7 @@ test('cancelling a network tool aborts its real fetch signal and prevents fallba
   let networkSignal, requests = 0
   let load
   load = createTsLoader({
+    electron: { app: { getPath: () => path.join(root, 'network-cancellation') } },
     '../tools': { allTools: [{ name: 'network', invoke: async () => {
       const context = load('src/main/runtime/toolContext.ts')
       try { await context.fetchWithToolSignal('https://mock.invalid') } catch {}

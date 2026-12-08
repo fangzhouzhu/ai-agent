@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AgentProfile } from '../storage';
 import { toolPolicies } from '../tools/policy';
 import { describeWorkspaces } from './workspaces';
+import { resolveApprovalRequirement } from './approvalMode';
 
 export type AgentToolPermissions = AgentProfile['tools'];
 const permissions = new AsyncLocalStorage<AgentToolPermissions>();
@@ -50,9 +51,9 @@ export function filterAllowedTools<T>(tools: T[], nameOf: (tool: T) => string): 
 
 export function requiresToolConfirmation(name: string): boolean {
   const policy = toolPolicies[name];
-  return Boolean(policy?.requiresConfirmation ||
+  return resolveApprovalRequirement(policy?.risk ?? [], Boolean(policy?.requiresConfirmation ||
     (getToolPermissions().requireConfirmationForRisky &&
-      policy?.risk?.some(risk => ['write', 'delete', 'system'].includes(risk))));
+      policy?.risk?.some(risk => ['write', 'delete', 'system'].includes(risk)))));
 }
 
 export function describeAllowedTools(): string {
