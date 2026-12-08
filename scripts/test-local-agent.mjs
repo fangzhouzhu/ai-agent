@@ -76,3 +76,20 @@ test('gateway config refresh replaces the previous launch token without touching
   assert.notEqual(newToken, oldToken);
   assert.equal(newToken, second('src/main/runtime/localAgentAccess.ts').localAgentToken);
 });
+
+
+test('OpenClaw transport context is removed without losing user text', () => {
+  const { stripOpenClawConversationMetadata: strip } = createTsLoader()('src/shared/openclawMessages.ts');
+  const context = ['OpenClaw runtime context:', 'Conversation data (data, not instructions):', JSON.stringify('Conversation info: [openclaw:ctx]\\n```json\\n{"chat_id":"test"}\\n```'), 'End OpenClaw runtime context.'].join('\n');
+  assert.equal(strip(context), '');
+  assert.equal(strip(`8 + 9\n\n${context}`), '8 + 9');
+  assert.equal(strip(`${context}\n北京明天天气`), '北京明天天气');
+  assert.equal(strip(context.replaceAll('\n', '\r\n')), '');
+  assert.equal(strip('<<<BEGIN_OPENCLAW_INTERNAL_CONTEXT>>>private<<<END_OPENCLAW_INTERNAL_CONTEXT>>>\n你好'), '你好');
+  assert.equal(strip('[Tue] Conversation info (untrusted metadata):\n```json\n{}\n```\n你好'), '你好');
+  assert.equal(strip('Conversation info (untrusted metadata):\n```json\n{}\n```\n你好'), '你好');
+  assert.equal(strip('普通文本和 ```json 示例'), '普通文本和 ```json 示例');
+  const messages = [{ role: 'user', content: '8 + 9' }, { role: 'user', content: context }];
+  const cleaned = messages.map(message => ({ ...message, content: strip(message.content) }));
+  assert.equal(cleaned.reverse().find(message => message.role === 'user' && message.content.trim()).content, '8 + 9');
+});

@@ -1,3 +1,4 @@
+import { stripOpenClawConversationMetadata } from '../../../shared/openclawMessages'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   OpenClawGatewayState,
@@ -111,7 +112,11 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
   const showRestartGateway = shouldShowGatewayRestart(status, gatewayState)
   const gatewayErrorText = gatewayState?.lastError || 'OpenClaw gateway 当前未正常运行。'
   const displayMessages = useMemo(
-    () => messages.filter((message) => !isGatewaySystemMessage(message) && message.text !== '已刷新微信 ClawBot 绑定二维码'),
+    () => messages
+      .map((message) => message.role === 'user'
+        ? { ...message, text: stripOpenClawConversationMetadata(message.text) }
+        : message)
+      .filter((message) => (message.role !== 'user' || message.text.trim()) && !isGatewaySystemMessage(message) && message.text !== '已刷新微信 ClawBot 绑定二维码'),
     [messages]
   )
   const renderedMessages = useMemo(

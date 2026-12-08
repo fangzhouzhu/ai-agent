@@ -1,3 +1,4 @@
+import { stripOpenClawConversationMetadata } from '../shared/openclawMessages';
 import { ShutdownCoordinator, trackShutdownWork, drainShutdownWork, withShutdownTimeout } from './runtime/shutdown';
 import { saveRenderersBeforeQuit } from './runtime/rendererShutdown';
 import { isRestorePending } from './storage';
@@ -1766,17 +1767,6 @@ function normalizeOpenAIContent(content: unknown): string {
     .join("\n");
 }
 
-function stripOpenClawConversationMetadata(content: string): string {
-  const text = content.trim();
-  if (!text) return text;
-
-  const metadataPattern =
-    /^\[[^\]]+\]\s+Conversation info \(untrusted metadata\):\s*```json[\s\S]*?```\s*/i;
-  const stripped = text.replace(metadataPattern, "").trim();
-
-  return stripped || text;
-}
-
 function readRequestBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -1882,11 +1872,13 @@ async function handleCentibotAgentRequest(
     const payload = JSON.parse(body || "{}") as OpenAICompatibleRequest;
     const allMessages = (payload.messages ?? []).map((message) => ({
       role: message.role,
-      content: normalizeOpenAIContent(message.content),
+      content: message.role === "user"
+        ? stripOpenClawConversationMetadata(normalizeOpenAIContent(message.content))
+        : normalizeOpenAIContent(message.content),
     }));
     const lastUser = [...allMessages]
       .reverse()
-      .find((message) => message.role === "user");
+      .find((message) => message.role === "user" && message.content.trim());
 
     if (!lastUser?.content?.trim()) {
       sendJson(res, 400, { error: { message: "Missing user message" } });
@@ -1896,7 +1888,7 @@ async function handleCentibotAgentRequest(
     const history = allMessages
       .slice(0, allMessages.lastIndexOf(lastUser))
       .filter(
-        (message) => message.role === "user" || message.role === "assistant",
+        (message) => (message.role === "user" || message.role === "assistant") && message.content.trim(),
       )
       .map((message) => ({
         role: message.role,
