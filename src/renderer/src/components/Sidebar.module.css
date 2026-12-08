@@ -48,7 +48,7 @@
 .itemMenuActionDanger { color: #ce4e60; }
 .itemMenuActionDanger:hover { background: #f3f3f3; }
 .emptyText { color: #000000; font-size: 12px; padding: 8px 12px; }
-.footer { flex-shrink: 0; margin: 0 18px; border-top: 1px solid #e6e6e6; padding: 17px 0; display: flex; align-items: center; gap: 10px; }
+.footer { flex-shrink: 0; margin: 0 18px; padding: 17px 0; display: flex; align-items: center; gap: 10px; }
 .accountInfo { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .accountInfo strong { font-size: 12px; font-weight: 600; color: #000000; }
 .accountInfo span { font-size: 12px; color: #000000; }
@@ -81,6 +81,8 @@
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 12px; font-size: 17px; line-height: 1; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
 .projectRow { display: flex; align-items: center; gap: 2px; }
+.projectRowActive { background: #e8f1f8; border-radius: 9px; }
+.projectRowActive > .navItemActive { background: transparent; }
 .projectRow > .navItem { flex: 1; min-width: 0; }
 .projectToggle { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 26px; padding: 0; border: 0; border-radius: 5px; color: #000; background: transparent; cursor: pointer; }
 .projectToggle:hover { background: #e8eff5; }
@@ -97,5 +99,5 @@
 .moreMenuCheck { color: #315d7e; font-size: 16px; }
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: #ececec; }
 
-.projectMenuTrigger { opacity: 0; pointer-events: none; }
+.projectMenuTrigger { opacity: 1; pointer-events: auto; }
 .projectRow:hover .projectMenuTrigger, .projectRow:focus-within .projectMenuTrigger, .projectMenuOpen { opacity: 1; pointer-events: auto; }

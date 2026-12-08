@@ -27,7 +27,7 @@ assert.equal(await js('document.querySelector("button[type=submit]").disabled'),
 await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'edit-project.png'),(await win.webContents.capturePage()).toPNG());
 await click('取消');assert.equal(await js('window.saved'),undefined);
 const triggerSelector='button[aria-label="项目 ai-agent 的选项"]';
-await js('document.activeElement.blur()');assert.equal(await js('getComputedStyle(document.querySelector('+JSON.stringify(triggerSelector)+')).opacity'),'0');
+await js('document.activeElement.blur()');assert.equal(await js('getComputedStyle(document.querySelector('+JSON.stringify(triggerSelector)+')).opacity'),'1');
 const rect=await js('(()=>{const r=document.querySelector('+JSON.stringify(triggerSelector)+').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()');win.webContents.sendInputEvent({type:'mouseMove',...rect});await wait();assert.equal(await js('getComputedStyle(document.querySelector('+JSON.stringify(triggerSelector)+')).opacity'),'1');
 await js('document.querySelector('+JSON.stringify(triggerSelector)+').click()');await wait();await click('编辑');await js('document.querySelector("input").focus()');
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"renamed");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();await click('保存');assert.equal((await js('window.saved')).name,'renamed');

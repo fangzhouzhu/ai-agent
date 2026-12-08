@@ -58,7 +58,7 @@ const Sidebar: React.FC<Props> = ({
     return next
   })
   const removeProject = async (project: Project) => {
-    if (!await confirm({ title: '移除项目？', message: '仅从列表移除，磁盘文件、聊天记录和目录授权仍会保留。', confirmText: '移除' })) return
+    if (!await confirm({ title: `移除项目“${project.name}”？`, message: '仅从列表移除，磁盘文件、聊天记录和目录授权仍会保留。', confirmText: '移除', tone: 'danger' })) return
     try { await onUpdateProject(project.id, null); setProjectActionError('') }
     catch (error) { setProjectActionError(String(error)) }
   }
@@ -222,7 +222,7 @@ const Sidebar: React.FC<Props> = ({
               const expanded = projectExpanded[project.id] ?? false
               const chats = sortedConversations.filter(conv => conv.projectId === project.id)
               return <div key={project.id}>
-                <div className={styles.projectRow}>
+                <div className={`${styles.projectRow} ${currentView === 'chat' && activeProjectId === project.id ? styles.projectRowActive : ''}`}>
                   <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} aria-expanded={!collapsed && expanded} aria-controls={!collapsed ? `project-chats-${project.id}` : undefined} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded })); onSelectProject(project.id) }}>
                     <span className={styles.navIcon}><AppIcon name="folder" /></span><span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
