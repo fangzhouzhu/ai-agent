@@ -322,11 +322,29 @@ function walkFilesRecursively(rootDir: string, currentDir: string): BackupFileEn
 
     if (!entry.isFile()) continue;
 
+    // Previous settings revisions also contain credentials. Never export them.
+    if (entry.name === 'settings.json.bak') continue;
+
     const relativePath = absolutePath
       .slice(rootDir.length)
       .replace(/^[\\/]+/, "")
       .replace(/\\/g, "/");
-    const dataBase64 = fs.readFileSync(absolutePath).toString("base64");
+    let bytes = fs.readFileSync(absolutePath);
+    if (entry.name === 'settings.json') {
+      const settings = JSON.parse(bytes.toString('utf8'));
+      const redact = (value: any): void => {
+        if (!value || typeof value !== 'object') return;
+        for (const key of Object.keys(value)) {
+          if (/^(apiKey|token|qrcode|qrContent)$/i.test(key)) delete value[key];
+          else redact(value[key]);
+        }
+      };
+      redact(settings);
+      // Binding state is invalid without its token after a restore.
+      if (settings.wechatBot) settings.wechatBot = { enabled: false, status: 'unbound' };
+      bytes = Buffer.from(JSON.stringify(settings, null, 2));
+    }
+    const dataBase64 = bytes.toString("base64");
     files.push({ relativePath, dataBase64 });
   }
 

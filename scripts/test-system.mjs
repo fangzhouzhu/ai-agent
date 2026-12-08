@@ -87,6 +87,21 @@ test('backup export drains queued settings writes before taking the snapshot', a
   assert.equal(JSON.parse(Buffer.from(settings.dataBase64, 'base64')).chatModel, 'queued-model')
 })
 
+test('backup excludes settings credentials and previous revisions without changing live settings', async () => {
+  const { load } = environment()
+  const store = load('src/main/storage.ts')
+  await store.saveModelSettings({ online: { apiKey: 'test-secret-one' }, chatModel: 'keep-model' })
+  await store.saveModelSettings({ onlineProfiles: [{ id: 'test', apiKey: 'test-secret-two' }], wechatBot: { token: 'test-binding-secret', status: 'bound' } })
+  const backup = await store.createBackupSnapshot()
+  assert.ok(!backup.files.some(file => file.relativePath === 'settings.json.bak'))
+  const data = Buffer.from(backup.files.find(file => file.relativePath === 'settings.json').dataBase64, 'base64').toString()
+  assert.ok(!data.includes('test-secret'))
+  assert.ok(!data.includes('test-binding-secret'))
+  assert.equal(JSON.parse(data).chatModel, 'keep-model')
+  assert.equal(JSON.parse(data).wechatBot.status, 'unbound')
+  assert.equal(store.getModelSettings().online.apiKey, 'test-secret-one')
+})
+
 test('restore drains previously admitted writes while blocking new writes', async () => {
   const { load } = environment()
   const store = load('src/main/storage.ts')
