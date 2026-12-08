@@ -232,6 +232,7 @@ export type Task = {
   evidence?: import('../shared/taskStrategy').TaskEvidence[];
   evidenceIssues?: string[];
   inputRequest?: string;
+  workflow?: import('../shared/taskWorkflow').TaskWorkflowView;
   verification?: {
     checkedAt: number;
     passed: boolean;

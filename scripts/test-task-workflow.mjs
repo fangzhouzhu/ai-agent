@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTsLoader } from './lib/load-typescript.mjs';
+const load = createTsLoader();
+const { newWorkflow, runWorkflow } = load('src/main/runtime/taskWorkflow.ts');
+const clone = value => JSON.parse(JSON.stringify(value));
+const toolCall = (id, name = 'fetch_url') => ({ id, type: 'function', function: { name, arguments: '{"url":"https://example.org/original"}' } });
+function host(overrides = {}) {
+  return { system: () => 'system', planPrompt: 'goal', model: async () => ({ content: 'answer', toolCalls: [] }), execute: async () => 'result', validateTool: () => null, recordTool: () => {}, acceptPlan: raw => raw, limits: () => ({ calls: 3, searches: 2, rounds: 3, qualityRetries: 1 }), check: () => [], deliver: async () => {}, save: async () => {}, event: () => {}, ready: async () => {}, ...overrides };
+}
+test('an empty working response transitions into independent synthesis and delivers a real result', async () => {
+  const requests = [], deliveries = [], state = newWorkflow();
+  const output = await runWorkflow(state, host({ model: async (_messages, tools, tokens) => {
+    requests.push({ tools, tokens });
+    return { content: requests.length === 1 ? 'plan' : requests.length === 2 ? '' : '完整正文与已核实来源', toolCalls: [], finishReason: 'stop' };
+  }, deliver: async text => deliveries.push(text) }));
+  assert.equal(output, '完整正文与已核实来源');
+  assert.equal(requests[2].tools, false);
+  assert.equal(deliveries.length, 1);
+  assert.equal(state.phase, 'delivering');
+});
+test('truncated or reasoning-only synthesis preserves a draft and blocks rather than claiming completion', async () => {
+  const state = newWorkflow(); let calls = 0, deliveries = 0;
+  await assert.rejects(runWorkflow(state, host({ model: async () => ({ content: ++calls === 1 ? 'plan' : '不完整草稿', toolCalls: [], finishReason: calls === 1 ? 'stop' : 'length' }), deliver: async () => deliveries++ })), error => error.code === 'EMPTY_OR_TRUNCATED_RESULT');
+  assert.equal(deliveries, 0);
+  assert.equal(state.draft, '不完整草稿');
+  assert.equal(calls, 4);
+});
+test('tool budgets lead to synthesis without dropping unmatched results from a batch', async () => {
+  const state = newWorkflow(); let calls = 0, executions = 0;
+  await runWorkflow(state, host({ limits: () => ({ calls: 1, searches: 1, rounds: 3, qualityRetries: 1 }), model: async (messages, tools) => {
+    calls++;
+    if (calls === 1) return { content: 'plan', toolCalls: [] };
+    if (calls === 2) return { content: '', toolCalls: [toolCall('a'), toolCall('b')] };
+    assert.equal(tools, false);
+    assert.equal(messages.filter(message => message.role === 'tool').length, 2);
+    return { content: '现有资料与未覆盖事项', toolCalls: [] };
+  }, execute: async () => { executions++; return 'source'; } }));
+  assert.equal(executions, 1);
+});
+test('checkpoint replay completes only outstanding calls and keeps inference reasoning private to state', async () => {
+  const state = newWorkflow(); state.phase = 'working'; state.plan = 'plan';
+  state.messages = [{ role: 'user', content: 'request' }, { role: 'assistant', reasoning_content: 'private protocol metadata', tool_calls: [toolCall('a'), toolCall('b')] }, { role: 'tool', tool_call_id: 'a', content: 'already done' }];
+  state.receipts.a = 'already done'; state.pending = { id: 'b', name: 'fetch_url', mutating: false };
+  const resumed = clone(state); const executed = [];
+  await runWorkflow(resumed, host({ execute: async name => { executed.push(name); return 'new result'; }, model: async () => ({ content: 'finished', toolCalls: [] }) }));
+  assert.equal(executed.length, 1);
+  assert.equal(resumed.messages.filter(message => message.tool_call_id === 'a').length, 1);
+  assert.equal(resumed.messages.find(message => message.role === 'assistant').reasoning_content, 'private protocol metadata');
+});
+test('uncertain interrupted mutations never replay automatically', async () => {
+  const state = newWorkflow(); state.phase = 'working'; state.pending = { id: 'write', name: 'write_file', mutating: true };
+  let executions = 0;
+  await assert.rejects(runWorkflow(clone(state), host({ execute: async () => { executions++; return 'must not run'; } })), error => error.code === 'UNCERTAIN_SIDE_EFFECT');
+  assert.equal(executions, 0);
+});
+test('a failed checkpoint write prevents the external side effect', async () => {
+  const state = newWorkflow(); let calls = 0, executions = 0;
+  await assert.rejects(runWorkflow(state, host({ model: async () => ++calls === 1 ? { content: 'plan', toolCalls: [] } : { content: '', toolCalls: [toolCall('write', 'write_file')] }, save: async state => { if (state.pending) throw new Error('disk full'); }, execute: async () => { executions++; return ''; } })), /disk full/);
+  assert.equal(executions, 0);
+});
+test('network inference retries are bounded, redact endpoints, and do not retry authentication responses', async () => {
+  let requests = 0;
+  const notices = [];
+  const loader = createTsLoader({}, { setTimeout: fn => { queueMicrotask(fn); return 0; }, clearTimeout: () => {}, fetch: async () => {
+    requests++;
+    if (requests < 3) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+    return new Response('{"ok":true}');
+  } });
+  const { fetchModelResponse } = loader('src/main/runtime/modelTransport.ts');
+  assert.equal((await fetchModelResponse('https://user:secret@example.org/chat?token=private', {}, notice => notices.push(notice))).status, 200);
+  assert.equal(requests, 3);
+  assert.equal(notices.length, 2);
+  assert.doesNotMatch(JSON.stringify(notices), /secret|private|token=/);
+  let auth = 0;
+  const { fetchModelResponse: authFetch } = createTsLoader({}, { fetch: async () => { auth++; return new Response('unauthorized', { status: 401 }); } })('src/main/runtime/modelTransport.ts');
+  assert.equal((await authFetch('https://example.org', {})).status, 401);
+  assert.equal(auth, 1);
+});
+test('aborting during retry wait prevents another request', async () => {
+  let requests = 0; const controller = new AbortController();
+  const { fetchModelResponse } = createTsLoader({}, { fetch: async () => { requests++; throw new TypeError('fetch failed'); } })('src/main/runtime/modelTransport.ts');
+  await assert.rejects(fetchModelResponse('https://example.org', { signal: controller.signal }, () => controller.abort(new Error('cancelled'))), /cancelled/);
+  assert.equal(requests, 1);
+});
+test('web extraction strips scripts before tags and search results remain topic-neutral', async () => {
+  const html = '<body><nav>navigation</nav><main><h1>政策原文</h1><script>var secretNoise = 1; function broken(){}</script><style>.noise{color:red}</style><p>适用条件及有效期，完整政策正文。</p></main></body>';
+  const { fetchUrlTool, filterRelevantSearchResults } = createTsLoader({ '../runtime/toolContext': { fetchWithToolSignal: async () => new Response(html) } })('src/main/tools/webTools.ts');
+  const result = await fetchUrlTool.invoke({ url: 'https://example.org/policy' });
+  assert.match(result, /政策原文/); assert.doesNotMatch(result, /secretNoise|broken|color:red|navigation/);
+  assert.throws(() => filterRelevantSearchResults('搜索关键词: 新能源汽车政策\n\n1. 哔哩哔哩\nhttps://www.bilibili.com/\n动漫视频', '新能源汽车政策'), /不符/);
+  assert.match(filterRelevantSearchResults('搜索关键词: 合同法规\n\n1. 合同法规原文\nhttps://www.gov.cn/law', '合同法规'), /gov.cn/);
+  const { resolveTaskStrategy, collectTaskEvidence } = load('src/main/runtime/taskStrategy.ts');
+  assert.equal(collectTaskEvidence('网页标题: 文件发布\n链接: https://example.org/index.html\n正文:\n' + '目录条目与导航'.repeat(30), resolveTaskStrategy('法律研究')), null);
+  assert.equal(collectTaskEvidence('网页标题: 检索结果\n链接: https://sousuo.www.gov.cn/search-gov/data?q=test\n正文:\n' + '检索记录'.repeat(30), resolveTaskStrategy('法律研究')), null);
+});
+
+
+test('bounded scheduling queues excess tasks and cancellation releases queued work safely', async () => {
+  const { createTaskScheduler } = load('src/main/runtime/taskScheduler.ts');
+  const scheduler = createTaskScheduler(2);
+  const releaseA = await scheduler.acquire(new AbortController().signal);
+  const releaseB = await scheduler.acquire(new AbortController().signal);
+  const cancelled = new AbortController();
+  const queued = scheduler.acquire(cancelled.signal);
+  cancelled.abort(new Error('queued cancelled'));
+  await assert.rejects(queued, /queued cancelled/);
+  let started = false;
+  const next = scheduler.acquire(new AbortController().signal).then(release => { started = true; return release; });
+  await Promise.resolve(); assert.equal(started, false);
+  releaseA(); releaseA();
+  const releaseNext = await next;
+  assert.equal(started, true);
+  releaseB(); releaseNext();
+});
+
+
+test('malformed model batches are rejected before any external operation', async () => {
+  let modelCalls = 0, tools = 0;
+  await assert.rejects(runWorkflow(newWorkflow(), host({ model: async () => ++modelCalls === 1 ? { content: 'plan', toolCalls: [] } : { content: '', toolCalls: [toolCall('same', 'write_file'), toolCall('same', 'write_file')] }, execute: async () => { tools++; return 'must not execute'; } })), error => error.code === 'INVALID_TOOL_RESPONSE');
+  assert.equal(tools, 0);
+});

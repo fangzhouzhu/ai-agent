@@ -1,3 +1,4 @@
+import { fetchModelResponse, ModelTransportError, type ModelRetryNotice } from './runtime/modelTransport';
 import type { OnlineProviderSettings } from "./storage";
 
 export type CompatibleContentPart =
@@ -899,6 +900,7 @@ export async function invokeOpenAICompatibleChat(options: {
   tools?: CompatibleToolDefinition[];
   maxTokens?: number;
   preserveMessages?: boolean;
+  onRetry?: (notice: ModelRetryNotice) => void;
   signal?: AbortSignal;
 }): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string; reasoningContent?: string }> {
   const { settings, model, messages, tools, signal } = options;
@@ -927,7 +929,7 @@ export async function invokeOpenAICompatibleChat(options: {
   const maxTokens = options.maxTokens === undefined || !Number.isFinite(options.maxTokens)
     ? defaultMaxTokens : Math.max(512, Math.min(16384, Math.floor(options.maxTokens)));
 
-  const response = await fetch(`${resolved.baseUrl}/chat/completions`, {
+  const response = await fetchModelResponse(`${resolved.baseUrl}/chat/completions`, {
     method: "POST",
     headers: buildHeaders(resolved.apiKey),
     body: JSON.stringify({
@@ -941,15 +943,17 @@ export async function invokeOpenAICompatibleChat(options: {
       max_tokens: maxTokens,
     }),
     signal,
-  });
+  }, options.onRetry);
 
   if (!response.ok) {
-    throw new Error(
+    throw new ModelTransportError(
       withProviderErrorHint(
         await extractErrorMessage(response),
         settings,
         resolved.model,
       ),
+      [408, 429, 500, 502, 503, 504].includes(response.status),
+      `HTTP_${response.status}`,
     );
   }
 

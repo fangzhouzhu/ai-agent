@@ -54,7 +54,7 @@ test('tool protocol validates batches, orphan results, duplicate IDs and unfinis
 async function runScenario(t, prompt, respond, execute) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-general-task-'));
   const requests = [], executed = [];
-  const loader = createTsLoader({
+  const createLoader = () => createTsLoader({
     electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },
     './runtime/logger': { writeAppLog: () => {} },
     './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'test' }) },
@@ -69,13 +69,13 @@ async function runScenario(t, prompt, respond, execute) {
       return respond(requests.length, options);
     } },
   });
-  const runner = loader('src/main/taskRunner.ts');
+  const runner = createLoader()('src/main/taskRunner.ts');
   const id = runner.createAndRunTask(prompt);
   for (let i = 0; runner.hasActiveTasks() && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(runner.hasActiveTasks(), false);
   await runner.flushTaskWrites();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  return { task: runner.getTask(id), requests, executed, runner };
+  return { task: runner.getTask(id), requests, executed, runner, createLoader };
 }
 
 for (const topic of ['最近3个月新发布的手机', '最近3个月法律政策', '最新医疗指南', '最近金融政策']) {
@@ -133,8 +133,8 @@ test('missing input waits without tool calls, then replans with submitted inform
   assert.equal(result.runner.submitTaskInput(result.task.id, '明日支付款项'), true);
   for (let i = 0; result.runner.hasActiveTasks() && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 5));
   await result.runner.flushTaskWrites();
-  assert.equal(result.task.status, 'completed');
-  assert.equal(result.task.inputRequest, undefined);
+  assert.equal(result.runner.getTask(result.task.id).status, 'completed');
+  assert.equal(result.runner.getTask(result.task.id).inputRequest, undefined);
   assert.match(JSON.stringify(result.requests[1]), /明日支付款项/);
   assert.equal(result.runner.submitTaskInput(result.task.id, 'late'), false);
 });
@@ -177,4 +177,26 @@ test('semantic research mode applies evidence checks to new topics without keywo
   assert.equal(result.task.strategy.mode, 'research');
   assert.equal(result.task.status, 'blocked');
   assert.equal(resolve('最新医疗指南', new Date(), ['general'], 'response').evidenceRequired, true);
+});
+
+
+test('a new runtime resumes persisted tool results after model failure without repeating collection', async t => {
+  const urls = ['https://example.org/a', 'https://example.org/b'];
+  const result = await runScenario(t, '研究公开资料', n => {
+    if (n === 1) return { content: 'plan', toolCalls: [] };
+    if (n === 2) return { content: '', reasoningContent: 'internal protocol field', toolCalls: urls.map((url, index) => call(`source-${index}`, 'fetch_url', { url })) };
+    if (n === 3) throw new TypeError('fetch failed');
+    return { content: `有依据的结论 ${urls.join(' ')}`, toolCalls: [] };
+  }, (_tool, args) => page(args.url));
+  assert.equal(result.task.status, 'failed');
+  assert.equal(result.task.workflow.recoverable, true);
+  assert.equal('_workflow' in result.task, false);
+  const restarted = result.createLoader()('src/main/taskRunner.ts');
+  assert.equal(restarted.resumeTask(result.task.id), true);
+  for (let i = 0; restarted.hasActiveTasks() && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  await restarted.flushTaskWrites();
+  assert.equal(restarted.getTask(result.task.id).status, 'completed');
+  assert.equal(result.executed.length, 2);
+  assert.equal(JSON.stringify(restarted.listTasks()).includes('internal protocol field'), false);
+  assert.equal(restarted.getTask(result.task.id).evidence.length, 2);
 });

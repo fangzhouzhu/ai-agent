@@ -1,3 +1,6 @@
+import { createTaskScheduler } from './runtime/taskScheduler';
+import { runWorkflow, newWorkflow, WorkflowBlockedError, type WorkflowState } from './runtime/taskWorkflow';
+import type { TaskWorkflowView } from '../shared/taskWorkflow';
 /**
  * taskRunner.ts — 独立的后台任务执行引擎
  *
@@ -68,6 +71,8 @@ export type Task = {
   evidence?: TaskEvidence[];
   evidenceIssues?: string[];
   inputRequest?: string;
+  workflow?: TaskWorkflowView;
+  _workflow?: WorkflowState;
   persistenceError?: string;
   checkpoint?: {
     node: string;
@@ -94,6 +99,7 @@ let taskWrites: Promise<void> = Promise.resolve();
 let taskWriteRequested = false;
 let taskWriteActive = false;
 const activeRuns = new Map<string, AbortController>();
+const taskScheduler = createTaskScheduler(2);
 
 function saveTasks(): void {
   if (isRestorePending()) return;
@@ -161,9 +167,14 @@ async function executeTaskTool(task: Task, name: string, args: unknown, options:
 
 async function invokeTaskModel(task: Task, options: Parameters<typeof invokeOpenAICompatibleChat>[0]) {
   await waitIfPaused(task);
-  return runWithSignal(signal => invokeOpenAICompatibleChat({ ...options, signal }), {
-    signal: taskSignal(task), timeoutMs: 120_000, label: '模型响应',
-  });
+  try {
+    return await runWithSignal(signal => invokeOpenAICompatibleChat({ ...options, signal }), {
+      signal: taskSignal(task), timeoutMs: 120_000, label: '模型响应',
+    });
+  } catch (error) {
+    writeAppLog('error', 'task-model', '模型阶段请求失败', { taskId: task.id, phase: task._workflow?.phase, code: (error as { code?: string })?.code, detail: error instanceof Error ? error.message : String(error) });
+    throw error;
+  }
 }
 
 function isTaskCancelled(task: Task): boolean {
@@ -199,13 +210,14 @@ function loadTasks(): void {
         task.status === "waiting_for_input"
       ) {
         task.status = "blocked";
-        updateCheckpoint(task, { canResume: false });
+        if (task._workflow) task.workflow = workflowView(task._workflow);
+        updateCheckpoint(task, { canResume: Boolean(task._workflow?.version === 2) });
         task.steps.push({
           id: uuidv4(),
           type: "error",
           label: "应用重启，任务已暂停在断点",
           content:
-            "应用重启导致任务执行中断。已保留已有步骤和最近 checkpoint，可点击重新运行继续完成任务。",
+            "应用重启中断了执行。新版工作流可从已保存阶段继续；未确认完成的写入需要先人工核对。",
           timestamp: Date.now(),
         });
         task.updatedAt = Date.now();
@@ -233,7 +245,8 @@ function pushUpdate(task: Task): void {
 }
 
 function toTaskSnapshot(task: Task): Task {
-  return { ...task, steps: [...task.steps], evidence: task.evidence?.map(item => ({ ...item })), evidenceIssues: task.evidenceIssues ? [...task.evidenceIssues] : undefined };
+  const { _workflow, ...publicTask } = task;
+  return { ...publicTask, steps: [...task.steps], evidence: task.evidence?.map(item => ({ ...item })), evidenceIssues: task.evidenceIssues ? [...task.evidenceIssues] : undefined };
 }
 
 function addStep(
@@ -256,11 +269,12 @@ function addStep(
 // ─── 公开 API ──────────────────────────────────────────────────────────────────
 
 export function listTasks(): Task[] {
-  return [...tasks.values()].sort((a, b) => b.createdAt - a.createdAt);
+  return [...tasks.values()].sort((a, b) => b.createdAt - a.createdAt).map(toTaskSnapshot);
 }
 
 export function getTask(id: string): Task | undefined {
-  return tasks.get(id);
+  const task = tasks.get(id);
+  return task ? toTaskSnapshot(task) : undefined;
 }
 
 // 暂停恢复的 Promise resolver 映射
@@ -279,6 +293,7 @@ export function cancelTask(id: string): boolean {
   if (
     !task ||
     ![
+      "pending",
       "running",
       "paused",
       "waiting_for_approval",
@@ -315,29 +330,18 @@ export function resumeTask(id: string): boolean {
   if (isShutdownPending()) return false;
   if (isRestorePending()) return false;
   const task = tasks.get(id);
-  if (!task || (task.status !== "paused" && task.status !== "blocked"))
-    return false;
-  task.status = "running";
-  task.updatedAt = Date.now();
-  pushUpdate(task);
-  saveTasks();
-  if (task.status === "running" && task.checkpoint?.canResume === false) {
-    addStep(task, {
-      type: "thinking",
-      label: "从保留上下文继续执行",
-      content:
-        "保留历史步骤，重新规划并执行；不会复用过期的工具调用历史和交付结果。",
-    });
-    task.result = "";
-    task.outputFiles = [];
-    void runTask(task);
-    return true;
+  if (!task || activeRuns.has(id) && task.status !== 'paused') return false;
+  if (task.status === 'paused') {
+    task.status = 'running'; pauseResolvers.get(id)?.(); pauseResolvers.delete(id);
+    saveTasks(); pushUpdate(task); return true;
   }
-  const resolve = pauseResolvers.get(id);
-  if (resolve) {
-    pauseResolvers.delete(id);
-    resolve();
+  if (!['blocked', 'failed'].includes(task.status) || !task.workflow?.recoverable) return false;
+  if (task._workflow?.phase === 'checking' && task.workflow.failure?.code === 'EVIDENCE_INSUFFICIENT') {
+    task._workflow.repairs = 0;
+    task._workflow.phase = 'working';
   }
+  task.status = 'running';
+  void runTask(task);
   return true;
 }
 
@@ -400,6 +404,8 @@ export function rerunTask(id: string): boolean {
     return false;
 
   task.status = "pending";
+  delete task._workflow;
+  delete task.workflow;
   task.steps = [];
   task.result = "";
   task.outputFiles = [];
@@ -468,7 +474,7 @@ async function ensureTaskArtifacts(task: Task, evidence: TaskEvidence[]): Promis
   const title = task.title;
   const sources = evidence.length ? '\n\n## 来源\n' + evidence.map(item => `- [${item.title}](${item.url})`).join('\n') : '';
   const content = `# ${title}\n\n${task.result}${sources}`;
-  const base = join(getDefaultArtifactDir(), `${sanitizeArtifactBaseName(title)}-${task.id.slice(0, 8)}`);
+  const base = join(getDefaultArtifactDir(), `${sanitizeArtifactBaseName(title)}-${task.id.slice(0, 8)}-${task._workflow?.runId?.slice(0, 8) || "legacy"}`);
   for (const format of requirements.formats) {
     if (task.outputFiles.some(file => file.toLowerCase().endsWith(`.${format}`))) continue;
     let tool: string, args: Record<string, unknown>;
@@ -489,7 +495,17 @@ async function ensureTaskArtifacts(task: Task, evidence: TaskEvidence[]): Promis
     await waitIfPaused(task);
     taskSignal(task);
     addStep(task, { type: 'tool_call', label: `生成请求的 ${format.toUpperCase()} 文件`, content: JSON.stringify(args, null, 2) });
+    const receiptId = `deliver:${format}`;
+    if (task._workflow) {
+      task._workflow.pending = { id: receiptId, name: tool, mutating: true };
+      await saveWorkflow(task, task._workflow);
+    }
     const result = (await executeTaskTool(task, tool, args, { timeoutMs: 45_000 })).result;
+    if (task._workflow) {
+      task._workflow.receipts[receiptId] = result;
+      delete task._workflow.pending;
+      await saveWorkflow(task, task._workflow);
+    }
     addStep(task, { type: 'tool_result', label: `${tool} 返回结果`, content: result });
     if (!artifactPathFromToolResult(tool, result)) throw new Error(`文件生成未成功：${result}`);
   }
@@ -499,18 +515,25 @@ async function runTask(task: Task): Promise<void> {
   if (activeRuns.has(task.id)) return;
   const controller = new AbortController();
   activeRuns.set(task.id, controller);
-  task.status = "running";
+  task.status = "pending";
   task.artifactRequirements ??= resolveArtifactRequirements(task.prompt);
-  task.strategy = resolveTaskStrategy(task.prompt);
-  task.evidence = [];
-  task.evidenceIssues = [];
+  if (!task._workflow) {
+    task.strategy = resolveTaskStrategy(task.prompt);
+    task.evidence = [];
+    task.evidenceIssues = [];
+  }
   delete task.inputRequest;
   delete task.verification;
-  updateCheckpoint(task, { node: "running", canResume: true });
+  updateCheckpoint(task, { node: "queued", canResume: true });
   pushUpdate(task);
   saveTasks();
 
+  let releaseSlot: (() => void) | undefined;
   try {
+    releaseSlot = await taskScheduler.acquire(controller.signal);
+    taskSignal(task);
+    task.status = "running";
+    pushUpdate(task); saveTasks();
     const agent = task.agentProfileId ? getAgentProfile(task.agentProfileId) : null;
     if (task.agentProfileId && !agent) throw new Error('任务智能体已被删除，请重新创建任务。');
     await withToolPermissions(agent?.tools, async () => {
@@ -530,22 +553,31 @@ async function runTask(task: Task): Promise<void> {
 
     taskSignal(task);
     updateCheckpoint(task, { node: 'verifying', canResume: true });
+    if (task._workflow) { task._workflow.phase = 'verifying'; await saveWorkflow(task, task._workflow); }
     task.verification = await verifyTaskArtifacts({ ...task, artifactRequirements: task.artifactRequirements }, taskSignal(task));
     taskSignal(task);
     if (!task.verification.passed) {
       throw new Error(`成果验收未通过：${task.verification.checks.filter(check => !check.ok).map(check => `${check.path ? check.path + '：' : ''}${check.message}`).join('；')}`);
     }
     addStep(task, { type: 'thinking', label: '成果验收通过', content: task.verification.checks.map(check => `${check.path ? check.path + '：' : ''}${check.message}`).join('\n') });
+    if (task._workflow) { task._workflow.phase = 'done'; await saveWorkflow(task, task._workflow); }
     task.status = "completed";
     updateCheckpoint(task, { node: "completed", canResume: false });
   } catch (err: any) {
     if (!isTaskCancelled(task)) {
-      task.status = err instanceof TaskInputError ? 'waiting_for_input' : err instanceof TaskEvidenceError ? 'blocked' : 'failed';
+      task.status = err instanceof TaskInputError ? 'waiting_for_input' : err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? 'blocked' : 'failed';
       if (err instanceof TaskInputError) task.inputRequest = err.message;
+      if (task._workflow) {
+        const budgetExhausted = err instanceof WorkflowBlockedError && err.code === 'EVIDENCE_INSUFFICIENT' && task._workflow.calls >= (task.strategy?.budget.calls ?? 24);
+        const recoverable = !task._workflow.pending?.mutating && !(err instanceof TaskInputError) && !budgetExhausted;
+        task.workflow = { ...workflowView(task._workflow), recoverable, failure: { phase: task._workflow.phase, code: err?.code || 'TASK_STAGE_FAILED', message: err?.message || String(err), recoverable } };
+        if (!task.result.trim() && task._workflow.draft.trim()) task.result = task._workflow.draft;
+      }
       updateCheckpoint(task, { node: task.status, canResume: false });
-      addStep(task, { type: err instanceof TaskInputError ? 'thinking' : 'error', label: err instanceof TaskInputError ? '需要补充信息' : err instanceof TaskEvidenceError ? '证据检查未通过' : '任务执行失败', content: err?.message || String(err) });
+      addStep(task, { type: err instanceof TaskInputError ? 'thinking' : 'error', label: err instanceof TaskInputError ? '需要补充信息' : err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
     }
   } finally {
+    releaseSlot?.();
     if (activeRuns.get(task.id) === controller) activeRuns.delete(task.id);
     saveTasks();
     pushUpdate(task);
@@ -554,259 +586,72 @@ async function runTask(task: Task): Promise<void> {
 
 // ─── OpenAI-compatible 执行路径（推荐，支持 Function Calling）────────────────
 
-async function runTaskWithOpenAI(
-  task: Task,
-  model: string,
-  settingsOverride?: { baseUrl: string; apiKey: string },
-): Promise<void> {
-  const { getOnlineSettings } = await import("./agent");
-  const baseSettings = getOnlineSettings();
-  const settings = settingsOverride
-    ? {
-        ...baseSettings,
-        baseUrl: settingsOverride.baseUrl,
-        apiKey: settingsOverride.apiKey,
-      }
-    : baseSettings;
-
-  // ── 阶段一：先让模型输出执行计划（不带工具）──────────────────────────────
-  const planResponse = await invokeTaskModel(task, {
-    settings,
-    model,
-    messages: [
-      { role: "system", content: buildTaskSystemPrompt(task.prompt, task.strategy) },
-      { role: "user", content: buildTaskPlanPrompt(task.prompt) },
-    ],
-    // 不传 tools，强制输出纯文本计划
-  });
-
-  const rawPlan = planResponse.content?.trim() || '';
-  const domainLine = /^TASK_DOMAINS:[ \t]*([^\r\n]*)/im.exec(rawPlan);
-  const modeLine = /^TASK_MODE:[ \t]*(response|research|action)[ \t]*$/im.exec(rawPlan);
-  const modeHint = modeLine?.[1].toLowerCase() as 'response' | 'research' | 'action' | undefined;
-  if (domainLine || modeLine) task.strategy = resolveTaskStrategy(task.prompt, new Date(), domainLine?.[1].split(/[,，\s]+/) ?? [], modeHint);
-  const plan = rawPlan.replace(/^(?:TASK_DOMAINS|TASK_MODE):[^\r\n]*\r?\n?/gim, '').trim() || '（模型未输出计划，将直接执行任务）';
-  const inputQuestion = /^INPUT_REQUIRED:\s*([\s\S]+)/i.exec(plan)?.[1];
-  if (inputQuestion) throw new TaskInputError(inputQuestion);
-  addStep(task, { type: 'thinking', label: '任务目标与处理策略', content: describeTaskStrategy(task.strategy ?? resolveTaskStrategy(task.prompt)) });
-  addStep(task, {
-    type: "plan",
-    label: "执行计划",
-    content: plan,
-  });
-  updateCheckpoint(task, {
-    node: "plan",
-    round: 0,
-    toolCallCount: 0,
-    canResume: true,
-  });
-
-  // ── 阶段二：带工具执行，携带计划上下文 ──────────────────────────────────
-  const availableTools = getTaskToolDefinitions(task.prompt);
-
-  const messages: CompatibleMessage[] = [
-    { role: "system", content: buildTaskSystemPrompt(task.prompt, task.strategy) },
-    {
-      role: "user",
-      content: `任务：${task.prompt}\n\n已制定的执行计划：\n${plan}\n\n请严格按照上述计划，依次调用工具执行每个步骤。每个步骤完成后立即进入下一步，不要重复已完成的步骤。`,
-    },
-  ];
-
-  const strategy = task.strategy ?? resolveTaskStrategy(task.prompt);
+function workflowView(state: WorkflowState): TaskWorkflowView {
+  return { version: 2, phase: state.phase, calls: state.calls, searches: state.searches, round: state.round, recoverable: !state.pending?.mutating, updatedAt: Date.now() };
+}
+async function saveWorkflow(task: Task, state: WorkflowState): Promise<void> {
+  taskSignal(task);
+  task._workflow = state;
+  task.workflow = workflowView(state);
+  updateCheckpoint(task, { node: state.phase, round: state.round, toolCallCount: state.calls, canResume: true });
+  saveTasks();
+  await flushTaskWrites();
+  taskSignal(task);
+  pushUpdate(task);
+}
+async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: { baseUrl: string; apiKey: string }): Promise<void> {
+  const { getOnlineSettings } = await import('./agent');
+  const settings = { ...getOnlineSettings(), ...settingsOverride };
+  const state = task._workflow ?? newWorkflow();
+  task._workflow = state;
   const evidence = task.evidence ?? (task.evidence = []);
-  let searchCallCount = 0;
-  let toolCallCount = 0;
-  let qualityRetries = 0;
-  const MAX_SEARCH_CALLS = strategy.budget.searches;
-  const MAX_TOOL_CALLS = strategy.budget.calls;
-  const completedCalls = new Map<string, string>();
-
-  for (let round = 0; round < strategy.budget.rounds; round++) {
-    await waitIfPaused(task);
-    if (isTaskCancelled(task)) return;
-    updateCheckpoint(task, {
-      node: "execute",
-      round,
-      toolCallCount,
-      canResume: true,
-    });
-    if (toolCallCount >= MAX_TOOL_CALLS) {
-      addStep(task, {
-        type: "thinking",
-        label: "Tool limit reached, preparing final output",
-        content: `Executed ${toolCallCount} tool calls, preparing the final response.`,
-      });
-      messages.push({
-        role: "user",
-        content: taskNeedsFileOutput(task.prompt)
-          ? "工具调用预算已用尽。只基于已收集证据总结，列出未解决问题；证据不足不得宣称已完成。"
-          : "工具调用预算已用尽。基于现有材料输出文本，明确证据不足之处，不生成文件。",
-      });
-    }
-
-    const response = await invokeTaskModel(task, {
-        settings,
-        model,
-        messages,
-        tools: toolCallCount < MAX_TOOL_CALLS ? availableTools : undefined,
-      });
-
-    const assistantContent = response.content || "";
-
-    if (assistantContent && response.toolCalls.length === 0) {
-      const question = /^INPUT_REQUIRED:\s*([\s\S]+)/i.exec(assistantContent.trim())?.[1];
+  const result = await runWorkflow(state, {
+    system: () => buildTaskSystemPrompt(task.prompt, task.strategy),
+    planPrompt: buildTaskPlanPrompt(task.prompt),
+    model: (messages, tools, maxTokens) => invokeTaskModel(task, { settings, model, messages, maxTokens, preserveMessages: true,
+      tools: tools ? getTaskToolDefinitions(task.prompt) : undefined,
+      onRetry: notice => {
+        addStep(task, { type: 'thinking', label: '连接恢复中', content: `${state.phase}：${notice.reason}；${notice.delayMs}ms 后重试（${notice.attempt}/${notice.limit}），服务：${notice.endpoint}` });
+        writeAppLog('warn', 'task-model', '模型请求准备重试', { taskId: task.id, phase: state.phase, ...notice });
+      },
+    }),
+    acceptPlan: raw => {
+      const domainLine = /^TASK_DOMAINS:[ \t]*([^\r\n]*)/im.exec(raw);
+      const modeLine = /^TASK_MODE:[ \t]*(response|research|action)[ \t]*$/im.exec(raw);
+      task.strategy = resolveTaskStrategy(task.prompt, new Date(), domainLine?.[1].split(/[,，\s]+/) ?? [], modeLine?.[1].toLowerCase() as 'response' | 'research' | 'action' | undefined);
+      const plan = raw.replace(/^(?:TASK_DOMAINS|TASK_MODE):[^\r\n]*\r?\n?/gim, '').trim();
+      const question = /^INPUT_REQUIRED:\s*([\s\S]+)/i.exec(plan)?.[1];
       if (question) throw new TaskInputError(question);
-      const issues = evaluateTaskEvidence(strategy, evidence, assistantContent);
+      addStep(task, { type: 'thinking', label: '目标与处理方式', content: describeTaskStrategy(task.strategy) });
+      return plan;
+    },
+    limits: () => (task.strategy ?? resolveTaskStrategy(task.prompt)).budget,
+    execute: async (name, args) => (await executeTaskTool(task, name, args, { timeoutMs: 45_000 })).result,
+    validateTool: (name, args) => {
+      if (!['write_file', 'append_file', 'write_json', 'insert_into_file', 'replace_in_file', 'replace_regex_in_file'].includes(name)) return null;
+      const issues = evaluateTaskEvidence(task.strategy!, evidence, typeof args.content === 'string' ? args.content : undefined);
+      return issues.length ? `尚不能写入最终内容：${issues.join('；')}` : null;
+    },
+    recordTool: (name, _args, result) => {
+      if (name !== 'fetch_url') return;
+      const item = collectTaskEvidence(result, task.strategy!);
+      if (item && !evidence.some(existing => existing.url === item.url)) evidence.push(item);
+    },
+    check: answer => {
+      const question = /^INPUT_REQUIRED:\s*([\s\S]+)/i.exec(answer.trim())?.[1];
+      if (question) throw new TaskInputError(question);
+      const issues = evaluateTaskEvidence(task.strategy!, evidence, answer);
       task.evidenceIssues = issues;
-      if (issues.length) {
-        if (qualityRetries++ < strategy.budget.qualityRetries && toolCallCount < MAX_TOOL_CALLS) {
-          addStep(task, { type: 'thinking', label: '补充证据与核对引用', content: issues.join('；') });
-          messages.push({ role: 'user', content: `证据检查未通过：${issues.join('；')}。补充原文来源并核对引用，不能编造来源。` });
-          continue;
-        }
-        throw new TaskEvidenceError(`证据检查未通过：${issues.join('；')}。请补充资料或缩小范围后重新运行。`);
-      }
-
-      if (evidence.length) addStep(task, { type: 'thinking', label: '来源与证据检查', content: evidence.map(item => `${item.title}\n${item.url}\n来源类别：${item.authority}；发布日期：未核实`).join('\n\n') });
-      task.result = assistantContent;
-      await ensureTaskArtifacts(task, evidence);
-      addStep(task, {
-        type: "output",
-        label: "任务结果",
-        content: assistantContent,
-      });
-      break;
-    }
-
-    if (response.toolCalls.length > 0) {
-      messages.push({
-        role: "assistant",
-        content: assistantContent,
-        tool_calls: response.toolCalls,
-        reasoning_content: response.reasoningContent,
-      });
-
-      for (const toolCall of response.toolCalls) {
-        await waitIfPaused(task);
-        if (isTaskCancelled(task)) return;
-
-        const toolName = toolCall.function.name;
-        let args: Record<string, unknown>;
-        try {
-          const parsed = JSON.parse(toolCall.function.arguments || "{}");
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('工具参数必须为 JSON 对象');
-          args = parsed as Record<string, unknown>;
-        } catch {
-          messages.push({ role: 'tool', tool_call_id: toolCall.id, content: '工具参数无效：arguments 必须是 JSON 对象，请修正后重试。' });
-          continue;
-        }
-
-        // 限制 web_search 调用次数
-        if (toolName === "web_search") {
-          if (searchCallCount >= MAX_SEARCH_CALLS) {
-            const query = String(args.query || args.q || JSON.stringify(args));
-            const skipMsg = `已达搜索上限（最多${MAX_SEARCH_CALLS}次），跳过搜索"${query}"。请基于已有证据说明结论及缺口，不得假装资料充分。`;
-            addStep(task, {
-              type: "thinking",
-              label: "已达搜索上限",
-              content: skipMsg,
-            });
-            messages.push({
-              role: "tool",
-              tool_call_id: toolCall.id,
-              content: skipMsg,
-            });
-            continue;
-          }
-          searchCallCount++;
-        }
-
-        toolCallCount++;
-        updateCheckpoint(task, {
-          node: `tool:${toolName}`,
-          round,
-          toolCallCount,
-          canResume: true,
-        });
-        const callLabel = formatToolCallLabel(toolName, args);
-        addStep(task, {
-          type: "tool_call",
-          label: callLabel,
-          content: JSON.stringify(args, null, 2),
-        });
-
-        let resultStr: string;
-        const key = `${toolName}:${JSON.stringify(args)}`;
-        const isArtifact = ['generate_pdf', 'generate_pptx', 'write_file', 'append_file', 'write_json', 'insert_into_file', 'replace_in_file', 'replace_regex_in_file'].includes(toolName);
-        const artifactText = typeof args.content === 'string' ? args.content : toolName === 'generate_pptx' ? JSON.stringify(args.slides ?? []) : undefined;
-        const issues = isArtifact ? evaluateTaskEvidence(strategy, evidence, artifactText) : [];
-        if (toolCallCount > MAX_TOOL_CALLS) {
-          resultStr = '工具预算已用尽，请总结现有证据并列出限制。';
-        } else if (!taskNeedsFileOutput(task.prompt) && ['generate_pdf', 'generate_pptx'].includes(toolName)) {
-          resultStr = '用户未要求生成文件，请直接输出文本。';
-        } else if (issues.length) {
-          resultStr = `证据检查未通过，文件尚未生成：${issues.join('；')}。请先补充来源。`;
-        } else if (['web_search', 'fetch_url'].includes(toolName) && completedCalls.has(key)) {
-          resultStr = completedCalls.get(key)!;
-        } else {
-          try {
-            resultStr = (await executeTaskTool(task, toolName, args, { timeoutMs: 45_000 })).result;
-            if (['web_search', 'fetch_url'].includes(toolName) && !/失败|错误|error|failed/i.test(resultStr)) completedCalls.set(key, resultStr);
-          } catch (e: any) {
-            resultStr = `工具执行失败: ${e?.message || e}`;
-          }
-        }
-
-        if (toolName === 'fetch_url') {
-          const item = collectTaskEvidence(resultStr, strategy);
-          if (item && !evidence.some(existing => existing.url === item.url)) evidence.push(item);
-        }
-
-        const truncated =
-          resultStr.length > 3000
-            ? resultStr.slice(0, 3000) + "\n…（内容已截断）"
-            : resultStr;
-
-        addStep(task, {
-          type: "tool_result",
-          label: `${toolName} 返回结果`,
-          content: truncated,
-        });
-
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: truncated,
-        });
-      }
-
-      continue;
-    }
-
-    break;
-  }
-
-  if (!task.result.trim() && strategy.evidenceRequired) {
-    const issues = evaluateTaskEvidence(strategy, evidence);
-    if (issues.length) {
-      task.evidenceIssues = issues;
-      throw new TaskEvidenceError(`证据不足：${issues.join('；')}`);
-    }
-  }
-  await ensureTaskArtifacts(task, evidence);
-
-  if (!task.result.trim() && task.outputFiles.length > 0) {
-    task.result = `任务文件：\n${task.outputFiles.join("\n")}`;
-    addStep(task, {
-      type: "output",
-      label: "任务结果",
-      content: task.result,
-    });
-  }
-
-  if (!task.result.trim() && task.outputFiles.length === 0) {
-    throw new Error("任务执行结束，但没有生成任何文本结果或文件输出。");
-  }
+      return issues;
+    },
+    deliver: async answer => { task.result = answer; await ensureTaskArtifacts(task, evidence); },
+    save: state => saveWorkflow(task, state),
+    event: (type, label, content) => addStep(task, { type, label, content }),
+    ready: async () => { await waitIfPaused(task); taskSignal(task); },
+  });
+  task.result = result;
+  if (!task.result.trim() && task.outputFiles.length === 0) throw new WorkflowBlockedError('已有工作已保存，但尚未形成可交付结果。可以继续整理。', 'NO_DELIVERABLE');
+  addStep(task, { type: 'output', label: '任务成果', content: result });
 }
 
 // ─── 工具调用标签格式化 ──────────────────────────────────────────────────────

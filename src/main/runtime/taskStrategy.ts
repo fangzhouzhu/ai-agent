@@ -50,10 +50,15 @@ function localDate(date: Date): string {
 export function collectTaskEvidence(result: string, strategy: TaskStrategy, now = Date.now()): TaskEvidence | null {
   const url = result.match(/^链接[:：]\s*(https?:\/\/\S+)/m)?.[1];
   const body = result.match(/(?:^|\n)正文[:：]\s*([\s\S]+)/)?.[1]?.trim();
+  const title = result.match(/^网页标题[:：]\s*(.+)/m)?.[1]?.trim() || '';
+  if (/^(政策发布|文件发布|新闻中心|检索结果|搜索结果|search|index)$/i.test(title)) return null;
   if (!url || !body || body.length < 40 || /^(?:网页抓取失败|工具执行失败)/.test(result)) return null;
   try {
     const parsed = new URL(url);
     if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+    if (/^(?:www\.)?(?:bing\.com|google\.[a-z.]+|html\.duckduckgo\.com|duckduckgo\.com|so\.com)$/.test(parsed.hostname) && /search|^\/$|s$/i.test(parsed.pathname)) return null;
+    if (/search|sousuo/i.test(parsed.hostname) || /\/(?:search|search-gov)(?:\/|$)/i.test(parsed.pathname)) return null;
+    if (/^[\[{]/.test(body) || /^(?:function\s|var\s|\/\*)/.test(body)) return null;
     parsed.hash = '';
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
     const official = strategy.officialHosts.some(suffix => host === suffix || host.endsWith(`.${suffix}`));
