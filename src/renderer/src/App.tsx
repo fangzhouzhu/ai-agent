@@ -1,4 +1,5 @@
 import ApprovalSettings from './components/ApprovalSettings'
+import { enabledProfileModels } from '../../shared/modelAvailability'
 import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities'
 ﻿import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Sidebar from './components/Sidebar'
@@ -18,7 +19,7 @@ import CustomSelect from './components/CustomSelect'
 import ModelSettings from './components/ModelSettings'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
 import { trackConversationSave } from './conversationPersistence'
-import { prepareModelSettings, validateOnlineConnection } from './modelSettings'
+import { reconcileModelSelection, selectProfileModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
 import { useAppDialog } from './components/AppDialogProvider'
 import type { ImageAttachment, RagFileMeta, Task } from '../../preload/index'
@@ -212,15 +213,6 @@ type AgentProfile = {
   updatedAt: number
 }
 
-type ApiTestState = {
-  status: 'idle' | 'testing' | 'success' | 'error'
-  message: string
-  models: string[]
-  latencyMs?: number
-  balanceInfo?: string
-  testedAt?: number
-}
-
 type WechatBotBindStatus = 'idle' | 'waiting_scan' | 'bound' | 'error' | 'unbound'
 
 type BotBindState = {
@@ -402,7 +394,20 @@ function normalizeModelConfig(config?: {
   online?: Partial<OnlineProviderConfig>
   onlineProfiles?: SavedOnlineProfile[]
   activeOnlineProfileId?: string | null
+  localEnabled?: boolean
+  localDisabledModels?: string[]
 } | null): ModelRouteConfig {
+  let profiles = config?.onlineProfiles ?? []
+  let activeId = config?.activeOnlineProfileId ?? null
+  if (config?.chatProvider === 'openai-compatible' && config.online?.apiKey && !activeId) {
+    const existing = profiles.find(p => p.baseUrl === config.online?.baseUrl && p.apiKey === config.online?.apiKey)
+    activeId = existing?.id ?? `legacy-online-${profiles.length}`
+    if (!existing) profiles = [...profiles, {
+      id: activeId, name: config.online.name || config.online.provider || '在线 API', provider: config.online.provider || 'Custom',
+      baseUrl: config.online.baseUrl || '', apiKey: config.online.apiKey, chatModel: config.chatModel,
+      models: [...new Set([config.chatModel, config.agentModel, config.ragModel].filter((m): m is string => Boolean(m)))], createdAt: 0, updatedAt: 0,
+    }]
+  }
   return {
     chat: {
       provider: config?.chatProvider ?? defaultModelConfig.chat.provider,
@@ -422,8 +427,10 @@ function normalizeModelConfig(config?: {
       baseUrl: config?.online?.baseUrl ?? defaultModelConfig.online.baseUrl,
       apiKey: config?.online?.apiKey ?? defaultModelConfig.online.apiKey,
     },
-    onlineProfiles: config?.onlineProfiles ?? [],
-    activeOnlineProfileId: config?.activeOnlineProfileId ?? null,
+    onlineProfiles: profiles,
+    activeOnlineProfileId: activeId,
+    localEnabled: config?.localEnabled ?? true,
+    localDisabledModels: config?.localDisabledModels ?? [],
   }
 }
 
@@ -456,6 +463,8 @@ function toSettingsPayload(config: ModelRouteConfig) {
     online: { ...config.online },
     onlineProfiles: config.onlineProfiles,
     activeOnlineProfileId: config.activeOnlineProfileId,
+    localEnabled: config.localEnabled,
+    localDisabledModels: config.localDisabledModels,
   }
 }
 
@@ -586,14 +595,6 @@ const App: React.FC = () => {
   const currentSettingsErrors = Object.entries(settingsLoadErrors).filter(([id]) => SETTINGS_GROUP_IDS[settingsTab]?.includes(id))
   const currentSettingsLoading = SETTINGS_GROUP_IDS[settingsTab]?.some(id => settingsLoading[id]) ?? false
   const loadedSettingsTabs = useRef(new Set<string>())
-  const apiTestRequestRef = useRef(0)
-  const apiTestConfigRef = useRef('')
-  apiTestConfigRef.current = JSON.stringify([draftModelConfig.online.provider, draftModelConfig.online.baseUrl, draftModelConfig.online.apiKey, draftModelConfig.activeOnlineProfileId, draftModelConfig.chat])
-  const [apiTestState, setApiTestState] = useState<ApiTestState>({
-    status: 'idle',
-    message: '',
-    models: [],
-  })
   const [botBindState, setBotBindState] = useState<BotBindState>({
     status: 'idle',
     message: '',
@@ -635,7 +636,6 @@ const App: React.FC = () => {
       { id: 'config', group: 'models', label: '模型配置', load: () => window.electronAPI.getModelConfig(), apply: (saved) => {
         const next = normalizeModelConfig(saved)
         setModelConfig(next); setDraftModelConfig(next)
-        setApiTestState({ status: 'idle', message: '', models: [] })
       } },
       { id: 'skills', group: 'skills', label: '技能', load: () => window.electronAPI.listSkills(), apply: (saved: SkillConfig[]) => {
         const next = [...saved].sort((a, b) => b.priority - a.priority || b.updatedAt - a.updatedAt)
@@ -1085,19 +1085,6 @@ const App: React.FC = () => {
     })
   }, [conversations])
 
-  const updateOnlineConfig = useCallback((patch: Partial<OnlineProviderConfig>) => {
-    if ('provider' in patch || 'baseUrl' in patch || 'apiKey' in patch) {
-      setApiTestState({ status: 'idle', message: '', models: [] })
-    }
-    setDraftModelConfig((prev) => ({
-      ...prev,
-      online: {
-        ...prev.online,
-        ...patch,
-      },
-    }))
-  }, [])
-
   const updateWechatBotConfig = useCallback((patch: Partial<WechatBotConfig>) => {
     setDraftWechatBotConfig((prev) => ({
       ...prev,
@@ -1107,65 +1094,6 @@ const App: React.FC = () => {
       ...prev,
       message: '',
     }))
-  }, [])
-
-  const applyOnlineProfile = useCallback((profileId: string) => {
-    setDraftModelConfig((prev) => {
-      const profile = prev.onlineProfiles.find((item) => item.id === profileId)
-      if (!profile) return prev
-
-      return {
-        ...prev,
-        activeOnlineProfileId: profile.id,
-        online: {
-          name: profile.name,
-          provider: profile.provider,
-          baseUrl: profile.baseUrl,
-          apiKey: profile.apiKey,
-        },
-        chat: { provider: 'openai-compatible', model: profile.chatModel || profile.agentModel || profile.ragModel || providerModelPresets[profile.provider]?.[0] || '' },
-        agent: { provider: 'openai-compatible', model: profile.chatModel || profile.agentModel || profile.ragModel || providerModelPresets[profile.provider]?.[0] || '' },
-        rag: { provider: 'openai-compatible', model: profile.chatModel || profile.agentModel || profile.ragModel || providerModelPresets[profile.provider]?.[0] || '' },
-      }
-    })
-
-    setApiTestState({
-      status: 'idle',
-      message: '',
-      models: [],
-    })
-  }, [])
-
-  const handleDeleteOnlineProfile = useCallback((profileId: string) => {
-    setDraftModelConfig((prev) => {
-      const remaining = prev.onlineProfiles.filter((item) => item.id !== profileId)
-      if (prev.activeOnlineProfileId !== profileId) return { ...prev, onlineProfiles: remaining }
-      const profile = remaining[0]
-      const route: RouteModelConfig = profile
-        ? { provider: 'openai-compatible', model: profile.chatModel || profile.agentModel || profile.ragModel || '' }
-        : { provider: 'ollama', model: models.find((model) => !/embed/i.test(model)) || defaultModelConfig.chat.model }
-      return {
-        ...prev, onlineProfiles: remaining, activeOnlineProfileId: profile?.id ?? null,
-        online: profile ? { name: profile.name, provider: profile.provider, baseUrl: profile.baseUrl, apiKey: profile.apiKey } : { ...defaultModelConfig.online, name: '' },
-        chat: route, agent: { ...route }, rag: { ...route },
-      }
-    })
-    setApiTestState({ status: 'idle', message: '', models: [] })
-  }, [models])
-
-  const handleResetOnlineDraft = useCallback(() => {
-    const route: RouteModelConfig = { provider: 'openai-compatible', model: providerModelPresets.OpenAI[0] }
-    setDraftModelConfig((prev) => ({
-      ...prev, activeOnlineProfileId: null,
-      online: { ...defaultModelConfig.online, name: '' },
-      chat: route, agent: { ...route }, rag: { ...route },
-    }))
-    setApiTestState({ status: 'idle', message: '', models: [] })
-  }, [])
-
-  const updateDraftModel = useCallback((route: RouteModelConfig) => {
-    setDraftModelConfig((prev) => ({ ...prev, chat: route, agent: { ...route }, rag: { ...route } }))
-    setApiTestState((prev) => ({ ...prev, status: 'idle', message: '', latencyMs: undefined }))
   }, [])
 
   const updateDraftSkill = useCallback((skillId: string, patch: Partial<SkillConfig>) => {
@@ -1227,7 +1155,6 @@ const App: React.FC = () => {
     if (isSavingModelConfig) return false
     if (JSON.stringify(draftModelConfig) !== JSON.stringify(modelConfig) &&
       !await confirm({ message: '模型配置尚未保存，确定放弃修改并关闭？' })) return false
-    apiTestRequestRef.current += 1
     setCurrentView('chat')
     return true
   }, [draftModelConfig, modelConfig, confirm, isSavingModelConfig])
@@ -1293,6 +1220,7 @@ const App: React.FC = () => {
     async (_key: 'chat' | 'agent' | 'rag', patch: Partial<RouteModelConfig>) => {
       const nextConfig: ModelRouteConfig = {
         ...modelConfig,
+        activeOnlineProfileId: patch.provider === 'ollama' ? null : modelConfig.activeOnlineProfileId,
         chat: {
           ...modelConfig.chat,
           ...patch,
@@ -1319,44 +1247,13 @@ const App: React.FC = () => {
   )
 
   const handleInlineApplyOnlineProfile = useCallback(
-    async (profileId: string) => {
+    async (profileId: string, requestedModel?: string) => {
       const profile = modelConfig.onlineProfiles.find((item) => item.id === profileId)
       if (!profile) return
 
-      const nextConfig: ModelRouteConfig = {
-        ...modelConfig,
-        activeOnlineProfileId: profile.id,
-        online: {
-          name: profile.name,
-          provider: profile.provider,
-          baseUrl: profile.baseUrl,
-          apiKey: profile.apiKey,
-        },
-        chat: {
-          provider: 'openai-compatible',
-          model:
-            profile.chatModel ||
-            profile.agentModel ||
-            profile.ragModel ||
-            modelConfig.chat.model,
-        },
-        agent: {
-          provider: 'openai-compatible',
-          model:
-            profile.chatModel ||
-            profile.agentModel ||
-            profile.ragModel ||
-            modelConfig.chat.model,
-        },
-        rag: {
-          provider: 'openai-compatible',
-          model:
-            profile.chatModel ||
-            profile.agentModel ||
-            profile.ragModel ||
-            modelConfig.chat.model,
-        },
-      }
+      const available = enabledProfileModels(profile)
+      if (!available.length) return
+      const nextConfig = selectProfileModel(modelConfig, profile, requestedModel && available.includes(requestedModel) ? requestedModel : available[0])
 
       try {
         const saved = normalizeModelConfig(await window.electronAPI.saveModelConfig(toSettingsPayload(nextConfig)))
@@ -1373,7 +1270,7 @@ const App: React.FC = () => {
     let configToSave: ModelRouteConfig
     try {
       configToSave = settingsTab === 'models'
-        ? prepareModelSettings(draftModelConfig, uuidv4(), apiTestState.models)
+        ? reconcileModelSelection(draftModelConfig, models)
         : draftModelConfig
     } catch (error) {
       setModelSaveError(error instanceof Error ? error.message : '配置有误，请检查后重试。')
@@ -1407,62 +1304,7 @@ const App: React.FC = () => {
       setCurrentView('chat')
     } catch (error) { setModelSaveError(error instanceof Error ? error.message : '保存失败，请重试。') }
     finally { setIsSavingModelConfig(false) }
-  }, [draftModelConfig, draftWechatBotConfig, settingsTab, apiTestState.models, handleSaveSkills])
-
-  const handleTestOnlineApi = useCallback(async () => {
-    const validationError = validateOnlineConnection(draftModelConfig.online)
-    if (validationError || !draftModelConfig.chat.model.trim()) {
-      setApiTestState({ status: 'error', message: validationError || '请先填写默认模型。', models: [] })
-      return
-    }
-    const requestId = ++apiTestRequestRef.current
-    const snapshot = apiTestConfigRef.current
-    const testModel =
-      [draftModelConfig.chat, draftModelConfig.agent, draftModelConfig.rag].find(
-        (route) => route.provider === 'openai-compatible' && route.model.trim()
-      )?.model || draftModelConfig.chat.model
-
-    setApiTestState({
-      status: 'testing',
-      message: '正在测试在线 API 连通性...',
-      models: [],
-    })
-
-    try {
-      const result = await window.electronAPI.testOnlineApi(draftModelConfig.online, testModel)
-      if (requestId !== apiTestRequestRef.current || snapshot !== apiTestConfigRef.current) return
-      const fetchedModels = result.models ?? []
-      setApiTestState({
-        status: result.ok ? 'success' : 'error',
-        message: result.message,
-        models: fetchedModels,
-        latencyMs: result.latencyMs,
-        balanceInfo: result.balanceInfo,
-        testedAt: result.testedAt,
-      })
-      // API Test 成功且有模型列表时，将其缓存到当前激活的预设中
-      if (result.ok && fetchedModels.length > 0) {
-        setDraftModelConfig((prev) => {
-          const activeProfileId = prev.activeOnlineProfileId
-          if (!activeProfileId) return prev
-          return {
-            ...prev,
-            onlineProfiles: prev.onlineProfiles.map((p) =>
-              p.id === activeProfileId ? { ...p, models: fetchedModels } : p
-            ),
-          }
-        })
-      }
-    } catch (error) {
-      if (requestId !== apiTestRequestRef.current || snapshot !== apiTestConfigRef.current) return
-      setApiTestState({
-        status: 'error',
-        message: error instanceof Error ? error.message : 'API 测试失败',
-        models: [],
-        testedAt: Date.now(),
-      })
-    }
-  }, [draftModelConfig])
+  }, [draftModelConfig, draftWechatBotConfig, settingsTab, models, handleSaveSkills])
 
   const handleRefreshWechatBotQr = useCallback(async () => {
     try {
@@ -1586,33 +1428,10 @@ const App: React.FC = () => {
     }
   }, [applyWechatBotStatus, currentView, settingsTab])
 
-  const selectableModels = models.filter((model) => !/embed/i.test(model))
-  const hasEmbeddingModel = models.some((model) => /nomic-embed-text/i.test(model))
-  const activeOnlineProfile =
-    draftModelConfig.onlineProfiles.find(
-      (item) => item.id === draftModelConfig.activeOnlineProfileId
-    ) ?? null
-  const onlineModelCandidates = Array.from(
-    new Set(
-      [
-        // 优先使用当前激活预设中已缓存的模型列表（由 API Test 自动获取并持久化）
-        ...((activeOnlineProfile?.provider === draftModelConfig.online.provider
-          && activeOnlineProfile?.baseUrl === draftModelConfig.online.baseUrl
-          && activeOnlineProfile?.apiKey === draftModelConfig.online.apiKey ? activeOnlineProfile?.models : undefined)
-          ?? providerModelPresets[draftModelConfig.online.provider] ?? []),
-        // 本次 API Test 临时返回的模型（未保存预设时也能使用）
-        ...apiTestState.models,
-        // 各预设中手动保存的模型名
-        ...draftModelConfig.onlineProfiles
-          .filter((profile) => profile.provider === draftModelConfig.online.provider)
-          .flatMap((profile) =>
-            [profile.chatModel, profile.agentModel, profile.ragModel].filter(
-              (model): model is string => Boolean(model)
-            )
-          ),
-      ].filter((model): model is string => Boolean(model))
-    )
-  )
+  const selectableModels = models.filter(model => !/embed/i.test(model) && draftModelConfig.localEnabled !== false && !draftModelConfig.localDisabledModels?.includes(model))
+  const hasEmbeddingModel = models.some(model => /nomic-embed-text/i.test(model))
+  const activeOnlineProfile = draftModelConfig.onlineProfiles.find(item => item.id === draftModelConfig.activeOnlineProfileId) ?? null
+  const onlineModelCandidates = activeOnlineProfile ? enabledProfileModels(activeOnlineProfile) : []
   const wechatModelOptions = useMemo<WechatModelOption[]>(
     () => [
       ...selectableModels.map((model) => ({
@@ -2503,19 +2322,9 @@ const App: React.FC = () => {
                 saved={modelConfig}
                 models={models}
                 onRefreshModels={setModels}
-                candidates={onlineModelCandidates}
                 presets={onlineProviderPresets}
                 providerModels={providerModelPresets}
-                test={apiTestState}
-                onConnection={updateOnlineConfig}
-                onRoute={updateDraftModel}
-                onSelect={applyOnlineProfile}
-                onCreate={handleResetOnlineDraft}
-                onDelete={async (id) => {
-                  const profile = draftModelConfig.onlineProfiles.find((p) => p.id === id)
-                  if (profile && await confirm({ message: `确定删除配置“${profile.name}”吗？保存并应用后生效。`, tone: 'danger' })) handleDeleteOnlineProfile(id)
-                }}
-                onTest={() => void handleTestOnlineApi()}
+                onChange={setDraftModelConfig}
               />
               </fieldset>
             )}
@@ -2998,7 +2807,7 @@ const App: React.FC = () => {
                   <button className={styles.secondaryBtn} disabled={isSavingModelConfig} onClick={() => void handleCloseSettings()}>
                     {settingsTab === 'tools' ? '返回' : '取消'}
                   </button>
-                  <button className={styles.primaryBtn} disabled={isSavingModelConfig || apiTestState.status === 'testing' || (settingsTab === 'models' && (settingsLoading.config || Boolean(settingsLoadErrors.config))) || (settingsTab === 'wechat' && (settingsLoading.wechat || Boolean(settingsLoadErrors.wechat)))} onClick={() => void handleSaveModelConfig()}>
+                  <button className={styles.primaryBtn} disabled={isSavingModelConfig || (settingsTab === 'models' && (settingsLoading.config || Boolean(settingsLoadErrors.config))) || (settingsTab === 'wechat' && (settingsLoading.wechat || Boolean(settingsLoadErrors.wechat)))} onClick={() => void handleSaveModelConfig()}>
                       {isSavingModelConfig ? '保存中…' : settingsTab === 'models' ? '保存并应用' : ['tools', 'diagnostics'].includes(settingsTab) ? '完成' : '保存设置'}
                   </button>
                 </div>

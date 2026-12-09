@@ -721,3 +721,33 @@ test('settings load successes are applied independently and stale results are ig
   assert.equal(failures.length, 1)
   assert.match(failures[0], /加载超时/)
 })
+
+
+test('model IPC rejects disabled selections before persistence and retains enable state on valid saves', async () => {
+  const handlers = {}; let writes = 0
+  let runtime = { chatProvider: 'openai-compatible', agentProvider: 'openai-compatible', ragProvider: 'openai-compatible', chatModel: 'shared', agentModel: 'shared', ragModel: 'shared', activeOnlineProfileId: 'a', online: { apiKey: 'a-key' }, onlineProfiles: [{ id: 'a', enabled: true, disabledModels: ['blocked'] }, { id: 'b', enabled: false }] }
+  const { load } = environment({
+    electron: { ipcMain: { handle: (name, fn) => { handlers[name] = fn } } },
+    '../agent': { getModelSettingsSnapshot: () => ({ ...runtime }), applyModelSettings: next => { runtime = next } },
+    '../storage': { saveModelSettings: async () => { writes++ } }, '../taskRunner': {}, '../openaiCompatible': {},
+  })
+  load('src/main/ipc/registerAppIpc.ts').registerAppIpcHandlers()
+  await assert.rejects(handlers['settings:save-model-config']({}, { chatModel: 'blocked' }), /停用/)
+  await assert.rejects(handlers['settings:save-model-config']({}, { activeOnlineProfileId: 'b' }), /停用/)
+  assert.equal(writes, 0)
+  await handlers['settings:save-model-config']({}, { localEnabled: false })
+  assert.equal(runtime.localEnabled, false)
+  assert.equal(runtime.onlineProfiles[0].disabledModels[0], 'blocked')
+  await handlers['settings:save-model-config']({}, { chatModel: '', agentModel: '', ragModel: '', chatProvider: 'ollama', agentProvider: 'ollama', ragProvider: 'ollama', activeOnlineProfileId: null })
+  assert.equal(runtime.chatModel, '')
+})
+
+test('model execution rejects disabled profiles and explicit disabled model overrides before inference', async () => {
+  const { load } = environment()
+  const agent = load('src/main/agent.ts')
+  agent.applyModelSettings({ chatProvider: 'openai-compatible', agentProvider: 'openai-compatible', ragProvider: 'openai-compatible', chatModel: 'blocked', agentModel: 'blocked', ragModel: 'blocked', activeOnlineProfileId: 'a', onlineProfiles: [{ id: 'a', enabled: true, disabledModels: ['blocked'] }] })
+  assert.throws(() => agent.getChatModel(), /停用/)
+  assert.throws(() => agent.getAgentModel(), /停用/)
+  assert.throws(() => agent.getRagModel(), /停用/)
+  await assert.rejects(agent.chatWithAgent([], 'hello', () => {}, () => {}, () => {}, undefined, undefined, undefined, { provider: 'openai-compatible', model: 'blocked' }), /停用/)
+})

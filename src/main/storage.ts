@@ -118,6 +118,8 @@ export interface OnlineProviderSettings {
 }
 
 export interface OnlineProviderProfile extends Required<OnlineProviderSettings> {
+  enabled?: boolean;
+  disabledModels?: string[];
   models?: string[];
   id: string;
   chatModel?: string;
@@ -202,6 +204,8 @@ export interface ModelSettings {
   online?: OnlineProviderSettings;
   onlineProfiles?: OnlineProviderProfile[];
   activeOnlineProfileId?: string | null;
+  localEnabled?: boolean;
+  localDisabledModels?: string[];
   skills?: SkillConfig[];
   wechatBot?: WechatBotSettings;
   kbSelectedIds?: string[];

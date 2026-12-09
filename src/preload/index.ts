@@ -322,6 +322,9 @@ export type OnlineProviderSettings = {
 };
 
 export type OnlineProviderProfile = {
+  models?: string[];
+  enabled?: boolean;
+  disabledModels?: string[];
   id: string;
   name: string;
   provider: string;
@@ -360,6 +363,8 @@ export type FullModelConfig = {
   online?: OnlineProviderSettings;
   onlineProfiles?: OnlineProviderProfile[];
   activeOnlineProfileId?: string | null;
+  localEnabled?: boolean;
+  localDisabledModels?: string[];
 };
 
 export type OnlineApiTestResult = {

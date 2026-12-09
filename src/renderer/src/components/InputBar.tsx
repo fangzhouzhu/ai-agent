@@ -1,3 +1,4 @@
+import { enabledProfileModels, isModelAvailable } from '../../../shared/modelAvailability'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
@@ -15,6 +16,8 @@ type RouteModelConfig = {
 
 type SavedOnlineProfile = {
   id: string
+  enabled?: boolean
+  disabledModels?: string[]
   name: string
   provider: string
   baseUrl: string
@@ -31,6 +34,8 @@ type ModelRouteConfig = {
   rag: RouteModelConfig
   onlineProfiles: SavedOnlineProfile[]
   activeOnlineProfileId: string | null
+  localEnabled?: boolean
+  localDisabledModels?: string[]
 }
 
 type ModelOptionKind = 'local-source' | 'local-model' | 'online-profile' | 'online-model'
@@ -42,6 +47,7 @@ type ModelOption = {
   provider: ModelProvider
   model?: string
   profileId?: string
+  disabled?: boolean
 }
 
 type SkillConfig = {
@@ -95,7 +101,7 @@ interface Props {
   onlineModelCandidates: string[]
   skills: SkillConfig[]
   onUpdateRoute: (routeKey: RouteKey, patch: Partial<RouteModelConfig>) => void | Promise<void>
-  onApplyOnlineProfile: (profileId: string) => void | Promise<void>
+  onApplyOnlineProfile: (profileId: string, model?: string) => void | Promise<void>
 }
 
 function encodeOption(option: Omit<ModelOption, 'value' | 'label'>): string {
@@ -311,7 +317,7 @@ const InputBar: React.FC<Props> = ({
   const activeOnlineProfile =
     modelConfig.onlineProfiles.find((item) => item.id === modelConfig.activeOnlineProfileId) ?? null
   const fallbackLocalModel =
-    localModels.includes(unifiedRoute.model) ? unifiedRoute.model : (localModels[0] ?? unifiedRoute.model)
+    localModels.filter(model => !modelConfig.localDisabledModels?.includes(model)).find(model => model === unifiedRoute.model) ?? localModels.find(model => !modelConfig.localDisabledModels?.includes(model)) ?? ''
 
   const selectedSkillIds = useMemo(() => new Set(selectedSkills.map((skill) => skill.id)), [selectedSkills])
   const skillQueryContext = getSkillQueryContext(input, getCaret(textareaRef.current, input.length))
@@ -376,7 +382,7 @@ const InputBar: React.FC<Props> = ({
   }, [skillQueryContext, suggestedSkills.length, input, selectedSkills.length])
 
   const modelOptions: ModelOption[] = [
-    ...(localModels.length > 0 || unifiedRoute.provider === 'ollama'
+    ...(modelConfig.localEnabled !== false && Boolean(fallbackLocalModel)
       ? [
           {
             kind: 'local-source' as const,
@@ -391,7 +397,7 @@ const InputBar: React.FC<Props> = ({
           },
         ]
       : []),
-    ...localModels.map((model) => {
+    ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map((model) => {
       const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
       return {
         ...option,
@@ -400,14 +406,8 @@ const InputBar: React.FC<Props> = ({
       }
     }),
     ...modelConfig.onlineProfiles.flatMap((profile) => {
-      const profileModels = uniqueModels([
-        profile.chatModel,
-        profile.agentModel,
-        profile.ragModel,
-        ...(profile.models ?? []),
-        ...(profile.id === modelConfig.activeOnlineProfileId ? onlineModelCandidates : []),
-      ])
-      const defaultModel = profileModels[0] ?? profile.chatModel ?? profile.agentModel ?? profile.ragModel
+      const profileModels = enabledProfileModels(profile)
+      const defaultModel = profileModels[0]
       const profileOption = defaultModel
         ? [
             {
@@ -461,6 +461,7 @@ const InputBar: React.FC<Props> = ({
         {
           ...currentOptionBase,
           value: currentValue,
+          disabled: !isModelAvailable(modelConfig, unifiedRoute.provider, unifiedRoute.model),
           label:
             unifiedRoute.provider === 'ollama'
               ? `本地 Ollama · ${unifiedRoute.model || '未选择模型'}`
@@ -478,7 +479,8 @@ const InputBar: React.FC<Props> = ({
     }
 
     if (selected.provider === 'openai-compatible' && selected.profileId) {
-      await onApplyOnlineProfile(selected.profileId)
+      await onApplyOnlineProfile(selected.profileId, selected.model)
+      return
     }
 
     const nextModel =
@@ -888,12 +890,12 @@ const InputBar: React.FC<Props> = ({
                 optionSelectedClassName={styles.selectOptionSelected}
                 value={currentValue}
                 onChange={handleModelChange}
-                disabled={normalizedOptions.length === 0}
+                disabled={!normalizedOptions.some(option => !option.disabled)}
                 title={normalizedOptions.find((option) => option.value === currentValue)?.label}
                 options={
                   normalizedOptions.length === 0
                     ? [{ value: '', label: '未检测到可用模型' }]
-                    : normalizedOptions.map((option) => ({ value: option.value, label: option.label }))
+                    : normalizedOptions.map((option) => ({ value: option.value, label: option.label, disabled: option.disabled }))
                 }
               />
               {isLoading ? (

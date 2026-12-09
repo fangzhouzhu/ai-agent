@@ -1,3 +1,4 @@
+import { assertModelAvailable } from '../../shared/modelAvailability';
 import { ipcMain, shell } from "electron";
 import { searchConversations } from '../conversationSearch';
 import { checkCapability } from '../runtime/capabilities';
@@ -48,6 +49,13 @@ function persistModelConfig(patch: ModelSettings): Promise<ModelSettings> {
   const operation = modelSaveQueue.catch(() => undefined).then(async () => {
     const current = getModelSettingsSnapshot();
     const next = { ...current, ...patch, online: { ...current.online, ...patch.online } };
+    if (next.localEnabled !== undefined && typeof next.localEnabled !== 'boolean') throw new Error('本地模型启用状态无效。');
+    if (next.onlineProfiles !== undefined && (!Array.isArray(next.onlineProfiles) || next.onlineProfiles.some(p => !p || typeof p.id !== 'string' || (p.enabled !== undefined && typeof p.enabled !== 'boolean') || (p.disabledModels !== undefined && (!Array.isArray(p.disabledModels) || p.disabledModels.some(m => typeof m !== 'string')))))) throw new Error('API 配置启用状态无效。');
+    if (next.localDisabledModels !== undefined && (!Array.isArray(next.localDisabledModels) || next.localDisabledModels.some(m => typeof m !== 'string'))) throw new Error('本地模型状态无效。');
+    for (const route of ['chat', 'agent', 'rag'] as const) {
+      const model = next[`${route}Model`];
+      if (model) assertModelAvailable(next, next[`${route}Provider`] ?? 'ollama', model);
+    }
     await saveModelSettings(next);
     applyModelSettings(next);
     return getModelSettingsSnapshot();

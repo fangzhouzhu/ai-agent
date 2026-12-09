@@ -1,3 +1,4 @@
+import { assertModelAvailable } from '../shared/modelAvailability';
 import { extractMathExpression } from './queryRouting';
 import type { EvidenceSource } from '../shared/evidence';
 import { currentProjectRoot } from './runtime/projectContext';
@@ -63,6 +64,8 @@ type ModelConfig = {
   online: Required<OnlineProviderSettings>;
   onlineProfiles: OnlineProviderProfile[];
   activeOnlineProfileId: string | null;
+  localEnabled?: boolean;
+  localDisabledModels?: string[];
 };
 
 const LIGHTWEIGHT_CHAT_SYSTEM_PROMPT =
@@ -110,7 +113,8 @@ function pickPreferredModel(
 }
 
 function autoConfigureModels(models: string[]): void {
-  const textModels = models.filter((model) => !/embed/i.test(model));
+  const textModels = models.filter((model) => !/embed/i.test(model) && !modelConfig.localDisabledModels?.includes(model));
+  if (modelConfig.localEnabled === false) return;
   if (textModels.length === 0) return;
 
   const chatCandidate =
@@ -148,9 +152,11 @@ function autoConfigureModels(models: string[]): void {
 }
 
 export function applyModelSettings(settings: ModelSettings): void {
-  if (settings.chatModel) modelConfig.chat.model = settings.chatModel;
-  if (settings.agentModel) modelConfig.agent.model = settings.agentModel;
-  if (settings.ragModel) modelConfig.rag.model = settings.ragModel;
+  if (settings.localEnabled !== undefined) modelConfig.localEnabled = settings.localEnabled;
+  if (settings.localDisabledModels) modelConfig.localDisabledModels = [...settings.localDisabledModels];
+  if (typeof settings.chatModel === 'string') modelConfig.chat.model = settings.chatModel;
+  if (typeof settings.agentModel === 'string') modelConfig.agent.model = settings.agentModel;
+  if (typeof settings.ragModel === 'string') modelConfig.rag.model = settings.ragModel;
 
   if (settings.chatProvider) modelConfig.chat.provider = settings.chatProvider;
   if (settings.agentProvider)
@@ -184,6 +190,8 @@ export function getModelSettingsSnapshot(): ModelSettings {
     online: { ...modelConfig.online },
     onlineProfiles: [...modelConfig.onlineProfiles],
     activeOnlineProfileId: modelConfig.activeOnlineProfileId,
+    localEnabled: modelConfig.localEnabled,
+    localDisabledModels: modelConfig.localDisabledModels,
   };
 }
 
@@ -192,6 +200,7 @@ export function setChatModel(modelName: string): void {
 }
 
 export function getChatModel(): string {
+  assertModelAvailable(modelConfig, modelConfig.chat.provider, modelConfig.chat.model);
   return modelConfig.chat.model;
 }
 
@@ -200,6 +209,7 @@ export function setAgentModel(modelName: string): void {
 }
 
 export function getAgentModel(): string {
+  assertModelAvailable(modelConfig, modelConfig.agent.provider, modelConfig.agent.model);
   return modelConfig.agent.model;
 }
 
@@ -208,6 +218,7 @@ export function setRagModel(modelName: string): void {
 }
 
 export function getRagModel(): string {
+  assertModelAvailable(modelConfig, modelConfig.rag.provider, modelConfig.rag.model);
   return modelConfig.rag.model;
 }
 
@@ -1205,6 +1216,7 @@ export async function chatWithAgent(
     provider: routeOverride?.provider ?? modelConfig.agent.provider,
     model: routeOverride?.model || modelConfig.agent.model,
   };
+  assertModelAvailable(modelConfig, route.provider, route.model);
 
   if (currentProjectRoot()) {
     return chatWithProjectAgent({
@@ -1508,6 +1520,7 @@ export async function chatWithRag(
   onSources?: (sources: EvidenceSource[]) => void,
 ): Promise<string> {
   const route = modelConfig.rag;
+  assertModelAvailable(modelConfig, route.provider, route.model);
   const chunks = await retrieveRelevantChunks(fileIds, userMessage);
   signal?.throwIfAborted();
   onSources?.(chunks);
@@ -1597,6 +1610,7 @@ export async function chatStream(
     provider,
     model: modelName || modelConfig.chat.model,
   };
+  assertModelAvailable(modelConfig, route.provider, route.model);
   const useLightweightPrompt = shouldUseLightweightChatPrompt(
     history,
     userMessage,

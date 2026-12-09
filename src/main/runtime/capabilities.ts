@@ -1,3 +1,4 @@
+import { assertModelAvailable } from '../../shared/modelAvailability';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getModelSettings } from '../storage';
@@ -18,6 +19,7 @@ export async function checkCapability(kind: CapabilityKind, projectId?: string):
       return { kind, status: 'available', message: '项目读取授权与 Node.js 已就绪；文件修改仍受工具和目录权限约束。' };
     }
     const settings = getModelSettings();
+    if (kind === 'chat') assertModelAvailable(settings, settings.chatProvider ?? 'ollama', settings.chatModel ?? 'qwen2.5:3b');
     if (kind === 'chat' && settings.chatProvider === 'openai-compatible') {
       if (!settings.online?.baseUrl?.trim() || !settings.online?.apiKey?.trim() || !settings.chatModel?.trim()) throw new Error('请配置在线服务地址、API Key 和默认模型。');
       const url = new URL(settings.online.baseUrl);

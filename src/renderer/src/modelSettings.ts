@@ -1,8 +1,11 @@
+import { enabledProfileModels, isModelAvailable } from '../../shared/modelAvailability'
 export type ModelProvider = 'ollama' | 'openai-compatible'
 export type RouteModelConfig = { provider: ModelProvider; model: string }
 export type OnlineProviderConfig = { name: string; provider: string; baseUrl: string; apiKey: string }
 export type SavedOnlineProfile = OnlineProviderConfig & {
   id: string
+  enabled?: boolean
+  disabledModels?: string[]
   chatModel?: string
   agentModel?: string
   ragModel?: string
@@ -17,6 +20,8 @@ export type ModelRouteConfig = {
   online: OnlineProviderConfig
   onlineProfiles: SavedOnlineProfile[]
   activeOnlineProfileId: string | null
+  localEnabled?: boolean
+  localDisabledModels?: string[]
 }
 
 export function validateOnlineConnection(online: OnlineProviderConfig): string | null {
@@ -55,6 +60,7 @@ export function prepareModelSettings(config: ModelRouteConfig, newId: string, fe
     && existing?.baseUrl.replace(/\/+$/, '') === online.baseUrl
     && existing?.apiKey === online.apiKey
   const profile: SavedOnlineProfile = {
+    ...existing,
     ...online,
     id: existing?.id ?? newId,
     chatModel: route.model,
@@ -72,4 +78,23 @@ export function prepareModelSettings(config: ModelRouteConfig, newId: string, fe
       ? config.onlineProfiles.map((p) => p.id === profile.id ? profile : p)
       : [profile, ...config.onlineProfiles],
   }
+}
+
+
+export function selectProfileModel(config: ModelRouteConfig, profile: SavedOnlineProfile, model: string): ModelRouteConfig {
+  if (!enabledProfileModels(profile).includes(model)) throw new Error('请先启用该配置和模型。')
+  const route: RouteModelConfig = { provider: 'openai-compatible', model }
+  return { ...config, activeOnlineProfileId: profile.id, online: { name: profile.name, provider: profile.provider, baseUrl: profile.baseUrl, apiKey: profile.apiKey }, chat: route, agent: { ...route }, rag: { ...route } }
+}
+export function reconcileModelSelection(config: ModelRouteConfig, localModels: string[]): ModelRouteConfig {
+  if (isModelAvailable(config, config.chat.provider, config.chat.model)) return { ...config, agent: { ...config.chat }, rag: { ...config.chat } }
+  const current = config.onlineProfiles.find(p => p.id === config.activeOnlineProfileId)
+  const profiles = current ? [current, ...config.onlineProfiles.filter(p => p.id !== current.id)] : config.onlineProfiles
+  for (const profile of profiles) {
+    const model = enabledProfileModels(profile)[0]
+    if (model) return selectProfileModel(config, profile, model)
+  }
+  const model = config.localEnabled === false ? '' : localModels.find(m => !/embed/i.test(m) && !config.localDisabledModels?.includes(m)) ?? ''
+  const route: RouteModelConfig = { provider: 'ollama', model }
+  return { ...config, activeOnlineProfileId: null, chat: route, agent: { ...route }, rag: { ...route } }
 }

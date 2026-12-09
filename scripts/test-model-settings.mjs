@@ -3,8 +3,13 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 const source = readFileSync(new URL('../src/renderer/src/modelSettings.ts', import.meta.url), 'utf8')
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } })
-const { prepareModelSettings, validateOnlineConnection } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
+let { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } })
+const availabilitySource = readFileSync(new URL('../src/shared/modelAvailability.ts', import.meta.url), 'utf8')
+const availabilityCode = ts.transpileModule(availabilitySource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const availabilityUrl = `data:text/javascript;base64,${Buffer.from(availabilityCode).toString('base64')}`
+outputText = outputText.replace('../../shared/modelAvailability', availabilityUrl)
+const { isModelAvailable, enabledProfileModels } = await import(availabilityUrl)
+const { prepareModelSettings, validateOnlineConnection, reconcileModelSelection, selectProfileModel } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 const route = { provider: 'openai-compatible', model: ' deepseek-chat ' }
 const config = {
   chat: route, agent: { provider: 'ollama', model: 'old-local' }, rag: { ...route, model: 'old-online' },
@@ -44,3 +49,23 @@ assert.equal(local.chat.model, 'qwen2.5:3b')
 assert.deepEqual(local.agent, local.chat)
 assert.equal(local.onlineProfiles.length, 0, 'Local save must not create an online profile')
 console.log('Model settings regression checks passed.')
+
+const profileA = { ...saved.onlineProfiles[0], id: 'a', name: 'A', models: ['deepseek-chat', 'shared'], disabledModels: ['deepseek-chat'] }
+const profileB = { ...profileA, id: 'b', name: 'B', apiKey: 'b-key', chatModel: 'shared', agentModel: 'shared', ragModel: 'shared', disabledModels: [] }
+const managed = { ...saved, onlineProfiles: [profileA, profileB], activeOnlineProfileId: 'a' }
+const fallback = reconcileModelSelection(managed, [])
+assert.equal(fallback.activeOnlineProfileId, 'a')
+assert.equal(fallback.chat.model, 'shared')
+assert.deepEqual(enabledProfileModels({ ...profileA, enabled: false }), [])
+const switched = reconcileModelSelection({ ...managed, onlineProfiles: [{ ...profileA, enabled: false }, profileB] }, [])
+assert.equal(switched.activeOnlineProfileId, 'b')
+assert.equal(switched.online.apiKey, 'b-key')
+assert.equal(isModelAvailable(managed, 'openai-compatible', 'deepseek-chat'), false)
+assert.equal(isModelAvailable({ ...managed, activeOnlineProfileId: 'b' }, 'openai-compatible', 'deepseek-chat'), true)
+assert.throws(() => selectProfileModel(managed, profileA, 'deepseek-chat'), /启用/)
+const allOff = reconcileModelSelection({ ...managed, onlineProfiles: managed.onlineProfiles.map(p => ({ ...p, enabled: false })), localEnabled: false }, ['qwen:8b'])
+assert.equal(allOff.chat.model, '')
+assert.equal(isModelAvailable(allOff, allOff.chat.provider, allOff.chat.model), false)
+assert.equal(isModelAvailable(allOff, 'openai-compatible', 'shared'), false, 'Clearing active selection must not re-enable disabled cached API credentials')
+assert.deepEqual(allOff.agent, allOff.chat)
+console.log('Managed model checks passed: per-API toggles, same-API fallback, credentials switch, model isolation and no-model state.')
