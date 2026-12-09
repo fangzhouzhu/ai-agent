@@ -13,7 +13,6 @@ type Props = {
   saved: ModelRouteConfig
   models: string[]
   presets: Record<string, string>
-  providerModels: Record<string, string[]>
   onChange: (config: ModelRouteConfig) => void
   onRefreshModels: (models: string[]) => void
 }
@@ -23,13 +22,13 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
   return <button type="button" className={styles.toggle} role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={onChange}><span /></button>
 }
 
-export default function ModelSettings({ config, saved, models, presets, providerModels, onChange, onRefreshModels }: Props) {
+export default function ModelSettings({ config, saved, models, presets, onChange, onRefreshModels }: Props) {
   const { confirm } = useAppDialog()
   const [expanded, setExpanded] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
   const [showKey, setShowKey] = useState(false)
-  const [manualModel, setManualModel] = useState('')
+  const [editorSearch, setEditorSearch] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -68,7 +67,7 @@ export default function ModelSettings({ config, saved, models, presets, provider
     else { const route = { provider: 'ollama' as const, model }; onChange({ ...config, activeOnlineProfileId: null, chat: route, agent: { ...route }, rag: { ...route } }) }
   }
   const openEditor = (profile?: SavedOnlineProfile) => {
-    request.current++; setError(''); setMessage(''); setShowKey(false); setManualModel(''); setBusy(false)
+    request.current++; setError(''); setMessage(''); setShowKey(false); setEditorSearch(''); setBusy(false)
     setEditor(profile ? { ...profile, models: profileModels(profile), disabledModels: profile.disabledModels ?? [] } : {
       name: '', provider: 'OpenAI', baseUrl: presets.OpenAI ?? '', apiKey: '', models: [], disabledModels: [],
     })
@@ -79,7 +78,7 @@ export default function ModelSettings({ config, saved, models, presets, provider
     if (invalid) { setError(invalid); return }
     const name = editor.name.trim() || editor.provider
     if (config.onlineProfiles.some(p => p.id !== editor.id && p.name === name)) { setError('配置名称已存在，请换一个名称。'); return }
-    const listed = [...new Set([...editor.models, ...manualModel.split(/[,，\n]/).map(m => m.trim()).filter(Boolean)])]
+    const listed = [...new Set(editor.models)]
     const old = config.onlineProfiles.find(p => p.id === editor.id)
     const profile: SavedOnlineProfile = {
       ...old, name, provider: editor.provider, baseUrl: editor.baseUrl.trim().replace(/\/+$/, ''), apiKey: editor.apiKey.trim(),
@@ -100,17 +99,15 @@ export default function ModelSettings({ config, saved, models, presets, provider
   const testEditor = async () => {
     if (!editor) return
     const invalid = validateOnlineConnection(editor)
-    const requestedModels = manualModel.split(/[,，\n]/).map(m => m.trim()).filter(Boolean)
-    const model = requestedModels[0] || editor.models.find(m => !editor.disabledModels.includes(m))
-    if (invalid || !model) { setError(invalid ?? '请先填写一个用于测试的模型 ID。'); return }
+    if (invalid) { setError(invalid); return }
     const version = ++request.current
-    setBusy(true); setError(''); setMessage('正在测试连接并获取模型…')
+    setBusy(true); setError(''); setMessage('正在获取模型列表…')
     try {
-      const result = await window.electronAPI.testOnlineApi(editor, model)
+      const result = await window.electronAPI.testOnlineApi(editor)
       if (version !== request.current) return
       if (!result.ok) { setError(result.message); setMessage(''); return }
-      setEditor(current => current && { ...current, models: [...new Set([...current.models, ...requestedModels, model, ...(result.models ?? [])])] })
-      setManualModel(''); setMessage(`${result.message}${result.models?.length ? ` · 获取 ${result.models.length} 个模型` : ' · 接口未返回模型列表，可手动添加'}`)
+      setEditor(current => current && { ...current, models: [...new Set(result.models ?? [])] })
+      setEditorSearch(''); setMessage(result.message)
     } catch (e) { if (version === request.current) { setError(e instanceof Error ? e.message : '连接测试失败'); setMessage('') } }
     finally { if (version === request.current) setBusy(false) }
   }
@@ -136,7 +133,7 @@ export default function ModelSettings({ config, saved, models, presets, provider
         const isCurrent = config.chat.model === model && (profile ? config.chat.provider === 'openai-compatible' && config.activeOnlineProfileId === profile.id : config.chat.provider === 'ollama')
         const active = !disabled.includes(model)
         return <div className={styles.modelRow} key={model}><span className={styles.modelName}>{model}</span>{isCurrent ? <span className={styles.currentBadge}><AppIcon name="check" size={13} />使用中</span> : <button type="button" className={styles.textBtn} aria-label={`使用模型 ${profile?.name ?? 'Ollama'}：${model}`} disabled={!enabled || !active} onClick={() => chooseModel(profile, model)}>使用此模型</button>}<Toggle label={`${profile?.name ?? 'Ollama'}：${model}`} checked={active} disabled={!enabled} onChange={() => toggleModel(profile, model)} /></div>
-      })}</div> : <p className={styles.empty}>{listed.length ? '没有匹配的模型' : '暂无模型。编辑配置可手动添加模型 ID，并测试连接获取列表。'}</p>}
+      })}</div> : <p className={styles.empty}>{listed.length ? '没有匹配的模型' : '暂无模型，请编辑配置并点击“获取模型”。'}</p>}
     </div>
   }
   return <div className={styles.page} spellCheck={false}>
@@ -155,9 +152,12 @@ export default function ModelSettings({ config, saved, models, presets, provider
     <p className={styles.saveHint}>停用或删除正在使用的项时会切换到其他已启用模型；全部停用后无法发起新请求。所有更改在“保存并应用”后生效。</p>
     {editor && createPortal(<div className={styles.editorOverlay}><section ref={dialogRef} className={styles.editor} role="dialog" aria-modal="true" aria-label={editor.id ? '编辑 API 配置' : '新增 API 配置'}>
       <header className={styles.sectionTitle}><h3>{editor.id ? '编辑 API 配置' : '新增 API 配置'}</h3><button type="button" className={styles.textBtn} aria-label="关闭配置编辑" onClick={() => { request.current++; setEditor(null); setBusy(false); setError(''); setMessage('') }}><AppIcon name="close" size={18} /></button></header>
-      <fieldset className={styles.grid} disabled={busy}><label className={styles.field}><span>配置名称</span><input aria-label="配置名称" autoFocus value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} placeholder="例如：工作 API" /></label><div className={styles.field}><label htmlFor="online-provider">服务商</label><CustomSelect id="online-provider" ariaLabel="服务商" triggerClassName={styles.select} value={editor.provider} options={Object.keys(presets).map(p => ({ value: p, label: p === 'Custom' ? '自定义（OpenAI 兼容）' : p }))} disabled={busy} onChange={provider => { request.current++; setEditor({ ...editor, provider, baseUrl: presets[provider] ?? '', apiKey: '', models: [], disabledModels: [] }); setManualModel(providerModels[provider]?.[0] ?? ''); setMessage(''); setError('') }} /></div><label className={`${styles.field} ${styles.full}`}><span>接口地址</span><input aria-label="接口地址" type="url" value={editor.baseUrl} onChange={e => { request.current++; setEditor({ ...editor, baseUrl: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} placeholder="https://api.example.com/v1" /></label><div className={`${styles.field} ${styles.full}`}><label htmlFor="model-api-key">API Key</label><div className={styles.secretInput}><input id="model-api-key" type={showKey ? 'text' : 'password'} autoComplete="off" value={editor.apiKey} onChange={e => { request.current++; setEditor({ ...editor, apiKey: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} /><button type="button" aria-label={showKey ? '隐藏 API Key' : '显示 API Key'} onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button></div></div><label className={`${styles.field} ${styles.full}`}><span>模型 ID <em>可手动添加，多个用逗号分隔</em></span><input aria-label="模型 ID" value={manualModel} onChange={e => setManualModel(e.target.value)} placeholder="例如：gpt-4.1" /></label></fieldset>
-      <p className={styles.notice}>{editor.models.length ? `已保存 ${editor.models.length} 个模型，测试连接可补充接口返回的模型列表。` : '填写模型 ID 后可测试连接并获取模型列表；接口不提供列表时保留手动添加的模型。'}</p>
-      <div className={styles.editorActions}><button type="button" className={styles.outlineBtn} disabled={busy} onClick={() => void testEditor()}>{busy ? '正在测试…' : '测试连接并获取模型'}</button></div>
+      <fieldset className={styles.grid} disabled={busy}><label className={styles.field}><span>配置名称</span><input aria-label="配置名称" autoFocus value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} placeholder="例如：工作 API" /></label><div className={styles.field}><label htmlFor="online-provider">服务商</label><CustomSelect id="online-provider" ariaLabel="服务商" triggerClassName={styles.select} value={editor.provider} options={Object.keys(presets).map(p => ({ value: p, label: p === 'Custom' ? '自定义（OpenAI 兼容）' : p }))} disabled={busy} onChange={provider => { request.current++; setEditor({ ...editor, provider, baseUrl: presets[provider] ?? '', apiKey: '', models: [], disabledModels: [] }); setEditorSearch(''); setMessage(''); setError('') }} /></div><label className={`${styles.field} ${styles.full}`}><span>接口地址</span><input aria-label="接口地址" type="url" value={editor.baseUrl} onChange={e => { request.current++; setEditor({ ...editor, baseUrl: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} placeholder="https://api.example.com/v1" /></label><div className={`${styles.field} ${styles.full}`}><label htmlFor="model-api-key">API Key</label><div className={styles.secretInput}><input id="model-api-key" type={showKey ? 'text' : 'password'} autoComplete="off" value={editor.apiKey} onChange={e => { request.current++; setEditor({ ...editor, apiKey: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} /><button type="button" aria-label={showKey ? '隐藏 API Key' : '显示 API Key'} onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button></div></div></fieldset>
+      <div className={styles.editorActions}><button type="button" className={styles.outlineBtn} disabled={busy} onClick={() => void testEditor()}>{busy ? '正在获取…' : '获取模型'}</button><span className={styles.notice}>填写接口地址和 API Key 后，即可读取模型列表。</span></div>
+      <section className={styles.editorModels} aria-label="API 模型列表">
+        <div className={styles.modelToolbar}><span>{editor.models.length} 个模型 · {editor.models.filter(model => !editor.disabledModels.includes(model)).length} 个已启用</span><input type="search" aria-label="搜索 API 模型" placeholder="搜索模型…" value={editorSearch} onChange={event => setEditorSearch(event.target.value)} /></div>
+        {editor.models.length ? <div className={styles.editorModelList}>{editor.models.filter(model => model.toLowerCase().includes(editorSearch.toLowerCase())).map(model => <div className={styles.modelRow} key={model}><span className={styles.modelName}>{model}</span><Toggle label={`编辑模型：${model}`} checked={!editor.disabledModels.includes(model)} disabled={busy} onChange={() => setEditor(current => current && { ...current, disabledModels: current.disabledModels.includes(model) ? current.disabledModels.filter(item => item !== model) : [...current.disabledModels, model] })} /></div>)}{!editor.models.some(model => model.toLowerCase().includes(editorSearch.toLowerCase())) && <p className={styles.empty}>没有匹配的模型</p>}</div> : <p className={styles.empty}>暂无模型，点击“获取模型”读取接口支持的模型。</p>}
+      </section>
       {message && <p role="status" className={styles.notice}>{message}</p>}{error && <p role="alert" className={styles.error}>{error}</p>}
       <footer className={styles.editorActions}><button type="button" className={styles.outlineBtn} onClick={() => { request.current++; setEditor(null); setBusy(false); setError(''); setMessage('') }}>取消</button><button type="button" className={styles.primaryBtn} disabled={busy} onClick={saveEditor}>{editor.id ? '保存配置' : '添加配置'}</button></footer>
     </section></div>, document.body)}

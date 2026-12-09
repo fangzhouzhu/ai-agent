@@ -478,15 +478,6 @@ const onlineProviderPresets: Record<string, string> = {
   Custom: '',
 }
 
-const providerModelPresets: Record<string, string[]> = {
-  OpenAI: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'],
-  DeepSeek: ['deepseek-chat', 'deepseek-reasoner'],
-  Moonshot: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k'],
-  SiliconFlow: ['Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3'],
-  '智谱 AI': ['glm-4-flash', 'glm-4-plus', 'glm-4-air', 'glm-4-airx', 'glm-4v-flash', 'glm-4.7-flash'],
-  OpenRouter: ['openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet', 'google/gemini-2.0-flash-001'],
-  Custom: [],
-}
 
 function createEmptySkill(): SkillConfig {
   const now = Date.now()
@@ -2323,7 +2314,6 @@ const App: React.FC = () => {
                 models={models}
                 onRefreshModels={setModels}
                 presets={onlineProviderPresets}
-                providerModels={providerModelPresets}
                 onChange={setDraftModelConfig}
               />
               </fieldset>

@@ -1193,21 +1193,35 @@ export async function testOpenAICompatibleApi(options: {
 
   try {
     const startedAt = Date.now();
+    const signal = AbortSignal.timeout(30_000);
     const response = await fetch(`${baseUrl}/models`, {
       headers,
       method: "GET",
+      signal,
     });
     const latencyMs = Date.now() - startedAt;
 
     if (response.ok) {
-      const data = (await response.json()) as {
-        data?: Array<{ id?: string }>;
-      };
-      const models = (data.data || [])
-        .map((item) => item.id || "")
-        .filter(Boolean)
-        .slice(0, 30);
-      const balanceInfo = await tryFetchBalance(settings, headers);
+      const models: string[] = [];
+      const seenModels = new Set<string>();
+      const cursors = new Set<string>();
+      let page = response;
+      for (let index = 0; ; index++) {
+        const data = await page.json() as { data?: Array<{ id?: unknown }>; has_more?: boolean; last_id?: unknown };
+        if (!data || !Array.isArray(data.data)) throw new Error('接口未返回有效的模型列表。');
+        for (const item of data.data) {
+          const id = typeof item?.id === 'string' ? item.id.trim() : '';
+          if (id && !seenModels.has(id)) { models.push(id); seenModels.add(id); }
+        }
+        if (data.has_more !== true) break;
+        const cursor = typeof data.last_id === 'string' ? data.last_id : data.data.at(-1)?.id;
+        if (typeof cursor !== 'string' || !cursor || cursors.has(cursor) || index >= 99) throw new Error('模型列表分页未能完整读取，请重试或检查接口的分页响应。');
+        cursors.add(cursor);
+        const nextPage = new URL(`${baseUrl}/models`);
+        nextPage.searchParams.set('after', cursor);
+        page = await fetch(nextPage.toString(), { headers, method: 'GET', signal });
+        if (!page.ok) throw new Error(`获取后续模型列表失败（HTTP ${page.status}）：${await extractErrorMessage(page)}`);
+      }
 
       return {
         ok: true,
@@ -1216,8 +1230,7 @@ export async function testOpenAICompatibleApi(options: {
             ? `API 连通正常，已获取 ${models.length} 个模型。`
             : "API 连通正常，但未返回模型列表。",
         models,
-        latencyMs,
-        balanceInfo,
+        latencyMs: Date.now() - startedAt,
         testedAt: Date.now(),
       };
     }
@@ -1226,7 +1239,7 @@ export async function testOpenAICompatibleApi(options: {
     if (!fallbackModel) {
       return {
         ok: false,
-        message: await extractErrorMessage(response),
+        message: `获取模型列表失败（HTTP ${response.status}）：${await extractErrorMessage(response)}`,
         models: [],
         latencyMs,
         testedAt: Date.now(),
