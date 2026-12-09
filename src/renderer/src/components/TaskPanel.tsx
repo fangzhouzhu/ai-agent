@@ -1,3 +1,4 @@
+import AppIcon from './AppIcon'
 import CustomSelect from './CustomSelect'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -15,12 +16,9 @@ function ActionIcon({ kind }: { kind: 'pause' | 'resume' | 'stop' | 'restart' | 
     const paths = { pause: 'M8 5v14M16 5v14', resume: 'm8 5 11 7-11 7V5Z', stop: 'M6 6h12v12H6Z', restart: 'M20 7v5h-5M20 12a8 8 0 1 0-2 5', delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5' };
     return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[kind]} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
-function CheckIcon() {
-    return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
 const stepKinds = { plan: '计划', thinking: '进度', tool_call: '执行', tool_result: '返回', output: '成果', error: '异常' };
 function StepIcon({ type }: { type: keyof typeof stepKinds }) {
-    if (type === 'output') return <CheckIcon />;
+    if (type === 'output') return <AppIcon name="check" size={16} />;
     const paths = { plan: 'M8 6h12M8 12h12M8 18h8M4 6h.01M4 12h.01M4 18h.01', thinking: 'm12 3 2.8 6.2L21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8L12 3Z', tool_call: 'm8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16', tool_result: 'M14 3H5v18h14V8l-5-5ZM14 3v5h5M8 12h8M8 16h6', error: 'M12 8v5m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z' };
     return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[type]} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
@@ -143,7 +141,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             const current = index === phaseIndex && selected.status !== 'completed';
             const stateLabel = selected.status === 'paused' ? '已暂停' : attention.has(selected.status) ? '待处理' : '进行中';
             return <div key={phase.id} className={`${styles.phase} ${done ? styles.phaseDone : ''} ${current ? styles.phaseCurrent : ''}`} aria-current={current ? 'step' : undefined}>
-                <span className={styles.phaseIcon}>{done ? <CheckIcon /> : current ? <span className={styles.currentDot} /> : index + 1}</span>
+                <span className={styles.phaseIcon}>{done ? <AppIcon name="check" size={16} /> : current ? <span className={styles.currentDot} /> : index + 1}</span>
                 <div className={styles.phaseText}><strong>{phase.label}</strong><small>{done ? '已完成' : current ? stateLabel : '待开始'}</small></div>
             </div>;
         })}</div>
@@ -163,7 +161,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             {selected.outputFiles.length > 0 && <section className={styles.section}><h3>交付文件</h3>{selected.outputFiles.map(file => <button key={file} className={styles.file} onClick={() => void action(async () => { const failure = await window.electronAPI.openPath(file); if (failure)
                 throw new Error(failure); })}><span>↗</span><div><strong>{file.split(/[\\/]/).at(-1)}</strong><small>{file}</small></div><span>打开</span></button>)}</section>}
             {selected.result ? <section className={styles.section}><Markdown text={selected.result}/></section> : <div className={styles.empty}><h3>成果会出现在这里</h3><p>完成资料整理与核对后，任务将生成正文及所需文件。</p></div>}
-            {selected.verification && <section className={styles.section}><h3>{selected.verification.passed ? '成果验收通过' : '成果尚未通过验收'}</h3>{selected.verification.checks.map((check, index) => <p key={index}>{check.ok ? '✓' : '·'} {check.message}</p>)}</section>}
+            {selected.verification && <section className={styles.section}><h3>{selected.verification.passed ? '成果验收通过' : '成果尚未通过验收'}</h3>{selected.verification.checks.map((check, index) => <p key={index}>{check.ok ? <AppIcon name="check" size={14} /> : '·'} {check.message}</p>)}</section>}
           </>}
           {tab === 'sources' && <><p className={styles.muted}>这里只收录提取到正文的来源。搜索摘要和检索接口不计为原文证据；发布日期仍需核对。</p>{selected.evidence?.length ? selected.evidence.map(source => <article className={styles.source} key={source.url}><div className={styles.sourceMeta}><span>{source.authority === 'official-candidate' ? '官方来源候选' : '网页来源'}</span><time>抓取于 {time(source.fetchedAt)}</time></div><h3><a href={source.url} target="_blank" rel="noreferrer">{source.title} ↗</a></h3><small>{source.host} · 发布日期未核实</small><p>{source.excerpt.slice(0, 420)}</p></article>) : <div className={styles.empty}><h3>暂无原文资料</h3><p>无需外部研究的任务可以直接交付；研究任务会在此保留抓取的来源。</p></div>}</>}
           {tab === 'activity' && <div className={styles.activity}>{selected.steps.map((step, index) => <details key={step.id} className={`${styles.activityStep} ${step.type === 'error' ? styles.activityError : ''} ${step.type === 'output' ? styles.activitySuccess : ''}`}>

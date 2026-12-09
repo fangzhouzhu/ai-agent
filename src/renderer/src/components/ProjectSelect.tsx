@@ -54,12 +54,12 @@ export default function ProjectSelect({ projects, value, onChange, onCreate, dis
     {open && <div className={styles.menu} role="dialog" aria-label="选择工作项目">
       <label className={styles.search}><AppIcon name="search" size={14} /><input ref={search} aria-label="搜索项目" placeholder="搜索项目" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <div className={styles.list}>
-        {matches.map(project => <button type="button" data-project-option key={project.id} className={`${styles.option} ${project.id === value ? styles.selected : ''}`} aria-pressed={project.id === value} onClick={() => choose(project.id)}><AppIcon name="folder" size={15} /><span>{project.name}</span>{project.id === value && <span className={styles.check}>✓</span>}</button>)}
+        {matches.map(project => <button type="button" data-project-option key={project.id} className={`${styles.option} ${project.id === value ? styles.selected : ''}`} aria-pressed={project.id === value} onClick={() => choose(project.id)}><AppIcon name="folder" size={15} /><span>{project.name}</span>{project.id === value && <span className={styles.check}><AppIcon name="check" size={16} /></span>}</button>)}
         {!matches.length && <p className={styles.empty}>{projects.length ? '未找到匹配的项目' : '暂无项目'}</p>}
       </div>
       <div className={styles.footer}>
         {onCreate && <button type="button" data-project-option className={styles.option} onClick={() => { close(); onCreate() }}><AppIcon name="plus" size={15} /><span>新建项目</span></button>}
-        <button type="button" data-project-option className={styles.option} aria-pressed={!value} onClick={() => choose(null)}><AppIcon name="close" size={15} /><span>不在项目中工作</span>{!value && <span className={styles.check}>✓</span>}</button>
+        <button type="button" data-project-option className={styles.option} aria-pressed={!value} onClick={() => choose(null)}><AppIcon name="close" size={15} /><span>不在项目中工作</span>{!value && <span className={styles.check}><AppIcon name="check" size={16} /></span>}</button>
       </div>
     </div>}
   </div>

@@ -1,9 +1,10 @@
 import React from 'react'
 import brandLogo from '../assets/brand/centibot.svg'
 
-export type IconName = 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search'
+export type IconName = 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search'
 
 const paths: Record<IconName, React.ReactNode> = {
+  check: <path d="m5 12 4.5 4.5L19 7" />,
   pin: <><path d="m16 3 5 5-4 2-3 5-2 1-4-4 1-2 5-3 2-4ZM8 16l-5 5" /></>,
   brand: null,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="m14.5 4.5 3 3M10 15l1-4L18 4a2.1 2.1 0 0 1 3 3l-7 7-4 1Z" /></>,

@@ -5,7 +5,7 @@ import CustomSelect from './CustomSelect'
 import styles from './ApprovalSettings.module.css'
 
 const options: { value: ApprovalMode; label: string }[] = [
-  { value: 'ask', label: '每次询问' },
+  { value: 'ask', label: '手动审批' },
   { value: 'auto', label: '自动审批' },
   { value: 'full', label: '完全访问' },
 ]
@@ -42,11 +42,17 @@ export default function ApprovalSettings() {
         <div className={styles.copy}>
           <h3>{scope === 'regular' ? '常规' : '任务'}</h3>
           <p>{scope === 'regular' ? '在聊天中主动发起的操作。' : '后台执行和按计划运行的任务。'}</p>
-          {settings && <small>{descriptions[settings[scope]]}</small>}
         </div>
         <CustomSelect ariaLabel={`${scope === 'regular' ? '常规' : '任务'}审批模式`} rootClassName={styles.select}
+          menuClassName={styles.menu} optionClassName={styles.option} optionSelectedClassName={styles.selected}
           triggerClassName={settings?.[scope] === 'full' ? styles.full : undefined}
           value={settings?.[scope] ?? 'auto'} options={options} disabled={!settings || saving}
+          renderValue={option => <span className={styles.value}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={14} /><span>{option.label}</span></span>}
+          renderOption={(option, selected) => <>
+            <span className={`${styles.optionIcon} ${option.value === 'full' ? styles.full : ''}`}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={16} /></span>
+            <span className={`${styles.optionCopy} ${option.value === 'full' ? styles.full : ''}`}><span>{option.label}</span><small>{descriptions[option.value as ApprovalMode]}</small></span>
+            <span className={styles.check} aria-hidden="true">{selected && <AppIcon name="check" size={14} />}</span>
+          </>}
           onChange={value => update(scope, value)} />
       </div>)}
     </div>

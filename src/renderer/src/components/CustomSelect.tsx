@@ -20,6 +20,8 @@ interface Props {
   menuClassName?: string
   optionClassName?: string
   optionSelectedClassName?: string
+  renderValue?: (option: CustomSelectOption) => React.ReactNode
+  renderOption?: (option: CustomSelectOption, selected: boolean) => React.ReactNode
 }
 
 const CustomSelect: React.FC<Props> = ({
@@ -35,6 +37,8 @@ const CustomSelect: React.FC<Props> = ({
   menuClassName,
   optionClassName,
   optionSelectedClassName,
+  renderValue,
+  renderOption,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [menuPlacement, setMenuPlacement] = useState<'below' | 'above'>('below')
@@ -170,7 +174,7 @@ const CustomSelect: React.FC<Props> = ({
           }
         }}
       >
-        <span className={styles.label}>{selectedOption?.label ?? ''}</span>
+        {selectedOption && renderValue ? renderValue(selectedOption) : <span className={styles.label}>{selectedOption?.label ?? ''}</span>}
         <svg className={styles.chevron} viewBox="0 0 10 6" fill="none" aria-hidden="true">
           <path d="M1 1L5 5L9 1" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -212,7 +216,7 @@ const CustomSelect: React.FC<Props> = ({
                 }}
                 onClick={() => handleSelect(option.value)}
               >
-                <span className={styles.optionLabel}>{option.label}</span>
+                {renderOption ? renderOption(option, isSelected) : <span className={styles.optionLabel}>{option.label}</span>}
               </button>
             )
           })}

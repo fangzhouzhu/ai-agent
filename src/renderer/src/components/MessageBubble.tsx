@@ -63,12 +63,12 @@ const TASK_STATUS_LABELS: Record<NonNullable<Message['task']>['status'], string>
   cancelled: '已取消',
 }
 
-const TASK_STEP_ICONS: Record<NonNullable<Message['task']>['steps'][number]['type'], string> = {
+const TASK_STEP_ICONS: Record<NonNullable<Message['task']>['steps'][number]['type'], ReactNode> = {
   plan: '📋',
   thinking: '🤔',
   tool_call: '🔧',
   tool_result: '📄',
-  output: '✅',
+  output: <AppIcon name="check" size={16} />,
   error: '❌',
 }
 type AssistantContentParts = {

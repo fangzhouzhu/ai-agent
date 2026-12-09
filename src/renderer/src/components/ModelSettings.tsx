@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import type { ModelRouteConfig, OnlineProviderConfig, RouteModelConfig } from '../modelSettings'
 import styles from './ModelSettings.module.css'
 import CustomSelect from './CustomSelect'
+import AppIcon from './AppIcon'
 
 type Props = {
   config: ModelRouteConfig
@@ -86,7 +87,7 @@ export default function ModelSettings({ config, saved, models, candidates, prese
         <label className={styles.field}><span className={styles.srOnly}>默认模型名称</span><input value={config.chat.model} spellCheck={false} onChange={(e) => onRoute({ provider: config.chat.provider, model: e.target.value })} placeholder={online ? '选择下方模型，或输入服务商的模型 ID' : '选择下方模型，或输入本地模型名称'} /></label>
         {available.length > 0 ? <>
           <div className={styles.listHeader}><span>{online ? '可选模型' : '已安装模型'} · {available.length}</span>{available.length > 6 && <input type="search" aria-label="搜索模型" placeholder="搜索模型…" value={search} onChange={(e) => setSearch(e.target.value)} />}</div>
-          <div className={styles.modelList}>{filtered.map((model) => <button key={model} title={model} aria-pressed={config.chat.model === model} className={config.chat.model === model ? styles.modelActive : ''} onClick={() => onRoute({ provider: config.chat.provider, model })}>{model}{config.chat.model === model && <span> ✓</span>}</button>)}{!filtered.length && <span className={styles.muted}>没有匹配的模型，可在上方直接填写。</span>}</div>
+          <div className={styles.modelList}>{filtered.map((model) => <button key={model} title={model} aria-pressed={config.chat.model === model} className={config.chat.model === model ? styles.modelActive : ''} onClick={() => onRoute({ provider: config.chat.provider, model })}>{model}{config.chat.model === model && <span><AppIcon name="check" size={14} /></span>}</button>)}{!filtered.length && <span className={styles.muted}>没有匹配的模型，可在上方直接填写。</span>}</div>
           {online && <p className={styles.footnote}>列表包含服务商预设和已获取的模型，实际可用性以连接测试为准。</p>}
         </> : <p className={styles.empty}>{online ? '暂无模型列表，可手动填写模型 ID 后测试连接。' : '尚未检测到聊天模型。安装模型后点击“刷新模型”，或手动填写名称。'}</p>}
       </section>
