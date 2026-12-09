@@ -75,3 +75,6 @@
 .providerOption > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .providerBadge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #f6f7f9; flex-shrink: 0; }
 .providerHint { font-size: 11px; line-height: 1.6; color: #87919c; }
+
+.savedKey { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
+.savedKey > span { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: #87919c; }
