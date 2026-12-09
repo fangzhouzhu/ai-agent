@@ -3,7 +3,6 @@ import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
 import AppIcon from './AppIcon'
-import ApprovalModeSelect from './ApprovalModeSelect'
 import ProjectSelect from './ProjectSelect'
 
 type ModelProvider = 'ollama' | 'openai-compatible'
@@ -876,7 +875,6 @@ const InputBar: React.FC<Props> = ({
               >
                 <AppIcon name="plus" size={19} />
               </button>
-              <ApprovalModeSelect disabled={isBusy} />
 
 
             </div>

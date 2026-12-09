@@ -63,7 +63,7 @@ function userGrants(): WorkspaceGrant[] {
     throw new Error('工作区授权数据无法读取，已停止文件访问；请修复授权数据后重试。');
   }
   if (!Array.isArray(grants) || grants.some(grant => !grant || typeof grant.id !== 'string' || typeof grant.root !== 'string' || !path.isAbsolute(grant.root) || path.dirname(grant.root) === grant.root ||
-    typeof grant.allowWrite !== 'boolean' || typeof grant.allowDelete !== 'boolean')) throw new Error('工作区授权数据无效，请在工具权限中重新设置。');
+    typeof grant.allowWrite !== 'boolean' || typeof grant.allowDelete !== 'boolean')) throw new Error('项目访问记录无效，无法执行文件操作。');
   return grants;
 }
 
@@ -107,7 +107,7 @@ export function assertWorkspaceAccess(input: string, access: FileAccess = 'read'
     return path.relative(anchor, realRoot) === '' && containsPath(anchor, lexical) && containsPath(realRoot, target);
   });
   if (!grants.some(grant => access === 'read' || (access === 'write' ? grant.allowWrite : grant.allowDelete))) {
-    throw new Error(`未授权${access === 'read' ? '读取' : access === 'write' ? '写入' : '删除'}路径：${input}。请在设置 → 工具权限中添加工作区并开启相应权限。`);
+    throw new Error(`未授权${access === 'read' ? '读取' : access === 'write' ? '写入' : '删除'}路径：${input}。请先打开文件所在项目。`);
   }
   // Reject links even if they currently point inside the grant. Descendant
   // traversal also calls this check, so a later junction cannot widen access.

@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { TextDecoder } from 'node:util';
 import { addWorkspace, updateWorkspace, listWorkspaces, assertWorkspaceAccess, containsPath } from './workspaces';
 import { atomicWriteJsonSync } from './persistence';
-import { backupFileOperation, prepareFileOperation, validateFileOperation, withFileOperationLock } from './fileOperations';
+import { prepareFileOperation, validateFileOperation, withFileOperationLock } from './fileOperations';
 import { isRestorePending } from '../storage';
 
 export type Project = { id: string; name: string; root: string; createdAt: number };
@@ -43,7 +43,7 @@ export function openProject(folder: string, name?: string): Project {
   const grants = addWorkspace(folder);
   const grant = grants.find(item => !item.builtin && item.root === root);
   if (!grant) throw new Error('不能将应用内部目录作为项目。');
-  updateWorkspace(grant.id, { allowWrite: true, allowDelete: grant.allowDelete });
+  updateWorkspace(grant.id, { allowWrite: true, allowDelete: true });
   const existing = projects.find(item => item.root === root);
   if (existing) return existing;
   const project = { id: projects.some(item => item.id === grant.id) ? randomUUID() : grant.id, name: name?.trim() ?? path.basename(root), root, createdAt: Date.now() };
@@ -72,7 +72,7 @@ export function editProject(id: string, name: string, folder?: string): Project 
   if (folder !== undefined) {
     const grant = addWorkspace(root).find(item => !item.builtin && item.root === root);
     if (!grant) throw new Error('不能将应用内部目录作为项目。');
-    updateWorkspace(grant.id, { allowWrite: true, allowDelete: grant.allowDelete });
+    updateWorkspace(grant.id, { allowWrite: true, allowDelete: true });
   }
   const updated = { ...current, name: name.trim(), root };
   atomicWriteJsonSync(storePath(), JSON.stringify(projects.map(item => item.id === id ? updated : item)));
@@ -118,7 +118,6 @@ export function saveProjectFile(id: string, relative: string, content: string, v
     } else if (version !== null) throw new Error('文件已被删除，请重新加载目录。');
     const plan = prepareFileOperation('write_file', { filePath: target, content })!;
     validateFileOperation(plan);
-    backupFileOperation(plan, 'project_editor');
     const data = Buffer.from(content, 'utf8');
     if (version === null) {
       // Exclusive creation protects existing files when creating a new entry.

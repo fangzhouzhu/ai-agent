@@ -1,3 +1,4 @@
+import CustomSelect from './CustomSelect'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -122,7 +123,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         } }}/>
           <label htmlFor="task-scope">范围与要求 <span>选填</span></label>
           <textarea id="task-scope" value={requirements} maxLength={24000} onChange={event => setRequirements(event.target.value)} placeholder="时间、地区、已有资料、重点问题，或希望避开的内容" rows={3}/>
-          <div className={styles.composeBottom}><label>交付方式<select aria-label="交付方式" value={format} onChange={event => setFormat(event.target.value)}><option value="text">按目标交付</option><option value="PDF">PDF 报告</option><option value="Markdown">Markdown 文档</option><option value="PPTX">PPT 演示文稿</option></select></label><button className={styles.primary} disabled={busy || !goal.trim()} type="submit">{busy ? '正在创建…' : '开始任务 →'}</button></div>
+          <div className={styles.composeBottom}><div><label htmlFor="task-delivery-format">交付方式</label><CustomSelect id="task-delivery-format" ariaLabel="交付方式" rootClassName={styles.formatSelect} value={format} onChange={setFormat} options={[{value:"text",label:"按目标交付"},{value:"PDF",label:"PDF 报告"},{value:"Markdown",label:"Markdown 文档"},{value:"PPTX",label:"PPT 演示文稿"}]} /></div><button className={styles.primary} disabled={busy || !goal.trim()} type="submit">{busy ? '正在创建…' : '开始任务 →'}</button></div>
         </form>
         <div className={styles.examples}>{['整理资料并注明来源', '分析问题与比较方案', '基于现有内容生成报告'].map(example => <button key={example} onClick={() => setGoal(example)}>{example} ↗</button>)}</div>
       </div> : <>

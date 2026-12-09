@@ -5,7 +5,7 @@ import { createTraceId, previewTraceValue, recordTrace } from "./trace";
 import { runWithSignal } from './async';
 import { withToolSignal } from './toolContext';
 import { assertToolAllowed, requiresToolConfirmation } from './toolPermissions';
-import { prepareFileOperation, validateFileOperation, backupFileOperation, withFileOperationLock } from './fileOperations';
+import { prepareFileOperation, validateFileOperation, withFileOperationLock } from './fileOperations';
 import { captureCodeBefore, recordCodeChanges } from './codeChanges';
 import { hasTrustedProjectAccess } from './workspaces';
 import { resolveApprovalRequirement } from './approvalMode';
@@ -94,7 +94,6 @@ export async function executeTool(
     }
 
     options.signal?.throwIfAborted();
-    let revisions: ReturnType<typeof backupFileOperation> = [];
     const rawResult = await runWithSignal(
       signal => {
         const invoke = async () => {
@@ -103,19 +102,18 @@ export async function executeTool(
           if (needsApproval() && !confirmed) throw new Error('工具确认策略已变化，请重新发起操作。');
           if (filePlan) {
             validateFileOperation(filePlan);
-            revisions = backupFileOperation(filePlan, toolName);
           }
           const before = filePlan ? captureCodeBefore(filePlan) : [];
           const output = await withToolSignal(signal, () => tool.invoke(invocationArgs as Record<string, unknown>, { signal }));
           try { recordCodeChanges(before); }
-          catch (error) { return `${String(output)}\n变更预览记录保存失败：${(error as Error).message}。文件操作结果以上述工具返回为准，修改前备份仍可通过文件恢复查看。`; }
+          catch (error) { return `${String(output)}\n变更预览记录保存失败：${(error as Error).message}。文件操作结果以上述工具返回为准。`; }
           return output;
         };
         return filePlan ? withFileOperationLock(invoke) : invoke();
       },
       { signal: options.signal, timeoutMs: options.timeoutMs ?? 45_000, label: `工具 ${toolName}` },
     );
-    const result = String(rawResult) + (revisions.length ? '\n修改前备份已保存，可在设置 → 工具权限 → 文件恢复中还原。' : '');
+    const result = String(rawResult);
     const durationMs = Date.now() - startedAt;
 
     recordTrace({

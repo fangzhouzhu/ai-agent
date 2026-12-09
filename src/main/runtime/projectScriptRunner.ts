@@ -122,7 +122,7 @@ export async function runProjectScript(script: string, options: { signal?: Abort
   let approved = !resolveApprovalRequirement(toolPolicies.run_project_script.risk, !hasTrustedProjectAccess());
   if (!approved) {
     if (!options.confirm) throw new Error('脚本执行需要预览确认，当前入口不支持确认。');
-    approved = await options.confirm({ toolName: 'run_project_script', args: { language: 'javascript', script, cwd: root }, policy: toolPolicies.run_project_script, preview: `项目：${root}\n\n以下 Node.js 脚本将在独立进程执行。${options.readOnly ? '本次为只读分析，不允许修改文件。' : '文件操作仍受当前项目和智能体权限限制；脚本内获准的写入会沿用本次确认并保留备份。'}通用 JavaScript 环境可能访问网络。请只执行你信任的脚本。\n\n${script}` });
+    approved = await options.confirm({ toolName: 'run_project_script', args: { language: 'javascript', script, cwd: root }, policy: toolPolicies.run_project_script, preview: `项目：${root}\n\n以下 Node.js 脚本将在独立进程执行。${options.readOnly ? '本次为只读分析，不允许修改文件。' : '文件操作仍受当前项目和智能体权限限制；脚本内获准的写入会沿用本次确认。'}通用 JavaScript 环境可能访问网络。请只执行你信任的脚本。\n\n${script}` });
   }
   options.signal?.throwIfAborted();
   if (!approved) return { status: 'cancelled', output: '', durationMs: Date.now() - started };

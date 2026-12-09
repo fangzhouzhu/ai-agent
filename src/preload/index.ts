@@ -114,7 +114,6 @@ export type ChatToolApprovalRequestEvent = {
 };
 
 export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; allowDelete: boolean; builtin?: boolean };
-export type FileRevision = { id: string; originalPath: string; createdAt: number; toolName: string; size: number; hash: string };
 export type Project = { id: string; name: string; root: string; createdAt: number };
 export type ProjectEntry = { name: string; path: string; directory: boolean };
 export type ProjectFile = { content: string; version: string };
@@ -468,14 +467,13 @@ const api = {
   },
   approvalMode: {
     get: (): Promise<import('../shared/approvalMode').ApprovalMode> => ipcRenderer.invoke('approval-mode:get'),
-    set: (mode: import('../shared/approvalMode').ApprovalMode): Promise<import('../shared/approvalMode').ApprovalMode> => ipcRenderer.invoke('approval-mode:set', mode),
+    getSettings: (): Promise<import('../shared/approvalMode').ApprovalSettings> => ipcRenderer.invoke('approval-mode:settings'),
+    set: (mode: import('../shared/approvalMode').ApprovalMode, scope: import('../shared/approvalMode').ApprovalScope = 'regular'): Promise<import('../shared/approvalMode').ApprovalMode> => ipcRenderer.invoke('approval-mode:set', mode, scope),
   },
   workspaces: {
     list: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:list'),
     pick: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:pick'),
     update: (id: string, rights: { allowWrite: boolean; allowDelete: boolean } | null): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:update', id, rights),
-    revisions: (): Promise<FileRevision[]> => ipcRenderer.invoke('workspaces:revisions'),
-    restoreFile: (id: string): Promise<boolean> => ipcRenderer.invoke('workspaces:restore-file', id),
   },
   sendMessage: (
     history: ChatMessage[],
@@ -660,15 +658,6 @@ const api = {
   pickSkillFiles: (): Promise<SkillAttachment[]> =>
     ipcRenderer.invoke("skills:pick-files"),
 
-  listToolPolicies: (): Promise<ToolPolicy[]> =>
-    ipcRenderer.invoke("tools:list-policies"),
-  updateToolPolicies: (patches: Record<string, boolean>): Promise<ToolPolicy[]> =>
-    ipcRenderer.invoke('tools:update-policies', patches),
-  updateToolPolicy: (
-    name: string,
-    requiresConfirmation: boolean,
-  ): Promise<boolean> =>
-    ipcRenderer.invoke("tools:update-policy", name, requiresConfirmation),
   diagnostics: {
     listTraces: (): Promise<TraceSummary[]> =>
       ipcRenderer.invoke("diagnostics:list-traces"),

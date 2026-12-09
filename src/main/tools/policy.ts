@@ -1,8 +1,6 @@
 import { app } from "electron";
 import * as fs from "fs";
 import * as path from "path";
-import { atomicWriteJsonSync, readJsonWithBackup } from '../runtime/persistence';
-import { isRestorePending } from '../storage';
 import { assertWorkspaceAccess } from '../runtime/workspaces';
 import { currentProjectRoot } from '../runtime/projectContext';
 
@@ -220,12 +218,6 @@ export const toolPolicies: Record<string, ToolPolicy> = {
   },
 };
 
-const TOOL_POLICY_STORE_DIR = path.join(app.getPath("userData"), "ai-agent");
-const TOOL_POLICY_STORE_PATH = path.join(
-  TOOL_POLICY_STORE_DIR,
-  "tool-policies.json",
-);
-
 const MAX_READ_BYTES = 1_000_000;
 
 function normalizeForCompare(filePath: string): string {
@@ -303,73 +295,3 @@ export function summarizeToolPolicies(): string {
     })
     .join("\n");
 }
-
-export function listToolPolicies(): ToolPolicy[] {
-  return Object.values(toolPolicies).map((policy) => ({ ...policy }));
-}
-
-function persistToolPolicies(policies = toolPolicies): void {
-  if (!fs.existsSync(TOOL_POLICY_STORE_DIR)) {
-    fs.mkdirSync(TOOL_POLICY_STORE_DIR, { recursive: true });
-  }
-
-  const snapshot = Object.fromEntries(
-    Object.values(policies).map((policy) => [
-      policy.name,
-      { requiresConfirmation: policy.requiresConfirmation },
-    ]),
-  );
-
-  atomicWriteJsonSync(
-    TOOL_POLICY_STORE_PATH,
-    JSON.stringify(snapshot, null, 2),
-  );
-}
-
-function hydrateToolPolicies(): void {
-  try {
-    const parsed = readJsonWithBackup<Record<
-      string,
-      { requiresConfirmation?: boolean }
-    >>(TOOL_POLICY_STORE_PATH, {});
-
-    for (const [name, value] of Object.entries(parsed)) {
-      if (
-        !toolPolicies[name] ||
-        typeof value?.requiresConfirmation !== "boolean"
-      ) {
-        continue;
-      }
-
-      toolPolicies[name] = {
-        ...toolPolicies[name],
-        requiresConfirmation: value.requiresConfirmation,
-      };
-    }
-  } catch {
-    // Ignore invalid persisted policy data and fall back to defaults.
-  }
-}
-
-export function updateToolPolicy(
-  name: string,
-  requiresConfirmation: boolean,
-): boolean {
-  if (!toolPolicies[name]) return false;
-  updateToolPolicies({ [name]: requiresConfirmation });
-  return true;
-}
-
-export function updateToolPolicies(patches: Record<string, boolean>): ToolPolicy[] {
-  if (isRestorePending()) throw new Error('备份已恢复，请重启应用后修改权限。');
-  const next = { ...toolPolicies };
-  for (const [name, requiresConfirmation] of Object.entries(patches)) {
-    if (!next[name] || typeof requiresConfirmation !== 'boolean') throw new Error(`无效工具权限：${name}`);
-    next[name] = { ...next[name], requiresConfirmation };
-  }
-  persistToolPolicies(next);
-  Object.assign(toolPolicies, next);
-  return listToolPolicies();
-}
-
-hydrateToolPolicies();

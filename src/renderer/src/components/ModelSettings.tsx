@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import type { ModelRouteConfig, OnlineProviderConfig, RouteModelConfig } from '../modelSettings'
 import styles from './ModelSettings.module.css'
+import CustomSelect from './CustomSelect'
 
 type Props = {
   config: ModelRouteConfig
@@ -43,27 +44,26 @@ export default function ModelSettings({ config, saved, models, candidates, prese
           <div className={styles.sectionTitle}><div><h3>连接</h3><p>在线服务与本地 Ollama，统一管理和切换。</p></div><button type="button" className={styles.textBtn} onClick={() => { resetView(); onCreate() }}>＋ 添加连接</button></div>
           <div className={styles.profileRow}>
             <label htmlFor="saved-model-profile">当前连接</label>
-            <select id="saved-model-profile" value={!online ? 'local' : config.activeOnlineProfileId ? `profile:${config.activeOnlineProfileId}` : 'new'} onChange={(e) => {
+            <CustomSelect rootClassName={styles.profileSelect} triggerClassName={styles.select} id="saved-model-profile" ariaLabel="连接配置" value={!online ? 'local' : config.activeOnlineProfileId ? `profile:${config.activeOnlineProfileId}` : 'new'} onChange={(value) => {
               resetView()
-              if (e.target.value === 'local') {
+              if (value === 'local') {
                 onRoute({ provider: 'ollama', model: saved.chat.provider === 'ollama' ? saved.chat.model : models.find((m) => !/embed/i.test(m)) || '' })
-              } else if (e.target.value === 'new') onCreate()
-              else onSelect(e.target.value.slice('profile:'.length))
-            }}>
-              <option value="local">Ollama · 本地连接</option>
-              {config.onlineProfiles.map((p) => <option key={p.id} value={`profile:${p.id}`}>{p.name} · {p.provider}</option>)}
-              <option value="new">新连接 · 在线服务 / 自定义 API</option>
-            </select>
+              } else if (value === 'new') onCreate()
+              else onSelect(value.slice('profile:'.length))
+            }} options={[
+              { value: 'local', label: 'Ollama · 本地连接' },
+              ...config.onlineProfiles.map(p => ({ value: `profile:${p.id}`, label: `${p.name} · ${p.provider}` })),
+              { value: 'new', label: '新连接 · 在线服务 / 自定义 API' },
+            ]} />
             {online && active && <button type="button" className={styles.deleteBtn} onClick={() => onDelete(active.id)} aria-label={`删除配置 ${active.name}`}>删除</button>}
           </div>
           {online ? <>
           <div className={styles.grid}>
-            <label className={styles.field}><span>服务商</span><select aria-label="服务商" value={config.online.provider} onChange={(e) => {
-              const provider = e.target.value
+            <div className={styles.field}><label htmlFor="online-provider">服务商</label><CustomSelect id="online-provider" ariaLabel="服务商" triggerClassName={styles.select} value={config.online.provider} onChange={(provider) => {
               resetView()
               onConnection({ provider, baseUrl: provider === 'Custom' ? '' : presets[provider], apiKey: '', name: active ? config.online.name : '' })
               onRoute({ provider: 'openai-compatible', model: providerModels[provider]?.[0] || '' })
-            }}>{Object.keys(presets).map((p) => <option key={p} value={p}>{p === 'Custom' ? '自定义（OpenAI 兼容）' : p}</option>)}</select></label>
+            }} options={Object.keys(presets).map(p => ({ value: p, label: p === 'Custom' ? '自定义（OpenAI 兼容）' : p }))} /></div>
             <label className={styles.field}><span>配置名称 <em>选填</em></span><input value={config.online.name} onChange={(e) => onConnection({ name: e.target.value })} placeholder={`默认使用 ${config.online.provider}，可自定义名称`} /></label>
             <label className={`${styles.field} ${styles.full}`}><span>接口地址 <em>Base URL</em></span><input type="url" spellCheck={false} title="填写 API 根地址，无需添加 /chat/completions" value={config.online.baseUrl} onChange={(e) => onConnection({ baseUrl: e.target.value })} placeholder="https://api.example.com/v1" /></label>
             <div className={`${styles.field} ${styles.full}`}><label htmlFor="model-api-key">API Key</label><div className={styles.secretInput}><input id="model-api-key" type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={config.online.apiKey} onChange={(e) => onConnection({ apiKey: e.target.value })} placeholder="粘贴服务商提供的 API Key" /><button aria-label={showKey ? '隐藏 API Key' : '显示 API Key'} aria-pressed={showKey} onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button></div></div>

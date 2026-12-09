@@ -70,6 +70,25 @@ samp {
   font: inherit;
 }
 
+/* Keep dropdowns borderless across native controls and shared UI components. */
+select,
+button[aria-haspopup="listbox"],
+button[aria-haspopup="menu"] {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+select:focus,
+button[aria-haspopup]:focus {
+  outline: none;
+}
+
+select:focus-visible,
+button[aria-haspopup]:focus-visible {
+  outline: 2px solid var(--ui-border-active);
+  outline-offset: 2px;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

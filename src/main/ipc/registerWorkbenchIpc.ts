@@ -5,7 +5,6 @@ import {
   getLogDirectory,
 } from "../runtime/logger";
 import { listTraces, getTrace } from "../runtime/trace";
-import { listToolPolicies, updateToolPolicy, updateToolPolicies } from "../tools/policy";
 import {
   getSkills,
   saveSkills,
@@ -93,15 +92,6 @@ export function registerWorkbenchIpcHandlers(
     await saveSkills(skills);
     return getSkills();
   });
-
-  ipcMain.handle("tools:list-policies", () => listToolPolicies());
-  ipcMain.handle('tools:update-policies', (_event, patches: Record<string, boolean>) => updateToolPolicies(patches));
-
-  ipcMain.handle(
-    "tools:update-policy",
-    (_event, name: string, requiresConfirmation: boolean) =>
-      updateToolPolicy(name, requiresConfirmation),
-  );
 
   ipcMain.handle("diagnostics:list-traces", () => listTraces());
 

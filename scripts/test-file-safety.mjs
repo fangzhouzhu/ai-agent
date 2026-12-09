@@ -135,10 +135,10 @@ test('denial, cancellation, edited confirmation arguments and changed files pres
   await executor.executeTool('write_file', { filePath: target, content: 'after' }, { confirm: async request => { preview = request.preview; return false } })
   assert.match(preview, /修改前：[\s\S]*before[\s\S]*修改后：[\s\S]*after/)
   assert.equal(fs.readFileSync(target, 'utf8'), 'before')
-  assert.equal(files.listFileRevisions().length, 0)
+  assert.equal(fs.existsSync(path.join(workspace, '../ai-agent/file-revisions')), false)
   const controller = new AbortController()
   await assert.rejects(executor.executeTool('write_file', { filePath: target, content: 'after' }, { signal: controller.signal, confirm: async () => { controller.abort(); return true } }))
-  assert.equal(files.listFileRevisions().length, 0)
+  assert.equal(fs.existsSync(path.join(workspace, '../ai-agent/file-revisions')), false)
   await assert.rejects(executor.executeTool('write_file', { filePath: target, content: 'after' }, { confirm: async () => { fs.writeFileSync(target, 'external edit'); return true } }), /确认期间发生变化/)
   assert.equal(fs.readFileSync(target, 'utf8'), 'external edit')
   await executor.executeTool('write_file', { filePath: target, content: 'approved' }, { confirm: async request => {
@@ -149,50 +149,25 @@ test('denial, cancellation, edited confirmation arguments and changed files pres
   assert.equal(fs.existsSync(path.join(outside, 'escape.txt')), false)
 })
 
-test('revocation during approval prevents mutation and recovery requires a current write grant', async () => {
-  const { workspace, executor, authorize, access, files } = environment()
-  let id = authorize()
-  const target = path.join(workspace, 'note.txt')
+test('revocation during approval prevents mutation', async () => {
+  const { workspace, executor, authorize, access } = environment()
+  const id = authorize(), target = path.join(workspace, 'note.txt')
   fs.writeFileSync(target, 'original')
   await assert.rejects(executor.executeTool('write_file', { filePath: target, content: 'new' }, { confirm: async () => { access.updateWorkspace(id, null); return true } }), /未授权/)
   assert.equal(fs.readFileSync(target, 'utf8'), 'original')
-  id = authorize()
-  await executor.executeTool('write_file', { filePath: target, content: 'new' }, approve)
-  const revision = files.listFileRevisions()[0]
-  access.updateWorkspace(id, { allowWrite: false, allowDelete: false })
-  await assert.rejects(files.restoreFileRevision(revision.id), /未授权写入/)
-  assert.equal(fs.readFileSync(target, 'utf8'), 'new')
 })
 
-test('overwrites retain verifiable backups; restore preserves the current version and rejects corrupt backups', async () => {
-  const { dir, workspace, executor, authorize, files } = environment()
+test('overwrites no longer depend on or write to the old backup directory', async () => {
+  const { dir, workspace, executor, authorize } = environment()
   authorize()
+  const revisionRoot = path.join(dir, 'ai-agent', 'file-revisions')
+  fs.writeFileSync(revisionRoot, 'legacy data left untouched')
   const target = path.join(workspace, 'note.txt')
   fs.writeFileSync(target, 'v1')
-  await executor.executeTool('write_file', { filePath: target, content: 'v2' }, approve)
-  const revision = files.listFileRevisions()[0]
-  await files.restoreFileRevision(revision.id)
-  assert.equal(fs.readFileSync(target, 'utf8'), 'v1')
-  const undoRestore = files.listFileRevisions().find(item => item.toolName === 'restore_revision')
-  assert.ok(undoRestore)
-  await files.restoreFileRevision(undoRestore.id)
+  const result = await executor.executeTool('write_file', { filePath: target, content: 'v2' }, approve)
   assert.equal(fs.readFileSync(target, 'utf8'), 'v2')
-  fs.writeFileSync(path.join(dir, 'ai-agent', 'file-revisions', `${revision.id}.data`), 'corrupt')
-  await assert.rejects(files.restoreFileRevision(revision.id), /校验失败/)
-  assert.equal(fs.readFileSync(target, 'utf8'), 'v2')
-})
-
-test('backup failure cannot truncate the original file', async () => {
-  const fakeFs = { ...fs, writeFileSync: (target, ...args) => {
-    if (String(target).endsWith('.data')) throw new Error('backup disk full')
-    return fs.writeFileSync(target, ...args)
-  } }
-  const { workspace, executor, authorize } = environment({ 'node:fs': fakeFs })
-  authorize()
-  const target = path.join(workspace, 'note.txt')
-  fs.writeFileSync(target, 'preserved')
-  await assert.rejects(executor.executeTool('write_file', { filePath: target, content: 'lost' }, approve), /backup disk full/)
-  assert.equal(fs.readFileSync(target, 'utf8'), 'preserved')
+  assert.equal(fs.readFileSync(revisionRoot, 'utf8'), 'legacy data left untouched')
+  assert.doesNotMatch(result.result, /备份|文件恢复/)
 })
 
 test('existing files require approval even with automatic execution enabled', async () => {
@@ -206,16 +181,15 @@ test('existing files require approval even with automatic execution enabled', as
   assert.equal(fs.readFileSync(target, 'utf8'), 'new')
 })
 
-test('deletion preserves a recovery copy and restores a now-missing file', async () => {
-  const { workspace, executor, authorize, files } = environment()
+test('deletion uses the system recycle bin without creating recovery copies', async () => {
+  const { dir, workspace, outside, executor, authorize } = environment()
   authorize()
   const target = path.join(workspace, 'note.txt')
   fs.writeFileSync(target, 'recover me')
   await executor.executeTool('delete_file', { filePath: target }, approve)
   assert.equal(fs.existsSync(target), false)
-  const revision = files.listFileRevisions()[0]
-  await files.restoreFileRevision(revision.id)
-  assert.equal(fs.readFileSync(target, 'utf8'), 'recover me')
+  assert.equal(fs.readFileSync(path.join(outside, 'note.txt'), 'utf8'), 'recover me')
+  assert.equal(fs.existsSync(path.join(dir, 'ai-agent', 'file-revisions')), false)
 })
 
 test('a cancelled file operation waiting on the mutation queue cannot write later', async () => {
@@ -233,7 +207,7 @@ test('a cancelled file operation waiting on the mutation queue cannot write late
   release(); await held
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(fs.existsSync(target), false)
-  assert.equal(files.listFileRevisions().length, 0)
+  assert.equal(fs.existsSync(path.join(workspace, '../ai-agent/file-revisions')), false)
 })
 
 test('directory operations reject overlaps, root moves and existing targets without deleting content', async () => {
@@ -285,7 +259,7 @@ test('oversized decompression fails before publishing a destination', async () =
   assert.equal(fs.existsSync(destination), false)
 })
 
-test('workspace IPC uses native folder selection and restore confirmation, rejecting other frames and pages', async () => {
+test('workspace IPC retains native folder selection, rejects other frames and removes recovery endpoints', async () => {
   let selected = '', response = 0
   const env = environment()
   const electron = { app: { getPath: () => env.dir, getAppPath: () => env.dir, isPackaged: true }, ipcMain: { handle: (name, fn) => { env.handlers[name] = fn } }, dialog: { showOpenDialog: async () => ({ canceled: !selected, filePaths: [selected] }), showMessageBox: async () => ({ response }) } }
@@ -308,13 +282,6 @@ test('workspace IPC uses native folder selection and restore confirmation, rejec
   assert.ok(grants.some(grant => grant.root === env.access.canonicalPath(env.workspace) && !grant.allowWrite))
   const grant = grants.find(item => !item.builtin)
   env.handlers['workspaces:update'](event, grant.id, { allowWrite: true, allowDelete: false })
-  const target = path.join(env.workspace, 'note.txt')
-  fs.writeFileSync(target, 'before')
-  await env.executor.executeTool('write_file', { filePath: target, content: 'after' }, approve)
-  const revision = env.files.listFileRevisions()[0]
-  assert.equal(await env.handlers['workspaces:restore-file'](event, revision.id), false)
-  assert.equal(fs.readFileSync(target, 'utf8'), 'after')
-  response = 1
-  assert.equal(await env.handlers['workspaces:restore-file'](event, revision.id), true)
-  assert.equal(fs.readFileSync(target, 'utf8'), 'before')
+  assert.equal(env.handlers['workspaces:revisions'], undefined)
+  assert.equal(env.handlers['workspaces:restore-file'], undefined)
 })

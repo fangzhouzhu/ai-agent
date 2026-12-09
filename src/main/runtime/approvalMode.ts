@@ -1,27 +1,42 @@
 import { app } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { atomicWriteJsonSync } from './persistence';
-import type { ApprovalMode } from '../../shared/approvalMode';
+import type { ApprovalMode, ApprovalScope, ApprovalSettings } from '../../shared/approvalMode';
 
 const storePath = () => path.join(app.getPath('userData'), 'ai-agent', 'approval-mode.json');
-export function getApprovalMode(): ApprovalMode {
+const scopeContext = new AsyncLocalStorage<ApprovalScope>();
+const validMode = (mode: unknown): mode is ApprovalMode => mode === 'ask' || mode === 'auto' || mode === 'full';
+
+export function getApprovalSettings(): ApprovalSettings {
   try {
-    const mode: unknown = JSON.parse(fs.readFileSync(storePath(), 'utf8')).mode;
-    if (mode === 'ask' || mode === 'auto' || mode === 'full') return mode;
-    throw new Error('批准模式配置无效。');
+    const saved = JSON.parse(fs.readFileSync(storePath(), 'utf8'));
+    if (saved && validMode(saved.regular) && validMode(saved.task)) return { regular: saved.regular, task: saved.task };
+    // Preserve the user's previous approval choice for both execution paths.
+    if (saved && validMode(saved.mode)) return { regular: saved.mode, task: saved.mode };
+    throw new Error('审批模式配置无效。');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'auto';
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { regular: 'auto', task: 'full' };
     throw error;
   }
 }
-export function setApprovalMode(mode: ApprovalMode): ApprovalMode {
-  if (!['ask', 'auto', 'full'].includes(mode)) throw new Error('批准模式无效。');
-  atomicWriteJsonSync(storePath(), JSON.stringify({ mode }));
+
+export function getApprovalMode(scope: ApprovalScope = scopeContext.getStore() ?? 'regular'): ApprovalMode {
+  return getApprovalSettings()[scope];
+}
+
+export function setApprovalMode(mode: ApprovalMode, scope: ApprovalScope = 'regular'): ApprovalMode {
+  if (!validMode(mode) || !['regular', 'task'].includes(scope)) throw new Error('审批模式或使用场景无效。');
+  atomicWriteJsonSync(storePath(), JSON.stringify({ ...getApprovalSettings(), [scope]: mode }));
   return mode;
 }
 
-// This controls approval only. Workspace and tool access checks still apply.
+export function withApprovalScope<T>(scope: ApprovalScope, work: () => Promise<T>): Promise<T> {
+  return scopeContext.run(scope, work);
+}
+
+// Approval choices never bypass project boundaries or argument validation.
 export function resolveApprovalRequirement(risks: readonly string[], otherwise: boolean): boolean {
   const mode = getApprovalMode();
   if (mode === 'full') return false;

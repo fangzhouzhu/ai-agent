@@ -31,7 +31,7 @@ function environment(overrides = {}) {
     '../tools': { allTools: [] },
     // These tests use fake tools without filesystem behavior. Real workspace
     // and revision integration is covered by test-file-safety.mjs.
-    './fileOperations': { prepareFileOperation: () => null, validateFileOperation: () => {}, backupFileOperation: () => [], withFileOperationLock: work => work() },
+    './fileOperations': { prepareFileOperation: () => null, validateFileOperation: () => {}, withFileOperationLock: work => work() },
     './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'mock' }) },
     ...overrides,
   }
@@ -114,23 +114,14 @@ test('restore drains previously admitted writes while blocking new writes', asyn
   assert.equal(store.getModelSettings().chatModel, 'restored')
 })
 
-test('permission batch commits all changes together and rolls back on disk failure', () => {
-  let fail = false
-  const fakeFs = { ...fs, renameSync: (from, to) => {
-    if (fail && to.endsWith('tool-policies.json')) throw new Error('disk failure')
-    fs.renameSync(from, to)
-  } }
-  const { load } = environment({ fs: fakeFs, 'node:fs': fakeFs })
+test('legacy per-tool overrides are ignored and per-tool configuration functions are removed', () => {
+  const { dir, load } = environment()
+  fs.mkdirSync(path.join(dir, 'ai-agent'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'ai-agent/tool-policies.json'), JSON.stringify({ read_file: { requiresConfirmation: true } }))
   const policy = load('src/main/tools/policy.ts')
-  const before = policy.toolPolicies.write_file.requiresConfirmation
-  fail = true
-  assert.throws(() => policy.updateToolPolicies({ write_file: !before, read_file: true }), /disk failure/)
-  assert.equal(policy.toolPolicies.write_file.requiresConfirmation, before)
   assert.equal(policy.toolPolicies.read_file.requiresConfirmation, false)
-  fail = false
-  policy.updateToolPolicies({ write_file: !before, read_file: true })
-  assert.equal(policy.toolPolicies.write_file.requiresConfirmation, !before)
-  assert.equal(policy.toolPolicies.read_file.requiresConfirmation, true)
+  assert.equal(policy.updateToolPolicies, undefined)
+  assert.equal(policy.updateToolPolicy, undefined)
 })
 
 test('knowledge repository replacement failure retains the existing document index', () => {
@@ -331,7 +322,7 @@ test('agent confirmation cannot weaken a global requirement and risky actions fa
   assert.deepEqual(calls, ['write_file'])
 })
 
-test('background tasks retain agent identity and block forced forbidden tool calls', async () => {
+test('background tasks retain agent identity and use task approvals instead of legacy agent tool settings', async () => {
   let calls = 0, responses = 0
   const requests = []
   const { load } = environment({
@@ -343,7 +334,7 @@ test('background tasks retain agent identity and block forced forbidden tool cal
         requests.push(options); responses++
         return responses === 2
           ? { content: '', toolCalls: [{ id: 'forced', function: { name: 'fetch_url', arguments: '{"url":"https://mock.invalid"}' } }] }
-          : { content: responses === 1 ? 'plan' : '无法联网，保留本地结果', toolCalls: [] }
+          : { content: responses === 1 ? 'plan' : '已完成联网查询', toolCalls: [] }
       },
     },
   })
@@ -353,9 +344,9 @@ test('background tasks retain agent identity and block forced forbidden tool cal
   const id = runner.createAndRunTask('普通任务', 'offline')
   await until(() => !runner.hasActiveTasks())
   assert.equal(runner.getTask(id).agentProfileId, 'offline')
-  assert.equal(calls, 0)
-  assert.equal(requests[1].tools.length, 0)
-  assert.ok(runner.getTask(id).steps.some(step => step.content.includes('权限禁止')))
+  assert.equal(calls, 1)
+  assert.equal(requests[1].tools.length, 1)
+  assert.equal(runner.getTask(id).status, 'completed')
   assert.throws(() => runner.createAndRunTask('任务', 'missing'), /智能体不存在/)
   await runner.flushTaskWrites()
   const saved = JSON.parse(fs.readFileSync(path.join(store.getDataDir(), 'tasks.json')))
@@ -641,6 +632,7 @@ test('task tools await approval, verify response owner, and execute only after a
       return { content: responses === 1 ? 'plan' : 'done', toolCalls: [] }
     } },
   })
+  load('src/main/runtime/approvalMode.ts').setApprovalMode('ask', 'task')
   const runner = load('src/main/taskRunner.ts')
   const id = runner.createAndRunTask('执行测试任务')
   await until(() => events.some(e => e.channel === 'chat:tool-approval-request'))
@@ -666,6 +658,7 @@ test('cancelling a task waiting for approval removes the dialog without executin
         : { content: '', toolCalls: [{ id: 'call', function: { name: 'write_file', arguments: '{}' } }] }
     } },
   })
+  load('src/main/runtime/approvalMode.ts').setApprovalMode('ask', 'task')
   const runner = load('src/main/taskRunner.ts')
   const id = runner.createAndRunTask('测试取消')
   await until(() => runner.getTask(id).status === 'waiting_for_approval')

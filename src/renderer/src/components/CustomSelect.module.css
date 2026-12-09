@@ -6,6 +6,12 @@
 }
 
 .trigger {
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-card-soft);
+  color: inherit;
+  padding: 8px 10px;
+  cursor: pointer;
   width: 100%;
   display: inline-flex;
   align-items: center;
@@ -46,7 +52,9 @@
   z-index: 2600;
   padding: 6px;
   border-radius: var(--ui-radius-lg);
-  border: 1px solid var(--ui-border-strong);
+  border: 0;
+  max-height: min(360px, 60vh);
+  overflow-y: auto;
   background: var(--ui-surface-card);
   box-shadow: var(--ui-shadow-lg);
   backdrop-filter: blur(14px);
@@ -71,6 +79,7 @@
 }
 
 .option:hover,
+.option:focus-visible,
 .optionSelected {
   background: var(--ui-surface-accent);
 }

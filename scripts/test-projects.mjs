@@ -29,6 +29,7 @@ test('opening, renaming and removing projects persist without deleting source or
   assert.equal(projects.openProject(folder).id, project.id)
   assert.equal(projects.listProjects().length, 1)
   assert.equal(access.listWorkspaces().find(item => item.id === project.id).allowWrite, true)
+  assert.equal(access.listWorkspaces().find(item => item.id === project.id).allowDelete, true)
   const storage = load('src/main/storage.ts')
   const meta = { id: 'test-project-chat', title: '代码对话', agentProfileId: null, projectId: project.id, createdAt: 1, updatedAt: 1 }
   await storage.saveConversation(meta, [])
@@ -96,16 +97,13 @@ test('source selection defers project creation and creation requires the same wi
   assert.throws(() => handlers.get('projects:create')(event, source.token, 'name'), /先选择/)
 })
 
-test('editor saves keep backups and refuse stale versions, deleted files and accidental overwrite', async () => {
+test('editor saves refuse stale versions, deleted files and accidental overwrite', async () => {
   const { folder, projects, load } = environment()
   const project = projects.openProject(folder)
   const created = await projects.saveProjectFile(project.id, 'main.ts', 'const a = 1\r\n', null)
   const saved = await projects.saveProjectFile(project.id, 'main.ts', 'const a = 2\r\n', created.version)
   assert.equal(saved.content, 'const a = 2\r\n')
   assert.equal(projects.readProjectFile(project.id, 'main.ts').content, saved.content)
-  const revisions = load('src/main/runtime/fileOperations.ts').listFileRevisions()
-  assert.equal(revisions.length, 1)
-  assert.equal(revisions[0].toolName, 'project_editor')
   await assert.rejects(projects.saveProjectFile(project.id, 'main.ts', 'overwrite', null), /已被/)
   fs.writeFileSync(path.join(folder, 'main.ts'), 'AI changed this')
   await assert.rejects(projects.saveProjectFile(project.id, 'main.ts', 'stale', saved.version), /已被/)

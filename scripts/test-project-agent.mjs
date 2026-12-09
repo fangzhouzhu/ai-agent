@@ -47,7 +47,7 @@ test('project conversations generate plain text scripts without function calling
   assert.equal(JSON.parse(env.events.find(item => item[0] === 'result')[2]).status, 'completed')
 })
 
-test('script runner preserves code validation, backups, file changes and project boundaries', async () => {
+test('script runner preserves code validation, file changes and project boundaries', async () => {
   const env = environment()
   const before = fs.readFileSync(path.join(env.project, 'input.tsx'), 'utf8')
   const invalid = await env.execute(`const fs=require('fs'); fs.writeFileSync('input.tsx',fs.readFileSync('input.tsx','utf8').replace('import React', 'import React width="400px"'));`)
@@ -61,7 +61,7 @@ test('script runner preserves code validation, backups, file changes and project
     assert.equal(result.status, 'completed')
     assert.equal(env.context.currentProjectChanges().size, 1)
   })
-  assert.ok(env.load('src/main/runtime/fileOperations.ts').listFileRevisions().length > 0)
+  assert.equal(fs.existsSync(path.join(env.project, '../data/ai-agent/file-revisions')), false)
 })
 
 test('trusted projects execute repeated scripts without a confirmation callback', async () => {

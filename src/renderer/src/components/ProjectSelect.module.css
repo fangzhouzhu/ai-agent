@@ -4,7 +4,7 @@
 .trigger svg, .option svg { flex-shrink: 0; }
 .trigger:hover:not(:disabled) { background: #eaecec; color: #242b30; }
 .trigger:disabled { opacity: .5; cursor: default; }
-.menu { position: absolute; bottom: calc(100% + 7px); left: 0; z-index: 12; width: 260px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 5px; background: #fff; color: #30373c; border: 1px solid #e5e7e8; border-radius: 16px; box-shadow: 0 6px 24px #18232b12; }
+.menu { position: absolute; bottom: calc(100% + 7px); left: 0; z-index: 12; width: 260px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 5px; background: #fff; color: #30373c; border: 0; border-radius: 16px; box-shadow: 0 6px 24px #18232b12; }
 .search { display: flex; align-items: center; gap: 7px; margin: 0 7px 4px; padding: 7px 0 9px; border-bottom: 1px solid #eceeef; color: #8c9296; }
 .search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; }
 .list { max-height: min(240px, 32vh); overflow-y: auto; }

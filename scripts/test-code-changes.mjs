@@ -25,13 +25,13 @@ function environment() {
   return { project, data, load, grant, access, context, changes, executor, run, edit }
 }
 
-test('trusted project file edits skip approval and keep backups; revoking write access takes effect', async () => {
+test('trusted project file edits skip approval and keep change tracking; revoking write access takes effect', async () => {
   const env = environment(), file = path.join(env.project, 'trusted.ts')
   fs.writeFileSync(file, 'export const value = 1;\n')
   await env.run(async () => {
     await env.executor.executeTool('replace_in_file', { filePath: 'trusted.ts', searchText: '= 1', replaceText: '= 2' })
     assert.equal(env.context.currentProjectChanges().size, 1)
-    assert.ok(env.load('src/main/runtime/fileOperations.ts').listFileRevisions().length > 0)
+    assert.equal(fs.existsSync(path.join(env.data, 'ai-agent', 'file-revisions')), false)
     env.access.updateWorkspace(env.grant.id, { allowWrite: false, allowDelete: false })
     await assert.rejects(env.executor.executeTool('write_file', { filePath: 'trusted.ts', content: 'export const value = 3;' }), /未授权写入/)
   })
@@ -147,6 +147,7 @@ test('multi-file undo validates all targets first and new-file undo requires del
     await env.executor.executeTool('write_file', { filePath: 'created.ts', content: 'export const created = true;\n' }, { confirm: async () => true })
     id = [...env.context.currentProjectChanges().values()][0].id
   })
+  env.access.updateWorkspace(env.grant.id, { allowWrite: true, allowDelete: false })
   await assert.rejects(env.changes.undoCodeChanges([id]), /未授权删除/)
   env.access.updateWorkspace(env.grant.id, { allowWrite: true, allowDelete: true })
   await env.changes.undoCodeChanges([id])

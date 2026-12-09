@@ -9,6 +9,6 @@
 .toolbar { display: flex; align-items: center; gap: 5px; padding: 6px 8px; background: #f6f8fa; }
 .toolbar button { padding: 4px 9px; border: 0; border-radius: 5px; color: #000; background: transparent; font: inherit; cursor: pointer; }
 .toolbar button[aria-pressed='true'] { background: #e1ecf5; }
-.toolbar select { max-width: 160px; margin-right: auto; border: 1px solid #dde5ec; border-radius: 5px; background: #fff; color: #000; font: inherit; padding: 3px; }
+.scriptSelect { max-width: 160px; margin-right: auto; }
 .preview { margin: 0; padding: 10px 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: 'Cascadia Code', Consolas, var(--ui-font-family); font-size: 14px; line-height: 1.7; }
 .preview[data-failed='true'] { color: #a32f35; }

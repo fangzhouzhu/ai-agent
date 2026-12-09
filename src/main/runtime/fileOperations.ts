@@ -1,16 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
-import { app } from 'electron';
+import { createHash } from 'node:crypto';
 import { assertWorkspaceAccess, assertNotWorkspaceRoot, containsPath, type FileAccess } from './workspaces';
 import { isRestorePending } from '../storage';
-import { atomicWriteJsonSync } from './persistence';
 import { isCodeFile, validateCodeEdit } from './codeValidation';
 
 type Access = { path: string; access: FileAccess; tree?: boolean; search?: boolean };
 export type FileOperationPlan = { args: Record<string, unknown>; accesses: Access[]; states: string[]; preview: string; mutates: boolean };
-export type FileRevision = { id: string; originalPath: string; createdAt: number; toolName: string; size: number; hash: string };
-const backupRoot = () => path.join(app.getPath('userData'), 'ai-agent', 'file-revisions');
 const MAX_BYTES = 50 * 1024 * 1024;
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -86,7 +82,7 @@ export function prepareFileOperation(name: string, input: unknown, options?: { r
   if (name === 'move_directory') assertNotWorkspaceRoot(accesses[0].path);
   const budget = { count: 0, bytes: 0 };
   const states = accesses.map(item => pathState(item, budget));
-  let preview = accesses.map(item => `${item.access === 'read' ? '读取' : item.access === 'delete' ? '删除（移入回收站）' : fs.existsSync(item.path) ? '修改（执行前备份文件）' : '创建'}：${item.path}`).join('\n');
+  let preview = accesses.map(item => `${item.access === 'read' ? '读取' : item.access === 'delete' ? '删除（移入回收站）' : fs.existsSync(item.path) ? '修改' : '创建'}：${item.path}`).join('\n');
   if (['write_file', 'append_file', 'write_json', 'replace_in_file', 'replace_regex_in_file', 'insert_into_file'].includes(name)) {
     const target = accesses[0].path;
     if (!fs.existsSync(target) || (fs.statSync(target).isFile() && fs.statSync(target).size <= 1_000_000)) {
@@ -115,7 +111,7 @@ export function prepareFileOperation(name: string, input: unknown, options?: { r
       const excerpt = (value: string) => value.length > 1600 ? value.slice(0, 1600) + '\n…（预览已截断）' : value || '（空内容）';
       preview += `\n\n修改前：\n${excerpt(before)}\n\n修改后：\n${excerpt(after)}`;
     } else if (isCodeFile(target)) throw new Error('代码文件超过 1 MiB，请缩小编辑范围。');
-    else preview += '\n文件较大，不展示完整内容；执行前会保留原文件备份。';
+    else preview += '\n文件较大，不展示完整内容。';
   }
   return { args, accesses, states, preview, mutates: accesses.some(item => item.access !== 'read') };
 }
@@ -126,51 +122,4 @@ export function validateFileOperation(plan: FileOperationPlan): void {
   for (let i = 0; i < plan.accesses.length; i++) {
     if (pathState(plan.accesses[i], budget) !== plan.states[i]) throw new Error('文件或目录在确认期间发生变化，已停止执行，请重新发起操作。');
   }
-}
-
-function backupFile(target: string, toolName: string): FileRevision | null {
-  if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return null;
-  if (fs.statSync(target).size > MAX_BYTES) throw new Error('文件超过 50 MiB，无法安全备份。');
-  const data = fs.readFileSync(target);
-  const root = backupRoot();
-  fs.mkdirSync(root, { recursive: true });
-  const files = fs.readdirSync(root);
-  if (files.length > 2000 || files.filter(name => name.endsWith('.data')).reduce((total, name) => total + fs.statSync(path.join(root, name)).size, data.length) > 512 * 1024 * 1024) throw new Error('文件恢复备份已达到 512 MiB 或数量上限，请先通过应用数据目录归档备份。');
-  const revision: FileRevision = { id: randomUUID(), originalPath: target, createdAt: Date.now(), toolName, size: data.length, hash: createHash('sha256').update(data).digest('hex') };
-  fs.writeFileSync(path.join(root, `${revision.id}.data`), data, { flag: 'wx' });
-  atomicWriteJsonSync(path.join(root, `${revision.id}.json`), JSON.stringify(revision));
-  return revision;
-}
-
-export function backupFileOperation(plan: FileOperationPlan, toolName: string): FileRevision[] {
-  return plan.accesses.filter(item => item.access !== 'read').map(item => backupFile(item.path, toolName)).filter((item): item is FileRevision => item !== null);
-}
-
-export function listFileRevisions(): FileRevision[] {
-  if (!fs.existsSync(backupRoot())) return [];
-  return fs.readdirSync(backupRoot()).filter(name => /^[a-f0-9-]{36}\.json$/.test(name)).map(name => {
-    const revision = JSON.parse(fs.readFileSync(path.join(backupRoot(), name), 'utf8')) as FileRevision;
-    if (`${revision.id}.json` !== name || typeof revision.originalPath !== 'string' || !path.isAbsolute(revision.originalPath)) throw new Error('恢复记录无效。');
-    return revision;
-  }).sort((a, b) => b.createdAt - a.createdAt).slice(0, 100);
-}
-
-export function restoreFileRevision(id: string): Promise<void> {
-  return withFileOperationLock(async () => {
-    if (isRestorePending()) throw new Error('备份已恢复，请重启后恢复文件。');
-    const revision = listFileRevisions().find(item => item.id === id);
-    if (!revision) throw new Error('恢复记录不存在。');
-    const target = assertWorkspaceAccess(revision.originalPath, 'write');
-    if (fs.existsSync(target) && !fs.statSync(target).isFile()) throw new Error('目标已变为目录，拒绝覆盖。');
-    const data = fs.readFileSync(path.join(backupRoot(), `${revision.id}.data`));
-    if (createHash('sha256').update(data).digest('hex') !== revision.hash) throw new Error('恢复备份校验失败，原文件未修改。');
-    backupFile(target, 'restore_revision');
-    const temporary = path.join(path.dirname(target), `.centibot-restore-${randomUUID()}.tmp`);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    try {
-      fs.writeFileSync(temporary, data, { flag: 'wx' });
-      assertWorkspaceAccess(target, 'write');
-      fs.renameSync(temporary, target);
-    } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
-  });
 }

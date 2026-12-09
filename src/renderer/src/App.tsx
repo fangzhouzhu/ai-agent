@@ -1,3 +1,4 @@
+import ApprovalSettings from './components/ApprovalSettings'
 import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities'
 ﻿import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Sidebar from './components/Sidebar'
@@ -15,7 +16,6 @@ import TaskPanel from './components/TaskPanel'
 import WechatBotPanel from './components/WechatBotPanel'
 import CustomSelect from './components/CustomSelect'
 import ModelSettings from './components/ModelSettings'
-import WorkspacePermissions from './components/WorkspacePermissions'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
 import { trackConversationSave } from './conversationPersistence'
 import { prepareModelSettings, validateOnlineConnection } from './modelSettings'
@@ -36,7 +36,7 @@ import { v4 as uuidv4 } from 'uuid'
 import styles from './App.module.css'
 
 const TITLE_BAR_BACKGROUND = '#f7f7f8'
-const SETTINGS_GROUP_IDS: Record<string, string[]> = { models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: ['tools'], diagnostics: ['traces', 'logs'] }
+const SETTINGS_GROUP_IDS: Record<string, string[]> = { models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: [], diagnostics: ['traces', 'logs'] }
 
 const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ collapsed, onToggle }) => (
   <>
@@ -234,22 +234,6 @@ type BotBindState = {
   userId?: string
   nickname?: string
   updatedAt?: number
-}
-
-type ToolPolicy = {
-  name: string
-  displayName: string
-  risk: Array<'read' | 'write' | 'delete' | 'network' | 'system'>
-  requiresConfirmation: boolean
-  description: string
-}
-
-const riskLabelZh: Record<string, string> = {
-  read: '读取',
-  write: '写入',
-  delete: '删除',
-  network: '网络',
-  system: '系统',
 }
 
 type TraceSummary = {
@@ -566,9 +550,6 @@ const App: React.FC = () => {
   const [skillEditorDraft, setSkillEditorDraft] = useState<SkillConfig | null>(null)
   const [skillEditorMode, setSkillEditorMode] = useState<'new' | 'edit' | null>(null)
   const [skillEditorSessionId, setSkillEditorSessionId] = useState(() => uuidv4())
-  const [toolPolicies, setToolPolicies] = useState<ToolPolicy[]>([])
-  const [draftToolPolicies, setDraftToolPolicies] = useState<Record<string, boolean>>({})
-  const [isSavingToolPolicies, setIsSavingToolPolicies] = useState(false)
   const [traceSummaries, setTraceSummaries] = useState<TraceSummary[]>([])
   const [activeTraceId, setActiveTraceId] = useState<string | null>(null)
   const [activeTraceEvents, setActiveTraceEvents] = useState<TraceEvent[]>([])
@@ -667,9 +648,6 @@ const App: React.FC = () => {
         const next = normalizeWechatBotConfig(saved)
         setWechatBotConfig(next); setDraftWechatBotConfig(next)
         setBotBindState({ ...next, status: next.status ?? 'idle', message: next.nickname ? `已绑定微信 ClawBot：${next.nickname}` : '' })
-      } },
-      { id: 'tools', group: 'tools', label: '工具权限', load: () => window.electronAPI.listToolPolicies(), apply: (policies: ToolPolicy[]) => {
-        setToolPolicies(policies); setDraftToolPolicies(Object.fromEntries(policies.map(p => [p.name, p.requiresConfirmation])))
       } },
       { id: 'traces', group: 'diagnostics', label: '运行记录', load: () => window.electronAPI.diagnostics.listTraces(), apply: (traces: TraceSummary[]) => {
         setTraceSummaries(traces)
@@ -1389,24 +1367,6 @@ const App: React.FC = () => {
       }
     },
     [modelConfig]
-  )
-
-  const handleSaveToolPolicies = useCallback(async () => {
-    setIsSavingToolPolicies(true)
-    try {
-      setModelSaveError('')
-      const updated = await window.electronAPI.updateToolPolicies(draftToolPolicies)
-      setToolPolicies(updated)
-      setDraftToolPolicies(Object.fromEntries(updated.map((p) => [p.name, p.requiresConfirmation])))
-    } catch (error) {
-      setModelSaveError(`权限保存失败：${error instanceof Error ? error.message : '请重试'}`)
-    } finally {
-      setIsSavingToolPolicies(false)
-    }
-  }, [draftToolPolicies])
-
-  const isToolPolicyDirty = toolPolicies.some(
-    (policy) => (draftToolPolicies[policy.name] ?? policy.requiresConfirmation) !== policy.requiresConfirmation
   )
 
   const handleSaveModelConfig = useCallback(async () => {
@@ -2383,7 +2343,7 @@ const App: React.FC = () => {
       {capability.status === 'unavailable' && <div role="alert" className={styles.capabilityNotice}>
         <span>{capability.message}</span>
         <button onClick={() => void ensureCapability(capability.kind, activeProjectId ?? undefined)}>重新检查</button>
-        {capability.action && <button onClick={() => void handleOpenModelConfig(capability.action === 'tools' ? 'tools' : 'models')}>打开{capability.action === 'tools' ? '工具权限' : '模型设置'}</button>}
+        {capability.action && <button onClick={() => void handleOpenModelConfig(capability.action === 'tools' ? 'tools' : 'models')}>打开{capability.action === 'tools' ? '权限审批' : '模型设置'}</button>}
       </div>}
       <InputBar
         draft={composerDraft}
@@ -2515,7 +2475,7 @@ const App: React.FC = () => {
                 {([
                   { id: 'models', icon: 'sliders' as const, label: '模型设置' },
                   { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
-                  { id: 'tools', icon: 'shield' as const, label: '工具权限' },
+                  { id: 'tools', icon: 'shield' as const, label: '权限审批' },
                   { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
                 ]).filter(item => item.label.toLowerCase().includes(settingsSearch.trim().toLowerCase())).map(item => (
                   <button
@@ -2858,62 +2818,7 @@ const App: React.FC = () => {
                 </div>
               </>
             )}
-            {settingsTab === 'tools' && (
-              <>
-              <WorkspacePermissions />
-              <div className={styles.modalSection}>
-                <div className={styles.modalLabel}>工具权限</div>
-                <div className={styles.fieldHint}>“自动执行”仍受 Agent 权限、工作区授权和现有文件变更确认约束。</div>
-                <div className={styles.policyGrid}>
-                  {toolPolicies.map((policy) => (
-                    <div
-                      key={policy.name}
-                      className={`${styles.policyCard} ${
-                        (draftToolPolicies[policy.name] ?? policy.requiresConfirmation) !== policy.requiresConfirmation
-                          ? styles.policyCardDirty
-                          : ''
-                      }`}
-                    >
-                      <div className={styles.policyHeader}>
-                        <div>
-                          <div className={styles.policyName}>{policy.displayName || policy.name}</div>
-                          <div className={styles.policyDesc}>{policy.description}</div>
-                        </div>
-                        <button
-                          type="button"
-                          className={styles.policySwitchWrap}
-                          onClick={() => setDraftToolPolicies((prev) => ({ ...prev, [policy.name]: !(prev[policy.name] ?? policy.requiresConfirmation) }))}
-                          title="点击切换确认状态"
-                          aria-pressed={draftToolPolicies[policy.name] ?? policy.requiresConfirmation}
-                        >
-                          <span className={styles.policySwitchText}>
-                            {(draftToolPolicies[policy.name] ?? policy.requiresConfirmation) ? '需确认' : '自动执行'}
-                          </span>
-                          <span
-                            className={`${styles.policySwitch} ${
-                              (draftToolPolicies[policy.name] ?? policy.requiresConfirmation)
-                                ? styles.policySwitchOn
-                                : styles.policySwitchOff
-                            }`}
-                          >
-                            <span className={styles.policySwitchThumb} />
-                          </span>
-                        </button>
-                      </div>
-                      <div className={styles.policyRiskRow}>
-                        {policy.risk.map((risk) => (
-                          <span key={risk} className={styles.policyRisk}>{riskLabelZh[risk] ?? risk}</span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  {toolPolicies.length === 0 && (
-                    <div className={styles.emptyHint}>暂无工具策略数据。</div>
-                  )}
-                </div>
-              </div>
-              </>
-            )}
+            {settingsTab === 'tools' && <ApprovalSettings />}
 
             {settingsTab === 'diagnostics' && (
               <div className={styles.modalSection}>
@@ -3091,21 +2996,11 @@ const App: React.FC = () => {
                 <div className={styles.modalActions}>
                   <span className={`${styles.settingsSaveStatus} ${modelSaveError ? styles.statusError : ''}`} role={modelSaveError ? 'alert' : 'status'}>{modelSaveError || (settingsTab === 'models' ? '配置仅保存在本机' : '')}</span>
                   <button className={styles.secondaryBtn} disabled={isSavingModelConfig} onClick={() => void handleCloseSettings()}>
-                    取消
+                    {settingsTab === 'tools' ? '返回' : '取消'}
                   </button>
-                  {settingsTab === 'tools' ? (
-                    <button
-                      className={styles.primaryBtn}
-                      disabled={!isToolPolicyDirty || isSavingToolPolicies || currentSettingsLoading || currentSettingsErrors.length > 0}
-                      onClick={() => void handleSaveToolPolicies()}
-                    >
-                      {isSavingToolPolicies ? '保存中...' : isToolPolicyDirty ? '保存设置' : '已保存'}
-                    </button>
-                  ) : (
-                    <button className={styles.primaryBtn} disabled={isSavingModelConfig || apiTestState.status === 'testing' || (settingsTab === 'models' && (settingsLoading.config || Boolean(settingsLoadErrors.config))) || (settingsTab === 'wechat' && (settingsLoading.wechat || Boolean(settingsLoadErrors.wechat)))} onClick={() => void handleSaveModelConfig()}>
-                      {isSavingModelConfig ? '保存中…' : settingsTab === 'models' ? '保存并应用' : settingsTab === 'diagnostics' ? '完成' : '保存设置'}
-                    </button>
-                  )}
+                  <button className={styles.primaryBtn} disabled={isSavingModelConfig || apiTestState.status === 'testing' || (settingsTab === 'models' && (settingsLoading.config || Boolean(settingsLoadErrors.config))) || (settingsTab === 'wechat' && (settingsLoading.wechat || Boolean(settingsLoadErrors.wechat)))} onClick={() => void handleSaveModelConfig()}>
+                      {isSavingModelConfig ? '保存中…' : settingsTab === 'models' ? '保存并应用' : ['tools', 'diagnostics'].includes(settingsTab) ? '完成' : '保存设置'}
+                  </button>
                 </div>
               </div>
             </div>

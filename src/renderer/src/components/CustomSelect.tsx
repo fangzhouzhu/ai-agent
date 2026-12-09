@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import styles from './CustomSelect.module.css'
 
 export type CustomSelectOption = {
@@ -13,6 +13,8 @@ interface Props {
   onChange: (value: string) => void | Promise<void>
   disabled?: boolean
   title?: string
+  id?: string
+  ariaLabel?: string
   rootClassName?: string
   triggerClassName?: string
   menuClassName?: string
@@ -26,6 +28,8 @@ const CustomSelect: React.FC<Props> = ({
   onChange,
   disabled = false,
   title,
+  id,
+  ariaLabel,
   rootClassName,
   triggerClassName,
   menuClassName,
@@ -36,6 +40,16 @@ const CustomSelect: React.FC<Props> = ({
   const [menuPlacement, setMenuPlacement] = useState<'below' | 'above'>('below')
   const rootRef = useRef<HTMLDivElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuId = useId()
+
+  useEffect(() => {
+    if (!isOpen || disabled) return
+    const menu = menuRef.current
+    const option = menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)')
+      ?? menu?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
+    option?.focus()
+  }, [isOpen, disabled])
 
   const selectedOption = useMemo(
     () => options.find((option) => option.value === value) ?? options[0] ?? null,
@@ -71,6 +85,7 @@ const CustomSelect: React.FC<Props> = ({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsOpen(false)
+        triggerRef.current?.focus()
       }
     }
 
@@ -123,6 +138,7 @@ const CustomSelect: React.FC<Props> = ({
 
   const handleSelect = (nextValue: string) => {
     setIsOpen(false)
+    triggerRef.current?.focus()
     void onChange(nextValue)
   }
 
@@ -132,6 +148,8 @@ const CustomSelect: React.FC<Props> = ({
       className={`${styles.root} ${isOpen ? styles.rootOpen : ''} ${rootClassName ?? ''}`.trim()}
     >
       <button
+        ref={triggerRef}
+        id={id}
         type="button"
         className={`${styles.trigger} ${triggerClassName ?? ''}`.trim()}
         onClick={() => {
@@ -142,7 +160,15 @@ const CustomSelect: React.FC<Props> = ({
         disabled={disabled}
         title={title ?? selectedOption?.label}
         aria-haspopup="listbox"
+        aria-label={ariaLabel}
+        aria-controls={isOpen ? menuId : undefined}
         aria-expanded={isOpen}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            setIsOpen(true)
+          }
+        }}
       >
         <span className={styles.label}>{selectedOption?.label ?? ''}</span>
         <svg className={styles.chevron} viewBox="0 0 10 6" fill="none" aria-hidden="true">
@@ -155,6 +181,16 @@ const CustomSelect: React.FC<Props> = ({
           ref={menuRef}
           className={`${styles.menu} ${menuPlacement === 'above' ? styles.menuAbove : ''} ${menuClassName ?? ''}`.trim()}
           role="listbox"
+          id={menuId}
+          aria-label={ariaLabel ?? title}
+          onKeyDown={event => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+            event.preventDefault()
+            const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? [])
+            const index = items.indexOf(document.activeElement as HTMLButtonElement)
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+            items[next]?.focus()
+          }}
         >
           {options.map((option) => {
             const isSelected = option.value === value
@@ -168,6 +204,12 @@ const CustomSelect: React.FC<Props> = ({
                 disabled={option.disabled}
                 className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? `${styles.optionSelected} ${optionSelectedClassName ?? ''}` : ''}`.trim()}
                 onMouseDown={(event) => event.preventDefault()}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    handleSelect(option.value)
+                  }
+                }}
                 onClick={() => handleSelect(option.value)}
               >
                 <span className={styles.optionLabel}>{option.label}</span>

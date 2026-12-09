@@ -6,7 +6,7 @@ import { app } from 'electron';
 import { assertWorkspaceAccess, containsPath } from './workspaces';
 import { currentProjectChanges, currentProjectRoot } from './projectContext';
 import { atomicWriteJsonSync } from './persistence';
-import { prepareFileOperation, validateFileOperation, backupFileOperation, withFileOperationLock, type FileOperationPlan } from './fileOperations';
+import { prepareFileOperation, validateFileOperation, withFileOperationLock, type FileOperationPlan } from './fileOperations';
 import type { CodeChange, DiffLine, CodeDiff } from '../../shared/codeChanges';
 
 type Snapshot = { change: CodeChange; root: string; before: string | null; after: string | null };
@@ -118,7 +118,6 @@ export function undoCodeChanges(ids: string[]): Promise<CodeChange[]> {
     });
     for (const { snapshot, plan } of prepared) {
       validateFileOperation(plan);
-      backupFileOperation(plan, 'undo_code_change');
       const target = snapshot.change.filePath;
       if (snapshot.before === null) fs.unlinkSync(target);
       else {

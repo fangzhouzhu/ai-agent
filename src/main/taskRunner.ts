@@ -1,3 +1,4 @@
+import { withApprovalScope } from './runtime/approvalMode';
 import { createTaskScheduler } from './runtime/taskScheduler';
 import { runWorkflow, newWorkflow, WorkflowBlockedError, type WorkflowState } from './runtime/taskWorkflow';
 import type { TaskWorkflowView } from '../shared/taskWorkflow';
@@ -449,7 +450,7 @@ ${taskNeedsFileOutput(prompt) ? '仅生成用户明确要求的文件格式，�
 研究步骤：拆解问题 -> 搜索线索 -> 抓取原文 -> 核对时间/范围/冲突 -> 形成带引用的结论。
 文档交付时主动判断视觉材料是否帮助理解。介绍外观、作品、地点或解释图表时，优先从 fetch_url 返回的图片候选中选取相关图片；纯文字分析不强行配图。仅在图片 alt、图注及页面上下文可确认对应关系时采用；无法确认则说明未取得合适配图，不声称已进行视觉核验。图片候选不是图意证明，不把站点标志、分享封面或无关图片标成特定对象。用 ![准确的图注](图片URL "来源页面URL") 将已选图片放在相应段落，来源必须是已抓取页面。不要臆造图片地址，最多选取 8 张。用户要求不配图时遵守。
 工具失败时可以更换查询或来源，不重复同一失败操作；证据不足时说明限制，不能编造成功或输出虚假的完整报告。
-所有工具调用通过标准 tool_calls 发出，等待对应工具结果后继续。文件写入仍需遵守工具权限和审批。`;
+所有工具调用通过标准 tool_calls 发出，等待对应工具结果后继续。文件操作遵守任务审批模式与项目访问范围。`;
 }
 function buildTaskPlanPrompt(prompt: string): string {
   return `为以下任务制定不超过六步的具体计划，不调用工具。
@@ -538,7 +539,7 @@ async function runTask(task: Task): Promise<void> {
     pushUpdate(task); saveTasks();
     const agent = task.agentProfileId ? getAgentProfile(task.agentProfileId) : null;
     if (task.agentProfileId && !agent) throw new Error('任务智能体已被删除，请重新创建任务。');
-    await withToolPermissions(agent?.tools, async () => {
+    await withApprovalScope('task', () => withToolPermissions(undefined, async () => {
       const provider = getAgentProvider();
       const model = getAgentModel();
 
@@ -551,7 +552,7 @@ async function runTask(task: Task): Promise<void> {
           apiKey: "ollama",
         });
       }
-    });
+    }));
 
     taskSignal(task);
     updateCheckpoint(task, { node: 'verifying', canResume: true });

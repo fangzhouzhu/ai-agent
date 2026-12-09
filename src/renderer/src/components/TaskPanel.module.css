@@ -281,13 +281,8 @@
   color:var(--ui-color-secondary,#78818c);
 }
 
-.composeBottom select {
+.formatSelect {
   display:block;
-  border:1px solid var(--ui-border,#dfe4e7);
-  border-radius:7px;
-  background:transparent;
-  color:inherit;
-  padding:8px 26px 8px 10px;
   margin-top:7px;
 }
 

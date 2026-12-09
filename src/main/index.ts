@@ -842,7 +842,8 @@ ipcMain.handle(
   ) => {
     const projectId = conversationId ? getConversationMeta(conversationId)?.projectId : null;
     const root = projectId ? getProject(projectId).root : undefined;
-    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(getEffectiveAgentProfile(conversationId)?.tools, async () => {
+    getEffectiveAgentProfile(conversationId);
+    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(undefined, async () => {
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();
