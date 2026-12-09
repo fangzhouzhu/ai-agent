@@ -11,10 +11,10 @@
 .deleteBtn { color: #b44c5a; }
 .page button:disabled { opacity: .45; cursor: default; }
 .page button:focus-visible { outline: 2px solid #86a7c0; outline-offset: 2px; }
-.defaultSummary { display: flex; align-items: center; gap: 12px; background: #f5f7f9; padding: 14px 16px; border-radius: 10px; margin-bottom: 20px; }
-.defaultSummary > div { flex: 1; min-width: 0; }
-.defaultSummary span { color: #78818c; font-size: 12px; }
-.defaultSummary strong { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.currentSummary { display: flex; align-items: center; gap: 12px; background: #f5f7f9; padding: 14px 16px; border-radius: 10px; margin-bottom: 20px; }
+.currentSummary > div { flex: 1; min-width: 0; }
+.currentSummary span { color: #78818c; font-size: 12px; }
+.currentSummary strong { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .badge, .localBadge { flex-shrink: 0; font-size: 11px; color: #78818c; background: #edf0f3; border-radius: 5px; padding: 3px 6px; }
 .connections { display: flex; flex-direction: column; gap: 12px; }
 .connection { border: 1px solid #e7eaee; border-radius: 10px; background: #fff; min-width: 0; }
@@ -38,7 +38,7 @@
 .modelRow { padding: 9px 0; font-size: 13px; }
 .modelRow + .modelRow { border-top: 1px solid #f1f3f5; }
 .modelName { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.defaultBadge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #426782; }
+.currentBadge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #426782; }
 .notice, .saveHint { font-size: 12px; line-height: 1.7; color: #87919c; margin: 10px 0; overflow-wrap: anywhere; }
 .saveHint { margin-top: 18px; }
 .error { color: #b64053; font-size: 13px; line-height: 1.7; }
@@ -56,9 +56,8 @@
 .secretInput button { position: absolute; right: 6px; top: 3px; height: 30px; border: 0; background: transparent; color: #65798b; cursor: pointer; font-size: 12px; }
 .editorActions { flex-wrap: wrap; margin-top: 16px; justify-content: space-between; }
 .editorActions:last-child { justify-content: flex-end; padding-top: 14px; border-top: 1px solid #edf0f3; }
-.checkLabel { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 @container (max-width: 580px) {
-  .heading, .defaultSummary, .connectionHeader, .modelToolbar { flex-wrap: wrap; }
+  .heading, .currentSummary, .connectionHeader, .modelToolbar { flex-wrap: wrap; }
   .connectionHeader { gap: 9px; }
   .expandButton { flex-basis: calc(100% - 45px); }
   .count { margin-left: 24px; }
