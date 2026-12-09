@@ -88,3 +88,11 @@
 .trigger:disabled {
   cursor: not-allowed;
 }
+
+.groupHeading { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; gap: 9px; padding: 10px 8px; margin-top: 3px; background: var(--ui-surface-card); color: #3a444d; }
+.menu > [role="group"] + [role="group"] { border-top: 1px solid #eef0f2; margin-top: 6px; padding-top: 3px; }
+.groupIcon { display: grid; place-items: center; width: 27px; height: 27px; flex-shrink: 0; border-radius: 7px; background: #f6f7f8; }
+.groupCopy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; font-size: 12px; font-weight: 600; }
+.groupCopy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groupCopy small { font-size: 10px; font-weight: 400; color: #929aa2; }
+.groupCount { font-size: 10px; color: #929aa2; padding: 2px 5px; border-radius: 4px; background: #f4f5f6; }

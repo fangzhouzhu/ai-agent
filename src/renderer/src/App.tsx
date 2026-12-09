@@ -469,16 +469,6 @@ function toSettingsPayload(config: ModelRouteConfig) {
   }
 }
 
-const onlineProviderPresets: Record<string, string> = {
-  OpenAI: 'https://api.openai.com/v1',
-  DeepSeek: 'https://api.deepseek.com/v1',
-  Moonshot: 'https://api.moonshot.cn/v1',
-  SiliconFlow: 'https://api.siliconflow.cn/v1',
-  '智谱 AI': 'https://open.bigmodel.cn/api/paas/v4',
-  OpenRouter: 'https://openrouter.ai/api/v1',
-  Custom: '',
-}
-
 
 function createEmptySkill(): SkillConfig {
   const now = Date.now()
@@ -2297,7 +2287,6 @@ const App: React.FC = () => {
                 onRetrySave={() => void modelAutoSave.retry()}
                 models={models}
                 onRefreshModels={setModels}
-                presets={onlineProviderPresets}
                 onChange={handleModelConfigChange}
               />
               </fieldset>

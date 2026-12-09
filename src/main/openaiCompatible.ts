@@ -1207,7 +1207,8 @@ export async function testOpenAICompatibleApi(options: {
       const cursors = new Set<string>();
       let page = response;
       for (let index = 0; ; index++) {
-        const data = await page.json() as { data?: Array<{ id?: unknown }>; has_more?: boolean; last_id?: unknown };
+        const payload = await page.json();
+        const data = (Array.isArray(payload) ? { data: payload } : payload) as { data?: Array<{ id?: unknown }>; has_more?: boolean; last_id?: unknown };
         if (!data || !Array.isArray(data.data)) throw new Error('接口未返回有效的模型列表。');
         for (const item of data.data) {
           const id = typeof item?.id === 'string' ? item.id.trim() : '';

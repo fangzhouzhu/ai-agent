@@ -58,3 +58,29 @@ test('unsupported or invalid discovery responses do not silently run chat infere
     assert.match(discovered.message, /模型列表/)
   }
 })
+
+
+test('new provider presets discover models using their full compatible API roots', async () => {
+  const { MODEL_PROVIDERS } = createTsLoader()('src/shared/modelProviders.ts')
+  const expected = {
+    '阿里百炼': 'https://dashscope.aliyuncs.com/compatible-mode/v1/models',
+    Gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/models',
+    xAI: 'https://api.x.ai/v1/models',
+    Groq: 'https://api.groq.com/openai/v1/models',
+    Mistral: 'https://api.mistral.ai/v1/models',
+  }
+  for (const [provider, endpoint] of Object.entries(expected)) {
+    const definition = MODEL_PROVIDERS.find(item => item.id === provider)
+    let target = ''
+    const api = createTsLoader({}, { fetch: async (url, options) => {
+      target = String(url)
+      assert.equal(options.method, 'GET')
+      assert.equal(options.headers.Authorization, 'Bearer fixture-key')
+      return response(provider === 'Mistral' ? [{ id: 'fixture-model' }] : { data: [{ id: 'fixture-model' }] })
+    } })('src/main/openaiCompatible.ts')
+    const result = await api.testOpenAICompatibleApi({ settings: { provider, baseUrl: definition.baseUrl, apiKey: 'fixture-key' } })
+    assert.equal(target, endpoint)
+    assert.equal(result.ok, true)
+    assert.equal(result.models[0], 'fixture-model')
+  }
+})

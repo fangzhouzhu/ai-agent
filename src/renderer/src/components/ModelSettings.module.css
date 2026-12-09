@@ -70,3 +70,8 @@
 
 .saveStatus { margin: -8px 0 14px; min-height: 20px; font-size: 12px; color: #87919c; }
 .saveStatus[role="alert"] { color: #b64053; }
+
+.providerOption { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; text-align: left; }
+.providerOption > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.providerBadge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #f6f7f9; flex-shrink: 0; }
+.providerHint { font-size: 11px; line-height: 1.6; color: #87919c; }

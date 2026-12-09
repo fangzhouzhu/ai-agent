@@ -1,3 +1,5 @@
+import ProviderIcon from './ProviderIcon'
+import type { CustomSelectGroup } from './CustomSelect'
 import { enabledProfileModels, isModelAvailable } from '../../../shared/modelAvailability'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
@@ -38,7 +40,7 @@ type ModelRouteConfig = {
   localDisabledModels?: string[]
 }
 
-type ModelOptionKind = 'local-source' | 'local-model' | 'online-profile' | 'online-model'
+type ModelOptionKind = 'local-model' | 'online-model'
 
 type ModelOption = {
   value: string
@@ -48,6 +50,7 @@ type ModelOption = {
   model?: string
   profileId?: string
   disabled?: boolean
+  group?: CustomSelectGroup
 }
 
 type SkillConfig = {
@@ -316,8 +319,7 @@ const InputBar: React.FC<Props> = ({
   const unifiedRoute = modelConfig.chat
   const activeOnlineProfile =
     modelConfig.onlineProfiles.find((item) => item.id === modelConfig.activeOnlineProfileId) ?? null
-  const fallbackLocalModel =
-    localModels.filter(model => !modelConfig.localDisabledModels?.includes(model)).find(model => model === unifiedRoute.model) ?? localModels.find(model => !modelConfig.localDisabledModels?.includes(model)) ?? ''
+
 
   const selectedSkillIds = useMemo(() => new Set(selectedSkills.map((skill) => skill.id)), [selectedSkills])
   const skillQueryContext = getSkillQueryContext(input, getCaret(textareaRef.current, input.length))
@@ -381,68 +383,19 @@ const InputBar: React.FC<Props> = ({
     }
   }, [skillQueryContext, suggestedSkills.length, input, selectedSkills.length])
 
+  const localGroup: CustomSelectGroup = { id: 'ollama', label: 'Ollama', description: '本地模型', icon: <ProviderIcon provider="ollama" /> }
   const modelOptions: ModelOption[] = [
-    ...(modelConfig.localEnabled !== false && Boolean(fallbackLocalModel)
-      ? [
-          {
-            kind: 'local-source' as const,
-            provider: 'ollama' as const,
-            model: fallbackLocalModel,
-            value: encodeOption({
-              kind: 'local-source' as const,
-              provider: 'ollama' as const,
-              model: fallbackLocalModel,
-            }),
-            label: `本地 Ollama${fallbackLocalModel ? ` · ${fallbackLocalModel}` : ''}`,
-          },
-        ]
-      : []),
-    ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map((model) => {
+    ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map(model => {
       const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
+      return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, group: localGroup }
+    }),
+    ...modelConfig.onlineProfiles.flatMap(profile => enabledProfileModels(profile).map(model => {
+      const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
       return {
-        ...option,
-        value: encodeOption(option),
-        label: `本地模型 · ${model}`,
+        ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`,
+        group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
       }
-    }),
-    ...modelConfig.onlineProfiles.flatMap((profile) => {
-      const profileModels = enabledProfileModels(profile)
-      const defaultModel = profileModels[0]
-      const profileOption = defaultModel
-        ? [
-            {
-              kind: 'online-profile' as const,
-              provider: 'openai-compatible' as const,
-              profileId: profile.id,
-              model: defaultModel,
-              value: encodeOption({
-                kind: 'online-profile' as const,
-                provider: 'openai-compatible' as const,
-                profileId: profile.id,
-                model: defaultModel,
-              }),
-              label: `在线预设 · ${profile.name || profile.provider}`,
-            },
-          ]
-        : []
-
-      return [
-        ...profileOption,
-        ...profileModels.map((model) => {
-          const option = {
-            kind: 'online-model' as const,
-            provider: 'openai-compatible' as const,
-            profileId: profile.id,
-            model,
-          }
-          return {
-            ...option,
-            value: encodeOption(option),
-            label: `${profile.name || profile.provider} · ${model}`,
-          }
-        }),
-      ]
-    }),
+    })),
   ]
 
   const currentOptionBase =
@@ -465,10 +418,12 @@ const InputBar: React.FC<Props> = ({
           label:
             unifiedRoute.provider === 'ollama'
               ? `本地 Ollama · ${unifiedRoute.model || '未选择模型'}`
-              : `${activeOnlineProfile?.name || '在线预设'} · ${unifiedRoute.model || '未选择模型'}`,
+              : `${activeOnlineProfile?.name || '在线 API'} · ${unifiedRoute.model || '未选择模型'}`,
         },
         ...modelOptions,
       ]
+
+  const modelOptionByValue = new Map<string, ModelOption>(normalizedOptions.map(option => [option.value, option]))
 
   const handleModelChange = async (value: string) => {
     const selected = JSON.parse(value) as {
@@ -888,6 +843,12 @@ const InputBar: React.FC<Props> = ({
                 menuClassName={`${styles.selectMenu} ${styles.modelMenu}`}
                 optionClassName={styles.selectOption}
                 optionSelectedClassName={styles.selectOptionSelected}
+                renderValue={option => {
+                  const model = modelOptionByValue.get(option.value)
+                  const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
+                  return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
+                }}
+                renderOption={(option, selected) => <><span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span><span className={styles.modelCheck}>{selected && <AppIcon name="check" size={14} />}</span></>}
                 value={currentValue}
                 onChange={handleModelChange}
                 disabled={!normalizedOptions.some(option => !option.disabled)}
@@ -895,7 +856,7 @@ const InputBar: React.FC<Props> = ({
                 options={
                   normalizedOptions.length === 0
                     ? [{ value: '', label: '未检测到可用模型' }]
-                    : normalizedOptions.map((option) => ({ value: option.value, label: option.label, disabled: option.disabled }))
+                    : normalizedOptions.map((option) => ({ value: option.value, label: option.label, disabled: option.disabled, group: option.group }))
                 }
               />
               {isLoading ? (

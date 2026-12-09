@@ -1,10 +1,13 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import styles from './CustomSelect.module.css'
 
+export type CustomSelectGroup = { id: string; label: string; description?: string; icon?: React.ReactNode }
+
 export type CustomSelectOption = {
   value: string
   label: string
   disabled?: boolean
+  group?: CustomSelectGroup
 }
 
 interface Props {
@@ -47,6 +50,15 @@ const CustomSelect: React.FC<Props> = ({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuId = useId()
+  const sections = useMemo(() => {
+    const groups: { group?: CustomSelectGroup; options: CustomSelectOption[] }[] = []
+    for (const option of options) {
+      const last = groups.at(-1)
+      if (last && last.group?.id === option.group?.id) last.options.push(option)
+      else groups.push({ group: option.group, options: [option] })
+    }
+    return groups
+  }, [options])
 
   const focusOption = (option?: HTMLButtonElement | null) => {
     const menu = menuRef.current
@@ -54,7 +66,9 @@ const CustomSelect: React.FC<Props> = ({
     option.focus({ preventScroll: true })
     const top = option.offsetTop
     const bottom = top + option.offsetHeight
-    if (top < menu.scrollTop) menu.scrollTop = top
+    const heading = option.closest('[role="group"]')?.querySelector<HTMLElement>('[data-select-group-heading]')
+    const inset = heading?.offsetHeight ?? 0
+    if (top < menu.scrollTop + inset) menu.scrollTop = Math.max(0, top - inset)
     else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight
   }
 
@@ -210,7 +224,13 @@ const CustomSelect: React.FC<Props> = ({
             focusOption(items[next])
           }}
         >
-          {options.map((option) => {
+          {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
+            {section.group && <div className={styles.groupHeading} data-select-group-heading aria-hidden="true">
+              {section.group.icon && <span className={styles.groupIcon}>{section.group.icon}</span>}
+              <span className={styles.groupCopy}><span>{section.group.label}</span>{section.group.description && <small>{section.group.description}</small>}</span>
+              <span className={styles.groupCount}>{section.options.length}</span>
+            </div>}
+          {section.options.map((option) => {
             const isSelected = option.value === value
             return (
               <button
@@ -234,6 +254,7 @@ const CustomSelect: React.FC<Props> = ({
               </button>
             )
           })}
+          </div>)}
         </div>
       )}
     </div>

@@ -15,8 +15,8 @@
 .modelSelect { width: 100%; min-width: 0; padding: 0 9px; }
 .modelSelectWrap { width: 172px; min-width: 125px; }
 .selectMenu { min-width: 180px; }
-.modelMenu { left: auto; right: 0; max-width: calc(100vw - 48px); box-sizing: border-box; }
-.selectOption { font-size: 12px; font-weight: 500; color: #000000; }
+.modelMenu { left: auto; right: 0; width: 300px; max-width: calc(100vw - 48px); box-sizing: border-box; padding: 6px; }
+.selectOption { gap: 10px; padding: 8px 10px 8px 44px; font-size: 12px; font-weight: 400; color: #28333d; border-radius: 7px; }
 .selectOptionSelected { color: #000000; }
 .modeSwitch { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 8px; background: #f5f5f5; }
 .modeBtn { border: 0; padding: 4px 10px; border-radius: 5px; background: none; color: #000000; font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: none; }
@@ -408,3 +408,8 @@
 @media (max-width: 1150px) { .container { padding-left: 24px; padding-right: 24px; } }
 
 .projectRow { max-width: 860px; margin: 0 auto 6px; display: flex; align-items: center; }
+
+.modelValue { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.modelValue > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modelOptionName { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: left; }
+.modelCheck { display: flex; align-items: center; width: 14px; flex-shrink: 0; color: #527d94; }
