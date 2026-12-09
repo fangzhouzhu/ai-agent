@@ -1,3 +1,4 @@
+import { createModelSettingsAutoSave, type ModelSaveState } from './modelSettingsAutoSave'
 import ApprovalSettings from './components/ApprovalSettings'
 import { enabledProfileModels } from '../../shared/modelAvailability'
 import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities'
@@ -578,6 +579,15 @@ const App: React.FC = () => {
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null)
   const [isSavingModelConfig, setIsSavingModelConfig] = useState(false)
   const [modelSaveError, setModelSaveError] = useState('')
+  const [modelAutoState, setModelAutoState] = useState<ModelSaveState>({ status: 'idle' })
+  const modelAutoSave = useMemo(() => createModelSettingsAutoSave({
+    persist: async config => normalizeModelConfig(await window.electronAPI.saveModelConfig(toSettingsPayload(config))),
+    onDraft: setDraftModelConfig, onSaved: setModelConfig, onState: setModelAutoState,
+  }), [])
+  const handleModelConfigChange = useCallback((config: ModelRouteConfig) => {
+    void modelAutoSave.save(reconcileModelSelection(config, models))
+  }, [modelAutoSave, models])
+
   const [settingsLoadErrors, setSettingsLoadErrors] = useState<Record<string, string>>({})
   const [settingsLoading, setSettingsLoading] = useState<Record<string, boolean>>({})
   const settingsLoadVersions = useRef<Record<string, number>>({})
@@ -626,7 +636,7 @@ const App: React.FC = () => {
       { id: 'models', group: 'models', label: '本地模型', load: () => window.electronAPI.listModels(), apply: setModels },
       { id: 'config', group: 'models', label: '模型配置', load: () => window.electronAPI.getModelConfig(), apply: (saved) => {
         const next = normalizeModelConfig(saved)
-        setModelConfig(next); setDraftModelConfig(next)
+        setModelConfig(next); setDraftModelConfig(modelAutoSave.pending() ?? next)
       } },
       { id: 'skills', group: 'skills', label: '技能', load: () => window.electronAPI.listSkills(), apply: (saved: SkillConfig[]) => {
         const next = [...saved].sort((a, b) => b.priority - a.priority || b.updatedAt - a.updatedAt)
@@ -1144,11 +1154,11 @@ const App: React.FC = () => {
 
   const handleCloseSettings = useCallback(async () => {
     if (isSavingModelConfig) return false
-    if (JSON.stringify(draftModelConfig) !== JSON.stringify(modelConfig) &&
-      !await confirm({ message: '模型配置尚未保存，确定放弃修改并关闭？' })) return false
+    await modelAutoSave.flush()
+    if (modelAutoSave.pending()) { setSettingsTab('models'); return false }
     setCurrentView('chat')
     return true
-  }, [draftModelConfig, modelConfig, confirm, isSavingModelConfig])
+  }, [modelAutoSave, isSavingModelConfig])
 
   const readSkillEditorDraft = useCallback((): SkillConfig | null => {
     if (!skillEditorDraft) return null
@@ -1258,33 +1268,6 @@ const App: React.FC = () => {
   )
 
   const handleSaveModelConfig = useCallback(async () => {
-    let configToSave: ModelRouteConfig
-    try {
-      configToSave = settingsTab === 'models'
-        ? reconcileModelSelection(draftModelConfig, models)
-        : draftModelConfig
-    } catch (error) {
-      setModelSaveError(error instanceof Error ? error.message : '配置有误，请检查后重试。')
-      return
-    }
-
-    if (settingsTab === 'models') {
-      setIsSavingModelConfig(true)
-      setModelSaveError('')
-      try {
-        const saved = await window.electronAPI.saveModelConfig(toSettingsPayload(configToSave))
-        const next = normalizeModelConfig(saved)
-        setModelConfig(next)
-        setDraftModelConfig(next)
-        setCurrentView('chat')
-      } catch (error) {
-        setModelSaveError(error instanceof Error ? error.message : '保存失败，请重试。')
-      } finally {
-        setIsSavingModelConfig(false)
-      }
-      return
-    }
-
     if (settingsTab === 'skills') { await handleSaveSkills(); return }
     if (settingsTab !== 'wechat') { setCurrentView('chat'); return }
     setIsSavingModelConfig(true)
@@ -1295,7 +1278,7 @@ const App: React.FC = () => {
       setCurrentView('chat')
     } catch (error) { setModelSaveError(error instanceof Error ? error.message : '保存失败，请重试。') }
     finally { setIsSavingModelConfig(false) }
-  }, [draftModelConfig, draftWechatBotConfig, settingsTab, models, handleSaveSkills])
+  }, [draftWechatBotConfig, settingsTab, handleSaveSkills])
 
   const handleRefreshWechatBotQr = useCallback(async () => {
     try {
@@ -2307,14 +2290,15 @@ const App: React.FC = () => {
                 </div>}
                 <div className={styles.modalBody}>
             {settingsTab === 'models' && (
-              <fieldset className={styles.settingsFields} disabled={isSavingModelConfig || settingsLoading.config || Boolean(settingsLoadErrors.config)}>
+              <fieldset className={styles.settingsFields} disabled={settingsLoading.config || Boolean(settingsLoadErrors.config)}>
               <ModelSettings
                 config={draftModelConfig}
-                saved={modelConfig}
+                saveState={modelAutoState}
+                onRetrySave={() => void modelAutoSave.retry()}
                 models={models}
                 onRefreshModels={setModels}
                 presets={onlineProviderPresets}
-                onChange={setDraftModelConfig}
+                onChange={handleModelConfigChange}
               />
               </fieldset>
             )}
@@ -2792,15 +2776,15 @@ const App: React.FC = () => {
             )}
                 </div>
 
-                <div className={styles.modalActions}>
-                  <span className={`${styles.settingsSaveStatus} ${modelSaveError ? styles.statusError : ''}`} role={modelSaveError ? 'alert' : 'status'}>{modelSaveError || (settingsTab === 'models' ? '配置仅保存在本机' : '')}</span>
+                {settingsTab !== 'models' && <div className={styles.modalActions}>
+                  <span className={`${styles.settingsSaveStatus} ${modelSaveError ? styles.statusError : ''}`} role={modelSaveError ? 'alert' : 'status'}>{modelSaveError || ''}</span>
                   <button className={styles.secondaryBtn} disabled={isSavingModelConfig} onClick={() => void handleCloseSettings()}>
                     {settingsTab === 'tools' ? '返回' : '取消'}
                   </button>
-                  <button className={styles.primaryBtn} disabled={isSavingModelConfig || (settingsTab === 'models' && (settingsLoading.config || Boolean(settingsLoadErrors.config))) || (settingsTab === 'wechat' && (settingsLoading.wechat || Boolean(settingsLoadErrors.wechat)))} onClick={() => void handleSaveModelConfig()}>
-                      {isSavingModelConfig ? '保存中…' : settingsTab === 'models' ? '保存并应用' : ['tools', 'diagnostics'].includes(settingsTab) ? '完成' : '保存设置'}
+                  <button className={styles.primaryBtn} disabled={isSavingModelConfig || (settingsTab === 'wechat' && (settingsLoading.wechat || Boolean(settingsLoadErrors.wechat)))} onClick={() => void handleSaveModelConfig()}>
+                      {isSavingModelConfig ? '保存中…' : ['tools', 'diagnostics'].includes(settingsTab) ? '完成' : '保存设置'}
                   </button>
-                </div>
+                </div>}
               </div>
             </div>
           </div>

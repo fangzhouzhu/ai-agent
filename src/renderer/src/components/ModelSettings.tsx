@@ -1,3 +1,4 @@
+import type { ModelSaveState } from '../modelSettingsAutoSave'
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ModelRouteConfig, OnlineProviderConfig, SavedOnlineProfile } from '../modelSettings'
@@ -10,7 +11,8 @@ import { useAppDialog } from './AppDialogProvider'
 
 type Props = {
   config: ModelRouteConfig
-  saved: ModelRouteConfig
+  saveState?: ModelSaveState
+  onRetrySave?: () => void
   models: string[]
   presets: Record<string, string>
   onChange: (config: ModelRouteConfig) => void
@@ -22,7 +24,7 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
   return <button type="button" className={styles.toggle} role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={onChange}><span /></button>
 }
 
-export default function ModelSettings({ config, saved, models, presets, onChange, onRefreshModels }: Props) {
+export default function ModelSettings({ config, saveState, onRetrySave, models, presets, onChange, onRefreshModels }: Props) {
   const { confirm } = useAppDialog()
   const [expanded, setExpanded] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -53,7 +55,6 @@ export default function ModelSettings({ config, saved, models, presets, onChange
   }, [editing])
   useEffect(() => () => { request.current++ }, [])
   const localModels = models.filter(m => !/embed/i.test(m))
-  const currentProfile = config.onlineProfiles.find(p => p.id === config.activeOnlineProfileId)
   const commit = (next: ModelRouteConfig) => onChange(reconcileModelSelection(next, localModels))
   const updateProfile = (profile: SavedOnlineProfile, patch: Partial<SavedOnlineProfile>) => commit({ ...config, onlineProfiles: config.onlineProfiles.map(p => p.id === profile.id ? { ...p, ...patch, updatedAt: Date.now() } : p) })
   const toggleModel = (profile: SavedOnlineProfile | null, model: string) => {
@@ -94,7 +95,7 @@ export default function ModelSettings({ config, saved, models, presets, onChange
       next = { ...next, online: { name: profile.name, provider: profile.provider, baseUrl: profile.baseUrl, apiKey: profile.apiKey } }
       if (!enabledProfileModels(profile).includes(config.chat.model)) next = { ...next, chat: { provider: 'openai-compatible', model: '' } }
     }
-    commit(next); setExpanded(profile.id); setEditor(null); setError(''); setMessage('配置已加入列表，点击“保存并应用”后生效。')
+    commit(next); setExpanded(profile.id); setEditor(null); setError(''); setMessage('')
   }
   const testEditor = async () => {
     if (!editor) return
@@ -138,18 +139,19 @@ export default function ModelSettings({ config, saved, models, presets, onChange
   }
   return <div className={styles.page} spellCheck={false}>
     <header className={styles.heading}><div><h2>模型与连接</h2><p>管理 API 配置及可用模型，聊天、任务和知识库问答共用。</p></div><button type="button" className={styles.primaryBtn} onClick={() => openEditor()}>＋ 新增配置</button></header>
-    <div className={styles.currentSummary}><AppIcon name="server" size={18} /><div><span>当前使用</span><strong>{config.chat.model ? `${config.chat.provider === 'ollama' ? 'Ollama' : currentProfile?.name ?? '在线 API'} · ${config.chat.model}` : '暂无可用模型，请启用配置和模型'}</strong></div><span className={styles.badge}>{JSON.stringify(config) === JSON.stringify(saved) ? '已保存' : '有未保存修改'}</span></div>
-    {!editor && message && <p role="status" className={styles.notice}>{message}</p>}
+    <div className={styles.saveStatus} role={saveState?.status === 'error' ? 'alert' : 'status'}>
+      {saveState?.status === 'error' ? <><span>自动保存失败：{saveState.error}</span><button type="button" className={styles.textBtn} onClick={onRetrySave}>重试保存</button></> : saveState?.status === 'saving' ? '正在保存…' : '自动保存'}
+    </div>
     <div className={styles.connections}>
       {config.onlineProfiles.map(profile => <article className={styles.connection} key={profile.id}>
-        <div className={styles.connectionHeader}><button type="button" className={styles.expandButton} aria-label={`展开配置 ${profile.name}`} aria-expanded={expanded === profile.id} onClick={() => { setExpanded(expanded === profile.id ? null : profile.id); setSearch('') }}><span className={`${styles.chevron} ${expanded === profile.id ? styles.open : ''}`}>›</span><span className={styles.identity}><strong>{profile.name}</strong><small>{profile.provider} · {profile.baseUrl}</small></span></button><span className={styles.count}>{profile.enabled === false ? '已停用 · ' : ''}{enabledProfileModels(profile).length}/{profileModels(profile).length} 模型</span><Toggle label={`启用配置 ${profile.name}`} checked={profile.enabled !== false} onChange={() => updateProfile(profile, { enabled: profile.enabled === false })} /><button type="button" className={styles.textBtn} aria-label={`编辑配置 ${profile.name}`} onClick={() => openEditor(profile)}>编辑</button><button type="button" className={styles.deleteBtn} aria-label={`删除配置 ${profile.name}`} onClick={async () => { if (await confirm({ message: `删除配置“${profile.name}”？`, description: '保存并应用后生效，其他配置不受影响。', tone: 'danger' })) commit({ ...config, onlineProfiles: config.onlineProfiles.filter(p => p.id !== profile.id) }) }}>删除</button></div>
+        <div className={styles.connectionHeader}><button type="button" className={styles.expandButton} aria-label={`展开配置 ${profile.name}`} aria-expanded={expanded === profile.id} onClick={() => { setExpanded(expanded === profile.id ? null : profile.id); setSearch('') }}><span className={`${styles.chevron} ${expanded === profile.id ? styles.open : ''}`}>›</span><span className={styles.identity}><strong>{profile.name}</strong><small>{profile.provider} · {profile.baseUrl}</small></span></button><span className={styles.count}>{profile.enabled === false ? '已停用 · ' : ''}{enabledProfileModels(profile).length}/{profileModels(profile).length} 模型</span><Toggle label={`启用配置 ${profile.name}`} checked={profile.enabled !== false} onChange={() => updateProfile(profile, { enabled: profile.enabled === false })} /><button type="button" className={styles.textBtn} aria-label={`编辑配置 ${profile.name}`} onClick={() => openEditor(profile)}>编辑</button><button type="button" className={styles.deleteBtn} aria-label={`删除配置 ${profile.name}`} onClick={async () => { if (await confirm({ message: `删除配置“${profile.name}”？`, description: '删除后自动保存，其他配置不受影响。', tone: 'danger' })) commit({ ...config, onlineProfiles: config.onlineProfiles.filter(p => p.id !== profile.id) }) }}>删除</button></div>
         {expanded === profile.id && renderModels(profile)}
       </article>)}
       {!config.onlineProfiles.length && <div className={styles.empty}>尚未添加 API 配置，点击“新增配置”连接模型服务。</div>}
       <article className={styles.connection}><div className={styles.connectionHeader}><button type="button" className={styles.expandButton} aria-label="展开配置 Ollama" aria-expanded={expanded === 'local'} onClick={() => { setExpanded(expanded === 'local' ? null : 'local'); setSearch('') }}><span className={`${styles.chevron} ${expanded === 'local' ? styles.open : ''}`}>›</span><span className={styles.identity}><strong>Ollama <span className={styles.localBadge}>本地</span></strong><small>本地运行，无需 API Key</small></span></button><Toggle label="启用配置 Ollama" checked={config.localEnabled !== false} onChange={() => commit({ ...config, localEnabled: config.localEnabled === false })} /><button type="button" className={styles.textBtn} disabled={busy} onClick={() => void refreshLocal()}>刷新模型</button></div>{expanded === 'local' && renderModels(null)}</article>
     </div>
     {!editor && error && <p role="alert" className={styles.error}>{error}</p>}
-    <p className={styles.saveHint}>停用或删除正在使用的项时会切换到其他已启用模型；全部停用后无法发起新请求。所有更改在“保存并应用”后生效。</p>
+    <p className={styles.saveHint}>停用或删除正在使用的项时会切换到其他已启用模型；全部停用后无法发起新请求。更改自动保存。</p>
     {editor && createPortal(<div className={styles.editorOverlay}><section ref={dialogRef} className={styles.editor} role="dialog" aria-modal="true" aria-label={editor.id ? '编辑 API 配置' : '新增 API 配置'}>
       <header className={styles.sectionTitle}><h3>{editor.id ? '编辑 API 配置' : '新增 API 配置'}</h3><button type="button" className={styles.textBtn} aria-label="关闭配置编辑" onClick={() => { request.current++; setEditor(null); setBusy(false); setError(''); setMessage('') }}><AppIcon name="close" size={18} /></button></header>
       <fieldset className={styles.grid} disabled={busy}><label className={styles.field}><span>配置名称</span><input aria-label="配置名称" autoFocus value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} placeholder="例如：工作 API" /></label><div className={styles.field}><label htmlFor="online-provider">服务商</label><CustomSelect id="online-provider" ariaLabel="服务商" triggerClassName={styles.select} value={editor.provider} options={Object.keys(presets).map(p => ({ value: p, label: p === 'Custom' ? '自定义（OpenAI 兼容）' : p }))} disabled={busy} onChange={provider => { request.current++; setEditor({ ...editor, provider, baseUrl: presets[provider] ?? '', apiKey: '', models: [], disabledModels: [] }); setEditorSearch(''); setMessage(''); setError('') }} /></div><label className={`${styles.field} ${styles.full}`}><span>接口地址</span><input aria-label="接口地址" type="url" value={editor.baseUrl} onChange={e => { request.current++; setEditor({ ...editor, baseUrl: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} placeholder="https://api.example.com/v1" /></label><div className={`${styles.field} ${styles.full}`}><label htmlFor="model-api-key">API Key</label><div className={styles.secretInput}><input id="model-api-key" type={showKey ? 'text' : 'password'} autoComplete="off" value={editor.apiKey} onChange={e => { request.current++; setEditor({ ...editor, apiKey: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} /><button type="button" aria-label={showKey ? '隐藏 API Key' : '显示 API Key'} onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button></div></div></fieldset>

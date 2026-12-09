@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import styles from './CustomSelect.module.css'
 
 export type CustomSelectOption = {
@@ -42,17 +42,28 @@ const CustomSelect: React.FC<Props> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [menuPlacement, setMenuPlacement] = useState<'below' | 'above'>('below')
+  const [menuMaxHeight, setMenuMaxHeight] = useState<number>()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuId = useId()
+
+  const focusOption = (option?: HTMLButtonElement | null) => {
+    const menu = menuRef.current
+    if (!option || !menu) return
+    option.focus({ preventScroll: true })
+    const top = option.offsetTop
+    const bottom = top + option.offsetHeight
+    if (top < menu.scrollTop) menu.scrollTop = top
+    else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight
+  }
 
   useEffect(() => {
     if (!isOpen || disabled) return
     const menu = menuRef.current
     const option = menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)')
       ?? menu?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
-    option?.focus()
+    focusOption(option)
   }, [isOpen, disabled])
 
   const selectedOption = useMemo(
@@ -89,7 +100,7 @@ const CustomSelect: React.FC<Props> = ({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsOpen(false)
-        triggerRef.current?.focus()
+        triggerRef.current?.focus({ preventScroll: true })
       }
     }
 
@@ -108,7 +119,7 @@ const CustomSelect: React.FC<Props> = ({
     }
   }, [isOpen])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return
 
     const updatePlacement = () => {
@@ -117,17 +128,19 @@ const CustomSelect: React.FC<Props> = ({
       if (!root || !menu) return
 
       const rootRect = root.getBoundingClientRect()
-      const menuHeight = menu.offsetHeight
-      const viewportHeight = window.innerHeight
-      const spaceBelow = viewportHeight - rootRect.bottom
-      const spaceAbove = rootRect.top
-
-      if (spaceBelow < menuHeight + 8 && spaceAbove > spaceBelow) {
-        setMenuPlacement('above')
-        return
+      let top = 0, bottom = window.innerHeight
+      for (let parent = root.parentElement; parent; parent = parent.parentElement) {
+        if (!/(auto|scroll|hidden|clip)/.test(getComputedStyle(parent).overflowY)) continue
+        const bounds = parent.getBoundingClientRect()
+        top = Math.max(top, bounds.top)
+        bottom = Math.min(bottom, bounds.bottom)
       }
-
-      setMenuPlacement('below')
+      const spaceBelow = Math.max(0, bottom - rootRect.bottom - 8)
+      const spaceAbove = Math.max(0, rootRect.top - top - 8)
+      const desiredHeight = Math.min(menu.scrollHeight, 360, window.innerHeight * .6)
+      const above = spaceBelow < desiredHeight && spaceAbove > spaceBelow
+      setMenuPlacement(above ? 'above' : 'below')
+      setMenuMaxHeight(Math.min(desiredHeight, above ? spaceAbove : spaceBelow))
     }
 
     updatePlacement()
@@ -142,7 +155,7 @@ const CustomSelect: React.FC<Props> = ({
 
   const handleSelect = (nextValue: string) => {
     setIsOpen(false)
-    triggerRef.current?.focus()
+    triggerRef.current?.focus({ preventScroll: true })
     void onChange(nextValue)
   }
 
@@ -187,13 +200,14 @@ const CustomSelect: React.FC<Props> = ({
           role="listbox"
           id={menuId}
           aria-label={ariaLabel ?? title}
+          style={{ maxHeight: menuMaxHeight }}
           onKeyDown={event => {
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
             event.preventDefault()
             const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? [])
             const index = items.indexOf(document.activeElement as HTMLButtonElement)
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-            items[next]?.focus()
+            focusOption(items[next])
           }}
         >
           {options.map((option) => {
