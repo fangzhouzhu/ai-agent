@@ -485,7 +485,11 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[]; onReuse?: (a
   React.useEffect(() => {
     if (!menu) return
     const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(null)
+      const target = e.target as HTMLElement | null
+      if (!target) return
+      // 点击 attachmentCard 时让它自己的 onContextMenu 接管，这里不提前关掉
+      if (target.closest?.('.' + styles.attachmentCard)) return
+      if (menuRef.current && !menuRef.current.contains(target)) setMenu(null)
     }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null) }
     document.addEventListener('mousedown', close)
