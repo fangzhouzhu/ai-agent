@@ -1,7 +1,7 @@
 import React from 'react'
 import brandLogo from '../assets/brand/centibot.svg'
 
-export type IconName = 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search'
+export type IconName = 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search'
 
 const paths: Record<IconName, React.ReactNode> = {
   check: <path d="m5 12 4.5 4.5L19 7" />,
@@ -23,6 +23,7 @@ const paths: Record<IconName, React.ReactNode> = {
   arrow: <path d="M5 12h14m-5-5 5 5-5 5" />,
   arrowLeft: <path d="M19 12H5m5-5-5 5 5 5" />,
   attach: <path d="m8 13 7-7a3.5 3.5 0 0 1 5 5L10 21a5 5 0 0 1-7-7L13 4m-7 12 9-9" />,
+  download: <><path d="M12 3v13" /><path d="m6 11 6 6 6-6" /><path d="M5 21h14" /></>,
   send: <path d="M12 19V5m-6 6 6-6 6 6" />,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></>,
   weather: <><path d="M7 19h11a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1A3.5 3.5 0 0 0 7 19Z" /><path d="M6 3v2M2 7l1.5 1M10 3l-1 2" /></>,

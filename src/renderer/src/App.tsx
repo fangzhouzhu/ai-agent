@@ -2118,6 +2118,12 @@ const App: React.FC = () => {
         onCopyMessage={handleCopyMessage}
         onEditUserMessage={handleEditUserMessage}
         onRegenerateMessage={handleRegenerateMessage}
+        onAttachmentsReuse={(attachments) => {
+          setComposerDraft(draft => ({
+            ...draft,
+            imageAttachments: [...draft.imageAttachments, ...attachments.map(a => ({ ...a, id: a.id + '-reuse-' + Math.random().toString(36).slice(2, 7) }))],
+          }))
+        }}
       />
 
       <InputBar

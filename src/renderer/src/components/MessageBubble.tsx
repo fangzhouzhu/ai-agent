@@ -21,6 +21,7 @@ interface Props {
   onCopy: (message: Message) => void
   onEdit: (messageId: string, content: string) => void
   onRegenerate: (messageId: string) => void
+  onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
 }
 
 const TOOL_META: Record<string, { icon: string; label: string }> = {
@@ -475,9 +476,59 @@ const ImagePreviewDialog: React.FC<{
   )
 }
 
-const AttachmentGallery: React.FC<{ attachments: ImageAttachment[] }> = ({ attachments }) => {
+const AttachmentGallery: React.FC<{ attachments: ImageAttachment[]; onReuse?: (attachments: ImageAttachment[]) => void }> = ({ attachments, onReuse }) => {
   if (attachments.length === 0) return null
   const [activeAttachment, setActiveAttachment] = React.useState<ImageAttachment | null>(null)
+  const [menu, setMenu] = React.useState<{ x: number; y: number; attachment: ImageAttachment } | null>(null)
+  const menuRef = React.useRef<HTMLDivElement>(null)
+
+  React.useEffect(() => {
+    if (!menu) return
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(null)
+    }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null) }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [menu])
+
+  const copyImage = async (dataUrl: string) => {
+    try {
+      const res = await fetch(dataUrl)
+      const blob = await res.blob()
+      await navigator.clipboard.write([
+        new ClipboardItem({ [blob.type]: blob }),
+      ])
+    } catch {
+      // 无 ClipboardItem 时降级：不做
+    }
+  }
+
+  const downloadImage = async (attachment: ImageAttachment) => {
+    await window.electronAPI.saveImage({
+      dataUrl: attachment.dataUrl,
+      suggestedName: attachment.name,
+    })
+  }
+
+  const openInExplorer = async (attachment: ImageAttachment) => {
+    const saved = await window.electronAPI.saveImage({
+      dataUrl: attachment.dataUrl,
+      suggestedName: attachment.name,
+    })
+    if (saved.ok && saved.filePath) {
+      await window.electronAPI.revealInFolder(saved.filePath)
+    }
+  }
+
+  const reuseInChat = (attachment: ImageAttachment) => {
+    setMenu(null)
+    onReuse?.([attachment])
+  }
 
   return (
     <>
@@ -488,6 +539,10 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[] }> = ({ attac
             type="button"
             className={styles.attachmentCard}
             onClick={() => setActiveAttachment(attachment)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setMenu({ x: e.clientX, y: e.clientY, attachment })
+            }}
             title={attachment.name}
           >
             <img className={styles.attachmentImage} src={attachment.dataUrl} alt={attachment.name} />
@@ -495,33 +550,48 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[] }> = ({ attac
         ))}
       </div>
 
-      {false && activeAttachment && (
+      {menu && (
         <div
-          className={styles.imageLightbox}
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setActiveAttachment(null)}
+          ref={menuRef}
+          className={styles.imageContextMenu}
+          style={{ left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 220) }}
+          role="menu"
         >
           <button
             type="button"
-            className={styles.imageLightboxClose}
-            onClick={() => setActiveAttachment(null)}
-            aria-label="关闭大图预览"
+            className={styles.imageContextMenuItem}
+            onClick={() => { setMenu(null); void copyImage(menu.attachment.dataUrl) }}
           >
-            ×
+            <span className={styles.imageContextKey}><AppIcon name="attach" size={14} /></span>
+            <span>复制图像</span>
           </button>
-          <div
-            className={styles.imageLightboxInner}
-            onClick={(event) => event.stopPropagation()}
+          <button
+            type="button"
+            className={styles.imageContextMenuItem}
+            onClick={() => { setMenu(null); void downloadImage(menu.attachment) }}
           >
-            <img
-              className={styles.imageLightboxImage}
-              src={activeAttachment?.dataUrl ?? ''}
-              alt={activeAttachment?.name ?? ''}
-            />
-          </div>
+            <span className={styles.imageContextKey}><AppIcon name="download" size={14} /></span>
+            <span>下载副本</span>
+          </button>
+          <button
+            type="button"
+            className={styles.imageContextMenuItem}
+            onClick={() => reuseInChat(menu.attachment)}
+          >
+            <span className={styles.imageContextKey}><AppIcon name="compose" size={14} /></span>
+            <span>添加到聊天中</span>
+          </button>
+          <button
+            type="button"
+            className={styles.imageContextMenuItem}
+            onClick={() => { setMenu(null); void openInExplorer(menu.attachment) }}
+          >
+            <span className={styles.imageContextKey}><AppIcon name="folder" size={14} /></span>
+            <span>在资源管理器打开</span>
+          </button>
         </div>
       )}
+
       <ImagePreviewDialog
         image={
           activeAttachment
@@ -997,6 +1067,7 @@ const MessageBubble: React.FC<Props> = ({
   onCopy,
   onEdit,
   onRegenerate,
+  onAttachmentsReuse,
 }) => {
   const isUser = message.role === 'user'
   const cursorRef = useRef<HTMLSpanElement>(null)
@@ -1106,7 +1177,7 @@ const MessageBubble: React.FC<Props> = ({
           <>
             {attachments.map(attachment => (
               <div key={attachment.id} className={`${styles.bubble} ${styles.userBubble} ${styles.imageOnlyBubble}`}>
-                <AttachmentGallery attachments={[attachment]} />
+                <AttachmentGallery attachments={[attachment]} onReuse={onAttachmentsReuse} />
               </div>
             ))}
             {(hasTextContent || documentAttachments.length > 0) && (
@@ -1125,7 +1196,7 @@ const MessageBubble: React.FC<Props> = ({
         >
           {message.isStreaming ? (
             <>
-              <AttachmentGallery attachments={attachments} />
+              <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
               <pre className={styles.assistantText}>
                 {displayContent || ' '}
                 <span ref={cursorRef} className={styles.cursor} />
@@ -1133,7 +1204,7 @@ const MessageBubble: React.FC<Props> = ({
             </>
           ) : (
             <div className="markdown-body">
-              <AttachmentGallery attachments={attachments} />
+              <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 urlTransform={(href) => preserveMarkdownHref(href)}

@@ -1,5 +1,5 @@
 import { assertModelAvailable } from '../../shared/modelAvailability';
-import { ipcMain, shell } from "electron";
+import { ipcMain, shell, dialog, app } from "electron";
 import { searchConversations } from '../conversationSearch';
 import { checkCapability } from '../runtime/capabilities';
 import type { CapabilityKind } from '../../shared/capabilities';
@@ -235,6 +235,28 @@ export function registerAppIpcHandlers(): void {
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
+  });
+
+  ipcMain.handle("shell:saveImage", async (_event, payload: { dataUrl: string; suggestedName?: string }) => {
+    const { dataUrl, suggestedName = "image.png" } = payload ?? {};
+    if (!dataUrl || !dataUrl.startsWith("data:image/")) {
+      return { ok: false, reason: "无效的图片数据" };
+    }
+    const match = /^data:image\/(\w+);base64,(.+)$/.exec(dataUrl);
+    if (!match) return { ok: false, reason: "无法解析图片数据" };
+    const ext = match[1];
+    const buffer = Buffer.from(match[2], "base64");
+    const defaultName = suggestedName.replace(/\.[^.]+$/, "") + "." + ext;
+    const result = await dialog.showSaveDialog({
+      title: "保存图片",
+      defaultPath: app.getPath("downloads") + "/" + defaultName,
+      filters: [{ name: "图片", extensions: [ext] }],
+    });
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+    await import("node:fs/promises").then(({ writeFile }) =>
+      writeFile(result.filePath!, buffer),
+    );
+    return { ok: true, filePath: result.filePath };
   });
 
   ipcMain.handle(

@@ -805,6 +805,10 @@ const api = {
     ipcRenderer.invoke("shell:openPath", filePath),
   revealInFolder: (filePath: string): Promise<string | null> =>
     ipcRenderer.invoke("shell:revealInFolder", filePath),
+  saveImage: (
+    payload: { dataUrl: string; suggestedName?: string },
+  ): Promise<{ ok: boolean; canceled?: boolean; reason?: string; filePath?: string }> =>
+    ipcRenderer.invoke("shell:saveImage", payload),
   performInputEditAction: (action: InputEditAction): Promise<void> =>
     ipcRenderer.invoke("ui:perform-input-edit-action", action),
 };

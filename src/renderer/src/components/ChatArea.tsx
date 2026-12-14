@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Message } from '../types/conversation'
+import type { ImageAttachment } from '../../../preload'
 import { prefersReducedMotion } from '../appearance'
 import MessageBubble from './MessageBubble'
 import styles from './ChatArea.module.css'
@@ -15,6 +16,7 @@ interface Props {
   onCopyMessage: (message: Message) => void
   onEditUserMessage: (messageId: string, content: string) => void
   onRegenerateMessage: (messageId: string) => void
+  onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
 }
 
 const WelcomeScreen: React.FC<Pick<Props, 'onSuggest'> & { projectMode: boolean }> = ({ projectMode, onSuggest }) => {
@@ -58,6 +60,7 @@ const ChatArea: React.FC<Props> = ({
   onCopyMessage,
   onEditUserMessage,
   onRegenerateMessage,
+  onAttachmentsReuse,
 }) => {
   const bottomRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -161,6 +164,7 @@ const ChatArea: React.FC<Props> = ({
                   onCopy={onCopyMessage}
                   onEdit={onEditUserMessage}
                   onRegenerate={onRegenerateMessage}
+                  onAttachmentsReuse={onAttachmentsReuse}
                 />
                 </div>
               ))
