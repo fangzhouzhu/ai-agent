@@ -54,7 +54,6 @@ const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ coll
       display: 'flex',
       alignItems: 'center',
       zIndex: 9999,
-      borderBottom: '1px solid var(--ui-border)',
       userSelect: 'none',
       WebkitAppRegion: 'drag',
     } as React.CSSProperties & { WebkitAppRegion: 'drag' }} />
