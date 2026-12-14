@@ -893,6 +893,42 @@ export function assertCompatibleToolHistory(messages: CompatibleMessage[]): void
   if (pending.size) throw new Error('工具历史无效：工具调用与结果不完整。');
 }
 
+type ProjectProgress = (characters: number) => void;
+
+async function readProjectStream(response: Response, progress: ProjectProgress) {
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '', content = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split(/\r?\n/);
+      buffer = done ? '' : lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload) continue;
+        if (payload === '[DONE]') return { content, toolCalls: [] };
+        const event = JSON.parse(payload);
+        if (event.error) throw new Error('模型服务在生成中返回错误，请检查服务状态。');
+        const choice = event.choices?.[0];
+        const delta = choice?.delta;
+        if (typeof delta?.content === 'string' && delta.content) {
+          content += delta.content;
+          progress(content.length);
+        } else if (delta?.reasoning_content || delta?.reasoning) {
+          progress(content.length);
+        }
+        if (choice?.finish_reason) return { content, finishReason: choice.finish_reason, toolCalls: [] };
+      }
+      if (done) throw new Error('模型连接在输出完成前中断。');
+    }
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+}
+
 export async function invokeOpenAICompatibleChat(options: {
   settings: OnlineProviderSettings;
   model: string;
@@ -900,6 +936,7 @@ export async function invokeOpenAICompatibleChat(options: {
   tools?: CompatibleToolDefinition[];
   maxTokens?: number;
   preserveMessages?: boolean;
+  onProjectProgress?: ProjectProgress;
   onRetry?: (notice: ModelRetryNotice) => void;
   signal?: AbortSignal;
 }): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string; reasoningContent?: string }> {
@@ -938,12 +975,12 @@ export async function invokeOpenAICompatibleChat(options: {
       tools,
       tool_choice: hasTools ? "auto" : undefined,
       thinking: isZhipu && !hasTools ? { type: "disabled" } : undefined,
-      stream: false,
+      stream: Boolean(options.onProjectProgress),
       temperature: 0.2,
       max_tokens: maxTokens,
     }),
     signal,
-  }, options.onRetry);
+  }, options.onRetry, Boolean(options.onProjectProgress));
 
   if (!response.ok) {
     throw new ModelTransportError(
@@ -957,6 +994,9 @@ export async function invokeOpenAICompatibleChat(options: {
     );
   }
 
+  if (options.onProjectProgress && response.body && response.headers.get('content-type')?.includes('text/event-stream')) {
+    return readProjectStream(response, options.onProjectProgress);
+  }
   const data = (await response.json()) as {
     choices?: Array<{
       finish_reason?: string;

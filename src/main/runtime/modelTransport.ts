@@ -20,7 +20,7 @@ export async function abortableDelay(ms: number, signal?: AbortSignal): Promise<
   });
 }
 /** Retry only model inference, never tool side effects or a partially consumed stream. */
-export async function fetchModelResponse(url: string, init: RequestInit, onRetry?: (notice: ModelRetryNotice) => void): Promise<Response> {
+export async function fetchModelResponse(url: string, init: RequestInit, onRetry?: (notice: ModelRetryNotice) => void, streaming = false): Promise<Response> {
   const endpoint = endpointLabel(url);
   for (let attempt = 1; attempt <= 3; attempt++) {
     init.signal?.throwIfAborted();
@@ -28,7 +28,7 @@ export async function fetchModelResponse(url: string, init: RequestInit, onRetry
     try {
       const response = await fetch(url, init);
       if (![408, 429, 500, 502, 503, 504].includes(response.status)) {
-        if (response.ok) await response.clone().text(); // Include interrupted response bodies in inference retry boundaries.
+        if (response.ok && !streaming) await response.clone().text(); // Streaming callers consume the body once.
         return response;
       }
       code = `HTTP_${response.status}`; reason = `HTTP ${response.status}`;

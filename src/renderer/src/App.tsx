@@ -67,6 +67,15 @@ const TASK_MODEL_INFO = {
   scene: '后台任务',
 } as const
 
+function recordToolCall(message: Message, toolName: string, input: unknown): Message {
+  const calls = message.toolCalls ?? []
+  if (toolName !== 'project_model_progress') return { ...message, toolCalls: [...calls, { toolName, input }] }
+  const last = calls.at(-1)
+  if (last?.toolName !== 'project_model_round' ||
+    (last.input as { startedAt?: number })?.startedAt !== (input as { startedAt?: number })?.startedAt) return message
+  return { ...message, toolCalls: [...calls.slice(0, -1), { ...last, input }] }
+}
+
 function buildTaskTitle(prompt: string): string {
   return prompt.slice(0, 60) + (prompt.length > 60 ? '…' : '')
 }
@@ -1644,7 +1653,7 @@ const App: React.FC = () => {
                   ...c,
                   messages: c.messages.map((m) =>
                     m.id === aiMsgId
-                      ? { ...m, toolCalls: [...(m.toolCalls ?? []), { toolName, input }] }
+                      ? recordToolCall(m, toolName, input)
                       : m
                   ),
                 }
@@ -1933,7 +1942,7 @@ const App: React.FC = () => {
                   ...c,
                   messages: c.messages.map((m) =>
                     m.id === aiMsgId
-                      ? { ...m, toolCalls: [...(m.toolCalls ?? []), { toolName, input }] }
+                      ? recordToolCall(m, toolName, input)
                       : m
                   ),
                 }

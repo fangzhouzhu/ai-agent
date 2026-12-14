@@ -68,14 +68,53 @@ test('model waiting is reported before inference finishes and chunk progress nam
 test('slow model rounds have a deadline and end with an explicit status', async () => {
   const env = environment([], { './runtime/async': {
     runWithSignal: async (_work, options) => {
-      assert.equal(options.timeoutMs, 90_000)
-      throw new Error('本轮模型响应 超时（90s）')
+      assert.equal(options.timeoutMs, 300_000)
+      throw new Error('本轮模型响应 超时（300s）')
     },
   } })
   const { answer } = await env.run()
   assert.match(answer, /模型响应 超时/)
   assert.equal(env.modelEvents.at(-1)[2].status, 'failed')
   assert.equal(env.events.filter(event => event[0] === 'call').length, 0)
+})
+
+test('streamed project output reports progress before completion and resumes only complete lines', async () => {
+  const prefix = '<html>\n<body title="海底">\n'
+  const partial = '\u0060\u0060\u0060project-write\n{"filePath":"index.html","content":' + JSON.stringify(prefix).slice(0, -1) + 'unfinished'
+  const packet = (delta, finish_reason = null) => 'data: ' + JSON.stringify({ choices: [{ delta, finish_reason }] }) + '\r\n\r\n'
+  const bytes = Buffer.from(packet({ reasoning_content: 'private' }) + packet({ content: partial }) + packet({}, 'length'))
+  const split = bytes.indexOf(Buffer.from('海')) + 1
+  const load = createTsLoader({}, { TextDecoder, fetch: async (_url, init) => {
+    assert.equal(JSON.parse(init.body).stream, true)
+    return new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(bytes.subarray(0, split))
+      controller.enqueue(bytes.subarray(split))
+      controller.close()
+    } }), { headers: { 'Content-Type': 'text/event-stream' } })
+  } })
+  const progress = []
+  const result = await load('src/main/openaiCompatible.ts').invokeOpenAICompatibleChat({
+    settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' }, model: 'mock',
+    messages: [{ role: 'user', content: '创建网页' }], onProjectProgress: count => progress.push(count),
+  })
+  assert.deepEqual(progress, [0, partial.length])
+  assert.equal(result.finishReason, 'length')
+  assert.equal(result.content, partial)
+  const env = environment([result, part(2, '</body></html>', true), '已完成。'])
+  await env.run({ message: '创建 HTML' })
+  assert.match(env.requests[1].messages.at(-1).content, /第 2 段/)
+  assert.equal(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8'), prefix + '</body></html>')
+})
+
+test('a disconnected stream never returns an executable partial response', async () => {
+  const packet = JSON.stringify({ choices: [{ delta: { content: terminal(read) } }] })
+  const load = createTsLoader({}, { TextDecoder, fetch: async () => new Response('data: ' + packet + '\n\n', {
+    headers: { 'Content-Type': 'text/event-stream' },
+  }) })
+  await assert.rejects(load('src/main/openaiCompatible.ts').invokeOpenAICompatibleChat({
+    settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' }, model: 'mock',
+    messages: [{ role: 'user', content: '读取目录' }], onProjectProgress: () => {},
+  }), /中断/)
 })
 
 test('truncated full-file output recovers as ordered chunks and creates and verifies one file', async () => {

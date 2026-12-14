@@ -951,6 +951,10 @@ ipcMain.handle(
       });
     };
     const emitToolCall = (toolName: string, input: unknown) => {
+      if (toolName === 'project_model_progress' || toolName === 'project_model_round') {
+        webContents.send('chat:tool-call', { conversationId: requestConversationId, toolName, input });
+        return;
+      }
       const now = Date.now();
       toolCount += 1;
       currentToolStartedAt = now;
@@ -971,6 +975,10 @@ ipcMain.handle(
       });
     };
     const emitToolResult = (toolName: string, result: string) => {
+      if (toolName === 'project_model_round') {
+        webContents.send('chat:tool-result', { conversationId: requestConversationId, toolName, result, fileChanges: [...(currentProjectChanges()?.values() ?? [])] });
+        return;
+      }
       const now = Date.now();
       if (currentToolStartedAt !== null) {
         toolTotalMs += Math.max(0, now - currentToolStartedAt);
@@ -1979,6 +1987,7 @@ async function handleCentibotAgentRequest(
     };
 
     const appendWechatToolCall = (toolName: string, input: unknown) => {
+      if (toolName === 'project_model_progress') return;
       updateWechatBotMessage(assistantMessageId, (message) => ({
         ...message,
         toolCalls: [...(message.toolCalls ?? []), { toolName, input }],
