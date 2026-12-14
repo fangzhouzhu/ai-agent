@@ -62,6 +62,10 @@
   margin-bottom: 0;
 }
 
+.userBubble.imageOnlyBubble { width: 50px; height: 50px; flex-shrink: 0; border-radius: 8px; }
+.userBubble.imageOnlyBubble .attachmentCard { width: 50px; height: 50px; padding: 0; border: 0; border-radius: 8px; }
+.userBubble.imageOnlyBubble .attachmentImage { width: 50px; height: 50px; object-fit: cover; display: block; }
+
 .userText {
   font-family: inherit;
   font-size: var(--chat-font-size);
@@ -912,7 +916,7 @@
 .detailsTrigger { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 0; background: transparent; border: 0; color: var(--ui-color-body); cursor: pointer; font-size: 12px; }
 .detailsTrigger:hover { color: var(--ui-color-body); }
 .metaSeparator, .detailIndicator { color: var(--ui-color-body); }
-.diagnostics { padding: 10px 12px; margin-top: 7px; border-radius: 9px; border: 1px solid light-dark(#eaeaea, var(--dark-border)); background: light-dark(#f9f9f9, var(--dark-surface)); min-width: 240px; max-width: 100%; }
+.diagnostics { position: absolute; z-index: 10; left: 0; bottom: 100%; padding: 10px 12px; box-sizing: border-box; border-radius: 9px; border: 1px solid var(--ui-border); background: var(--ui-surface-card); box-shadow: var(--ui-shadow-md); width: min(320px, calc(100vw - 80px)); }
 .diagnostics > div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 3px 0; font-size: 12px; color: var(--ui-color-body); }
 .diagnostics strong { font-weight: 500; color: var(--ui-color-body); overflow-wrap: anywhere; }
 

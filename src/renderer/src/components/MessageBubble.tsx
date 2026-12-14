@@ -731,6 +731,7 @@ function getPromotedToolResult(
 
 const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
   const [expanded, setExpanded] = React.useState(false)
+  const tooltipId = React.useId()
   const model = message.modelInfo
   if (!model) return null
   const timing = model.diagnostics
@@ -740,13 +741,23 @@ const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
     ['路由', model.routeMs ?? timing?.routeMs],
     ['工具耗时', timing?.toolTotalMs],
   ] as const
-  return <div className={styles.responseDetails}>
-    <button type="button" className={styles.detailsTrigger} aria-label="回复详情" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+  return <div className={styles.responseDetails}
+    onMouseEnter={() => setExpanded(true)}
+    onMouseLeave={() => setExpanded(false)}
+    onFocus={() => setExpanded(true)}
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false)
+    }}
+    onKeyDown={event => {
+      if (event.key === 'Escape') setExpanded(false)
+    }}
+  >
+    <button type="button" className={styles.detailsTrigger} aria-label="回复详情" aria-describedby={expanded ? tooltipId : undefined}>
       <span>{model.model}</span>
       {message.durationMs !== undefined && <><span className={styles.metaSeparator}>·</span><span>{formatLatency(message.durationMs)}</span></>}
       <span className={styles.detailIndicator}>ⓘ</span>
     </button>
-    {expanded && <div className={styles.diagnostics}>
+    {expanded && <div id={tooltipId} role="tooltip" className={styles.diagnostics}>
       <div><span>模型</span><strong>{model.model}</strong></div>
       <div><span>处理方式</span><strong>{cleanScene(model.scene)}</strong></div>
       {model.skill && <div><span>技能</span><strong>{model.skill}</strong></div>}
