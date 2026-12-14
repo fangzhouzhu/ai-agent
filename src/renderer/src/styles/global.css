@@ -8,6 +8,10 @@
   color-scheme: light;
   --title-bar-background: #f7f7f8;
   --chat-font-size: 14px;
+  --appearance-accent: #345f82;
+  --ui-shell: #f7f9fb;
+  --ui-settings-background: #fbfcfe;
+  --ui-accent-on: light-dark(#fff, #181a1e);
   --ui-surface-warning: #fff3e0;
   --ui-color-warning: #9e4b32;
   --dark-surface: #22272d;
@@ -32,18 +36,18 @@
   --ui-color-secondary: #000000;
   --ui-color-muted: #000000;
   --ui-color-subtle: #000000;
-  --ui-color-accent: #000000;
-  --ui-color-accent-strong: #000000;
+  --ui-color-accent: var(--appearance-accent);
+  --ui-color-accent-strong: var(--appearance-accent);
   --ui-color-success: #35806c;
   --ui-color-danger: #ce4e60;
   --ui-border: #e8e8e8;
   --ui-border-strong: #d8d8d8;
-  --ui-border-active: #9bb4ca;
+  --ui-border-active: var(--appearance-accent);
   --ui-surface-glass: #ffffff;
   --ui-surface-glass-strong: #ffffff;
   --ui-surface-card: #ffffff;
   --ui-surface-card-soft: #f7f7f7;
-  --ui-surface-accent: #edf4fa;
+  --ui-surface-accent: color-mix(in srgb, var(--appearance-accent) 12%, var(--ui-bg-page));
   --ui-surface-success: #f4f4f4;
   --ui-gradient-primary: #242424;
   --ui-gradient-primary-alt: #242424;
@@ -141,27 +145,73 @@ button[aria-haspopup]:focus-visible {
 :root[data-theme='dark'] {
   color-scheme: dark;
   --title-bar-background: #20242a;
+  --appearance-accent: #a5cdee;
+  --ui-shell: var(--dark-surface);
+  --ui-settings-background: var(--ui-bg-page);
   --ui-bg-page: #171a1e;
   --ui-color-primary: #f2f4f7;
   --ui-color-body: var(--dark-text);
   --ui-color-secondary: #bdc4cc;
   --ui-color-muted: var(--dark-text-muted);
   --ui-color-subtle: var(--dark-text-muted);
-  --ui-color-accent: var(--dark-text-accent);
-  --ui-color-accent-strong: #b6daf2;
   --ui-color-success: var(--dark-text-success);
   --ui-color-danger: var(--dark-text-danger);
   --ui-color-warning: var(--dark-text-warning);
   --ui-border: var(--dark-border);
   --ui-border-strong: var(--dark-border-strong);
-  --ui-border-active: #8bbad9;
   --ui-surface-glass: #20242a;
   --ui-surface-glass-strong: var(--dark-surface-raised);
   --ui-surface-card: var(--dark-surface);
   --ui-surface-card-soft: var(--dark-surface-raised);
-  --ui-surface-accent: var(--dark-surface-accent);
   --ui-surface-success: var(--dark-surface-success);
   --ui-surface-warning: var(--dark-surface-warning);
+}
+
+:root[data-palette='graphite']:not([data-theme='dark']) {
+  --ui-bg-page: #f4f4f5;
+  --ui-shell: #ebebed;
+  --ui-settings-background: var(--ui-bg-page);
+  --ui-surface-card: #fafafa;
+  --ui-surface-card-soft: #eaeaed;
+  --ui-border: #d7d7dc;
+}
+
+:root[data-palette='graphite'][data-theme='dark'] {
+  --ui-bg-page: #171719;
+  --dark-surface: #242426;
+  --dark-surface-raised: #2c2c30;
+  --dark-surface-hover: #37373c;
+  --dark-border: #404046;
+}
+
+:root[data-palette='linen']:not([data-theme='dark']) {
+  --ui-bg-page: #faf6ef;
+  --ui-shell: #f2ebe0;
+  --ui-settings-background: var(--ui-bg-page);
+  --ui-surface-card: #fffaf2;
+  --ui-surface-card-soft: #f4ebdd;
+  --ui-color-primary: #2c241c;
+  --ui-color-body: #2c241c;
+  --ui-border: #e3d6c6;
+}
+
+:root[data-palette='linen'][data-theme='dark'] {
+  --ui-bg-page: #211b17;
+  --dark-surface: #2e2620;
+  --dark-surface-raised: #39302a;
+  --dark-surface-hover: #453a32;
+  --dark-border: #514238;
+  --dark-text: #f3e9dc;
+  --dark-text-muted: #cbbbac;
+  --ui-color-primary: #fff3e5;
+}
+
+:root[data-font='serif'] {
+  --ui-font-family: Georgia, 'Songti SC', SimSun, serif;
+}
+
+:root[data-font='mono'] {
+  --ui-font-family: 'Cascadia Mono', Menlo, Consolas, 'Microsoft YaHei UI', monospace;
 }
 
 .markdown-body h1,
@@ -292,7 +342,16 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+:root[data-reduce-motion='true'] *,
+:root[data-reduce-motion='true'] *::before,
+:root[data-reduce-motion='true'] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 
 /* The fading lower edge keeps scrolling messages visually connected to the header. */

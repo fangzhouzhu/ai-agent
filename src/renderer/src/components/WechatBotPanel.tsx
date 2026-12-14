@@ -6,6 +6,7 @@ import type {
   WechatBotStatus,
 } from '../../../preload/index'
 import type { Message } from '../types/conversation'
+import { prefersReducedMotion } from '../appearance'
 import MessageBubble from './MessageBubble'
 import styles from './WechatBotPanel.module.css'
 
@@ -105,7 +106,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
   }, [])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'end' })
   }, [messages])
 
   const isBound = status?.status === 'bound'

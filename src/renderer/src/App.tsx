@@ -2254,14 +2254,15 @@ const App: React.FC = () => {
                 </div>
                 {([
                   { id: 'models', icon: 'sliders' as const, label: '模型设置' },
-                  { id: 'appearance', icon: 'settings' as const, label: '外观设置' },
+                  { id: 'appearance', icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 布局 动画' },
                   { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
                   { id: 'tools', icon: 'shield' as const, label: '权限审批' },
                   { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
-                ]).filter(item => item.label.toLowerCase().includes(settingsSearch.trim().toLowerCase())).map(item => (
+                ]).filter(item => `${item.label}${item.keywords ?? ''}`.toLowerCase().includes(settingsSearch.trim().toLowerCase())).map(item => (
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={settingsTab === item.id ? 'page' : undefined}
                     className={`${styles.settingsNavItem} ${settingsTab === item.id ? styles.settingsNavItemActive : ''}`}
                     onClick={() => setSettingsTab(item.id as typeof settingsTab)}
                   >

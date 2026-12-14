@@ -5,7 +5,7 @@
   overflow: hidden;
   padding-top: 40px;
   box-sizing: border-box;
-  background: light-dark(#f7f9fb, var(--dark-surface));
+  background: var(--ui-shell);
   color: var(--ui-color-body);
 }
 
@@ -59,9 +59,9 @@
 
 .modalOverlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 54px 24px 24px; background: rgba(24, 36, 48, .22); backdrop-filter: blur(8px); -webkit-app-region: no-drag; }
 
-.settingsPage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: light-dark(#fff, var(--dark-surface)); border: 1px solid light-dark(#dce4ec, var(--dark-border)); border-radius: 10px; margin: 0; }
+.settingsPage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--ui-surface-card); border: 1px solid var(--ui-border); border-radius: 10px; margin: 0; }
 
-.settingsHeader { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid light-dark(#e6ecf2, var(--dark-border)); flex-shrink: 0; background: light-dark(#fff, var(--dark-surface)); }
+.settingsHeader { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--ui-border); flex-shrink: 0; background: var(--ui-surface-card); }
 
 .settingsBackBtn { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ui-color-body); cursor: pointer; transition: background .15s; }
 
@@ -97,7 +97,7 @@
   overflow: visible;
 }
 
-.settingsSidebar { width: 180px; flex-shrink: 0; padding: 12px 10px; border-right: 1px solid light-dark(#e6ecf2, var(--dark-border)); background: light-dark(#f7f9fc, var(--dark-surface)); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.settingsSidebar { width: 180px; flex-shrink: 0; padding: 12px 10px; border-right: 1px solid var(--ui-border); background: var(--ui-shell); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 
 .settingsSearchBox { display: flex; align-items: center; gap: 6px; padding: 6px 10px; margin-bottom: 6px; border: 1px solid light-dark(#e0e7ed, var(--dark-border)); border-radius: 8px; background: light-dark(#fff, var(--dark-surface)); color: light-dark(#8a97a3, var(--dark-text-accent)); }
 
@@ -115,11 +115,11 @@
 
 .settingsNavItem:hover { background: light-dark(#eef3f8, var(--dark-surface-hover)); }
 
-.settingsNavItemActive { background: light-dark(#e7f0f8, var(--dark-surface-accent)); border-color: light-dark(#d4e3ef, var(--dark-border)); box-shadow: none; }
+.settingsNavItemActive, .settingsNavItemActive:hover { background: var(--ui-surface-accent); border-color: color-mix(in srgb, var(--ui-color-accent) 30%, var(--ui-border)); box-shadow: none; }
 
 .settingsNavIcon { width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: light-dark(#456983, var(--dark-text-accent)); background: light-dark(#edf2f7, var(--dark-surface-raised)); border: 0; }
 
-.settingsNavItemActive .settingsNavIcon { color: light-dark(#2e5b7e, var(--dark-text-accent)); background: light-dark(#d9e8f4, var(--dark-surface-accent)); box-shadow: none; }
+.settingsNavItemActive .settingsNavIcon { color: var(--ui-color-accent); background: var(--ui-surface-accent); box-shadow: none; }
 
 .settingsNavText { min-width: 0; font-size: 13px; font-weight: 400; white-space: nowrap; }
 
@@ -133,7 +133,7 @@
   -webkit-app-region: no-drag;
 }
 
-.modalBody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: light-dark(#fbfcfe, var(--ui-bg-page)); -webkit-app-region: no-drag; }
+.modalBody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--ui-settings-background); -webkit-app-region: no-drag; }
 
 .modalSection { padding: 24px; border-bottom: 1px solid light-dark(#e7edf3, var(--dark-border)); }
 
@@ -1011,6 +1011,12 @@
 }
 
 @media (max-width: 560px) {
+  .settingsSidebar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 360px) {
   .settingsSidebar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

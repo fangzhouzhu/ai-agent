@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Message } from '../types/conversation'
+import { prefersReducedMotion } from '../appearance'
 import MessageBubble from './MessageBubble'
 import styles from './ChatArea.module.css'
 import AppIcon, { type IconName } from './AppIcon'
@@ -88,7 +89,7 @@ const ChatArea: React.FC<Props> = ({
   }, [messages.length])
 
   const handleScrollToBottom = useCallback(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'end' })
   }, [])
 
   useEffect(() => {
@@ -104,12 +105,12 @@ const ChatArea: React.FC<Props> = ({
     if (hasNewUserMessage) {
       isNearBottomRef.current = true
       bottomRef.current?.scrollIntoView({
-        behavior: 'smooth',
+        behavior: prefersReducedMotion() ? 'instant' : 'smooth',
         block: 'end',
       })
     } else if (isNearBottomRef.current) {
       bottomRef.current?.scrollIntoView({
-        behavior: isLoading ? 'auto' : 'smooth',
+        behavior: isLoading || prefersReducedMotion() ? 'instant' : 'smooth',
         block: 'end',
       })
     }

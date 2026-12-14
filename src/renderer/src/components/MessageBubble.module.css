@@ -42,7 +42,7 @@
   max-width: 100%;
 }
 
-.userBubble { align-self: flex-end; max-width: min(85%, 600px); background: light-dark(#e8f3ff, var(--dark-surface-accent)); border: 0; border-radius: 20px; box-shadow: none; padding: 8px 16px; }
+.userBubble { align-self: flex-end; max-width: min(85%, 600px); background: var(--ui-surface-accent); border: 0; border-radius: 20px; box-shadow: none; padding: 8px 16px; }
 
 .aiBubble { align-self: flex-start; width: min(100%, 680px); background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 4px 0; }
 

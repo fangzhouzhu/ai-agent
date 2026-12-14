@@ -1,20 +1,63 @@
+import { isAppearancePalette, WINDOW_PALETTES, type AppearancePalette } from '../../shared/appearance'
+
 export type AppearanceTheme = 'system' | 'light' | 'dark'
-export type AppearancePreferences = { theme: AppearanceTheme; fontSize: number; compact: boolean }
+export const ACCENT_COLORS = {
+  default: { label: '默认', light: '#345f82', dark: '#a5cdee' },
+  blue: { label: '海蓝', light: '#2459a6', dark: '#91beff' },
+  teal: { label: '青绿', light: '#126851', dark: '#71d7b4' },
+  violet: { label: '紫罗兰', light: '#6743a4', dark: '#cab2ff' },
+  amber: { label: '琥珀', light: '#884b16', dark: '#f1bd7a' },
+} as const
+
+export const FONT_FAMILIES = {
+  system: '系统字体',
+  serif: '衬线字体',
+  mono: '等宽字体',
+} as const
+
+export type AppearancePreferences = {
+  theme: AppearanceTheme
+  palette: AppearancePalette
+  accent: keyof typeof ACCENT_COLORS
+  font: keyof typeof FONT_FAMILIES
+  fontSize: number
+  compact: boolean
+  reduceMotion: boolean
+}
+
+export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
+  theme: 'system',
+  palette: 'default',
+  accent: 'default',
+  font: 'system',
+  fontSize: 14,
+  compact: false,
+  reduceMotion: false,
+}
 
 export const CHAT_FONT_SIZES = Array.from({ length: 13 }, (_, index) => index + 12)
 const storageKey = 'centibot-appearance'
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+const systemMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+
+function hasOption<T extends object>(options: T, value: unknown): value is keyof T {
+  return typeof value === 'string' && Object.hasOwn(options, value)
+}
 
 function readAppearance(): AppearancePreferences {
-  let saved: { theme?: unknown; fontSize?: unknown; compact?: unknown } = {}
+  let saved: Partial<Record<keyof AppearancePreferences, unknown>> = {}
   try {
     saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') ?? {}
   } catch { /* Invalid or unavailable storage falls back to defaults. */ }
   const fontSize = saved.fontSize === 'small' ? 13 : saved.fontSize === 'large' ? 17 : saved.fontSize
   return {
-    theme: saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : 'system',
-    fontSize: typeof fontSize === 'number' && CHAT_FONT_SIZES.includes(fontSize) ? fontSize : 14,
+    theme: saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : DEFAULT_APPEARANCE.theme,
+    palette: isAppearancePalette(saved.palette) ? saved.palette : DEFAULT_APPEARANCE.palette,
+    accent: hasOption(ACCENT_COLORS, saved.accent) ? saved.accent : DEFAULT_APPEARANCE.accent,
+    font: hasOption(FONT_FAMILIES, saved.font) ? saved.font : DEFAULT_APPEARANCE.font,
+    fontSize: typeof fontSize === 'number' && CHAT_FONT_SIZES.includes(fontSize) ? fontSize : DEFAULT_APPEARANCE.fontSize,
     compact: saved.compact === true,
+    reduceMotion: saved.reduceMotion === true,
   }
 }
 
@@ -26,15 +69,26 @@ export function getAppearance() {
 
 function applyTheme() {
   const theme = appearance.theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : appearance.theme
-  document.documentElement.dataset.theme = theme
-  window.electronAPI?.setWindowTheme?.(theme)
+  const root = document.documentElement
+  const windowPaletteChanged = root.dataset.theme !== theme || root.dataset.palette !== appearance.palette
+  root.dataset.theme = theme
+  root.dataset.palette = appearance.palette
+  root.style.setProperty('--title-bar-background', WINDOW_PALETTES[appearance.palette][theme])
+  root.style.setProperty('--appearance-accent', ACCENT_COLORS[appearance.accent][theme])
+  if (windowPaletteChanged) window.electronAPI?.setWindowTheme?.(theme, appearance.palette)
 }
 
 function applyAppearance() {
   const root = document.documentElement
   root.style.setProperty('--chat-font-size', `${appearance.fontSize}px`)
   root.dataset.compact = String(appearance.compact)
+  root.dataset.font = appearance.font
+  root.dataset.reduceMotion = String(appearance.reduceMotion)
   applyTheme()
+}
+
+export function prefersReducedMotion() {
+  return appearance.reduceMotion || systemMotion.matches
 }
 
 export function initializeAppearance() {

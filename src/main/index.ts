@@ -2,6 +2,7 @@ import { stripOpenClawConversationMetadata, wechatReplyText, createWechatReplySt
 import { ShutdownCoordinator, trackShutdownWork, drainShutdownWork, withShutdownTimeout } from './runtime/shutdown';
 import { saveRenderersBeforeQuit } from './runtime/rendererShutdown';
 import { isRestorePending } from './storage';
+import { WINDOW_PALETTES, isAppearancePalette, type AppearancePalette, type ColorMode } from '../shared/appearance';
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import {
@@ -749,17 +750,15 @@ function buildKnowledgeBaseFailureMessage(err: unknown): string {
   ].join("\n");
 }
 
-function windowColors(dark: boolean) {
-  return dark
-    ? { color: "#20242a", symbolColor: "#e5e8ec", height: 40 }
-    : { color: "#f7f7f8", symbolColor: "#27406f", height: 40 };
+function windowColors(mode: ColorMode, palette: AppearancePalette = 'default') {
+  return { color: WINDOW_PALETTES[palette][mode], symbolColor: mode === 'dark' ? '#e5e8ec' : '#27406f', height: 40 };
 }
 
-ipcMain.on("window:set-theme", (event, theme: unknown) => {
+ipcMain.on("window:set-theme", (event, theme: unknown, palette: unknown) => {
   if (theme !== "light" && theme !== "dark") return;
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window || event.senderFrame !== event.sender.mainFrame) return;
-  const colors = windowColors(theme === "dark");
+  const colors = windowColors(theme, isAppearancePalette(palette) ? palette : 'default');
   window.setBackgroundColor(colors.color);
   if (process.platform === "win32" || process.platform === "linux") {
     window.setTitleBarOverlay(colors);
@@ -767,7 +766,7 @@ ipcMain.on("window:set-theme", (event, theme: unknown) => {
 });
 
 function createWindow(): void {
-  const colors = windowColors(nativeTheme.shouldUseDarkColors);
+  const colors = windowColors(nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
