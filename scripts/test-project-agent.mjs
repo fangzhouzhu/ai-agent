@@ -15,13 +15,13 @@ const terminal = command => block(windows ? 'powershell' : 'sh', command)
 const edit = block('project-edit', JSON.stringify({ filePath: 'input.css', searchText: 'width: 50px', replaceText: 'width: 80px' }))
 const part = (index, content, final = false, filePath = 'index.html') => block('project-write-part', JSON.stringify({ filePath, index, content, final }))
 
-function environment(replies = []) {
+function environment(replies = [], overrides = {}) {
   const dir = fs.mkdtempSync(path.join(root, 'case-'))
   const project = path.join(dir, 'project')
   fs.mkdirSync(project)
   const file = path.join(project, 'input.css')
   fs.writeFileSync(file, '.thumbnail { width: 50px; }\n')
-  const events = [], requests = [], approvals = []
+  const events = [], modelEvents = [], requests = [], approvals = []
   const load = createTsLoader({
     electron: { app: { getPath: () => path.join(dir, 'data'), getAppPath: () => process.cwd(), isPackaged: true } },
     '@langchain/core/tools': { tool: (handler, config) => ({ ...config, invoke: args => handler(config.schema.parse(args)) }) },
@@ -29,8 +29,9 @@ function environment(replies = []) {
     './openaiCompatible': { ...definitions, invokeOpenAICompatibleChat: async options => {
       requests.push({ ...options, messages: options.messages.slice() })
       const reply = replies.shift() ?? '已检查。'
-      return typeof reply === 'string' ? { content: reply } : reply
+      return typeof reply === 'function' ? reply(options) : typeof reply === 'string' ? { content: reply } : reply
     } },
+    ...overrides,
   })
   load('src/main/runtime/projects.ts').openProject(project)
   const { withProjectRoot, currentProjectChanges } = load('src/main/runtime/projectContext.ts')
@@ -41,13 +42,41 @@ function environment(replies = []) {
   const run = (extra = {}) => withProjectRoot(project, async () => {
     const answer = await chatWithProjectAgent({
       history: [], message: '图片改为80px', systemPrompt: '', provider: 'openai-compatible', model: 'mock', settings: {}, attachments: [],
-      onToken: text => events.push(['token', text]), onToolCall: (name, input) => events.push(['call', name, input]),
-      onToolResult: (name, result) => events.push(['result', name, JSON.parse(result)]), confirmTool: confirm, ...extra,
+      onToken: text => events.push(['token', text]),
+      onToolCall: (name, input) => (name === 'project_model_round' ? modelEvents : events).push(['call', name, input]),
+      onToolResult: (name, result) => (name === 'project_model_round' ? modelEvents : events).push(['result', name, JSON.parse(result)]),
+      confirmTool: confirm, ...extra,
     })
     return { answer, changes: [...currentProjectChanges().values()] }
   })
-  return { project, file, approvals, requests, events, load, execute, run, parseProjectCommand }
+  return { project, file, approvals, requests, events, modelEvents, load, execute, run, parseProjectCommand }
 }
+
+test('model waiting is reported before inference finishes and chunk progress names the next part', async () => {
+  const env = environment([() => {
+    assert.match(env.modelEvents.at(-1)[2].phase, /等待模型/)
+    return { content: part(1, '<html>') }
+  }, () => {
+    assert.match(env.modelEvents.at(-1)[2].phase, /第 2 段/)
+    return { content: part(2, '</html>', true) }
+  }, '文件已创建。'])
+  await env.run({ message: '创建 index.html' })
+  assert.deepEqual(env.modelEvents.map(event => event[0]), ['call', 'result', 'call', 'result', 'call', 'result'])
+  assert.ok(env.modelEvents.filter(event => event[0] === 'result').every(event => event[2].durationMs >= 0))
+})
+
+test('slow model rounds have a deadline and end with an explicit status', async () => {
+  const env = environment([], { './runtime/async': {
+    runWithSignal: async (_work, options) => {
+      assert.equal(options.timeoutMs, 90_000)
+      throw new Error('本轮模型响应 超时（90s）')
+    },
+  } })
+  const { answer } = await env.run()
+  assert.match(answer, /模型响应 超时/)
+  assert.equal(env.modelEvents.at(-1)[2].status, 'failed')
+  assert.equal(env.events.filter(event => event[0] === 'call').length, 0)
+})
 
 test('truncated full-file output recovers as ordered chunks and creates and verifies one file', async () => {
   const first = '<!doctype html>\n<html lang="zh"><body>\n'

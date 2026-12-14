@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import type { Message } from '../types/conversation'
 import type { ProjectCommandResult } from '../../../shared/projectCommands'
 import { pairToolRuns } from '../messagePresentation'
@@ -21,17 +21,31 @@ function readCommandResult(raw: string): ProjectCommandResult {
   return { status: 'failed', error: raw, output: '', durationMs: 0 }
 }
 
+const elapsedLabel = (ms: number) => ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
+
+function ModelWait({ phase, startedAt }: { phase: string; startedAt: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(interval)
+  }, [])
+  return <p className={styles.note} role="status">{phase} <span className={styles.meta} aria-hidden="true">· {Math.floor(Math.max(0, now - startedAt) / 1000)} 秒</span></p>
+}
+
 const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
-  const runs = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-    .filter(run => run.toolName === 'run_project_command' || run.toolName === 'run_project_script')
-  if (!runs.length) return null
+  const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
+  const runs = activity.filter(run => run.toolName === 'run_project_command' || run.toolName === 'run_project_script')
+  const modelRounds = activity.filter(run => run.toolName === 'project_model_round')
+  const active = modelRounds.find(run => run.result === undefined)?.input as { phase: string; startedAt: number } | undefined
+  const modelDuration = modelRounds.reduce((total, run) => total + (run.result ? readCommandResult(run.result).durationMs : 0), 0)
+  if (!runs.length && !modelRounds.length) return null
 
   return (
     <details className={styles.panel} open>
       <summary className={styles.summary}>
         <AppIcon name="code" size={16} />
         <span>执行记录</span>
-        <span className={styles.meta}>{runs.length} 步{message.isStreaming ? ' · 处理中' : message.durationMs === undefined ? '' : ` · 总耗时 ${message.durationMs < 1000 ? `${message.durationMs} ms` : `${(message.durationMs / 1000).toFixed(1)} s`}`}</span>
+        <span className={styles.meta}>{runs.length} 条命令{message.isStreaming ? active ? ' · 模型响应中' : ' · 处理中' : [message.durationMs === undefined ? '' : ` · 总耗时 ${elapsedLabel(message.durationMs)}`, modelRounds.length ? ` · 模型响应 ${elapsedLabel(modelDuration)}` : ''].join('')}</span>
         <span className={styles.arrow} aria-hidden="true">›</span>
       </summary>
       <ol className={styles.runs}>
@@ -60,6 +74,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
           )
         })}
       </ol>
+      {message.isStreaming && active && <ModelWait key={active.startedAt} {...active} />}
     </details>
   )
 }

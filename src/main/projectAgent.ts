@@ -9,6 +9,7 @@ import { isToolAllowed } from './runtime/toolPermissions';
 import { runProjectCommand } from './runtime/projectCommandRunner';
 import { buildCompatibleUserContent, invokeOpenAICompatibleChat, type CompatibleMessage, type ImageAttachment } from './openaiCompatible';
 import { executeTool, type ToolApprovalRequest } from './runtime/ToolExecutor';
+import { runWithSignal } from './runtime/async';
 import type { ChatMessage } from './agent';
 import type { ModelProvider, OnlineProviderSettings } from './storage';
 import type { ProjectCommandResult } from '../shared/projectCommands';
@@ -27,7 +28,7 @@ export function isProjectEditRequest(message: string, history: ChatMessage[] = [
 const COMMAND_PROMPT = `你是当前项目的编程代理。使用命令检查、修改和验证项目，不生成或运行临时 JavaScript、Python 或其他脚本。
 每轮执行前可写一行面向用户的简短工作说明，说明下一步做什么。随后输出一个完整的独立命令代码块。检查和验证使用 powershell（Windows）或 sh（其他平台）代码块，系统会在项目根目录运行命令并返回真实结果。Windows 上优先用 rg、Get-Content -Encoding utf8、git 和 npm.cmd。只读请求不修改文件。
 修改现有文件用 project-edit 代码块，内容为 JSON 对象 {"filePath":"相对路径","searchText":"唯一的原文及必要上下文","replaceText":"替换文本"}。新建文件用 project-write 代码块，内容为 JSON 对象 {"filePath":"相对路径","content":"完整内容"}。这两条项目命令会生成可预览和撤销的改动记录。不要用终端绕过文件编辑命令。
-预计较长的新文件（例如单页 HTML）请直接分段，每轮输出一个 project-write-part 代码块，内容为 JSON 对象 {"filePath":"相对路径","index":1,"content":"这一段的原文","final":false}。每段建议 1000 到 3000 字符，同一文件从 1 开始连续编号。每段在行尾或其他自然边界断开，content 中保留应有的换行。系统按原文无分隔拼接。最后一段设 final 为 true，系统才创建文件。已收到的段不要重复发送。
+简单的单文件任务优先交付精简、可用的版本，一次用 project-write 写入。如果下面已提供目录和 AGENTS.md，且足够确定新文件的位置，直接写入，无需再次列目录。只有预计无法在一轮内输出或输出被截断时才分段，每轮输出一个 project-write-part 代码块，内容为 JSON 对象 {"filePath":"相对路径","index":1,"content":"这一段的原文","final":false}。每段建议 1000 到 3000 字符，同一文件从 1 开始连续编号。每段在行尾或其他自然边界断开，content 中保留应有的换行。系统按原文无分隔拼接。最后一段设 final 为 true，系统才创建文件。已收到的段不要重复发送。
 先读相关代码，根据真实结果安排下一步。按用户要求和 AGENTS.md 核对改动。失败时修正命令，遇到用户拒绝时停止。任务完成时直接用中文总结改动和实际运行的检查。`;
 
 export function parseProjectCommand(text: string) {
@@ -47,6 +48,7 @@ export function parseProjectCommand(text: string) {
 
 const MAX_WRITE_PARTS = 16;
 const MAX_WRITE_BYTES = 64 * 1024;
+const MODEL_ROUND_TIMEOUT_MS = 90_000;
 type ProjectDraft = { filePath: string; parts: string[]; bytes: number };
 
 function stageProjectPart(command: string, draft?: ProjectDraft) {
@@ -106,10 +108,26 @@ export async function chatWithProjectAgent(options: {
   const finish = (text: string) => { options.onToken(text); return text; };
   for (let round = 0; round < 10 + acceptedParts; round++) {
     options.signal?.throwIfAborted();
-    const response = llm ? await (async () => {
-      const result = await llm.invoke(messages.map(item => item.role === 'system' ? new SystemMessage(item.content as string) : item.role === 'assistant' ? new AIMessage(item.content as string) : new HumanMessage({ content: item.content ?? '' })), { signal: options.signal });
-      return { content: typeof result.content === 'string' ? result.content : '', finishReason: result.response_metadata?.done_reason };
-    })() : await invokeOpenAICompatibleChat({ settings: options.settings, model: options.model, messages, maxTokens: budget, preserveMessages: true, signal: options.signal });
+    const startedAt = Date.now();
+    const phase = draft ? `生成文件第 ${draft.parts.length + 1} 段` : round === 0 ? '等待模型制定下一步' : '等待模型返回下一步';
+    options.onToolCall('project_model_round', { phase, startedAt });
+    let response: { content: string; finishReason?: unknown };
+    try {
+      response = await runWithSignal(async signal => {
+        if (!llm) return invokeOpenAICompatibleChat({ settings: options.settings, model: options.model, messages, maxTokens: budget, preserveMessages: true, signal });
+        const result = await llm.invoke(messages.map(item => item.role === 'system' ? new SystemMessage(item.content as string) : item.role === 'assistant' ? new AIMessage(item.content as string) : new HumanMessage({ content: item.content ?? '' })), { signal });
+        return { content: typeof result.content === 'string' ? result.content : '', finishReason: result.response_metadata?.done_reason };
+      }, { signal: options.signal, timeoutMs: MODEL_ROUND_TIMEOUT_MS, label: '本轮模型响应' });
+    } catch (error) {
+      const cancelled = options.signal?.aborted;
+      const detail = error instanceof Error ? error.message : String(error);
+      options.onToolResult('project_model_round', JSON.stringify({ status: cancelled ? 'cancelled' : 'failed', output: '', durationMs: Date.now() - startedAt }));
+      options.signal?.throwIfAborted();
+      reason = `${detail}。${draft ? '未收齐的文件没有写入。' : ''}`;
+      draft = undefined;
+      break;
+    }
+    options.onToolResult('project_model_round', JSON.stringify({ status: 'completed', output: '', durationMs: Date.now() - startedAt }));
     options.signal?.throwIfAborted();
     let action: ReturnType<typeof parseProjectCommand> = null;
     try { action = parseProjectCommand(response.content); } catch (error) { reason = (error as Error).message; }
@@ -196,7 +214,8 @@ export async function chatWithProjectAgent(options: {
     options.onToolResult('run_project_command', JSON.stringify(result));
     options.signal?.throwIfAborted();
     if (result.status === 'cancelled') return finish('命令执行已取消。');
-    messages.push({ role: 'user', content: `终端实际执行结果：\n状态：${result.status}\nstdout / stderr：\n${result.output || '（无输出）'}\n${result.error ? `错误：${result.error}\n` : ''}本条命令耗时：${result.durationMs} ms；当前实际改动文件数：${currentProjectChanges()?.size ?? 0}。继续处理尚未完成的步骤；已完成时用中文说明改动和真实验证结果。` });
+    const modelOutput = result.output.length > 12_000 ? `${result.output.slice(0, 8000)}\n…（中段省略，可缩小命令范围）…\n${result.output.slice(-4000)}` : result.output;
+    messages.push({ role: 'user', content: `终端实际执行结果：\n状态：${result.status}\nstdout / stderr：\n${modelOutput || '（无输出）'}\n${result.error ? `错误：${result.error}\n` : ''}本条命令耗时：${result.durationMs} ms；当前实际改动文件数：${currentProjectChanges()?.size ?? 0}。继续处理尚未完成的步骤；已完成时用中文说明改动和真实验证结果。` });
     if (result.status === 'failed') {
       failedCommands.add(key); reason = result.error || '命令执行失败。';
       if (++failures >= 3) break;
