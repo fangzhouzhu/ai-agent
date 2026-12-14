@@ -58,7 +58,7 @@ import { executeTool } from "./runtime/ToolExecutor";
 import { withToolPermissions } from './runtime/toolPermissions';
 import { withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
-import { getConversationMeta } from './storage';
+import { getConversationMeta, persistAttachmentToDisk, resolveAttachmentDataUrl } from './storage';
 import { getEffectiveAgentProfile } from './runtime/agentAccess';
 import { requestApproval, resolveApproval, resolveConversationApprovals } from "./runtime/toolApprovals";
 import { resolveRouteDecision as evaluateRouteDecision, type RouteDecision } from "./routing";
@@ -866,6 +866,13 @@ ipcMain.handle(
     if (chatRequests.has(requestConversationId)) {
       throw new Error("当前对话正在生成中，请先停止当前回复。");
     }
+    // 发送前把图片 attachment 落盘到 userData/ai-agent/images/{convId}/
+    const requestAttachments = attachments && attachments.length > 0
+      ? await Promise.all(attachments.map(async (att) => {
+          const result = await persistAttachmentToDisk(att, requestConversationId);
+          return { ...att, filePath: result.filePath };
+        }))
+      : [];
     const controller = new AbortController();
     chatRequests.set(requestConversationId, { controller, webContents });
     const { signal } = controller;
@@ -1042,7 +1049,7 @@ ipcMain.handle(
         knowledgeOptions.fallbackToChat ??
         !effectiveRagOnly;
       const forceAgent = Boolean(currentProjectRoot()) || useAgent || Boolean(activeAgent?.models.forceAgent);
-      const hasInputImages = Array.isArray(attachments) && attachments.length > 0;
+      const hasInputImages = requestAttachments.length > 0;
       const useFileRag = Array.isArray(fileIds) && fileIds.length > 0;
       const hasSelectedKbs =
         Array.isArray(effectiveKbIds) && effectiveKbIds.length > 0;
@@ -1074,7 +1081,7 @@ ipcMain.handle(
       const fallbackUseAdvanced = fallbackRoute.useAdvancedModel;
 
       const effectiveHistory = !currentProjectRoot() && useRealtimeTool ? [] : history;
-      const activeAttachments = attachments ?? [];
+      const activeAttachments = requestAttachments;
       const runFallbackChat = async (reason: string) => {
         emitEvidence([], 'fallback');
         const fallbackModelInfo = {

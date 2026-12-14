@@ -19,6 +19,56 @@ function getConvDir(): string {
   return dir;
 }
 
+export function getImagesDir(conversationId?: string): string {
+  const base = join(getDataDir(), "images");
+  if (conversationId) {
+    const dir = join(base, conversationId);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+  if (!fs.existsSync(base)) fs.mkdirSync(base, { recursive: true });
+  return base;
+}
+
+import { writeFile, readFile } from "node:fs/promises";
+
+export async function persistAttachmentToDisk(
+  attachment: { id: string; name: string; mimeType: string; dataUrl: string; filePath?: string },
+  conversationId: string,
+): Promise<{ filePath: string; dataUrl?: string }> {
+  if (attachment.filePath && fs.existsSync(attachment.filePath)) {
+    return { filePath: attachment.filePath };
+  }
+  if (!attachment.dataUrl?.startsWith("data:image/")) {
+    return { filePath: attachment.filePath ?? "", dataUrl: attachment.dataUrl };
+  }
+  const match = /^data:image\/(\w+);base64,(.+)$/.exec(attachment.dataUrl);
+  if (!match) return { filePath: attachment.filePath ?? "", dataUrl: attachment.dataUrl };
+  const ext = match[1];
+  const buffer = Buffer.from(match[2], "base64");
+  const dir = getImagesDir(conversationId);
+  const safeName = attachment.id.replace(/[^a-zA-Z0-9_-]/g, "_") + "." + ext;
+  const filePath = join(dir, safeName);
+  await writeFile(filePath, buffer);
+  return { filePath, dataUrl: attachment.dataUrl };
+}
+
+export async function resolveAttachmentDataUrl(
+  attachment: { dataUrl?: string; filePath?: string },
+): Promise<string> {
+  if (attachment.dataUrl?.startsWith("data:image/")) return attachment.dataUrl;
+  if (attachment.filePath && fs.existsSync(attachment.filePath)) {
+    const buffer = await readFile(attachment.filePath);
+    const ext = attachment.filePath.split(".").pop()?.toLowerCase() ?? "png";
+    const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg"
+      : ext === "gif" ? "image/gif"
+      : ext === "webp" ? "image/webp"
+      : "image/" + ext;
+    return "data:" + mime + ";base64," + buffer.toString("base64");
+  }
+  return attachment.dataUrl ?? "";
+}
+
 const INDEX_FILE = () => join(getDataDir(), "index.json");
 const ACTIVE_FILE = () => join(getDataDir(), "active.json");
 const SETTINGS_FILE = () => join(getDataDir(), "settings.json");
@@ -66,6 +116,7 @@ export interface StoredMessage {
     width?: number;
     height?: number;
     source: "paste" | "screenshot" | "generated";
+    filePath?: string;
   }>;
   documentAttachments?: Array<{
     id: string;

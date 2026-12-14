@@ -521,8 +521,8 @@ type OllamaChatMessage = {
   images?: string[];
 };
 
-function toBase64Image(dataUrl: string): string | null {
-  const matched = dataUrl.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/);
+function toBase64Image(dataUrlOrPath: string): string | null {
+  const matched = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/.exec(dataUrlOrPath);
   return matched?.[1] ?? null;
 }
 

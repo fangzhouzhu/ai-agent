@@ -17,6 +17,7 @@ export type ImageAttachment = {
   width?: number;
   height?: number;
   source: "paste" | "screenshot" | "generated";
+  filePath?: string;
 };
 
 export type DocumentAttachment = {

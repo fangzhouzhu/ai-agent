@@ -509,6 +509,10 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[]; onReuse?: (a
   }
 
   const downloadImage = async (attachment: ImageAttachment) => {
+    if (attachment.filePath) {
+      await window.electronAPI.openPath(attachment.filePath)
+      return
+    }
     await window.electronAPI.saveImage({
       dataUrl: attachment.dataUrl,
       suggestedName: attachment.name,
@@ -516,6 +520,10 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[]; onReuse?: (a
   }
 
   const openInExplorer = async (attachment: ImageAttachment) => {
+    if (attachment.filePath) {
+      await window.electronAPI.revealInFolder(attachment.filePath)
+      return
+    }
     const saved = await window.electronAPI.saveImage({
       dataUrl: attachment.dataUrl,
       suggestedName: attachment.name,
