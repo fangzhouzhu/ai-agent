@@ -62,9 +62,9 @@
   margin-bottom: 0;
 }
 
-.userBubble.imageOnlyBubble { width: 50px; height: 50px; flex-shrink: 0; border-radius: 8px; }
-.userBubble.imageOnlyBubble .attachmentCard { width: 50px; height: 50px; padding: 0; border: 0; border-radius: 8px; }
-.userBubble.imageOnlyBubble .attachmentImage { width: 50px; height: 50px; object-fit: cover; display: block; }
+.userBubble.imageOnlyBubble { --thumbnail-size: 80px; width: var(--thumbnail-size); height: var(--thumbnail-size); flex-shrink: 0; border-radius: 8px; }
+.userBubble.imageOnlyBubble .attachmentCard { width: var(--thumbnail-size); height: var(--thumbnail-size); padding: 0; border: 0; border-radius: 8px; }
+.userBubble.imageOnlyBubble .attachmentImage { width: var(--thumbnail-size); height: var(--thumbnail-size); object-fit: cover; display: block; }
 
 .userText {
   font-family: inherit;
