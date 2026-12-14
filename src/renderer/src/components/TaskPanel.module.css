@@ -47,6 +47,22 @@
 
 .sidebarHeading h2 { margin:0; font-size:19px; }
 
+.createButton {
+  display:grid;
+  place-items:center;
+  width:36px;
+  height:36px;
+  flex-shrink:0;
+  border:0;
+  border-radius:50%;
+  background:var(--ui-surface-accent);
+  color:var(--ui-color-accent);
+}
+
+.createButton:hover {
+  background:color-mix(in srgb, var(--ui-color-accent) 20%, var(--ui-bg-page));
+}
+
 .newButton {
   border:1px solid var(--ui-border-strong,light-dark(#d9dfe4, var(--dark-border)));
   background:var(--ui-surface-glass-strong,light-dark(#fff, var(--dark-surface)));

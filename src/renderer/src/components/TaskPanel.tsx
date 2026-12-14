@@ -122,7 +122,9 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     <aside className={styles.sidebar}>
       <div className={styles.sidebarHeading}>
         <h2>任务</h2>
-        <button className={styles.newButton} onClick={() => select(null, true)}>＋ 新建任务</button>
+        <button type="button" className={styles.createButton} onClick={() => select(null, true)} aria-label="新建任务" title="新建任务">
+          <AppIcon name="plus" size={18} />
+        </button>
       </div>
       <div className={styles.filters} aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>
       <div className={styles.taskList}>{filtered.map(task => <button key={task.id} className={`${styles.taskCard} ${!composing && task.id === selected?.id ? styles.selected : ''}`} onClick={() => select(task.id)}>
