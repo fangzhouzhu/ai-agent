@@ -1051,3 +1051,27 @@
 .modal input, .modal select, .modal textarea { font-size: 14px; }
 .capabilityNotice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 24px; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 8px; font-size: 12px; overflow-wrap: anywhere; }
 .capabilityNotice button { padding: 4px 8px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-surface-card); cursor: pointer; }
+
+:global(html[data-theme='dark']) .app,
+:global(html[data-theme='dark']) .main,
+:global(html[data-theme='dark']) .settingsPage,
+:global(html[data-theme='dark']) .settingsHeader,
+:global(html[data-theme='dark']) .modal,
+:global(html[data-theme='dark']) .modalHeader { background: #20242a; color: #e5e8ec; }
+:global(html[data-theme='dark']) .settingsSidebar,
+:global(html[data-theme='dark']) .modalBody { background: #191d22; }
+:global(html[data-theme='dark']) .settingsBackBtn,
+:global(html[data-theme='dark']) .settingsNavItem,
+:global(html[data-theme='dark']) .modalTitle,
+:global(html[data-theme='dark']) .modalLabel { color: #e5e8ec; }
+:global(html[data-theme='dark']) .settingsSearchBox,
+:global(html[data-theme='dark']) .settingsSearchBox input { background: #252a30; color: #e5e8ec; }
+:global(html[data-theme='dark']) .settingsNavItem:hover,
+:global(html[data-theme='dark']) .settingsNavItemActive { background: #293642; border-color: #3a4c5b; }
+:global(html[data-theme='dark']) .settingsPage,
+:global(html[data-theme='dark']) .settingsHeader,
+:global(html[data-theme='dark']) .settingsSidebar,
+:global(html[data-theme='dark']) .modal,
+:global(html[data-theme='dark']) .modalHeader { border-color: #353b42; }
+:global(html[data-compact='true']) .modalSection { padding-top: 16px; padding-bottom: 16px; }
+:global(html[data-compact='true']) .modalBody { line-height: 1.45; }

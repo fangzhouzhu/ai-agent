@@ -116,7 +116,20 @@ button[aria-haspopup]:focus-visible {
 .markdown-body {
   line-height: 1.72;
   color: var(--ui-color-body);
+  font-size: var(--chat-font-size, 14px);
 }
+
+:root[data-font-size='small'] { --chat-font-size: 13px; }
+:root[data-font-size='medium'] { --chat-font-size: 14px; }
+:root[data-font-size='large'] { --chat-font-size: 17px; }
+
+html[data-theme='dark'] { color-scheme: dark; --ui-bg-page: #171a1e; --ui-color-primary: #f2f4f7; --ui-color-body: #e5e8ec; --ui-color-secondary: #bdc4cc; --ui-color-muted: #a8b0b9; --ui-color-subtle: #89939e; --ui-color-accent: #9bc8e8; --ui-color-accent-strong: #b6daf2; --ui-border: #353b42; --ui-border-strong: #444c55; --ui-border-active: #6286a0; --ui-surface-glass: #20242a; --ui-surface-glass-strong: #272c33; --ui-surface-card: #22272d; --ui-surface-card-soft: #292e35; --ui-surface-accent: #293642; }
+html[data-theme='dark'] body { background: #171a1e; color: #e5e8ec; }
+html[data-theme='dark'] .markdown-body pre { background: #20242a; border-color: #3a424b; }
+html[data-theme='dark'] .markdown-body pre code, html[data-theme='dark'] .markdown-body blockquote { color: #e5e8ec; }
+html[data-theme='dark'] .markdown-body blockquote, html[data-theme='dark'] .markdown-body th { background: #292e35; }
+html[data-theme='dark'] .markdown-body td, html[data-theme='dark'] .markdown-body th { border-color: #3a424b; }
+html[data-theme='dark'] .markdown-body tr:nth-child(even) { background: #20242a; }
 
 .markdown-body h1,
 .markdown-body h2,

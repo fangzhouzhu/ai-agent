@@ -1,5 +1,6 @@
 import { createModelSettingsAutoSave, type ModelSaveState } from './modelSettingsAutoSave'
 import ApprovalSettings from './components/ApprovalSettings'
+import AppearanceSettings from './components/AppearanceSettings'
 import { enabledProfileModels } from '../../shared/modelAvailability'
 import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities'
 ﻿import React, { useState, useEffect, useCallback, useRef } from 'react'
@@ -535,7 +536,7 @@ const App: React.FC = () => {
   const [agents, setAgents] = useState<AgentProfile[]>([])
   const [wechatBotConfig, setWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [draftWechatBotConfig, setDraftWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
-  const [settingsTab, setSettingsTab] = useState<'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics'>('models')
+  const [settingsTab, setSettingsTab] = useState<'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics' | 'appearance'>('models')
   const [settingsSearch, setSettingsSearch] = useState('')
   const [draftSkills, setDraftSkills] = useState<SkillConfig[]>([])
   const [skillEditorDraft, setSkillEditorDraft] = useState<SkillConfig | null>(null)
@@ -2257,6 +2258,7 @@ const App: React.FC = () => {
                 </div>
                 {([
                   { id: 'models', icon: 'sliders' as const, label: '模型设置' },
+                  { id: 'appearance', icon: 'settings' as const, label: '外观设置' },
                   { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
                   { id: 'tools', icon: 'shield' as const, label: '权限审批' },
                   { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
@@ -2279,6 +2281,7 @@ const App: React.FC = () => {
                   <button className={styles.miniBtn} onClick={() => void refreshModelConfig(settingsTab, true)}>重试失败项</button>
                 </div>}
                 <div className={styles.modalBody}>
+            {settingsTab === 'appearance' && <AppearanceSettings />}
             {settingsTab === 'models' && (
               <fieldset className={styles.settingsFields} disabled={settingsLoading.config || Boolean(settingsLoadErrors.config)}>
               <ModelSettings
