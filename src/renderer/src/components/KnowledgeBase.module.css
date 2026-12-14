@@ -62,7 +62,7 @@
 }
 
 .newKbInput {
-  background: rgba(255, 255, 255, 0.86);
+  background: light-dark(rgba(255, 255, 255, 0.86), color-mix(in srgb, var(--dark-surface) 86%, transparent));
   border: 1px solid var(--ui-border-strong);
   border-radius: var(--ui-radius-sm);
   color: var(--ui-color-primary);
@@ -73,7 +73,7 @@
 }
 
 .newKbInput::placeholder {
-  color: #000000;
+  color: var(--ui-color-body);
 }
 
 .newKbInput:focus {
@@ -105,7 +105,7 @@
 .cancelBtn {
   border: 1px solid var(--ui-border-strong);
   background: var(--ui-surface-card-soft);
-  color: #000000;
+  color: var(--ui-color-body);
 }
 
 .kbList {
@@ -115,7 +115,7 @@
 }
 
 .emptyHint {
-  color: #000000;
+  color: var(--ui-color-body);
   font-size: 12.5px;
   text-align: center;
   padding: 20px 12px;
@@ -133,8 +133,8 @@
 }
 
 .kbItem:hover {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(216, 216, 216, 0.72);
+  background: light-dark(rgba(255, 255, 255, 0.72), color-mix(in srgb, var(--dark-surface-hover) 72%, transparent));
+  border-color: light-dark(rgba(216, 216, 216, 0.72), color-mix(in srgb, var(--dark-border) 72%, transparent));
 }
 
 .kbItemActive {
@@ -157,7 +157,7 @@
 .kbName {
   flex: 1;
   font-size: 13.5px;
-  color: #000000;
+  color: var(--ui-color-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -167,9 +167,9 @@
 .kbNameInput {
   flex: 1;
   font-size: 13px;
-  color: #000000;
-  background: #fff;
-  border: 1px solid rgba(199, 199, 199, 0.78);
+  color: var(--ui-color-body);
+  background: light-dark(#fff, var(--dark-surface));
+  border: 1px solid light-dark(rgba(199, 199, 199, 0.78), color-mix(in srgb, var(--dark-border-strong) 78%, transparent));
   border-radius: 8px;
   padding: 3px 7px;
   outline: none;
@@ -192,8 +192,8 @@
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  border: 1.5px solid rgba(144, 144, 144, 0.72);
-  background: #fff;
+  border: 1.5px solid light-dark(rgba(144, 144, 144, 0.72), color-mix(in srgb, var(--dark-border-strong) 72%, transparent));
+  background: light-dark(#fff, var(--dark-surface));
   cursor: pointer;
   flex-shrink: 0;
   position: relative;
@@ -213,12 +213,12 @@
 }
 
 .selectBtn:hover {
-  border-color: #7e7e7e;
+  border-color: light-dark(#7e7e7e, var(--dark-border-strong));
 }
 
 .selectBtnActive {
   border-color: #20b77a;
-  background: rgba(225, 250, 239, 0.98);
+  background: light-dark(rgba(225, 250, 239, 0.98), color-mix(in srgb, var(--dark-surface-accent) 98%, transparent));
 }
 
 .selectBtnActive::after {
@@ -232,7 +232,7 @@
   border-radius: 8px;
   border: none;
   background: transparent;
-  color: #000000;
+  color: var(--ui-color-body);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -247,18 +247,18 @@
 }
 
 .editKbBtn:hover {
-  color: #000000;
-  background: #f3f3f3;
+  color: var(--ui-color-body);
+  background: light-dark(#f3f3f3, var(--dark-surface-hover));
 }
 
 .deleteKbBtn:hover {
-  color: #d33a48;
-  background: #f6f6f6;
+  color: light-dark(#d33a48, var(--dark-text-danger));
+  background: light-dark(#f6f6f6, var(--dark-surface-hover));
 }
 
 .kbStats {
   font-size: 12px;
-  color: #000000;
+  color: var(--ui-color-body);
   margin-top: 5px;
   padding-left: 25px;
 }
@@ -267,8 +267,8 @@
   margin: 10px;
   padding: 10px 12px;
   font-size: 12px;
-  color: #128160;
-  background: rgba(225, 250, 239, 0.94);
+  color: light-dark(#128160, var(--dark-text-accent));
+  background: light-dark(rgba(225, 250, 239, 0.94), color-mix(in srgb, var(--dark-surface-accent) 94%, transparent));
   border: 1px solid rgba(80, 193, 145, 0.42);
   border-radius: 12px;
   text-align: center;
@@ -304,7 +304,7 @@
 
 .kbPageHint {
   margin-top: 4px;
-  color: #000000;
+  color: var(--ui-color-body);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -318,10 +318,10 @@
 }
 
 .modeToggle {
-  border: 1px solid rgba(199, 199, 199, 0.84);
+  border: 1px solid light-dark(rgba(199, 199, 199, 0.84), color-mix(in srgb, var(--dark-border-strong) 84%, transparent));
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  color: #000000;
+  background: light-dark(rgba(255, 255, 255, 0.88), color-mix(in srgb, var(--dark-surface) 88%, transparent));
+  color: var(--ui-color-body);
   cursor: pointer;
   padding: 8px 13px;
   font-size: 12px;
@@ -330,22 +330,22 @@
 
 .modeToggleActive {
   border-color: rgba(80, 193, 145, 0.58);
-  background: rgba(225, 250, 239, 0.98);
-  color: #128160;
+  background: light-dark(rgba(225, 250, 239, 0.98), color-mix(in srgb, var(--dark-surface-accent) 98%, transparent));
+  color: light-dark(#128160, var(--dark-text-accent));
 }
 
 .scoreControl {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #000000;
+  color: var(--ui-color-body);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .scoreControl input {
   width: 120px;
-  accent-color: #6f6f6f;
+  accent-color: light-dark(#6f6f6f, var(--dark-text-muted));
 }
 
 .noKbSelected,
@@ -357,7 +357,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #000000;
+  color: var(--ui-color-body);
 }
 
 .noKbIcon {
@@ -380,13 +380,13 @@
 .rightTitle > span:first-child {
   font-size: 16px;
   font-weight: 850;
-  color: #000000;
+  color: var(--ui-color-body);
 }
 
 .rightDesc {
   font-size: 12px !important;
   font-weight: 500 !important;
-  color: #000000 !important;
+  color: var(--ui-color-body) !important;
 }
 
 .addFileBtn {
@@ -414,7 +414,7 @@
 
 .emptyDocsHint {
   font-size: 12.5px;
-  color: #000000;
+  color: var(--ui-color-body);
 }
 
 .docTable {
@@ -431,7 +431,7 @@
   grid-template-columns: 1fr 70px 60px 120px 100px 64px;
   padding: 8px 12px;
   font-size: 12px;
-  color: #000000;
+  color: var(--ui-color-body);
   font-weight: 850;
   text-transform: uppercase;
   letter-spacing: 0;
@@ -444,7 +444,7 @@
   border-radius: var(--ui-radius-md);
   align-items: center;
   font-size: 13px;
-  color: #000000;
+  color: var(--ui-color-body);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-glass);
   transition:
@@ -456,7 +456,7 @@
 }
 
 .docRow:hover {
-  background: #ffffff;
+  background: light-dark(#ffffff, var(--dark-surface-hover));
   border-color: var(--ui-border-active);
   box-shadow: var(--ui-shadow-md);
   transform: translateY(-1px);
@@ -468,13 +468,13 @@
   text-overflow: ellipsis;
   padding-right: 8px;
   font-weight: 800;
-  color: #000000;
+  color: var(--ui-color-body);
 }
 
 .colSize,
 .colChunks {
   text-align: right;
-  color: #000000;
+  color: var(--ui-color-body);
   font-size: 12px;
 }
 
@@ -491,7 +491,7 @@
 
 .progressBar {
   height: 4px;
-  background: #e7e7e7;
+  background: light-dark(#e7e7e7, var(--dark-surface-raised));
   border-radius: 999px;
   overflow: hidden;
   width: 86px;
@@ -505,7 +505,7 @@
 
 .colDate {
   font-size: 12px;
-  color: #000000;
+  color: var(--ui-color-body);
 }
 
 .colActions {
@@ -519,9 +519,9 @@
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  border: 1px solid rgba(199, 199, 199, 0.84);
-  background: #fff;
-  color: #000000;
+  border: 1px solid light-dark(rgba(199, 199, 199, 0.84), color-mix(in srgb, var(--dark-border-strong) 84%, transparent));
+  background: light-dark(#fff, var(--dark-surface));
+  color: var(--ui-color-body);
   font-size: 13px;
   cursor: pointer;
   display: flex;
@@ -531,14 +531,14 @@
 }
 
 .rebuildBtn:hover {
-  color: #000000;
-  border-color: #7e7e7e;
+  color: var(--ui-color-body);
+  border-color: light-dark(#7e7e7e, var(--dark-border-strong));
 }
 
 .removeDocBtn:hover {
-  color: #d33a48;
-  border-color: rgba(245, 169, 178, 0.8);
-  background: #f6f6f6;
+  color: light-dark(#d33a48, var(--dark-text-danger));
+  border-color: light-dark(rgba(245, 169, 178, 0.8), color-mix(in srgb, var(--dark-border-strong) 80%, transparent));
+  background: light-dark(#f6f6f6, var(--dark-surface-hover));
 }
 
 @media (max-width: 960px) {
@@ -551,7 +551,7 @@
     min-height: 220px;
     max-height: 34vh;
     border-right: none;
-    border-bottom: 1px solid rgba(216, 216, 216, 0.78);
+    border-bottom: 1px solid light-dark(rgba(216, 216, 216, 0.78), color-mix(in srgb, var(--dark-border) 78%, transparent));
   }
 
   .docTableHeader,

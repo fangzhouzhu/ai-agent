@@ -73,19 +73,19 @@
 }
 
 .gatewayInlineOk {
-  background: rgba(245, 245, 245, 0.9);
+  background: light-dark(rgba(245, 245, 245, 0.9), color-mix(in srgb, var(--dark-surface-raised) 90%, transparent));
 }
 
 .gatewayInlineWarn {
-  background: rgba(255, 247, 226, 0.94);
+  background: light-dark(rgba(255, 247, 226, 0.94), color-mix(in srgb, var(--dark-surface-warning) 94%, transparent));
 }
 
 .gatewayInlineError {
-  background: rgba(244, 244, 244, 0.95);
+  background: light-dark(rgba(244, 244, 244, 0.95), color-mix(in srgb, var(--dark-surface-raised) 95%, transparent));
 }
 
 .gatewayInlineNeutral {
-  background: rgba(248, 248, 248, 0.92);
+  background: light-dark(rgba(248, 248, 248, 0.92), color-mix(in srgb, var(--dark-surface) 92%, transparent));
 }
 
 .gatewayInlineMain {
@@ -104,7 +104,7 @@
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--ui-surface-glass-strong);
-  color: #000000;
+  color: var(--ui-color-body);
   font-size: 12px;
   font-weight: 850;
   white-space: nowrap;
@@ -140,15 +140,15 @@
   padding: 5px 10px;
   border-radius: var(--ui-radius-pill);
   background: var(--ui-surface-accent);
-  color: #000000;
+  color: var(--ui-color-body);
   font-size: 12px;
   font-weight: 850;
   white-space: nowrap;
 }
 
 .badgeOn {
-  color: #13815f;
-  background: #ddf8eb;
+  color: light-dark(#13815f, var(--dark-text-accent));
+  background: light-dark(#ddf8eb, var(--dark-surface-accent));
 }
 
 .settingsBtn,
@@ -164,7 +164,7 @@
 .settingsBtn {
   border: 1px solid var(--ui-border-strong);
   background: var(--ui-surface-card-soft);
-  color: #000000;
+  color: var(--ui-color-body);
   flex-shrink: 0;
 }
 
@@ -172,10 +172,10 @@
   border: 1px solid rgba(229, 97, 114, 0.36);
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.98),
-    rgba(239, 239, 239, 0.95)
+    light-dark(rgba(255, 255, 255, 0.98), color-mix(in srgb, var(--dark-surface) 98%, transparent)),
+    light-dark(rgba(239, 239, 239, 0.95), color-mix(in srgb, var(--dark-surface-raised) 95%, transparent))
   );
-  color: #be2f3d;
+  color: light-dark(#be2f3d, var(--dark-text-danger));
 }
 
 .restartBtn:disabled {
@@ -238,9 +238,9 @@
 }
 
 .systemBubbleError {
-  border-color: rgba(245, 169, 178, 0.74);
-  background: rgba(248, 248, 248, 0.94);
-  color: #d33a48;
+  border-color: light-dark(rgba(245, 169, 178, 0.74), color-mix(in srgb, var(--dark-border-strong) 74%, transparent));
+  background: light-dark(rgba(248, 248, 248, 0.94), color-mix(in srgb, var(--dark-surface) 94%, transparent));
+  color: light-dark(#d33a48, var(--dark-text-danger));
 }
 
 .readonlyFooter {

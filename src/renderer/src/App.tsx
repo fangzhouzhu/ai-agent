@@ -52,7 +52,7 @@ const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ coll
       display: 'flex',
       alignItems: 'center',
       zIndex: 9999,
-      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+      boxShadow: 'inset 0 1px 0 var(--ui-border)',
       userSelect: 'none',
       WebkitAppRegion: 'drag',
     } as React.CSSProperties & { WebkitAppRegion: 'drag' }} />
@@ -2158,7 +2158,7 @@ const App: React.FC = () => {
 
   return (
     <div className={styles.app}>
-      {Object.keys(conversationSaveErrors).length > 0 && <div role="alert" style={{ position: 'fixed', top: 42, left: '25%', right: 24, zIndex: 10000, padding: 12, background: '#fff3e0', border: '1px solid #d98b27', borderRadius: 8 }}>
+      {Object.keys(conversationSaveErrors).length > 0 && <div role="alert" style={{ position: 'fixed', top: 42, left: '25%', right: 24, zIndex: 10000, padding: 12, background: 'var(--ui-surface-warning)', border: '1px solid var(--ui-color-warning)', borderRadius: 8 }}>
         <strong>有 {Object.keys(conversationSaveErrors).length} 个对话尚未保存，请暂勿退出。</strong>
         <span> {Object.values(conversationSaveErrors)[0]} </span>
         <button onClick={() => {

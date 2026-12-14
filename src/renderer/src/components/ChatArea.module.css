@@ -3,18 +3,18 @@
 :global(html[data-compact='true']) .scroll { padding-top: 8px; }
 .messages { padding-bottom: 22px; }
 .messageAnchor { scroll-margin: 24px; border-radius: 12px; }
-.searchMatch { background: #edf5fc; outline: 1px solid #c4ddef; }
+.searchMatch { background: light-dark(#edf5fc, var(--dark-surface-accent)); outline: 1px solid light-dark(#c4ddef, var(--dark-border)); }
 .welcome { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 350px; height: 100%; text-align: center; padding: 24px; }
 .welcomeIcon { width: 58px; height: 58px; display: grid; place-items: center; margin-bottom: 18px; flex-shrink: 0; }
-.welcomeBadge { display: inline-flex; align-items: center; gap: 6px; color: #000000; font-size: 12px; letter-spacing: 2.4px; margin-bottom: 10px; font-weight: 600; text-transform: uppercase; }
-.welcomeTitle { font-size: 29px; letter-spacing: -1px; font-weight: 650; color: #000000; margin-bottom: 12px; line-height: 1.4; }
-.welcomeSubtitle { max-width: 490px; font-size: 13px; line-height: 1.9; color: #000000; margin-bottom: 30px; }
+.welcomeBadge { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-color-body); font-size: 12px; letter-spacing: 2.4px; margin-bottom: 10px; font-weight: 600; text-transform: uppercase; }
+.welcomeTitle { font-size: 29px; letter-spacing: -1px; font-weight: 650; color: var(--ui-color-body); margin-bottom: 12px; line-height: 1.4; }
+.welcomeSubtitle { max-width: 490px; font-size: 13px; line-height: 1.9; color: var(--ui-color-body); margin-bottom: 30px; }
 .features { display: grid; grid-template-columns: repeat(2, minmax(180px, 1fr)); gap: 12px; max-width: 540px; width: 100%; }
-.feature { background: white; border: 1px solid #ececec; border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; text-align: left; }
-.featureIcon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: #edf4fa; color: #000000; flex-shrink: 0; }
+.feature { background: light-dark(white, var(--dark-surface)); border: 1px solid light-dark(#ececec, var(--dark-border)); border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.featureIcon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: light-dark(#edf4fa, var(--dark-surface-accent)); color: var(--ui-color-body); flex-shrink: 0; }
 .featureCopy { display: flex; flex-direction: column; gap: 3px; }
-.feature strong { font-size: 12px; font-weight: 600; color: #000000; }
-.feature span { font-size: 12px; color: #000000; line-height: 1.6; }
+.feature strong { font-size: 12px; font-weight: 600; color: var(--ui-color-body); }
+.feature span { font-size: 12px; color: var(--ui-color-body); line-height: 1.6; }
 .thinkingWrapper {
   max-width: 980px;
   margin: 0 auto;
@@ -31,7 +31,7 @@
   display: inline-block;
   width: 8px;
   height: 8px;
-  background: #989898;
+  background: light-dark(#989898, var(--dark-surface-hover));
   border-radius: 50%;
   animation: bounce 1.2s ease-in-out infinite;
 }
@@ -55,17 +55,17 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid #dce5ed;
+  border: 1px solid light-dark(#dce5ed, var(--dark-border));
   border-radius: 50%;
-  background: #fff;
-  color: #182f41;
+  background: light-dark(#fff, var(--dark-surface));
+  color: light-dark(#182f41, var(--dark-text-accent));
   box-shadow: 0 4px 16px #193d571a, 0 1px 3px #193d570a;
   cursor: pointer;
   z-index: 2;
   transition: background .15s, border-color .15s, box-shadow .15s;
 }
-.scrollToBottomBtn:hover { border-color: #a9bfd1; background: #edf5fb; box-shadow: 0 5px 18px #193d5726; }
-.scrollToBottomBtn:active { background: #e4eff8; }
+.scrollToBottomBtn:hover { border-color: light-dark(#a9bfd1, var(--dark-border-strong)); background: light-dark(#edf5fb, var(--dark-surface-accent)); box-shadow: 0 5px 18px #193d5726; }
+.scrollToBottomBtn:active { background: light-dark(#e4eff8, var(--dark-surface-accent)); }
 .scrollToBottomIcon { width: 24px; height: 24px; stroke-width: 2; transform: rotate(180deg); }
 
 @keyframes bounce {

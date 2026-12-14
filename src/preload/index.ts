@@ -445,6 +445,7 @@ export type BackupActionResult = {
 export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
+  setWindowTheme: (theme: "light" | "dark"): void => ipcRenderer.send("window:set-theme", theme),
   onPrepareQuit: (save: () => Promise<void>) => {
     const handler = async (_event: unknown, request: { id: string }) => {
       try { await save(); ipcRenderer.send('app:prepared-quit', { id: request.id }); }

@@ -30,7 +30,7 @@
 
 .header button {
   cursor: pointer;
-  color: #000000;
+  color: var(--ui-color-body);
   background: var(--ui-surface-card);
   border: 1px solid var(--ui-border);
   border-radius: 7px;
@@ -52,13 +52,13 @@
 .error {
   padding: 8px 16px;
   color: var(--ui-color-danger);
-  background: #f4f4f4;
+  background: light-dark(#f4f4f4, var(--dark-surface-raised));
   font-size: 12px;
   white-space: pre-wrap;
 }
 
-.projectIcon { display: flex; color: #000000; }
-.name span { color: #000000; font-size: 12px; font-weight: 400; border-left: 1px solid #e3e3e3; padding-left: 12px; }
+.projectIcon { display: flex; color: var(--ui-color-body); }
+.name span { color: var(--ui-color-body); font-size: 12px; font-weight: 400; border-left: 1px solid light-dark(#e3e3e3, var(--dark-border)); padding-left: 12px; }
 
 .header .menuTrigger { opacity: 0; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: transparent; padding: 5px; }
 .header:hover .menuTrigger, .header:focus-within .menuTrigger { opacity: 1; pointer-events: auto; }

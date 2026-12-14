@@ -964,8 +964,8 @@ const CodeBlockWithCopy: React.FC<{
         style={oneDark as any}
         language={language}
         PreTag="div"
-        customStyle={{ margin: 0, borderRadius: '0 0 8px 8px', fontSize: '14px', lineHeight: '24px', fontFamily: 'var(--ui-font-family)' }}
-        codeTagProps={{ style: { fontFamily: 'var(--ui-font-family)' } }}
+        customStyle={{ margin: 0, borderRadius: '0 0 8px 8px', fontSize: '0.92em', lineHeight: 1.65, fontFamily: 'var(--ui-font-family)' }}
+        codeTagProps={{ style: { fontFamily: 'var(--ui-font-family)', fontSize: 'inherit', lineHeight: 'inherit' } }}
       >
         {code}
       </SyntaxHighlighter>

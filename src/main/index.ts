@@ -18,6 +18,7 @@ import {
   Menu,
   Tray,
   nativeImage,
+  nativeTheme,
 } from "electron";
 import { basename, join } from "path";
 import { is } from "@electron-toolkit/utils";
@@ -748,8 +749,25 @@ function buildKnowledgeBaseFailureMessage(err: unknown): string {
   ].join("\n");
 }
 
+function windowColors(dark: boolean) {
+  return dark
+    ? { color: "#20242a", symbolColor: "#e5e8ec", height: 40 }
+    : { color: "#f7f7f8", symbolColor: "#27406f", height: 40 };
+}
+
+ipcMain.on("window:set-theme", (event, theme: unknown) => {
+  if (theme !== "light" && theme !== "dark") return;
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window || event.senderFrame !== event.sender.mainFrame) return;
+  const colors = windowColors(theme === "dark");
+  window.setBackgroundColor(colors.color);
+  if (process.platform === "win32" || process.platform === "linux") {
+    window.setTitleBarOverlay(colors);
+  }
+});
+
 function createWindow(): void {
-  const titleBarBackground = "#f4f8ff";
+  const colors = windowColors(nativeTheme.shouldUseDarkColors);
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -759,12 +777,8 @@ function createWindow(): void {
     icon: getTrayIconPath(), // Keep the window and tray on the same brand asset.
     autoHideMenuBar: true,
     titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: titleBarBackground,
-      symbolColor: "#27406f",
-      height: 40,
-    },
-    backgroundColor: "#f0f4ff",
+    titleBarOverlay: colors,
+    backgroundColor: colors.color,
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       sandbox: false,
