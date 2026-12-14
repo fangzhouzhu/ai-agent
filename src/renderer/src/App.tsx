@@ -1752,7 +1752,7 @@ const App: React.FC = () => {
       })
       const removeError = window.electronAPI.onError(({ conversationId, error }) =>
         conversationId === convId
-          ? (setCapability({ kind: 'chat', status: 'unavailable', message: '请求失败，请检查连接或查看消息中的具体错误。', action: 'models' }), finalize({ content: `错误：${error}`, isError: true }))
+          ? finalize({ content: `错误：${error}`, isError: true })
           : undefined
       )
 
@@ -2041,7 +2041,7 @@ const App: React.FC = () => {
 
       const removeError = window.electronAPI.onError(({ conversationId, error }) =>
         conversationId === convId
-          ? (setCapability({ kind: 'chat', status: 'unavailable', message: '请求失败，请检查连接或查看消息中的具体错误。', action: 'models' }), finalize({ content: `错误：${error}`, isError: true }))
+          ? finalize({ content: `错误：${error}`, isError: true })
           : undefined
       )
 
