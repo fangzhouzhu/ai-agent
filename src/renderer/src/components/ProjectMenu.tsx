@@ -71,7 +71,7 @@ export default function ProjectMenu({ name, pinned, onPin, onOpenFolder, onEdit,
       }}>
       {[
         { label: pinned ? '取消置顶' : '置顶', icon: 'pin' as const, action: onPin },
-        { label: '在文件资源管理器中打开', icon: 'folder' as const, action: onOpenFolder },
+        { label: '在资源管理器中打开', icon: 'folder' as const, action: onOpenFolder },
         { label: '编辑', icon: 'settings' as const, action: onEdit },
         { label: '移除项目', icon: 'close' as const, action: onRemove },
       ].map(item => <button key={item.label} type="button" role="menuitem" className={styles.moreMenuItem} onClick={() => { close(); trigger.current?.focus(); item.action() }}><AppIcon name={item.icon} size={17} /><span>{item.label}</span></button>)}
