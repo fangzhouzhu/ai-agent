@@ -9,6 +9,17 @@ function host(overrides = {}) {
   return { system: () => 'system', planPrompt: 'goal', model: async () => ({ content: 'answer', toolCalls: [] }), execute: async () => 'result', validateTool: () => null, recordTool: () => {}, acceptPlan: raw => raw, limits: () => ({ calls: 3, searches: 2, rounds: 3, qualityRetries: 1 }), check: () => [], deliver: async () => {}, save: async () => {}, event: () => {}, ready: async () => {}, ...overrides };
 }
 
+test('resuming verification retries delivery using the saved draft without a model call', async () => {
+  const state = { ...newWorkflow(), phase: 'verifying', draft: '已核对的任务正文' };
+  const deliveries = [];
+  const result = await runWorkflow(state, host({
+    model: () => assert.fail('Verification must not call the model again'),
+    deliver: async answer => { deliveries.push(answer); },
+  }));
+  assert.deepEqual(deliveries, [state.draft]);
+  assert.equal(result, state.draft);
+});
+
 test('exhausted collection budget reserves bounded automatic evidence repair calls', async () => {
   const state = newWorkflow(); state.phase = 'checking'; state.draft = 'unchecked';
   state.calls = 3; state.searches = 2; state.round = 3;

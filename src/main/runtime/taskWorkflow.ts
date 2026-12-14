@@ -151,7 +151,9 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
     }
     await enter('delivering');
   }
-  if (state.phase === 'delivering') {
+  // A resumed acceptance check may still be missing a requested file.
+  // The host skips formats already on record and verifies the output afterward.
+  if (state.phase === 'delivering' || state.phase === 'verifying') {
     await host.ready();
     await host.deliver(state.draft);
     // Real file verification belongs to the host, prior to marking the workflow done.

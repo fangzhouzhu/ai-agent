@@ -471,9 +471,6 @@ function sanitizeArtifactBaseName(input: string): string {
 async function ensureTaskArtifacts(task: Task, evidence: TaskEvidence[]): Promise<void> {
   const requirements = task.artifactRequirements ?? resolveArtifactRequirements(task.prompt);
   if (!requirements.requireFile || !task.result.trim()) return;
-  // A model-produced artifact with the wrong format is a validation failure,
-  // rather than permission to silently create an unrelated replacement.
-  if (task.outputFiles.length && requirements.formats.length && !task.outputFiles.some(file => requirements.formats.some(format => file.toLowerCase().endsWith(`.${format}`)))) return;
   const title = task.title;
   const sources = evidence.length ? '\n\n## 来源\n' + evidence.map(item => `- [${item.title}](${item.url})`).join('\n') : '';
   const content = `# ${title}\n\n${task.result}${sources}`;

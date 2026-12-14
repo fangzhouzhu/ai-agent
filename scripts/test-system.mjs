@@ -555,7 +555,12 @@ for (const scenario of ['valid', 'valid-with-invented-path', 'missing', 'empty',
   test(`task completion verifies actual tool artifacts: ${scenario}`, async () => {
     let responses = 0, target
     const { load, dir } = environment({
-      './runtime/ToolExecutor': { executeTool: async () => {
+      './tools/policy': { getDefaultArtifactDir: () => path.dirname(target) },
+      './runtime/ToolExecutor': { executeTool: async (name, args) => {
+        if (name === 'generate_pdf') {
+          fs.writeFileSync(args.filePath, 'plain text pretending to be PDF')
+          return { result: `PDF 已生成：${args.filePath}` }
+        }
         if (scenario !== 'missing') fs.writeFileSync(target, scenario === 'empty' ? '' : scenario === 'invalid-json' ? '{broken' : 'valid text')
         return { result: scenario === 'tool-failed' ? `写入失败：${target}` : `文件写入成功：${target}` }
       } },
@@ -577,8 +582,13 @@ for (const scenario of ['valid', 'valid-with-invented-path', 'missing', 'empty',
     const success = scenario.startsWith('valid')
     assert.equal(task.status, success ? 'completed' : 'failed')
     assert.equal(task.verification.passed, success)
-    assert.equal(task.outputFiles.length, ['tool-failed', 'invented-path'].includes(scenario) ? 0 : 1)
+    assert.equal(task.outputFiles.length, ['tool-failed', 'invented-path'].includes(scenario) ? 0 : scenario === 'wrong-format' ? 2 : 1)
     if (task.outputFiles.length) assert.equal(task.outputFiles[0], target)
+    if (scenario === 'wrong-format') {
+      const pdf = task.outputFiles[1]
+      assert.equal(path.extname(pdf), '.pdf')
+      assert.ok(task.verification.checks.some(check => check.path === pdf && !check.ok))
+    }
     if (!success) assert.ok(task.steps.some(step => step.type === 'error' && step.content.includes('成果验收未通过')))
     await runner.flushTaskWrites()
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'ai-agent', 'tasks.json'), 'utf8')).find(item => item.id === id)

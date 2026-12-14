@@ -112,15 +112,20 @@ test('ordinary tasks complete without network research or forced artifacts', asy
   assert.equal(result.executed.length, 0);
 });
 
-test('generic requested PDF uses task result and sources, not a fixed industry report', async t => {
-  const result = await runScenario(t, '编写团队会议议程并生成PDF', n => ({ content: n === 1 ? 'plan' : '团队会议议程：回顾工作、讨论问题、确定分工。', toolCalls: [] }), (tool, args) => {
+test('an existing Markdown draft does not prevent delivery of the requested PDF', async t => {
+  const draftPath = path.resolve(os.tmpdir(), '会议议程.md');
+  const result = await runScenario(t, '编写团队会议议程并生成PDF', n => {
+    if (n === 2) return { content: '', toolCalls: [call('draft', 'write_file', { filePath: draftPath, content: '议程草稿' })] };
+    return { content: n === 1 ? 'plan' : '团队会议议程：回顾工作、讨论问题、确定分工。', toolCalls: [] };
+  }, (tool, args) => {
+    if (tool === 'write_file') return `文件写入成功：${args.filePath}`;
     assert.equal(tool, 'generate_pdf');
     assert.match(args.content, /团队会议议程/);
     assert.doesNotMatch(args.content, /中国手机|最近三个月/);
     return `PDF 已生成：${args.filePath}`;
   });
   assert.equal(result.task.status, 'completed');
-  assert.equal(result.task.outputFiles.length, 1);
+  assert.deepEqual(Array.from(result.task.outputFiles, file => path.extname(file)), ['.md', '.pdf']);
 });
 
 
