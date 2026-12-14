@@ -154,6 +154,7 @@ const Sidebar: React.FC<Props> = ({
           <span className={styles.logo}>Centibot</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
+        <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" size={19} /></button>
       </div>
 
       <nav className={styles.primaryNav}>
@@ -162,11 +163,6 @@ const Sidebar: React.FC<Props> = ({
             <AppIcon name="compose" />
           </span>
           <span>新对话</span>
-        </button>
-        <button type="button" className={styles.navItem} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）">
-          <span className={styles.navIcon}><AppIcon name="search" size={19} /></span>
-          <span>搜索对话</span>
-          {!collapsed && <kbd className={styles.shortcut}>Ctrl K</kbd>}
         </button>
         <button
           aria-label="任务中心" title="任务中心"
