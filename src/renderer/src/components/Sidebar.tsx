@@ -149,12 +149,11 @@ const Sidebar: React.FC<Props> = ({
   return (
     <aside id="app-sidebar" aria-label="主导航" className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''}`}>
       <div className={styles.header}>
-        <button className={styles.brandBtn} onClick={() => onViewChange('chat')}>
+        <button className={styles.brandBtn} aria-label="返回对话" onClick={() => onViewChange('chat')}>
           <span className={styles.logoMark}><AppIcon name="brand" size={34} /></span>
           <span className={styles.logo}>Centibot</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
-        <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" size={19} /></button>
       </div>
 
       <nav className={styles.primaryNav}>
@@ -163,6 +162,11 @@ const Sidebar: React.FC<Props> = ({
             <AppIcon name="compose" />
           </span>
           <span>新对话</span>
+        </button>
+        <button type="button" className={styles.navItem} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）">
+          <span className={styles.navIcon}><AppIcon name="search" size={19} /></span>
+          <span>搜索对话</span>
+          {!collapsed && <kbd className={styles.shortcut}>Ctrl K</kbd>}
         </button>
         <button
           aria-label="任务中心" title="任务中心"
@@ -217,7 +221,7 @@ const Sidebar: React.FC<Props> = ({
           {projectError && <div className={styles.emptyText} role="alert">{projectError}</div>}
           {projectActionError && <div className={styles.emptyText} role="alert">{projectActionError}</div>}
           {(collapsed || projectsExpanded) && <div id="project-list" className={styles.sectionBody}>
-            {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}>打开本地项目</button>}
+            {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}><span className={styles.navIcon}><AppIcon name="folder" size={18} /></span>打开本地项目</button>}
             {[...projects].sort((a, b) => Number(pinnedProjects.includes(b.id)) - Number(pinnedProjects.includes(a.id))).map(project => {
               const expanded = projectExpanded[project.id] ?? false
               const chats = sortedConversations.filter(conv => conv.projectId === project.id)
@@ -335,13 +339,14 @@ const Sidebar: React.FC<Props> = ({
 
       <div className={styles.footer}>
         <button
-          className={styles.settingsBtn}
+          className={styles.navItem}
           type="button"
           onClick={onOpenSettings}
           title="打开设置"
           aria-label="打开设置"
         >
-          <AppIcon name="settings" size={19} />
+          <span className={styles.navIcon}><AppIcon name="settings" size={19} /></span>
+          <span>设置</span>
         </button>
       </div>
     </aside>

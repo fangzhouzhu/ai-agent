@@ -57,8 +57,8 @@
   white-space: pre-wrap;
 }
 
-.projectIcon { display: flex; color: var(--ui-color-body); }
-.name span { color: var(--ui-color-body); font-size: 12px; font-weight: 400; border-left: 1px solid light-dark(#e3e3e3, var(--dark-border)); padding-left: 12px; }
+.projectIcon { display: flex; color: var(--ui-color-accent); }
+.name span { color: var(--ui-color-muted); font-size: 12px; font-weight: 400; border-left: 1px solid light-dark(#e3e3e3, var(--dark-border)); padding-left: 12px; }
 
 .header .menuTrigger { opacity: 0; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: transparent; padding: 5px; }
 .header:hover .menuTrigger, .header:focus-within .menuTrigger { opacity: 1; pointer-events: auto; }

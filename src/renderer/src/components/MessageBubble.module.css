@@ -42,9 +42,9 @@
   max-width: 100%;
 }
 
-.userBubble { align-self: flex-end; max-width: min(85%, 600px); background: var(--ui-surface-accent); border: 0; border-radius: 20px; box-shadow: none; padding: 8px 16px; }
+.userBubble { align-self: flex-end; max-width: min(85%, 600px); background: var(--ui-surface-accent); border: 0; border-radius: 18px 18px 5px 18px; box-shadow: none; padding: 10px 16px; }
 
-.aiBubble { align-self: flex-start; width: min(100%, 680px); background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 4px 0; }
+.aiBubble { align-self: flex-start; width: 100%; background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 4px 0; }
 
 .errorBubble {
   background: linear-gradient(180deg, light-dark(#f9f9f9, var(--dark-surface)) 0%, light-dark(#f3f3f3, var(--dark-surface-raised)) 100%);

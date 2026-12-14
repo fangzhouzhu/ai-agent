@@ -76,6 +76,7 @@ export type InputBarDraft = {
 }
 
 interface Props {
+  inputRef?: React.RefObject<HTMLTextAreaElement>
   draft?: InputBarDraft
   onDraftChange?: React.Dispatch<React.SetStateAction<InputBarDraft>>
   projects?: Array<{ id: string; name: string }>
@@ -241,7 +242,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
 }
 
 const InputBar: React.FC<Props> = ({
-  draft: externalDraft, onDraftChange, projects = [], selectedProjectId = null, onSelectProject, onNewProject,
+  inputRef, draft: externalDraft, onDraftChange, projects = [], selectedProjectId = null, onSelectProject, onNewProject,
   projectMode = false,
   onSend,
   onBeforeSend,
@@ -274,7 +275,8 @@ const InputBar: React.FC<Props> = ({
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const addMenuRef = useRef<HTMLDivElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const localRef = useRef<HTMLTextAreaElement>(null)
+  const textareaRef = inputRef ?? localRef
   useLayoutEffect(() => resizeTextarea(textareaRef.current), [input])
   const inputStageRef = useRef<HTMLDivElement>(null)
   const suggestionDropdownRef = useRef<HTMLDivElement>(null)
@@ -487,6 +489,7 @@ const InputBar: React.FC<Props> = ({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
     if (contextMenu && e.key === 'Escape') {
       e.preventDefault()
       setContextMenu(null)
@@ -621,7 +624,7 @@ const InputBar: React.FC<Props> = ({
       ? '文档正在分析中，请稍候，完成后即可提问...'
       : ragFiles.length > 0
         ? '基于已上传文档提问，例如：总结重点、提取结论、解释某一段...'
-        : projectMode ? '描述要在当前项目中编写或修改的代码...' : '输入消息...'
+        : projectMode ? '描述要在当前项目中编写或修改的代码...' : '输入消息，Shift + Enter 换行'
 
   return (
     <div className={styles.container}>
@@ -679,6 +682,7 @@ const InputBar: React.FC<Props> = ({
                   <button
                     type="button"
                     className={`${styles.modeBtn} ${sendMode === 'chat' ? styles.modeBtnActive : ''}`}
+                    aria-pressed={sendMode === 'chat'}
                     onClick={() => setSendMode('chat')}
                     disabled={isBusy}
                   >
@@ -687,6 +691,7 @@ const InputBar: React.FC<Props> = ({
                   <button
                     type="button"
                     className={`${styles.modeBtn} ${sendMode === 'task' ? styles.modeBtnActive : ''}`}
+                    aria-pressed={sendMode === 'task'}
                     onClick={() => setSendMode('task')}
                     disabled={isBusy || projectMode}
                     title={projectMode ? '项目编程在当前对话中执行，可实时查看代码修改' : undefined}
@@ -750,6 +755,7 @@ const InputBar: React.FC<Props> = ({
                 onPaste={handlePaste}
                 onClick={() => setActiveSuggestionIndex(0)}
                 onContextMenu={handleTextareaContextMenu}
+                aria-label="消息输入框"
                 placeholder={placeholder}
                 spellCheck={false}
                 rows={1}

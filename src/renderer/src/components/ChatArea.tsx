@@ -6,6 +6,7 @@ import styles from './ChatArea.module.css'
 import AppIcon, { type IconName } from './AppIcon'
 
 interface Props {
+  onSuggest: (prompt: string) => void
   jumpTarget?: { messageId: string; requestId: number } | null
   onJumpHandled?: () => void
   projectMode?: boolean
@@ -16,33 +17,31 @@ interface Props {
   onRegenerateMessage: (messageId: string) => void
 }
 
-const WelcomeScreen: React.FC<{ projectMode: boolean }> = ({ projectMode }) => {
-  const features: { icon: IconName; title: string; description: string }[] = projectMode ? [
-    { icon: 'code', title: '实现新想法', description: '把需求变成可用的代码' },
-    { icon: 'document', title: '读懂项目', description: '梳理结构，理解现有实现' },
-    { icon: 'tasks', title: '修复与优化', description: '定位问题，完善代码细节' },
-    { icon: 'skills', title: '一起探索', description: '讨论方案，找到下一步' },
+const WelcomeScreen: React.FC<Pick<Props, 'onSuggest'> & { projectMode: boolean }> = ({ projectMode, onSuggest }) => {
+  const features: { icon: IconName; title: string; description: string; prompt: string }[] = projectMode ? [
+    { icon: 'code', title: '实现新想法', description: '把需求变成可用的代码', prompt: '请先梳理现有实现，再给出分步方案。我想添加的功能是：' },
+    { icon: 'document', title: '读懂项目', description: '梳理结构，理解现有实现', prompt: '请梳理这个项目的目录结构、启动入口和核心数据流，并列出建议先读的文件。' },
+    { icon: 'tasks', title: '修复与优化', description: '定位问题，完善代码细节', prompt: '请分析以下问题的可能原因，给出最小修复方案和验证步骤：' },
+    { icon: 'skills', title: '一起探索', description: '讨论方案，找到下一步', prompt: '请比较几种可行的实现方案，说明各自的成本和取舍。需求是：' },
   ] : [
-    { icon: 'chat', title: '整理想法', description: '总结、改写，或聊聊灵感' },
-    { icon: 'document', title: '分析文档', description: '从资料中找到关键信息' },
-    { icon: 'code', title: '编写代码', description: '在项目中实现你的想法' },
-    { icon: 'skills', title: '完成任务', description: '让工具协助处理日常工作' },
+    { icon: 'chat', title: '整理想法', description: '总结、改写，或聊聊灵感', prompt: '请把下面的想法整理成目标、关键问题和下一步行动：' },
+    { icon: 'document', title: '分析文档', description: '从资料中找到关键信息', prompt: '请总结这份资料的核心结论，标注依据和仍需核实的内容。' },
+    { icon: 'code', title: '编写代码', description: '在项目中实现你的想法', prompt: '请给出可运行的代码和测试示例。我的需求是：' },
+    { icon: 'skills', title: '完成任务', description: '让工具协助处理日常工作', prompt: '请把以下目标拆成可执行的步骤，标出优先级和完成标准：' },
   ]
 
   return (
     <div className={styles.welcome}>
-      <div className={styles.welcomeIcon}><AppIcon name="brand" size={48} /></div>
-      <div className={styles.welcomeBadge}>Your AI workspace</div>
-      <h1 className={styles.welcomeTitle}>{projectMode ? '把想法，变成代码。' : '让想法，从这里开始。'}</h1>
-      <p className={styles.welcomeSubtitle}>
-        {projectMode ? '描述你想完成的事，我会理解项目、读取文件，并帮你完成修改。' : '写下一个问题、一个灵感，或一件想完成的事。Centibot 与你一起推进。'}
-      </p>
+      <div className={styles.welcomeIcon}><AppIcon name="brand" size={52} /></div>
+      <h1 className={styles.welcomeTitle}>{projectMode ? '想在项目里做些什么？' : '今天想做些什么？'}</h1>
+      <p className={styles.welcomeSubtitle}>选择一个起点，或直接在下方输入你的需求</p>
       <div className={styles.features}>
         {features.map(feature => (
-          <div className={styles.feature} key={feature.title}>
-            <div className={styles.featureIcon}><AppIcon name={feature.icon} size={18} /></div>
-            <div className={styles.featureCopy}><strong>{feature.title}</strong><span>{feature.description}</span></div>
-          </div>
+          <button type="button" className={styles.feature} key={feature.title} onClick={() => onSuggest(feature.prompt)} title="将建议添加到输入框">
+            <span className={styles.featureIcon}><AppIcon name={feature.icon} size={19} /></span>
+            <span className={styles.featureCopy}><strong>{feature.title}</strong><span>{feature.description}</span></span>
+            <AppIcon name="arrow" size={16} className={styles.featureArrow} />
+          </button>
         ))}
       </div>
     </div>
@@ -50,6 +49,7 @@ const WelcomeScreen: React.FC<{ projectMode: boolean }> = ({ projectMode }) => {
 }
 
 const ChatArea: React.FC<Props> = ({
+  onSuggest,
   jumpTarget,
   onJumpHandled,
   projectMode = false,
@@ -146,7 +146,7 @@ const ChatArea: React.FC<Props> = ({
     <div className={styles.container}>
       <div ref={scrollRef} className={styles.scroll} onScroll={updateScrollState}>
         {messages.length === 0 ? (
-          <WelcomeScreen projectMode={projectMode} />
+          isLoading ? <div role="status" className={styles.welcome}>正在加载对话…</div> : <WelcomeScreen projectMode={projectMode} onSuggest={onSuggest} />
         ) : (
           <div className={styles.messages}>
             {(() => {

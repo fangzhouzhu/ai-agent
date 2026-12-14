@@ -610,6 +610,7 @@ const App: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([])
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [showCreateProject, setShowCreateProject] = useState(false)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
   const [composerDraft, setComposerDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' })
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null)
   const [projectError, setProjectError] = useState('')
@@ -2111,6 +2112,19 @@ const App: React.FC = () => {
       </div>}
 
       <ChatArea
+        onSuggest={prompt => {
+          setComposerDraft(draft => ({
+            ...draft,
+            input: draft.input ? draft.input + '\n' + prompt : prompt,
+          }))
+          requestAnimationFrame(() => {
+            const input = composerRef.current
+            if (!input) return
+            input.focus()
+            input.setSelectionRange(input.value.length, input.value.length)
+            input.scrollTop = input.scrollHeight
+          })
+        }}
         jumpTarget={searchJump}
         onJumpHandled={() => setSearchJump(null)}
         projectMode={Boolean(activeProject)}
@@ -2127,6 +2141,7 @@ const App: React.FC = () => {
         {capability.action && <button onClick={() => handleOpenSettings(capability.action === 'tools' ? 'tools' : 'models')}>打开{capability.action === 'tools' ? '权限审批' : '模型设置'}</button>}
       </div>}
       <InputBar
+        inputRef={composerRef}
         draft={composerDraft}
         onDraftChange={setComposerDraft}
         projects={projects}

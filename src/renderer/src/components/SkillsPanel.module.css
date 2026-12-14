@@ -82,7 +82,7 @@
   margin-top: 10px;
   color: var(--ui-color-body);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .tags {
@@ -99,7 +99,7 @@
   background: var(--ui-surface-accent);
   color: var(--ui-color-body);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .promptPreview {
@@ -193,7 +193,7 @@
   padding: 7px 9px;
   text-align: left;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .menu button:hover {
@@ -261,7 +261,7 @@
 .emptyTitle {
   color: var(--ui-color-body);
   font-size: 17px;
-  font-weight: 850;
+  font-weight: 650;
 }
 
 .modalOverlay {
@@ -347,7 +347,7 @@
   margin-top: 5px;
   color: var(--ui-color-body);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .field small {
@@ -365,7 +365,7 @@
   margin-top: 3px;
   color: var(--ui-color-body);
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 650;
   cursor: pointer;
 }
 
@@ -398,7 +398,7 @@
 }
 
 .enableSwitch input:checked + .enableSwitchTrack {
-  background: var(--ui-gradient-primary);
+  background: var(--ui-color-accent);
 }
 
 .enableSwitch input:checked + .enableSwitchTrack::after {
@@ -432,7 +432,7 @@
   margin-top: 5px;
   color: var(--ui-color-body);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .keywordHeader {
@@ -459,7 +459,7 @@
   color: var(--ui-color-body);
   cursor: pointer;
   font-size: 19px;
-  font-weight: 850;
+  font-weight: 650;
   line-height: 0;
   padding: 0 0 2px;
 }
@@ -500,7 +500,7 @@
   color: var(--ui-color-body);
   cursor: pointer;
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 650;
   padding: 8px 11px;
 }
 
@@ -531,7 +531,7 @@
   color: var(--ui-color-body);
   cursor: text;
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 650;
   padding: 0;
 }
 
@@ -543,7 +543,7 @@
   background: transparent;
   color: var(--ui-color-body);
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 650;
 }
 
 .keywordRemove {
@@ -587,7 +587,7 @@
 .assetHeader span {
   color: var(--ui-color-body);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .assetHeader p {
@@ -605,7 +605,7 @@
   color: var(--ui-color-body);
   cursor: pointer;
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 650;
   padding: 8px 12px;
 }
 
@@ -665,7 +665,7 @@
   color: light-dark(#d33a48, var(--dark-text-danger));
   cursor: pointer;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 650;
   padding: 8px 10px;
 }
 
@@ -686,14 +686,14 @@
 .secondaryBtn {
   border-radius: 12px;
   cursor: pointer;
-  font-weight: 850;
+  font-weight: 650;
   padding: 8px 13px;
 }
 
 .primaryBtn {
-  border: 1px solid #646464;
-  color: #fff;
-  background: var(--ui-gradient-primary);
+  border: 1px solid transparent;
+  color: var(--ui-accent-on);
+  background: var(--ui-color-accent);
   box-shadow: var(--ui-shadow-primary);
 }
 
