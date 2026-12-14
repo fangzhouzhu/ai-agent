@@ -7,6 +7,7 @@
   overflow: hidden;
   color: var(--ui-color-body);
   background: var(--ui-shell);
+  border-inline-end: 1px solid var(--ui-border);
   transition: width .18s ease, min-width .18s ease;
 }
 .header { padding: 16px 16px 14px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
@@ -21,8 +22,8 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding-block-end: 24px;
-  scroll-padding-block-end: 24px;
+  padding-block-end: 10px;
+  scroll-padding-block-end: 10px;
 }
 .primaryNav { display: flex; flex-direction: column; gap: 4px; padding: 0 14px 14px; flex-shrink: 0; }
 .navItem, .listItem, .emptyAction { font: inherit; width: 100%; min-height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--ui-color-body); cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 5px 10px; text-align: left; font-size: 14px; transition: background .16s, color .16s; }
@@ -77,17 +78,6 @@
   align-items: center;
   justify-content: flex-end;
   background: var(--ui-shell);
-}
-.footer::before {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  bottom: 100%;
-  height: 24px;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--ui-shell) 85%, transparent);
-  backdrop-filter: blur(7px);
-  mask-image: linear-gradient(to bottom, transparent, #000);
 }
 
 @media (max-height: 700px) {

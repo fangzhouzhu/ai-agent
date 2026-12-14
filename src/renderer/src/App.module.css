@@ -16,10 +16,7 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  box-shadow: 0 0 0 1px var(--ui-border), var(--ui-shadow-sm);
-  border-radius: var(--ui-radius-xl);
   background: var(--ui-bg-page);
-  margin: 0 8px 8px 0;
 }
 
 
@@ -59,7 +56,7 @@
 
 .modalOverlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 54px 24px 24px; background: rgba(24, 36, 48, .22); backdrop-filter: blur(8px); -webkit-app-region: no-drag; }
 
-.settingsPage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--ui-surface-card); border: 1px solid var(--ui-border); border-radius: 10px; margin: 0; }
+.settingsPage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--ui-surface-card); }
 
 .settingsHeader { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--ui-border); flex-shrink: 0; }
 
