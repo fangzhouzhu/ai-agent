@@ -7,6 +7,7 @@
 .name { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 1px solid light-dark(#d9dfe2, var(--dark-border)); border-radius: 13px; background: light-dark(white, var(--dark-surface)); }
 .name:focus-within { border-color: light-dark(#d9dfe2, var(--dark-border)); box-shadow: none; }
 .name input { min-width: 0; width: 100%; border: 0; border-left: 1px solid light-dark(#e5e7e9, var(--dark-border)); padding: 2px 0 2px 9px; outline: 0; font: inherit; font-size: 15px; background: transparent; color: inherit; }
+.name input:focus, .name input:focus-visible { outline: none; box-shadow: none; border-left-color: light-dark(#e5e7e9, var(--dark-border)); }
 .name input::placeholder { color: light-dark(#969b9e, var(--dark-text-muted)); }
 .dialog h3 { margin: 14px 0 9px; font-size: 14px; font-weight: 550; }
 .source { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 108px; padding: 14px; box-sizing: border-box; border: 1px solid light-dark(#e9ebed, var(--dark-border)); border-radius: 11px; background: light-dark(white, var(--dark-surface)); }
