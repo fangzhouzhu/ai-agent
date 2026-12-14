@@ -4,7 +4,8 @@ import AppearanceSettings from './components/AppearanceSettings'
 import { enabledProfileModels } from '../../shared/modelAvailability'
 import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities'
 ﻿import React, { useState, useEffect, useCallback, useRef } from 'react'
-import Sidebar from './components/Sidebar'
+import Sidebar, { type AppView } from './components/Sidebar'
+import DocumentReviewPanel from './components/DocumentReviewPanel'
 import ConversationSearch from './components/ConversationSearch'
 import AppIcon from './components/AppIcon'
 import ProjectWorkbench from './components/ProjectWorkbench'
@@ -593,7 +594,7 @@ const App: React.FC = () => {
     message: '',
   })
   const [ragContextId, setRagContextId] = useState(() => uuidv4())
-  const [currentView, setCurrentView] = useState<'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'>('chat')
+  const [currentView, setCurrentView] = useState<AppView>('chat')
   const [showSearch, setShowSearch] = useState(false)
   const [searchJump, setSearchJump] = useState<{ messageId: string; requestId: number } | null>(null)
 
@@ -2111,6 +2112,7 @@ const App: React.FC = () => {
       </div>}
 
       <ChatArea
+        onReviewDocuments={() => setCurrentView('document-review')}
         onSuggest={prompt => {
           setComposerDraft(draft => ({
             ...draft,
@@ -2228,7 +2230,8 @@ const App: React.FC = () => {
         runningTaskCount={runningTaskCount}
       />}
       <div className={styles.main}>
-        {currentView === 'kb' ? (
+        <DocumentReviewPanel hidden={currentView !== 'document-review'} />
+        {currentView === 'document-review' ? null : currentView === 'kb' ? (
           <KnowledgeBasePanel activeKbId={activeKbId} onActiveKbIdChange={setActiveKbId} />
         ) : currentView === 'skills' ? (
           <SkillsPanel />

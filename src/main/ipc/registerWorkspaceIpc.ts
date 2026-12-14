@@ -1,21 +1,14 @@
-import { app, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listProjects, openProject, editProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
 import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
 import { getApprovalMode, getApprovalSettings, setApprovalMode } from '../runtime/approvalMode';
 import type { ApprovalMode, ApprovalScope } from '../../shared/approvalMode';
+import { assertTrustedRenderer } from './trustedRenderer';
 
 function assertMainFrame(event: IpcMainInvokeEvent): void {
-  if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error('只允许应用主窗口管理工作区授权。');
-  const url = event.senderFrame.url;
-  const developmentOrigin = process.env.ELECTRON_RENDERER_URL;
-  const parsed = new URL(url);
-  parsed.search = ''; parsed.hash = '';
-  const ownRenderer = pathToFileURL(join(app.getAppPath(), 'out/renderer/index.html')).href;
-  if (parsed.href !== ownRenderer && !(!app.isPackaged && developmentOrigin && parsed.origin === new URL(developmentOrigin).origin)) throw new Error('工作区授权请求来源无效。');
+  assertTrustedRenderer(event, '只允许应用主窗口管理工作区授权。', '工作区授权请求来源无效。');
 }
 
 export function registerWorkspaceIpcHandlers(): void {

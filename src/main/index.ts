@@ -44,6 +44,7 @@ import {
   type ImageAttachment,
 } from "./openaiCompatible";
 import { registerAppIpcHandlers } from "./ipc/registerAppIpc";
+import { registerDocumentReviewIpcHandlers } from "./ipc/registerDocumentReviewIpc";
 import { registerKnowledgeIpcHandlers } from "./ipc/registerKnowledgeIpc";
 import { registerWorkbenchIpcHandlers } from "./ipc/registerWorkbenchIpc";
 import {
@@ -1517,6 +1518,7 @@ ipcMain.handle(
 );
 
 registerAppIpcHandlers();
+registerDocumentReviewIpcHandlers();
 registerKnowledgeIpcHandlers();
 registerWorkbenchIpcHandlers({
   restartApp: () => shutdown.request(true),

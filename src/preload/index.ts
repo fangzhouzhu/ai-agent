@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { CodeChange, CodeDiff } from '../shared/codeChanges';
+import type { ReviewDocument, ReviewVersion } from '../shared/documentReview';
 export type { CodeChange, CodeDiff } from '../shared/codeChanges';
 
 export type ChatMessage = {
@@ -696,6 +697,12 @@ const api = {
 
   abortChat: (conversationId: string | null) =>
     ipcRenderer.send("chat:abort", conversationId),
+
+  documentReview: {
+    pick: (version: ReviewVersion): Promise<ReviewDocument | null> =>
+      ipcRenderer.invoke('document-review:pick', version),
+    save: (report: string): Promise<boolean> => ipcRenderer.invoke('document-review:save', report),
+  },
 
   rag: {
     pickFiles: (): Promise<RagFileMeta[]> =>
