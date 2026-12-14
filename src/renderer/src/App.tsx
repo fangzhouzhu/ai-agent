@@ -38,7 +38,6 @@ import {
 import { v4 as uuidv4 } from 'uuid'
 import styles from './App.module.css'
 
-const TITLE_BAR_BACKGROUND = '#f7f7f8'
 const SETTINGS_GROUP_IDS: Record<string, string[]> = { models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: [], diagnostics: ['traces', 'logs'] }
 
 const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ collapsed, onToggle }) => (
@@ -49,7 +48,7 @@ const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ coll
       left: 0,
       right: 0,
       height: '40px',
-      background: TITLE_BAR_BACKGROUND,
+      background: 'var(--title-bar-background, #f7f7f8)',
       display: 'flex',
       alignItems: 'center',
       zIndex: 9999,
@@ -568,8 +567,9 @@ const App: React.FC = () => {
   const pendingConversationSaves = useRef(new Map<string, Conversation>())
   const [conversationSaveErrors, setConversationSaveErrors] = useState<Record<string, string>>({})
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null)
-  const [isSavingModelConfig, setIsSavingModelConfig] = useState(false)
   const [modelSaveError, setModelSaveError] = useState('')
+  const wechatSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const wechatSaveVersion = useRef(0)
   const [modelAutoState, setModelAutoState] = useState<ModelSaveState>({ status: 'idle' })
   const modelAutoSave = useMemo(() => createModelSettingsAutoSave({
     persist: async config => normalizeModelConfig(await window.electronAPI.saveModelConfig(toSettingsPayload(config))),
@@ -1078,27 +1078,28 @@ const App: React.FC = () => {
   }, [conversations])
 
   const updateWechatBotConfig = useCallback((patch: Partial<WechatBotConfig>) => {
-    setDraftWechatBotConfig((prev) => ({
-      ...prev,
-      ...patch,
-    }))
+    const next = { ...draftWechatBotConfig, ...patch }
+    setDraftWechatBotConfig(next)
     setBotBindState((prev) => ({
       ...prev,
       message: '',
     }))
-  }, [])
-
-  const updateDraftSkill = useCallback((skillId: string, patch: Partial<SkillConfig>) => {
-    setSkillEditorDraft((prev) =>
-      prev?.id === skillId
-        ? {
-            ...prev,
-            ...patch,
-            updatedAt: Date.now(),
-          }
-        : prev
-    )
-  }, [])
+    setModelSaveError('')
+    if (settingsLoading.wechat || currentView !== 'settings') return
+    if (wechatSaveTimer.current) clearTimeout(wechatSaveTimer.current)
+    const version = ++wechatSaveVersion.current
+    wechatSaveTimer.current = setTimeout(async () => {
+      try {
+        const saved = normalizeWechatBotConfig(await window.electronAPI.saveWechatBotSettings(next))
+        if (version === wechatSaveVersion.current) {
+          setWechatBotConfig(saved)
+          setDraftWechatBotConfig(saved)
+        }
+      } catch (error) {
+        if (version === wechatSaveVersion.current) setModelSaveError(error instanceof Error ? error.message : '保存失败，请重试。')
+      }
+    }, 250)
+  }, [draftWechatBotConfig, settingsLoading.wechat, currentView])
 
   const handleAddSkill = useCallback(() => {
     const nextSkill = createEmptySkill()
@@ -1114,6 +1115,20 @@ const App: React.FC = () => {
     setSkillEditorMode('edit')
     setSkillEditorSessionId(uuidv4())
   }, [])
+
+  const handleToggleSkill = useCallback(async (skill: SkillConfig) => {
+    const updated = { ...skill, enabled: !skill.enabled, updatedAt: Date.now() }
+    const nextSkills = draftSkills.map(item => item.id === skill.id ? updated : item)
+    setSkillEditorDraft(updated)
+    try {
+      const saved = await window.electronAPI.saveSkills(normalizeDraftSkills(nextSkills))
+      setDraftSkills(saved)
+      setSkillEditorDraft({ ...updated, keywords: [...updated.keywords] })
+      setModelSaveError('')
+    } catch (error) {
+      setModelSaveError(error instanceof Error ? error.message : '技能保存失败，请重试。')
+    }
+  }, [draftSkills])
 
   const handleDeleteSkill = useCallback(async (skillId: string) => {
     if (skillEditorMode === 'new' && skillEditorDraft?.id === skillId) {
@@ -1144,12 +1159,11 @@ const App: React.FC = () => {
   }, [refreshModelConfig])
 
   const handleCloseSettings = useCallback(async () => {
-    if (isSavingModelConfig) return false
     await modelAutoSave.flush()
     if (modelAutoSave.pending()) { setSettingsTab('models'); return false }
     setCurrentView('chat')
     return true
-  }, [modelAutoSave, isSavingModelConfig])
+  }, [modelAutoSave])
 
   const readSkillEditorDraft = useCallback((): SkillConfig | null => {
     if (!skillEditorDraft) return null
@@ -1172,15 +1186,7 @@ const App: React.FC = () => {
     const currentDraft = readSkillEditorDraft()
     if (!currentDraft) return
 
-    if (!currentDraft.name.trim()) {
-      window.alert('请先填写技能名称')
-      return
-    }
-
-    if (!currentDraft.systemPrompt.trim()) {
-      window.alert('请先填写自定义提示词')
-      return
-    }
+    if (!currentDraft.name.trim() || !currentDraft.systemPrompt.trim()) return
 
     const duplicateName = draftSkills.find(
       (skill) =>
@@ -1188,9 +1194,10 @@ const App: React.FC = () => {
         skill.name.trim() === currentDraft.name.trim(),
     )
     if (duplicateName) {
-      window.alert('技能名称不能重复')
+      setModelSaveError('技能名称不能重复。')
       return
     }
+    setModelSaveError('')
 
     const skillsToSave =
       skillEditorMode === 'new'
@@ -1203,9 +1210,11 @@ const App: React.FC = () => {
     const savedActive =
       savedSkills.find((skill) => skill.id === currentDraft.id) ?? savedSkills[0] ?? null
     setActiveSkillId(savedActive?.id ?? null)
-    setSkillEditorDraft(savedActive ? { ...savedActive, keywords: [...savedActive.keywords] } : null)
-    setSkillEditorMode(savedActive ? 'edit' : null)
-    setSkillEditorSessionId(uuidv4())
+    if (skillEditorMode === 'new') {
+      setSkillEditorDraft(savedActive ? { ...savedActive, keywords: [...savedActive.keywords] } : null)
+      setSkillEditorMode(savedActive ? 'edit' : null)
+      setSkillEditorSessionId(uuidv4())
+    }
   }, [draftSkills, readSkillEditorDraft, skillEditorMode])
 
   const handleInlineRouteUpdate = useCallback(
@@ -1257,19 +1266,6 @@ const App: React.FC = () => {
     },
     [modelConfig]
   )
-
-  const handleSaveModelConfig = useCallback(async () => {
-    if (settingsTab === 'skills') { await handleSaveSkills(); return }
-    if (settingsTab !== 'wechat') { setCurrentView('chat'); return }
-    setIsSavingModelConfig(true)
-    setModelSaveError('')
-    try {
-      const next = normalizeWechatBotConfig(await window.electronAPI.saveWechatBotSettings(draftWechatBotConfig))
-      setWechatBotConfig(next); setDraftWechatBotConfig(next)
-      setCurrentView('chat')
-    } catch (error) { setModelSaveError(error instanceof Error ? error.message : '保存失败，请重试。') }
-    finally { setIsSavingModelConfig(false) }
-  }, [draftWechatBotConfig, settingsTab, handleSaveSkills])
 
   const handleRefreshWechatBotQr = useCallback(async () => {
     try {
@@ -2281,6 +2277,7 @@ const App: React.FC = () => {
                   <button className={styles.miniBtn} onClick={() => void refreshModelConfig(settingsTab, true)}>重试失败项</button>
                 </div>}
                 <div className={styles.modalBody}>
+            {modelSaveError && <div className={styles.settingsLoadNotice} role="alert">{modelSaveError}</div>}
             {settingsTab === 'appearance' && <AppearanceSettings />}
             {settingsTab === 'models' && (
               <fieldset className={styles.settingsFields} disabled={settingsLoading.config || Boolean(settingsLoadErrors.config)}>
@@ -2357,6 +2354,7 @@ const App: React.FC = () => {
                       ref={skillFormRef}
                       key={skillEditorSessionId}
                       className={styles.skillEditorForm}
+                      onBlur={() => void handleSaveSkills()}
                       onSubmit={(e) => {
                         e.preventDefault()
                         void handleSaveSkills()
@@ -2367,24 +2365,16 @@ const App: React.FC = () => {
                           <div className={styles.routeTitle}>{activeSkillDraft.name || '未命名技能'}</div>
                           <div className={styles.routeHint}>
                             {skillEditorMode === 'new'
-                              ? '新技能尚未保存，保存后会出现在左侧列表。'
-                              : '技能只保存在当前设备本地，可影响提示词和自动路由策略。'}
+                            ? '填写名称和提示词后，离开输入框会自动保存。'
+                              : '更改后离开输入框会自动保存到本机。技能会影响提示词和自动路由策略。'}
                           </div>
                         </div>
                         <div className={styles.profileActions}>
                           <button
-                            type="submit"
-                            className={styles.miniPrimaryBtn}
-                          >
-                            保存
-                          </button>
-                          <button
                             type="button"
                             className={styles.miniBtn}
                             onClick={() =>
-                              updateDraftSkill(activeSkillDraft.id, {
-                                enabled: !activeSkillDraft.enabled,
-                              })
+                              void handleToggleSkill(activeSkillDraft)
                             }
                           >
                             {activeSkillDraft.enabled ? '停用' : '启用'}
@@ -2768,15 +2758,6 @@ const App: React.FC = () => {
             )}
                 </div>
 
-                {settingsTab !== 'models' && <div className={styles.modalActions}>
-                  <span className={`${styles.settingsSaveStatus} ${modelSaveError ? styles.statusError : ''}`} role={modelSaveError ? 'alert' : 'status'}>{modelSaveError || ''}</span>
-                  <button className={styles.secondaryBtn} disabled={isSavingModelConfig} onClick={() => void handleCloseSettings()}>
-                    {settingsTab === 'tools' ? '返回' : '取消'}
-                  </button>
-                  <button className={styles.primaryBtn} disabled={isSavingModelConfig || (settingsTab === 'wechat' && (settingsLoading.wechat || Boolean(settingsLoadErrors.wechat)))} onClick={() => void handleSaveModelConfig()}>
-                      {isSavingModelConfig ? '保存中…' : ['tools', 'diagnostics'].includes(settingsTab) ? '完成' : '保存设置'}
-                  </button>
-                </div>}
               </div>
             </div>
           </div>

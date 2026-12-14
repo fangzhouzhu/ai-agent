@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react'
 import styles from './AppearanceSettings.module.css'
 
 type Theme = 'system' | 'light' | 'dark'
-type FontSize = 'small' | 'medium' | 'large'
+type FontSize = number
 type Preferences = { theme: Theme; fontSize: FontSize; compact: boolean }
 const STORAGE_KEY = 'centibot-appearance'
-const defaults: Preferences = { theme: 'system', fontSize: 'medium', compact: false }
+const defaults: Preferences = { theme: 'system', fontSize: 14, compact: false }
 
 function readPreferences(): Preferences {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') as Partial<Preferences>
     return {
       theme: ['system', 'light', 'dark'].includes(value.theme ?? '') ? value.theme as Theme : defaults.theme,
-      fontSize: ['small', 'medium', 'large'].includes(value.fontSize ?? '') ? value.fontSize as FontSize : defaults.fontSize,
+      fontSize: typeof value.fontSize === 'number' && Number.isInteger(value.fontSize) && value.fontSize >= 12 && value.fontSize <= 24 ? value.fontSize : defaults.fontSize,
       compact: typeof value.compact === 'boolean' ? value.compact : defaults.compact,
     }
   } catch { return defaults }
@@ -28,7 +28,8 @@ export default function AppearanceSettings() {
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : preferences.theme
     root.dataset.theme = resolvedTheme
-    root.dataset.fontSize = preferences.fontSize
+    root.dataset.fontSize = String(preferences.fontSize)
+    root.style.setProperty('--chat-font-size', `${preferences.fontSize}px`)
     root.dataset.compact = String(preferences.compact)
   }, [preferences])
 
@@ -47,8 +48,10 @@ export default function AppearanceSettings() {
       </div>
       <div className={styles.group}>
         <label htmlFor="appearance-font-size">聊天文字大小</label>
-        <select id="appearance-font-size" value={preferences.fontSize} onChange={event => update('fontSize', event.target.value as FontSize)}>
-          <option value="small">小</option><option value="medium">标准</option><option value="large">大</option>
+        <select id="appearance-font-size" value={preferences.fontSize} onChange={event => update('fontSize', Number(event.target.value) as FontSize)}>
+          {Array.from({ length: 13 }, (_, index) => index + 12).map(size => (
+            <option key={size} value={size}>{size}px{size === 14 ? '（默认）' : ''}</option>
+          ))}
         </select>
       </div>
       <div className={styles.group}>
