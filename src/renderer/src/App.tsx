@@ -1689,21 +1689,22 @@ const App: React.FC = () => {
         )
       })
 
-      const removeAttachments = window.electronAPI.onAttachments(({ conversationId, attachments }) => {
+      const removeAttachments = window.electronAPI.onAttachments(({ conversationId, attachments, stage }) => {
         if (conversationId !== convId) return
-        if (streamingMsgIdRef.current[convId] !== aiMsgId) return
-        setConversations((prev) =>
-          prev.map((c) =>
+        const targetMsgId = stage === 'user-message' ? (userMsg?.id ?? aiMsgId) : aiMsgId
+        if (stage !== 'user-message' && streamingMsgIdRef.current[convId] !== aiMsgId) return
+        setConversations((prev) => {
+          const next = prev.map((c) =>
             c.id === convId
-              ? {
-                  ...c,
-                  messages: c.messages.map((m) =>
-                    m.id === aiMsgId ? { ...m, attachments } : m
-                  ),
-                }
+              ? { ...c, messages: c.messages.map((m) => m.id === targetMsgId ? { ...m, attachments } : m) }
               : c
           )
-        )
+          if (stage === 'user-message') {
+            const updated = next.find(c => c.id === convId)
+            if (updated) void persistConversation(updated)
+          }
+          return next
+        })
       })
 
       let finalized = false
@@ -1977,21 +1978,22 @@ const App: React.FC = () => {
         )
       })
 
-      const removeAttachments = window.electronAPI.onAttachments(({ conversationId, attachments }) => {
+      const removeAttachments = window.electronAPI.onAttachments(({ conversationId, attachments, stage }) => {
         if (conversationId !== convId) return
-        if (streamingMsgIdRef.current[convId] !== aiMsgId) return
-        setConversations((prev) =>
-          prev.map((c) =>
+        const targetMsgId = stage === 'user-message' ? (userMsg?.id ?? aiMsgId) : aiMsgId
+        if (stage !== 'user-message' && streamingMsgIdRef.current[convId] !== aiMsgId) return
+        setConversations((prev) => {
+          const next = prev.map((c) =>
             c.id === convId
-              ? {
-                  ...c,
-                  messages: c.messages.map((m) =>
-                    m.id === aiMsgId ? { ...m, attachments } : m
-                  ),
-                }
+              ? { ...c, messages: c.messages.map((m) => m.id === targetMsgId ? { ...m, attachments } : m) }
               : c
           )
-        )
+          if (stage === 'user-message') {
+            const updated = next.find(c => c.id === convId)
+            if (updated) void persistConversation(updated)
+          }
+          return next
+        })
       })
 
       let finalized = false

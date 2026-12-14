@@ -127,6 +127,7 @@ export type ChatModelInfoEvent = {
 export type ChatAttachmentsEvent = {
   conversationId: string;
   attachments: ImageAttachment[];
+  stage?: "user-message";
 };
 
 export type ChatDoneEvent = {

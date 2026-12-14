@@ -875,6 +875,14 @@ ipcMain.handle(
       : [];
     const controller = new AbortController();
     chatRequests.set(requestConversationId, { controller, webContents });
+    // 把落盘后的 attachments 回传给渲染层，让 userMsg 里也有 filePath
+    if (requestAttachments.length > 0) {
+      webContents.send("chat:attachments", {
+        conversationId: requestConversationId,
+        attachments: requestAttachments,
+        stage: "user-message",
+      });
+    }
     const { signal } = controller;
     let latestModelInfo: {
       model: string;
