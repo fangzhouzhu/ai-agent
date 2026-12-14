@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { basename } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, extname } from "node:path";
 import { OllamaEmbeddings } from "@langchain/ollama";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
 import { MemoryVectorStore } from "langchain/vectorstores/memory";
-import { extractDocumentText } from "./documentText";
+import mammoth from "mammoth";
+import pdf from "pdf-parse";
 
 export interface RagFileMeta {
   id: string;
@@ -35,6 +37,24 @@ function normalizeText(text: string): string {
     .trim();
 }
 
+async function extractTextFromFile(filePath: string): Promise<string> {
+  const ext = extname(filePath).toLowerCase();
+
+  if (ext === ".pdf") {
+    const buffer = await readFile(filePath);
+    const result = await pdf(buffer);
+    return normalizeText(result.text || "");
+  }
+
+  if (ext === ".docx") {
+    const result = await mammoth.extractRawText({ path: filePath });
+    return normalizeText(result.value || "");
+  }
+
+  const content = await readFile(filePath, "utf-8");
+  return normalizeText(content);
+}
+
 function toMeta(entry: RagEntry): RagFileMeta {
   return {
     id: entry.id,
@@ -53,7 +73,7 @@ export async function ingestFile(filePath: string): Promise<RagFileMeta> {
     return toMeta(existing);
   }
 
-  const text = normalizeText(await extractDocumentText(filePath));
+  const text = await extractTextFromFile(filePath);
   if (!text) {
     throw new Error("文件内容为空，无法建立索引");
   }

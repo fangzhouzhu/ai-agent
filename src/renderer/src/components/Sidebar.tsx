@@ -7,8 +7,6 @@ import AppIcon from './AppIcon'
 import ProjectMenu from './ProjectMenu'
 import { useAppDialog } from './AppDialogProvider'
 
-export type AppView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings' | 'document-review'
-
 interface Props {
   collapsed: boolean
   projects: Project[]
@@ -26,8 +24,8 @@ interface Props {
   onRename: (id: string, title: string) => void | Promise<void>
   onOpenSettings: () => void
   onSearch: () => void
-  currentView: AppView
-  onViewChange: (view: AppView) => void
+  currentView: 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'
+  onViewChange: (view: 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings') => void
   runningTaskCount: number
 }
 
@@ -174,15 +172,6 @@ const Sidebar: React.FC<Props> = ({
           <span className={styles.navIcon}><AppIcon name="tasks" /></span>
           <span>任务中心</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
-        </button>
-        <button
-          type="button" aria-label="文档核对" title="文档核对"
-          aria-current={currentView === 'document-review' ? 'page' : undefined}
-          className={`${styles.navItem} ${currentView === 'document-review' ? styles.navItemActive : ''}`}
-          onClick={() => onViewChange('document-review')}
-        >
-          <span className={styles.navIcon}><AppIcon name="document" /></span>
-          <span>文档核对</span>
         </button>
         <button
           ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
