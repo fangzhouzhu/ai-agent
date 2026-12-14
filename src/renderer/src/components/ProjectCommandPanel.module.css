@@ -8,7 +8,8 @@
 .runs { margin: 2px 0 4px 12px; padding-left: 8px; border-left: 1px solid var(--ui-border); list-style: none; }
 .run { margin: 2px 0; }
 .run[open] { background: var(--ui-surface-card-soft); border-radius: 8px; }
-.source { padding: 5px 10px; }
-.source > summary { width: fit-content; cursor: pointer; }
+.note { margin: 5px 5px 0; overflow-wrap: anywhere; }
+.command { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run .meta { flex-shrink: 0; }
 .preview { margin: 0; padding: 8px 10px; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: 'Cascadia Code', Consolas, var(--ui-font-family); font-size: 12px; line-height: 1.7; }
 .run [data-failed='true'] { color: light-dark(#a32f35, var(--dark-text-danger)); }

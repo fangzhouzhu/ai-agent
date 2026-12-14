@@ -841,9 +841,9 @@ const App: React.FC = () => {
         : await confirm({
             signal: controller.signal,
             title: `确认执行${policy?.displayName ?? toolName}`,
-            message: toolName === 'run_project_script' ? '即将执行模型生成的 Node.js 脚本，请检查目标项目和完整代码。' : '该操作需要你的确认后才能继续执行。',
+            message: toolName === 'run_project_command' ? '即将在当前项目目录执行终端命令，请检查命令内容。' : '该操作需要你的确认后才能继续执行。',
             description: preview || JSON.stringify(input, null, 2) || policy?.description,
-            confirmText: toolName === 'run_project_script' ? '执行脚本' : '确定',
+            confirmText: toolName === 'run_project_command' ? '运行命令' : '确定',
             cancelText: '取消',
             tone: 'default',
           })

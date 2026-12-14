@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getModelSettings } from '../storage';
 import { getProject } from './projects';
+import { projectShell } from './projectCommandRunner';
 import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities';
 
 export async function checkCapability(kind: CapabilityKind, projectId?: string): Promise<CapabilityResult> {
@@ -13,10 +14,9 @@ export async function checkCapability(kind: CapabilityKind, projectId?: string):
       action = 'tools';
       if (!projectId) throw new Error('请先打开项目并授权目录。');
       getProject(projectId);
-      const { stdout } = await promisify(execFile)('node', ['--version'], { timeout: 5000, windowsHide: true });
-      const match = /^v(\d+)\.(\d+)/.exec(stdout.trim());
-      if (!match || +match[1] < 22 || (+match[1] === 22 && +match[2] < 13)) throw new Error('项目脚本需要 Node.js 22.13+，请安装后重新检查。');
-      return { kind, status: 'available', message: '项目读取授权与 Node.js 已就绪；文件修改仍受工具和目录权限约束。' };
+      const { executable, args } = projectShell('exit 0');
+      await promisify(execFile)(executable, args, { timeout: 5000, windowsHide: true });
+      return { kind, status: 'available', message: '项目目录与系统终端已就绪。' };
     }
     const settings = getModelSettings();
     if (kind === 'chat') assertModelAvailable(settings, settings.chatProvider ?? 'ollama', settings.chatModel ?? 'qwen2.5:3b');
@@ -35,6 +35,7 @@ export async function checkCapability(kind: CapabilityKind, projectId?: string):
     return { kind, status: 'available', message: kind === 'document' ? '本地文档嵌入模型已就绪。' : '本地聊天模型已安装，实际响应以对话结果为准。' };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return { kind, status: 'unavailable', action, message: /fetch failed|abort|timeout/i.test(detail) ? '无法连接本地 Ollama，请启动 Ollama 后重新检查。在线聊天不依赖此服务。' : kind === 'project' && /ENOENT/.test(detail) ? '未找到 Node.js，请安装 Node.js 22.13+，重新打开应用后再检查。' : detail };
+    if (kind === 'project') return { kind, status: 'unavailable', action, message: /ENOENT/.test(detail) ? '未找到系统终端，请检查系统配置。' : detail };
+    return { kind, status: 'unavailable', action, message: /fetch failed|abort|timeout/i.test(detail) ? '无法连接本地 Ollama，请启动 Ollama 后重新检查。在线聊天不依赖此服务。' : detail };
   }
 }

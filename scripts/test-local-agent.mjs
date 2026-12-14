@@ -21,7 +21,7 @@ test('local agent rejects missing credentials, browser origins and foreign hosts
 
 test('real HTTP ingress rejects before dispatch and isolates tool permissions', async () => {
   const load = createTsLoader({
-    '../tools/policy': { toolPolicies: Object.fromEntries(['calculator', 'read_file', 'write_file', 'run_project_script', 'clipboard_copy'].map(name => [name, { name, risk: name === 'calculator' ? ['read'] : ['system'] }])) },
+    '../tools/policy': { toolPolicies: Object.fromEntries(['calculator', 'read_file', 'write_file', 'run_project_command', 'clipboard_copy'].map(name => [name, { name, risk: name === 'calculator' ? ['read'] : ['system'] }])) },
     './workspaces': { describeWorkspaces: () => '' },
     './approvalMode': { resolveApprovalRequirement: () => false },
   });
@@ -32,7 +32,7 @@ test('real HTTP ingress rejects before dispatch and isolates tool permissions', 
   const server = createServer((req, res) => void handleLocalAgentRequest(req, res, async () => {
     calls++;
     assert.equal(isToolAllowed('calculator'), true);
-    for (const name of ['read_file', 'write_file', 'run_project_script', 'clipboard_copy']) assert.equal(isToolAllowed(name), false);
+    for (const name of ['read_file', 'write_file', 'run_project_command', 'clipboard_copy']) assert.equal(isToolAllowed(name), false);
     res.end('ok');
   }).catch(error => { res.statusCode = 500; res.end(String(error)); }));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

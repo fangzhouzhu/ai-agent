@@ -3,13 +3,18 @@ import assert from 'node:assert/strict';
 import { promisify } from 'node:util';
 import { createTsLoader } from './lib/load-typescript.mjs';
 
-function setup({ settings = {}, names = [], offline = false, node = 'v24.0.0', project = true } = {}) {
+function setup({ settings = {}, names = [], offline = false, shell = true, project = true } = {}) {
   let fetches = 0;
   const execFile = () => {};
-  execFile[promisify.custom] = async () => ({ stdout: node });
+  execFile[promisify.custom] = async executable => {
+    assert.match(executable, /powershell\.exe$|\/bin\/sh$/i);
+    if (!shell) throw new Error('spawn ENOENT');
+    return { stdout: '' };
+  };
   const load = createTsLoader({
     '../storage': { getModelSettings: () => settings },
     './projects': { getProject: () => { if (!project) throw new Error('项目目录授权已撤销'); return {}; } },
+    electron: { app: {} },
     'node:child_process': { execFile },
   }, { fetch: async () => { fetches++; if (offline) throw new Error('fetch failed'); return { ok: true, json: async () => ({ models: names.map(name => ({ name })) }) }; } });
   return { check: load('src/main/runtime/capabilities.ts').checkCapability, fetches: () => fetches };
@@ -26,8 +31,8 @@ test('missing configuration, missing embedding model and offline Ollama give rec
   assert.match((await setup({ offline: true }).check('document')).message, /启动 Ollama/);
   assert.equal((await setup({ names: ['nomic-embed-text:latest'] }).check('document')).status, 'available');
 });
-test('project preflight checks current grant and exact supported Node boundary', async () => {
-  assert.equal((await setup({ node: 'v22.12.0' }).check('project', 'id')).status, 'unavailable');
-  assert.equal((await setup({ node: 'v22.13.0' }).check('project', 'id')).status, 'available');
+test('project capability checks current grant and the system terminal', async () => {
+  assert.match((await setup({ shell: false }).check('project', 'id')).message, /终端/);
+  assert.equal((await setup().check('project', 'id')).status, 'available');
   assert.match((await setup({ project: false }).check('project', 'id')).message, /撤销/);
 });

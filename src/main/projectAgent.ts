@@ -6,12 +6,12 @@ import { HumanMessage, SystemMessage, AIMessage } from '@langchain/core/messages
 import { currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { assertWorkspaceAccess } from './runtime/workspaces';
 import { isToolAllowed } from './runtime/toolPermissions';
-import { runProjectScript } from './runtime/projectScriptRunner';
+import { runProjectCommand } from './runtime/projectCommandRunner';
 import { buildCompatibleUserContent, invokeOpenAICompatibleChat, type CompatibleMessage, type ImageAttachment } from './openaiCompatible';
-import type { ToolApprovalRequest } from './runtime/ToolExecutor';
+import { executeTool, type ToolApprovalRequest } from './runtime/ToolExecutor';
 import type { ChatMessage } from './agent';
 import type { ModelProvider, OnlineProviderSettings } from './storage';
-import type { ProjectScriptResult } from '../shared/projectScripts';
+import type { ProjectCommandResult } from '../shared/projectCommands';
 
 export function isProjectEditRequest(message: string, history: ChatMessage[] = []): boolean {
   const text = message.trim();
@@ -24,23 +24,24 @@ export function isProjectEditRequest(message: string, history: ChatMessage[] = [
   return /(修改|改为|改成|改到|改一下|改下|调到|调成|写一个|写一段|修复|调整|设置|设为|增加|添加|新增|实现|开发|编写|重构|美化|优化|删除|移除|替换|去掉|创建|新建|没有居中|没居中|不生效|报错|有问题|不一致|fix\b|implement\b|change\b|update\b|add\b|remove\b|refactor\b|create\b|set\b)/i.test(text);
 }
 
-const SCRIPT_PROMPT = `你在当前代码项目中执行编程任务。使用普通文本对话生成 Node.js 脚本，不使用 Function Calling 或工具调用 JSON。
-每次需要读取、搜索或修改文件时，只输出一个语言标注为 javascript 的完整 Markdown 代码块，代码块闭合后系统会执行，并把真实输出作为下一条消息交还给你。已信任且具有写入授权的项目会自动执行，无需重复确认。每轮只输出一个脚本，不要提前声称执行成功。任务确实完成后才输出简洁中文总结，不再输出脚本。
-脚本可使用 require('fs')、require('fs/promises') 和 require('path')；也支持 import 与顶层 await。可用同步或 promises 文件方法：readFile、writeFile、appendFile、readdir、stat、mkdir、unlink、rename、copyFile，同步方法名加 Sync；existsSync 可用。只支持 UTF-8 文本，readFileSync(path,'utf8') 返回字符串；readdirSync(dir,{withFileTypes:true}) 返回有 isDirectory/isFile 方法的条目。
-console.log 输出供你查看，最多保留约64KiB；不要输出整个大型文件，先搜索并显示相关行与上下文。单个文件限1MiB。递归搜索跳过 .git、node_modules、dist、out、build 和隐藏目录；不要猜测不存在的路径。
-process.cwd() 是当前项目根目录。文件读写通过受控接口执行，保留目录授权、JS/TS语法检查和改动卡片；不支持 shell、child_process、外部命令或第三方模块，不能声称运行过构建或测试。
-先理解 AGENTS.md 和实际实现，再定位 JSX、样式或窗口配置。400x 等尺寸按400px需求理解，不做数学计算。不能在 import 中给组件添加属性，不能仅添加注释就说完成。替换前检查目标片段存在并匹配预期位置，修改后回读核对。
-脚本失败时依据真实错误修正，不要原样重复运行；用户拒绝执行时停止。只读分析问题不修改文件。`;
+const COMMAND_PROMPT = `你是当前项目的编程代理。使用命令检查、修改和验证项目，不生成或运行临时 JavaScript、Python 或其他脚本。
+每轮执行前可写一行面向用户的简短工作说明，说明下一步做什么。随后输出一个完整的独立命令代码块。检查和验证使用 powershell（Windows）或 sh（其他平台）代码块，系统会在项目根目录运行命令并返回真实结果。Windows 上优先用 rg、Get-Content -Encoding utf8、git 和 npm.cmd。只读请求不修改文件。
+修改现有文件用 project-edit 代码块，内容为 JSON 对象 {"filePath":"相对路径","searchText":"唯一的原文及必要上下文","replaceText":"替换文本"}。新建文件用 project-write 代码块，内容为 JSON 对象 {"filePath":"相对路径","content":"完整内容"}。这两条项目命令会生成可预览和撤销的改动记录。不要用终端绕过文件编辑命令。
+先读相关代码，根据真实结果安排下一步。按用户要求和 AGENTS.md 核对改动。失败时修正命令，遇到用户拒绝时停止。任务完成时直接用中文总结改动和实际运行的检查。`;
 
-export function extractProjectScript(text: string): string | null {
+export function parseProjectCommand(text: string) {
   const content = text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
-  const blocks = [...content.matchAll(/(?:^|\n)\u0060\u0060\u0060(?:javascript|js|node|nodejs|cjs|typescript|ts)[ \t]*\r?\n([\s\S]*?)\r?\n\u0060\u0060\u0060(?=\s|$)/gi)];
-  if (blocks.length > 1) throw new Error('每轮只输出一个完整的 Node.js 脚本。');
-  if (blocks.length) return blocks[0][1].trim() || null;
-  const taggedBlocks = [...content.matchAll(/<(javascript|js|node|nodejs|cjs|typescript|ts)>([\s\S]*?)<\/\1>/gi)];
-  if (taggedBlocks.length > 1) throw new Error('每轮只输出一个完整的 Node.js 脚本。');
+  const blocks = [...content.matchAll(/(?:^|\n)\u0060\u0060\u0060(bash|sh|powershell|pwsh|shell|project-edit|project-write)[ \t]*\r?\n([\s\S]*?)\r?\n\u0060\u0060\u0060(?=\s|$)/gi)];
+  if (blocks.length > 1) throw new Error('每轮只输出一个完整的终端命令。');
+  if (blocks.length) {
+    const block = blocks[0];
+    if (!block[2].trim() || content.slice((block.index ?? 0) + block[0].length).trim()) return null;
+    return { kind: block[1].toLowerCase(), command: block[2].trim(), note: content.slice(0, block.index).trim().split('\n')[0].slice(0, 200) };
+  }
+  const taggedBlocks = [...content.matchAll(/<(bash|sh|powershell|pwsh|shell)>([\s\S]*?)<\/\1>/gi)];
+  if (taggedBlocks.length > 1) throw new Error('每轮只输出一个完整的终端命令。');
   const tagged = taggedBlocks[0];
-  return tagged?.[0] === content ? tagged[2].trim() || null : null;
+  return tagged?.[0] === content && tagged[2].trim() ? { kind: tagged[1].toLowerCase(), command: tagged[2].trim(), note: '' } : null;
 }
 
 function projectContext(root: string): string {
@@ -70,14 +71,13 @@ export async function chatWithProjectAgent(options: {
   if (!root) throw new Error('项目编程缺少当前项目目录。');
   const editing = isProjectEditRequest(options.message, options.history);
   const messages: CompatibleMessage[] = [
-    { role: 'system', content: `${options.systemPrompt}\n\n${SCRIPT_PROMPT}\n当前项目：${root}\n${projectContext(root)}` },
+    { role: 'system', content: `${options.systemPrompt}\n\n${COMMAND_PROMPT}\n终端：${process.platform === 'win32' ? 'Windows PowerShell' : 'POSIX sh'}\n当前项目：${root}\n${projectContext(root)}` },
     ...options.history.slice(-8).map(item => ({ role: item.role, content: item.content })),
     { role: 'user', content: buildCompatibleUserContent(options.message, options.attachments) },
   ];
   const llm = options.provider === 'ollama' ? new ChatOllama({ model: options.model, baseUrl: 'http://localhost:11434' }) : null;
-  let corrections = 0, failures = 0, budget = 4096, reason = '', completedScripts = 0, fileActions = 0;
-  const directoryTask = /(创建|新建|移动|重命名).*(目录|文件夹)|\bcreate\b.*\b(?:directory|folder)\b/i.test(options.message);
-  const failedScripts = new Set<string>();
+  let corrections = 0, failures = 0, budget = 4096, reason = '', completedCommands = 0, completedTerminal = false;
+  const failedCommands = new Set<string>();
   const finish = (text: string) => { options.onToken(text); return text; };
   for (let round = 0; round < 10; round++) {
     options.signal?.throwIfAborted();
@@ -87,34 +87,49 @@ export async function chatWithProjectAgent(options: {
     })() : await invokeOpenAICompatibleChat({ settings: options.settings, model: options.model, messages, maxTokens: budget, preserveMessages: true, signal: options.signal });
     options.signal?.throwIfAborted();
     messages.push({ role: 'assistant', content: response.content });
-    let script: string | null = null;
-    try { script = extractProjectScript(response.content); } catch (error) { reason = (error as Error).message; }
-    if (response.finishReason === 'length') { budget = 8192; reason = '模型脚本输出被截断，未执行不完整脚本。'; script = null; }
-    if (!script) {
+    let action: ReturnType<typeof parseProjectCommand> = null;
+    try { action = parseProjectCommand(response.content); } catch (error) { reason = (error as Error).message; }
+    if (response.finishReason === 'length') { budget = 8192; reason = '模型命令输出被截断。'; action = null; }
+    if (!action) {
       const answer = response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
-      const plainAnswer = answer && response.finishReason !== 'length' && !/\u0060\u0060\u0060|<\/?(?:javascript|js|node|nodejs|cjs|typescript|ts)\b/i.test(answer);
-      if (plainAnswer && (!editing || (currentProjectChanges()?.size ?? 0) > 0 || (directoryTask && fileActions > 0))) return finish(answer);
-      if (plainAnswer && completedScripts > 0 && /无需修改|不需要修改|无需更改|没有必要修改/.test(answer)) return finish(`本轮未修改项目文件。\n${answer}`);
+      const plainAnswer = answer && response.finishReason !== 'length' && !/\u0060\u0060\u0060|<\/?(?:bash|sh|powershell|pwsh|shell|javascript|js|node|nodejs|typescript|ts)\b/i.test(answer);
+      if (plainAnswer && (!editing || (currentProjectChanges()?.size ?? 0) > 0)) return finish(answer);
+      if (plainAnswer && completedTerminal && /目录|文件夹/.test(options.message)) return finish(answer);
+      if (plainAnswer && completedCommands > 0 && /无需修改|不需要修改|无需更改|没有必要修改/.test(answer)) return finish(`本轮未记录文件改动。\n${answer}`);
       if (++corrections > 2) break;
-      messages.push({ role: 'user', content: `${reason || '尚未产生实际文件改动。'} 请只输出一个完整的 javascript 脚本代码块，使用 fs 读取实际代码并落实需求；本轮不用函数调用，也不用 PowerShell。` });
+      messages.push({ role: 'user', content: `${reason || '尚未记录文件改动。'} 请按要求输出一个完整的终端或项目编辑命令。` });
       continue;
     }
-    const key = createHash('sha256').update(script.trim()).digest('hex');
-    if (failedScripts.has(key)) { reason = '模型重复生成相同的失败脚本，已停止重复执行。'; break; }
-    options.onToolCall('run_project_script', { language: 'javascript', script });
-    let result: ProjectScriptResult;
-    try { result = await runProjectScript(script, { signal: options.signal, confirm: options.confirmTool, readOnly: !editing }); }
-    catch (error) { result = { status: options.signal?.aborted ? 'cancelled' : 'failed', output: '', error: (error as Error).message, durationMs: 0 }; }
-    options.onToolResult('run_project_script', JSON.stringify(result));
-    fileActions += result.fileActions ?? 0;
+    const { kind, command, note } = action;
+    const fileTool = kind === 'project-edit' ? 'replace_in_file' : kind === 'project-write' ? 'write_file' : null;
+    const key = createHash('sha256').update(`${kind}\n${command}`).digest('hex');
+    if (failedCommands.has(key)) { reason = '模型重复生成相同的失败命令，已停止重复执行。'; break; }
+    options.onToolCall('run_project_command', { command: fileTool ? `${kind} ${command}` : command, note });
+    let result: ProjectCommandResult;
+    const started = Date.now();
+    try {
+      if (fileTool) {
+        if (!editing) throw new Error('只读请求不能编辑文件。');
+        const args = JSON.parse(command);
+        if (fileTool === 'write_file' && typeof args.filePath === 'string' && fs.existsSync(assertWorkspaceAccess(args.filePath))) throw new Error('文件已经存在，请用 project-edit。');
+        const call = await executeTool(fileTool, args, { signal: options.signal, confirm: options.confirmTool });
+        const status = call.result.startsWith('已取消') ? 'cancelled' : /^(文件写入成功|文件内容替换成功)：/.test(call.result) ? 'completed' : 'failed';
+        result = { status, output: call.result, durationMs: call.durationMs };
+      } else {
+        result = await runProjectCommand(command, { signal: options.signal, confirm: options.confirmTool });
+        if (result.status === 'completed') completedTerminal = true;
+      }
+    }
+    catch (error) { result = { status: options.signal?.aborted ? 'cancelled' : 'failed', output: '', error: (error as Error).message, durationMs: Date.now() - started }; }
+    options.onToolResult('run_project_command', JSON.stringify(result));
     options.signal?.throwIfAborted();
-    if (result.status === 'cancelled') return finish(`脚本执行已取消。${(currentProjectChanges()?.size ?? 0) > 0 ? '此前的文件改动可在下方查看和撤销。' : fileActions > 0 ? '此前已执行文件操作，请检查脚本输出。' : '本轮未修改项目文件。'}`);
-    messages.push({ role: 'user', content: `系统实际执行结果：\n状态：${result.status}\n输出：\n${result.output || '（无输出）'}\n${result.error ? `错误：${result.error}\n` : ''}当前实际改动文件数：${currentProjectChanges()?.size ?? 0}。继续处理尚未完成的步骤；已完成时用中文说明修改和验证范围。` });
+    if (result.status === 'cancelled') return finish('命令执行已取消。');
+    messages.push({ role: 'user', content: `终端实际执行结果：\n状态：${result.status}\nstdout / stderr：\n${result.output || '（无输出）'}\n${result.error ? `错误：${result.error}\n` : ''}本条命令耗时：${result.durationMs} ms；当前实际改动文件数：${currentProjectChanges()?.size ?? 0}。继续处理尚未完成的步骤；已完成时用中文说明改动和真实验证结果。` });
     if (result.status === 'failed') {
-      failedScripts.add(key); reason = result.error || '脚本执行失败。';
+      failedCommands.add(key); reason = result.error || '命令执行失败。';
       if (++failures >= 3) break;
-    } else { completedScripts++; corrections = 0; reason = ''; }
+    } else { completedCommands++; corrections = 0; reason = ''; }
   }
   const changed = currentProjectChanges()?.size ?? 0;
-  return finish(`${changed ? `本轮已改动 ${changed} 个文件，任务尚未完整完成。` : '本轮尚未产生项目文件改动。'}${reason || '模型未生成有效的执行脚本，或已达到执行轮数限制。'}请查看脚本输出和实际文件差异。`);
+  return finish(`${changed ? `本轮已改动 ${changed} 个文件，任务尚未完整完成。` : '本轮尚未产生项目文件改动。'}${reason || '模型未生成有效的终端命令，或已达到执行轮数限制。'}请查看命令输出和实际文件差异。`);
 }

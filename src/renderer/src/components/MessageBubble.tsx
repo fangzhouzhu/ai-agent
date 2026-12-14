@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
-import ProjectScriptPanel from './ProjectScriptPanel'
+import ProjectCommandPanel from './ProjectCommandPanel'
 import EvidencePanel from './EvidencePanel'
 import { cleanScene, readResultContent } from '../messagePresentation'
 
@@ -1186,7 +1186,7 @@ const MessageBubble: React.FC<Props> = ({
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper}`}>
       <div className={styles.content}>
-        {!isUser && !message.task && <ProjectScriptPanel message={message} />}
+        {!isUser && !message.task && <ProjectCommandPanel message={message} />}
 
         {message.task && (
           <TaskMessagePanel task={message.task} />
