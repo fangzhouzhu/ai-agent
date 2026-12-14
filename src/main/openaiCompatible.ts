@@ -969,7 +969,9 @@ export async function invokeOpenAICompatibleChat(options: {
   const providerHint = getProviderHint(settings);
   // Synthetic tool history and older saved replies have no model reasoning.
   // DeepSeek still requires the field to be present when tools are enabled.
-  const requestMessages = hasTools && /deepseek/i.test(`${providerHint} ${resolved.model}`)
+  const directProject = Boolean(options.onProjectProgress) &&
+    /^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(resolved.baseUrl) && /^deepseek-v4-(pro|flash)$/i.test(resolved.model);
+  const requestMessages = hasTools && !directProject && /deepseek/i.test(`${providerHint} ${resolved.model}`)
     ? trimmedMessages.map(message => message.role === "assistant"
       ? { ...message, reasoning_content: message.reasoning_content ?? "" }
       : message)
@@ -988,7 +990,7 @@ export async function invokeOpenAICompatibleChat(options: {
       messages: requestMessages,
       tools,
       tool_choice: hasTools ? "auto" : undefined,
-      thinking: isZhipu && !hasTools ? { type: "disabled" } : undefined,
+      thinking: directProject || (isZhipu && !hasTools) ? { type: "disabled" } : undefined,
       stream: Boolean(options.onProjectProgress),
       temperature: 0.2,
       max_tokens: maxTokens,

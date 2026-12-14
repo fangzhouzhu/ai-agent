@@ -115,6 +115,28 @@ test('declined terminal calls stop the remainder of a native batch', async () =>
   assert.equal(env.requests.length, 1)
 })
 
+test('only official DeepSeek V4 project requests opt out of default thinking', async () => {
+  const requests = []
+  const load = createTsLoader({}, { fetch: async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    return Response.json({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] })
+  } })
+  const { invokeOpenAICompatibleChat } = load('src/main/openaiCompatible.ts')
+  for (const [host, model, project] of [
+    ['api.deepseek.com', 'deepseek-v4-pro', true],
+    ['api.deepseek.com', 'deepseek-v4-flash', true],
+    ['api.deepseek.com', 'deepseek-v4-pro', false],
+    ['mock.invalid', 'deepseek-v4-pro', true],
+    ['api.deepseek.com', 'deepseek-reasoner', true],
+  ]) {
+    await invokeOpenAICompatibleChat({
+      settings: { baseUrl: 'https://' + host + '/v1', apiKey: 'test' }, model, messages: [{ role: 'user', content: '读取目录' }],
+      tools: definitions.OPENAI_COMPATIBLE_TOOLS, onProjectProgress: project ? () => {} : undefined,
+    })
+  }
+  assert.deepEqual(requests.map(request => request.thinking?.type), ['disabled', 'disabled', undefined, undefined, undefined])
+})
+
 test('streamed tool arguments are merged by index across interleaved fragments', async () => {
   const chunks = [
     { tool_calls: [{ index: 0, id: 'a', function: { name: 'read_file', arguments: '{"file' } }] },
