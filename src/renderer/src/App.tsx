@@ -2227,50 +2227,50 @@ const App: React.FC = () => {
           <WechatBotPanel onOpenSettings={() => handleOpenSettings('wechat')} />
         ) : currentView === 'settings' ? (
           <div className={styles.settingsPage}>
-            <div className={styles.settingsHeader}>
-              <button
-                type="button"
-                className={styles.settingsBackBtn}
-                onClick={handleCloseSettings}
-                aria-label="返回主界面"
-                title="返回主界面"
-              >
-                <AppIcon name="arrowLeft" size={18} />
-              </button>
-              <h3 className={styles.modalTitle}>设置</h3>
-              <span className={styles.settingsHeaderSpacer} />
-            </div>
-
             <div className={styles.modalLayout}>
-              <aside className={styles.settingsSidebar}>
-                <div className={styles.settingsSearchBox}>
-                  <AppIcon name="search" size={14} />
-                  <input
-                    type="search"
-                    aria-label="搜索设置项"
-                    placeholder="搜索设置…"
-                    value={settingsSearch}
-                    onChange={(e) => setSettingsSearch(e.target.value)}
-                  />
-                </div>
-                {([
-                  { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 行距 布局 动画 代码 换行' },
-                  { id: 'models', icon: 'sliders' as const, label: '模型设置' },
-                  { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
-                  { id: 'tools', icon: 'shield' as const, label: '权限审批' },
-                  { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
-                ]).filter(item => `${item.label}${item.keywords ?? ''}`.toLowerCase().includes(settingsSearch.trim().toLowerCase())).map(item => (
+              <aside className={styles.settingsSidebar} aria-labelledby="settings-heading">
+                <header className={styles.settingsHeader}>
                   <button
-                    key={item.id}
                     type="button"
-                    aria-current={settingsTab === item.id ? 'page' : undefined}
-                    className={`${styles.settingsNavItem} ${settingsTab === item.id ? styles.settingsNavItemActive : ''}`}
-                    onClick={() => setSettingsTab(item.id as typeof settingsTab)}
+                    className={styles.settingsBackBtn}
+                    onClick={handleCloseSettings}
+                    aria-label="返回主界面"
+                    title="返回主界面"
                   >
-                    <span className={styles.settingsNavIcon}><AppIcon name={item.icon} size={16} /></span>
-                    <span className={styles.settingsNavText}>{item.label}</span>
+                    <AppIcon name="arrowLeft" size={18} />
                   </button>
-                ))}
+                  <h1 id="settings-heading" className={styles.modalTitle}>设置</h1>
+                </header>
+                <nav className={styles.settingsNav} aria-label="设置分类">
+                  <div className={styles.settingsSearchBox}>
+                    <AppIcon name="search" size={14} />
+                    <input
+                      type="search"
+                      aria-label="搜索设置项"
+                      placeholder="搜索设置…"
+                      value={settingsSearch}
+                      onChange={(e) => setSettingsSearch(e.target.value)}
+                    />
+                  </div>
+                  {([
+                    { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 行距 布局 动画 代码 换行' },
+                    { id: 'models', icon: 'sliders' as const, label: '模型设置' },
+                    { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
+                    { id: 'tools', icon: 'shield' as const, label: '权限审批' },
+                    { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
+                  ]).filter(item => `${item.label}${item.keywords ?? ''}`.toLowerCase().includes(settingsSearch.trim().toLowerCase())).map(item => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-current={settingsTab === item.id ? 'page' : undefined}
+                      className={`${styles.settingsNavItem} ${settingsTab === item.id ? styles.settingsNavItemActive : ''}`}
+                      onClick={() => setSettingsTab(item.id as typeof settingsTab)}
+                    >
+                      <span className={styles.settingsNavIcon}><AppIcon name={item.icon} size={16} /></span>
+                      <span className={styles.settingsNavText}>{item.label}</span>
+                    </button>
+                  ))}
+                </nav>
               </aside>
 
               <div className={styles.modalContent}>
