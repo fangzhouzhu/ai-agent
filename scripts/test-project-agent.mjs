@@ -47,6 +47,31 @@ test('project conversations generate plain text scripts without function calling
   assert.equal(JSON.parse(env.events.find(item => item[0] === 'result')[2]).status, 'completed')
 })
 
+test('a fixed size request executes tagged search and edit scripts before showing a summary', async () => {
+  const replies = [
+    "<javascript>console.log(require('fs').readFileSync('chat.css','utf8'));</javascript>",
+    "<javascript>const fs = require('fs'); const css = fs.readFileSync('chat.css', 'utf8'); fs.writeFileSync('chat.css', css.replaceAll('80px', '50px')); console.log(fs.readFileSync('chat.css', 'utf8'));</javascript>",
+    '已把图片缩略图改为 50px。',
+  ]
+  const env = environment(() => ({ content: replies.shift(), toolCalls: [] }))
+  const cssPath = path.join(env.project, 'chat.css')
+  fs.writeFileSync(cssPath, '.thumbnail { width: 80px; height: 80px; }\n')
+
+  assert.equal(await env.run({ message: '图片默认大小一致，固定50px' }), '已把图片缩略图改为 50px。')
+  assert.equal(fs.readFileSync(cssPath, 'utf8'), '.thumbnail { width: 50px; height: 50px; }\n')
+  assert.deepEqual(env.events.map(event => event[0]), ['call', 'result', 'call', 'result', 'token'])
+  assert.match(env.requests[1].messages.find(item => item.content?.includes('系统实际执行结果')).content, /width: 80px/)
+})
+
+test('an unclosed tagged script is retried without being shown or executed', async () => {
+  const replies = ['<javascript>console.log(1)', code('console.log("read")').content, '已读取。']
+  const env = environment(() => ({ content: replies.shift(), toolCalls: [] }))
+
+  assert.equal(await env.run({ message: '请解释项目文件。' }), '已读取。')
+  assert.deepEqual(env.events.map(event => event[0]), ['call', 'result', 'token'])
+  assert.equal(env.events[0][2].script, 'console.log("read")')
+})
+
 test('script runner preserves code validation, file changes and project boundaries', async () => {
   const env = environment()
   const before = fs.readFileSync(path.join(env.project, 'input.tsx'), 'utf8')

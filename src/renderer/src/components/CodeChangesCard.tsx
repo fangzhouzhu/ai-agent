@@ -48,20 +48,28 @@ const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean }> =
     finally { setBusy(false) }
   }
   const active = changes.filter(change => !change.reverted)
+  const first = changes[0]
   const shown = expanded ? changes : changes.slice(0, 3)
   const visible = new Set<number>()
   if (diff) {
     diff.lines.forEach((line, index) => { if (line.kind !== 'context') for (let i = Math.max(0, index - 3); i <= Math.min(diff.lines.length - 1, index + 3); i++) visible.add(i) })
     if (!visible.size) for (let i = 0; i < Math.min(diff.lines.length, 10); i++) visible.add(i)
   }
+  if (!first) return null
+
   return <section className={styles.card} aria-label="文件改动">
     <header className={styles.header}>
       <span className={styles.icon}><AppIcon name="code" size={18} /></span>
-      <div className={styles.heading}><span>{active.length ? `已编辑 ${changes.length} 个文件` : `已撤销 ${changes.length} 个文件`}</span><button type="button" onClick={() => void open(changes[0].id)}>查看变更 ↗</button></div>
+      <div className={styles.heading}>
+        <span className={styles.path} title={changes.length === 1 ? first.relativePath : undefined}>
+          {active.length ? '已编辑' : '已撤销'} {changes.length === 1 ? first.relativePath : `${changes.length} 个文件`}
+        </span>
+        {changes.length === 1 && !first.reverted && <Counts change={first} />}
+      </div>
       <button type="button" className={styles.undo} disabled={disabled || busy || !active.length} onClick={() => void undo(active.map(change => change.id))}>{busy ? '处理中…' : '撤销 ↶'}</button>
-      <button type="button" className={styles.view} onClick={() => void open(changes[0].id)}>查看变更</button>
+      <button type="button" className={styles.view} onClick={() => void open(first.id)}>查看变更</button>
     </header>
-    <div className={styles.files}>{shown.map(change => <button key={change.id} type="button" className={styles.file} title={change.filePath} onClick={() => void open(change.id)}><span className={styles.path}>{change.relativePath}</span>{change.reverted ? <span className={styles.reverted}>已撤销</span> : <Counts change={change} />}</button>)}</div>
+    {changes.length > 1 && <div className={styles.files}>{shown.map(change => <button key={change.id} type="button" className={styles.file} title={change.filePath} onClick={() => void open(change.id)}><span className={styles.path}>{change.relativePath}</span>{change.reverted ? <span className={styles.reverted}>已撤销</span> : <Counts change={change} />}</button>)}</div>}
     {changes.length > 3 && <button type="button" className={styles.more} onClick={() => setExpanded(value => !value)}>{expanded ? '收起文件列表' : `再显示 ${changes.length - 3} 个文件`}<span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button>}
     {error && !viewing && <p className={styles.error} role="alert">{error}</p>}
     <dialog ref={dialog} className={styles.dialog} aria-label="代码改动详情" onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }}>

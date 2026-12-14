@@ -1095,7 +1095,7 @@ const MessageBubble: React.FC<Props> = ({
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper}`}>
       <div className={styles.content}>
-        {!isUser && message.isStreaming && <ProjectScriptPanel message={message} />}
+        {!isUser && !message.task && <ProjectScriptPanel message={message} />}
 
         {message.task && (
           <TaskMessagePanel task={message.task} />
@@ -1210,7 +1210,6 @@ const MessageBubble: React.FC<Props> = ({
 
         {!isUser && <EvidencePanel evidence={message.modelInfo?.evidence} />}
         {!isUser && (message.fileChanges?.length ?? 0) > 0 && <CodeChangesCard changes={message.fileChanges!} disabled={Boolean(message.isStreaming || readOnly)} />}
-        {!isUser && !message.task && !message.isStreaming && <ProjectScriptPanel message={message} />}
 
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>

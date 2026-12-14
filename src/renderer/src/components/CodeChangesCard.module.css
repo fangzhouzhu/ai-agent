@@ -3,8 +3,7 @@
 .icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 9px; background: light-dark(#f0f2f5, var(--dark-surface-raised)); color: light-dark(#3e5668, var(--dark-text-accent)); }
 .heading { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .heading > span { font-weight: 500; }
-.heading button, .undo, .more { border: 0; background: transparent; color: var(--ui-color-body); font: inherit; cursor: pointer; }
-.heading button { align-self: flex-start; font-size: 13px; padding: 0; }
+.undo, .more { border: 0; background: transparent; color: var(--ui-color-body); font: inherit; cursor: pointer; }
 .undo { font-size: 13px; padding: 5px; white-space: nowrap; border-radius: 5px; }
 .view, .diffHeader button { border: 1px solid light-dark(#e1e5e9, var(--dark-border)); background: light-dark(#fff, var(--dark-surface)); color: var(--ui-color-body); border-radius: 7px; padding: 5px 9px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .undo:hover, .view:hover, .diffHeader button:hover { background: light-dark(#edf3f8, var(--dark-surface-hover)); }
@@ -41,4 +40,4 @@
 .diffLine code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 13px; white-space: pre; padding-right: 15px; }
 .skipped { background: light-dark(#edf4fa, var(--dark-surface-accent)); color: light-dark(#315d7e, var(--dark-text-accent)); padding: 3px 12px; }
 .notice { font-size: 12px; line-height: 1.7; padding: 9px 14px; margin: 0; border-top: 1px solid light-dark(#edf0f3, var(--dark-border)); }
-@media (max-width: 680px) { .dialog { width: calc(100vw - 20px); height: calc(100vh - 40px); } .fileNav { width: 150px; } .view { display: none; } .header { padding: 10px; gap: 6px; } }
+@media (max-width: 680px) { .dialog { width: calc(100vw - 20px); height: calc(100vh - 40px); } .fileNav { width: 150px; } .header { padding: 10px; gap: 6px; } }

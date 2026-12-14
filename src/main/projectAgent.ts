@@ -20,6 +20,7 @@ export function isProjectEditRequest(message: string, history: ChatMessage[] = [
     return previous ? isProjectEditRequest(previous.content) : false;
   }
   if (/^(不要|不用|别|无需|先别|仅解释|只解释|如何|怎么|怎样|为什么|解释|介绍|what\b|how\b|why\b)/i.test(text)) return false;
+  if (/(?:固定|统一)(?:为|成|到)?\s*\d+(?:\.\d+)?\s*(?:px\b|rem\b|em\b|%|像素)/i.test(text)) return true;
   return /(修改|改为|改成|改到|改一下|改下|调到|调成|写一个|写一段|修复|调整|设置|设为|增加|添加|新增|实现|开发|编写|重构|美化|优化|删除|移除|替换|去掉|创建|新建|没有居中|没居中|不生效|报错|有问题|不一致|fix\b|implement\b|change\b|update\b|add\b|remove\b|refactor\b|create\b|set\b)/i.test(text);
 }
 
@@ -35,7 +36,11 @@ export function extractProjectScript(text: string): string | null {
   const content = text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
   const blocks = [...content.matchAll(/(?:^|\n)\u0060\u0060\u0060(?:javascript|js|node|nodejs|cjs|typescript|ts)[ \t]*\r?\n([\s\S]*?)\r?\n\u0060\u0060\u0060(?=\s|$)/gi)];
   if (blocks.length > 1) throw new Error('每轮只输出一个完整的 Node.js 脚本。');
-  return blocks[0]?.[1] ?? null;
+  if (blocks.length) return blocks[0][1].trim() || null;
+  const taggedBlocks = [...content.matchAll(/<(javascript|js|node|nodejs|cjs|typescript|ts)>([\s\S]*?)<\/\1>/gi)];
+  if (taggedBlocks.length > 1) throw new Error('每轮只输出一个完整的 Node.js 脚本。');
+  const tagged = taggedBlocks[0];
+  return tagged?.[0] === content ? tagged[2].trim() || null : null;
 }
 
 function projectContext(root: string): string {
@@ -86,9 +91,10 @@ export async function chatWithProjectAgent(options: {
     try { script = extractProjectScript(response.content); } catch (error) { reason = (error as Error).message; }
     if (response.finishReason === 'length') { budget = 8192; reason = '模型脚本输出被截断，未执行不完整脚本。'; script = null; }
     if (!script) {
-      const plainAnswer = response.content.trim() && response.finishReason !== 'length' && !/\u0060\u0060\u0060/.test(response.content);
-      if (plainAnswer && (!editing || (currentProjectChanges()?.size ?? 0) > 0 || (directoryTask && fileActions > 0))) return finish(response.content.trim());
-      if (plainAnswer && completedScripts > 0 && /无需修改|不需要修改|无需更改|没有必要修改/.test(response.content)) return finish(`本轮未修改项目文件。\n${response.content.trim()}`);
+      const answer = response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
+      const plainAnswer = answer && response.finishReason !== 'length' && !/\u0060\u0060\u0060|<\/?(?:javascript|js|node|nodejs|cjs|typescript|ts)\b/i.test(answer);
+      if (plainAnswer && (!editing || (currentProjectChanges()?.size ?? 0) > 0 || (directoryTask && fileActions > 0))) return finish(answer);
+      if (plainAnswer && completedScripts > 0 && /无需修改|不需要修改|无需更改|没有必要修改/.test(answer)) return finish(`本轮未修改项目文件。\n${answer}`);
       if (++corrections > 2) break;
       messages.push({ role: 'user', content: `${reason || '尚未产生实际文件改动。'} 请只输出一个完整的 javascript 脚本代码块，使用 fs 读取实际代码并落实需求；本轮不用函数调用，也不用 PowerShell。` });
       continue;

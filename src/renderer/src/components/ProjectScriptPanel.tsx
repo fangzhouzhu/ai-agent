@@ -1,35 +1,68 @@
-import CustomSelect from './CustomSelect'
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import type { Message } from '../types/conversation'
 import type { ProjectScriptResult } from '../../../shared/projectScripts'
 import { pairToolRuns } from '../messagePresentation'
 import AppIcon from './AppIcon'
 import styles from './ProjectScriptPanel.module.css'
 
-const ProjectScriptPanel: React.FC<{ message: Message }> = ({ message }) => {
-  const runs = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? []).filter(run => run.toolName === 'run_project_script')
-  const [selected, setSelected] = useState(0)
-  const [tab, setTab] = useState<'script' | 'output'>('output')
-  useEffect(() => { setSelected(Math.max(0, runs.length - 1)) }, [runs.length])
-  if (!runs.length) return null
-  const run = runs[Math.min(selected, runs.length - 1)]
-  let result: ProjectScriptResult | null = null
-  if (run.result !== undefined) {
-    try { result = JSON.parse(run.result) as ProjectScriptResult } catch { result = { status: 'failed', error: run.result, output: '', durationMs: 0 } }
-  }
-  const latest = runs.at(-1)
-  let state = message.isStreaming ? '脚本处理中' : '脚本未完成'
-  if (latest?.result) { try { const status = JSON.parse(latest.result).status; state = status === 'failed' ? '脚本执行失败' : status === 'cancelled' ? '脚本已取消' : '脚本已执行' } catch { state = '脚本执行失败' } }
-  const input = run.input && typeof run.input === 'object' ? run.input as { script?: string } : {}
-  return <details className={styles.panel} onToggle={event => { const element = event.currentTarget; if (element.open) requestAnimationFrame(() => element.scrollIntoView({ block: 'nearest' })) }}>
-    <summary className={styles.summary}><AppIcon name="code" size={16} /><span>{state}</span><span className={styles.meta}>Node.js{runs.length > 1 ? ` · ${runs.length} 段` : ''}</span><span className={styles.arrow}>›</span></summary>
-    <div className={styles.body}>
-      <div className={styles.toolbar}>
-        {runs.length > 1 && <CustomSelect ariaLabel="选择执行脚本" size="compact" rootClassName={styles.scriptSelect} value={String(selected)} onChange={value => setSelected(Number(value))} options={runs.map((_, index) => ({value: String(index), label: `第 ${index + 1} 段脚本`}))} />}
-        <button type="button" aria-pressed={tab === 'script'} onClick={() => setTab('script')}>脚本</button><button type="button" aria-pressed={tab === 'output'} onClick={() => setTab('output')}>输出</button>
-      </div>
-      <pre className={styles.preview} data-failed={tab === 'output' && result?.status === 'failed'}>{tab === 'script' ? input.script ?? '' : result ? [result.output, result.error].filter(Boolean).join('\n') || (result.status === 'completed' ? '脚本已完成，无标准输出。' : result.status === 'cancelled' ? '脚本执行已取消。' : '脚本未成功执行。') : '正在等待脚本确认或执行结果…'}</pre>
-    </div>
-  </details>
+const statusLabels = {
+  completed: '执行完成',
+  failed: '执行失败',
+  cancelled: '已取消',
 }
+
+function readScriptResult(raw: string): ProjectScriptResult {
+  try {
+    const result = JSON.parse(raw)
+    if (result && Object.hasOwn(statusLabels, result.status)) return result
+  } catch {
+    // Earlier records can store an unstructured error from the executor.
+  }
+  return { status: 'failed', error: raw, output: '', durationMs: 0 }
+}
+
+const ProjectScriptPanel: React.FC<{ message: Message }> = ({ message }) => {
+  const runs = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
+    .filter(run => run.toolName === 'run_project_script')
+  if (!runs.length) return null
+
+  return (
+    <details className={styles.panel}>
+      <summary className={styles.summary}>
+        <AppIcon name="code" size={16} />
+        <span>执行记录</span>
+        <span className={styles.meta}>{runs.length} 步{message.isStreaming ? ' · 处理中' : ''}</span>
+        <span className={styles.arrow} aria-hidden="true">›</span>
+      </summary>
+      <ol className={styles.runs}>
+        {runs.map((run, index) => {
+          const result = run.result === undefined ? null : readScriptResult(run.result)
+          const input = run.input as { script?: string } | undefined
+          return (
+            <li key={index}>
+              <details className={styles.run}>
+                <summary className={styles.summary}>
+                  <AppIcon name="code" size={14} />
+                  <span>运行 Node.js 脚本</span>
+                  <span className={styles.meta} data-failed={result?.status === 'failed'}>
+                    {result ? statusLabels[result.status] : message.isStreaming ? '等待执行结果' : '未记录结果'}
+                    {result && result.durationMs > 0 && ` · ${result.durationMs} ms`}
+                  </span>
+                </summary>
+                <pre className={styles.preview} data-failed={result?.status === 'failed'}>
+                  {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出。'}
+                </pre>
+                {input?.script && <details className={styles.source}>
+                  <summary>查看脚本</summary>
+                  <pre className={styles.preview}>{input.script}</pre>
+                </details>}
+              </details>
+            </li>
+          )
+        })}
+      </ol>
+    </details>
+  )
+}
+
 export default ProjectScriptPanel
