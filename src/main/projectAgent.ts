@@ -27,11 +27,12 @@ export function isProjectEditRequest(message: string, history: ChatMessage[] = [
 const COMMAND_PROMPT = `你是当前项目的编程代理。使用命令检查、修改和验证项目，不生成或运行临时 JavaScript、Python 或其他脚本。
 每轮执行前可写一行面向用户的简短工作说明，说明下一步做什么。随后输出一个完整的独立命令代码块。检查和验证使用 powershell（Windows）或 sh（其他平台）代码块，系统会在项目根目录运行命令并返回真实结果。Windows 上优先用 rg、Get-Content -Encoding utf8、git 和 npm.cmd。只读请求不修改文件。
 修改现有文件用 project-edit 代码块，内容为 JSON 对象 {"filePath":"相对路径","searchText":"唯一的原文及必要上下文","replaceText":"替换文本"}。新建文件用 project-write 代码块，内容为 JSON 对象 {"filePath":"相对路径","content":"完整内容"}。这两条项目命令会生成可预览和撤销的改动记录。不要用终端绕过文件编辑命令。
+预计较长的新文件（例如单页 HTML）请直接分段，每轮输出一个 project-write-part 代码块，内容为 JSON 对象 {"filePath":"相对路径","index":1,"content":"这一段的原文","final":false}。每段建议 1000 到 3000 字符，同一文件从 1 开始连续编号。每段在行尾或其他自然边界断开，content 中保留应有的换行。系统按原文无分隔拼接。最后一段设 final 为 true，系统才创建文件。已收到的段不要重复发送。
 先读相关代码，根据真实结果安排下一步。按用户要求和 AGENTS.md 核对改动。失败时修正命令，遇到用户拒绝时停止。任务完成时直接用中文总结改动和实际运行的检查。`;
 
 export function parseProjectCommand(text: string) {
   const content = text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
-  const blocks = [...content.matchAll(/(?:^|\n)\u0060\u0060\u0060(bash|sh|powershell|pwsh|shell|project-edit|project-write)[ \t]*\r?\n([\s\S]*?)\r?\n\u0060\u0060\u0060(?=\s|$)/gi)];
+  const blocks = [...content.matchAll(/(?:^|\n)\u0060\u0060\u0060(bash|sh|powershell|pwsh|shell|project-edit|project-write|project-write-part)[ \t]*\r?\n([\s\S]*?)\r?\n\u0060\u0060\u0060(?=\s|$)/gi)];
   if (blocks.length > 1) throw new Error('每轮只输出一个完整的终端命令。');
   if (blocks.length) {
     const block = blocks[0];
@@ -42,6 +43,27 @@ export function parseProjectCommand(text: string) {
   if (taggedBlocks.length > 1) throw new Error('每轮只输出一个完整的终端命令。');
   const tagged = taggedBlocks[0];
   return tagged?.[0] === content && tagged[2].trim() ? { kind: tagged[1].toLowerCase(), command: tagged[2].trim(), note: '' } : null;
+}
+
+const MAX_WRITE_PARTS = 16;
+const MAX_WRITE_BYTES = 64 * 1024;
+type ProjectDraft = { filePath: string; parts: string[]; bytes: number };
+
+function stageProjectPart(command: string, draft?: ProjectDraft) {
+  const part = JSON.parse(command);
+  if (!part || typeof part.filePath !== 'string' || typeof part.content !== 'string' || !part.content.length || typeof part.final !== 'boolean') {
+    throw new Error('分段需要 filePath、index、非空 content 和布尔值 final。');
+  }
+  const filePath = assertWorkspaceAccess(part.filePath, 'write');
+  if (fs.existsSync(filePath)) throw new Error('目标文件已存在，请使用 project-edit。');
+  if (draft && draft.filePath !== filePath) throw new Error('请先完成当前文件的所有分段。');
+  const index = (draft?.parts.length ?? 0) + 1;
+  if (part.index !== index) throw new Error(`下一段编号应为 ${index}，请勿重复已接收的内容。`);
+  const partBytes = Buffer.byteLength(part.content);
+  const bytes = (draft?.bytes ?? 0) + partBytes;
+  if (partBytes > 8192) throw new Error('单段不能超过 8 KiB，请缩短本段并保留相同编号。');
+  if (bytes > MAX_WRITE_BYTES || (index >= MAX_WRITE_PARTS && !part.final)) throw new Error('已达到单个文件的分段写入上限。');
+  return { draft: { filePath, parts: [...(draft?.parts ?? []), part.content as string], bytes }, final: part.final as boolean };
 }
 
 function projectContext(root: string): string {
@@ -77,27 +99,65 @@ export async function chatWithProjectAgent(options: {
   ];
   const llm = options.provider === 'ollama' ? new ChatOllama({ model: options.model, baseUrl: 'http://localhost:11434' }) : null;
   let corrections = 0, failures = 0, budget = 4096, reason = '', completedCommands = 0, completedTerminal = false;
+  let draft: ProjectDraft | undefined;
+  let acceptedParts = 0;
+  const nextPart = () => draft ? `继续为 ${draft.filePath} 生成第 ${draft.parts.length + 1} 段。` : '新建长文件请从 project-write-part 第 1 段开始。';
   const failedCommands = new Set<string>();
   const finish = (text: string) => { options.onToken(text); return text; };
-  for (let round = 0; round < 10; round++) {
+  for (let round = 0; round < 10 + acceptedParts; round++) {
     options.signal?.throwIfAborted();
     const response = llm ? await (async () => {
       const result = await llm.invoke(messages.map(item => item.role === 'system' ? new SystemMessage(item.content as string) : item.role === 'assistant' ? new AIMessage(item.content as string) : new HumanMessage({ content: item.content ?? '' })), { signal: options.signal });
-      return { content: typeof result.content === 'string' ? result.content : '', finishReason: undefined as string | undefined };
+      return { content: typeof result.content === 'string' ? result.content : '', finishReason: result.response_metadata?.done_reason };
     })() : await invokeOpenAICompatibleChat({ settings: options.settings, model: options.model, messages, maxTokens: budget, preserveMessages: true, signal: options.signal });
     options.signal?.throwIfAborted();
-    messages.push({ role: 'assistant', content: response.content });
     let action: ReturnType<typeof parseProjectCommand> = null;
     try { action = parseProjectCommand(response.content); } catch (error) { reason = (error as Error).message; }
-    if (response.finishReason === 'length') { budget = 8192; reason = '模型命令输出被截断。'; action = null; }
+    const truncated = response.finishReason === 'length';
+    if (truncated) {
+      budget = 8192;
+      reason = draft ? '模型输出截断，当前文件的分段尚未收齐。' : '模型命令输出被截断。';
+      action = null;
+    }
+    if (action?.kind === 'project-write-part') {
+      try {
+        if (!editing || !isToolAllowed('write_file')) throw new Error('当前请求或智能体没有写入权限。');
+        const part = stageProjectPart(action.command, draft);
+        if (part.final) {
+          messages.push({ role: 'assistant', content: response.content });
+          action = { ...action, kind: 'project-write', command: JSON.stringify({ filePath: part.draft.filePath, content: part.draft.parts.join('') }) };
+          draft = undefined;
+        } else {
+          draft = part.draft;
+          // Give valid chunks time to finish without allowing unlimited model rounds.
+          acceptedParts = Math.min(acceptedParts + 1, MAX_WRITE_PARTS);
+          corrections = 0;
+          reason = '';
+          messages.push({ role: 'assistant', content: response.content });
+          messages.push({ role: 'user', content: `已接收第 ${draft.parts.length} 段，文件尚未写入。${nextPart()}只输出下一段，不要重新发送完整文件。` });
+          continue;
+        }
+      } catch (error) {
+        reason = (error as Error).message;
+        action = null;
+      }
+    } else if (draft && action) {
+      reason = '当前文件仍在分段生成中。';
+      action = null;
+    } else if (action) {
+      messages.push({ role: 'assistant', content: response.content });
+    }
     if (!action) {
       const answer = response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
-      const plainAnswer = answer && response.finishReason !== 'length' && !/\u0060\u0060\u0060|<\/?(?:bash|sh|powershell|pwsh|shell|javascript|js|node|nodejs|typescript|ts)\b/i.test(answer);
+      const plainAnswer = !draft && answer && !truncated && !/\u0060\u0060\u0060|<\/?(?:bash|sh|powershell|pwsh|shell|javascript|js|node|nodejs|typescript|ts)\b/i.test(answer);
       if (plainAnswer && (!editing || (currentProjectChanges()?.size ?? 0) > 0)) return finish(answer);
       if (plainAnswer && completedTerminal && /目录|文件夹/.test(options.message)) return finish(answer);
       if (plainAnswer && completedCommands > 0 && /无需修改|不需要修改|无需更改|没有必要修改/.test(answer)) return finish(`本轮未记录文件改动。\n${answer}`);
       if (++corrections > 2) break;
-      messages.push({ role: 'user', content: `${reason || '尚未记录文件改动。'} 请按要求输出一个完整的终端或项目编辑命令。` });
+      const retry = draft || (truncated && editing)
+        ? `${nextPart()}每段控制在 1000 到 2000 字符。若是在修改现有文件，请用较短的 project-edit 分次替换。`
+        : '请按要求输出一个完整的终端或项目编辑命令。';
+      messages.push({ role: 'user', content: `${reason || '尚未记录文件改动。'} ${retry}` });
       continue;
     }
     const { kind, command, note } = action;
@@ -111,10 +171,22 @@ export async function chatWithProjectAgent(options: {
       if (fileTool) {
         if (!editing) throw new Error('只读请求不能编辑文件。');
         const args = JSON.parse(command);
-        if (fileTool === 'write_file' && typeof args.filePath === 'string' && fs.existsSync(assertWorkspaceAccess(args.filePath))) throw new Error('文件已经存在，请用 project-edit。');
-        const call = await executeTool(fileTool, args, { signal: options.signal, confirm: options.confirmTool });
+        const writing = fileTool === 'write_file';
+        const call = await executeTool(fileTool, writing ? { ...args, createOnly: true } : args, { signal: options.signal, confirm: options.confirmTool });
         const status = call.result.startsWith('已取消') ? 'cancelled' : /^(文件写入成功|文件内容替换成功)：/.test(call.result) ? 'completed' : 'failed';
         result = { status, output: call.result, durationMs: call.durationMs };
+        if (writing && status === 'completed' && isToolAllowed('read_file')) {
+          try {
+            const filePath = assertWorkspaceAccess(args.filePath);
+            const matches = fs.readFileSync(filePath).equals(Buffer.from(args.content, 'utf8'));
+            result.output += matches ? '\n已回读，文件内容与生成内容一致。' : '\n回读内容与生成内容不一致，请检查文件。';
+            if (!matches) result.status = 'failed';
+          } catch (error) {
+            result.status = 'failed';
+            result.error = `文件已写入，但回读失败：${(error as Error).message}`;
+          }
+          result.durationMs = Date.now() - started;
+        }
       } else {
         result = await runProjectCommand(command, { signal: options.signal, confirm: options.confirmTool });
         if (result.status === 'completed') completedTerminal = true;
@@ -131,5 +203,5 @@ export async function chatWithProjectAgent(options: {
     } else { completedCommands++; corrections = 0; reason = ''; }
   }
   const changed = currentProjectChanges()?.size ?? 0;
-  return finish(`${changed ? `本轮已改动 ${changed} 个文件，任务尚未完整完成。` : '本轮尚未产生项目文件改动。'}${reason || '模型未生成有效的终端命令，或已达到执行轮数限制。'}请查看命令输出和实际文件差异。`);
+  return finish(`${changed ? `本轮已改动 ${changed} 个文件，任务尚未完整完成。` : '本轮尚未产生项目文件改动。'}${reason || '模型未生成有效的终端命令，或已达到执行轮数限制。'}${draft ? '未收齐的文件没有写入。' : ''}`);
 }

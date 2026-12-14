@@ -82,6 +82,7 @@ export function prepareFileOperation(name: string, input: unknown, options?: { r
   if (name === 'move_directory') assertNotWorkspaceRoot(accesses[0].path);
   const budget = { count: 0, bytes: 0 };
   const states = accesses.map(item => pathState(item, budget));
+  if (name === 'write_file' && args.createOnly && states[0] !== 'missing') throw new Error('文件已经存在，请使用编辑命令。');
   let preview = accesses.map(item => `${item.access === 'read' ? '读取' : item.access === 'delete' ? '删除（移入回收站）' : fs.existsSync(item.path) ? '修改' : '创建'}：${item.path}`).join('\n');
   if (['write_file', 'append_file', 'write_json', 'replace_in_file', 'replace_regex_in_file', 'insert_into_file'].includes(name)) {
     const target = accesses[0].path;

@@ -13,6 +13,7 @@ const read = windows ? 'Get-Content -LiteralPath input.css -Encoding utf8' : 'ca
 const block = (kind, content) => '\u0060\u0060\u0060' + kind + '\n' + content + '\n\u0060\u0060\u0060'
 const terminal = command => block(windows ? 'powershell' : 'sh', command)
 const edit = block('project-edit', JSON.stringify({ filePath: 'input.css', searchText: 'width: 50px', replaceText: 'width: 80px' }))
+const part = (index, content, final = false, filePath = 'index.html') => block('project-write-part', JSON.stringify({ filePath, index, content, final }))
 
 function environment(replies = []) {
   const dir = fs.mkdtempSync(path.join(root, 'case-'))
@@ -26,8 +27,9 @@ function environment(replies = []) {
     '@langchain/core/tools': { tool: (handler, config) => ({ ...config, invoke: args => handler(config.schema.parse(args)) }) },
     './trace': { createTraceId: () => 'test', recordTrace: () => {}, previewTraceValue: String },
     './openaiCompatible': { ...definitions, invokeOpenAICompatibleChat: async options => {
-      requests.push(options)
-      return { content: replies.shift() ?? '已检查。' }
+      requests.push({ ...options, messages: options.messages.slice() })
+      const reply = replies.shift() ?? '已检查。'
+      return typeof reply === 'string' ? { content: reply } : reply
     } },
   })
   load('src/main/runtime/projects.ts').openProject(project)
@@ -44,8 +46,44 @@ function environment(replies = []) {
     })
     return { answer, changes: [...currentProjectChanges().values()] }
   })
-  return { file, approvals, requests, events, load, execute, run, parseProjectCommand }
+  return { project, file, approvals, requests, events, load, execute, run, parseProjectCommand }
 }
+
+test('truncated full-file output recovers as ordered chunks and creates and verifies one file', async () => {
+  const first = '<!doctype html>\n<html lang="zh"><body>\n'
+  const second = '<canvas aria-label="海底"></canvas>\n'
+  const last = '</body></html>\n'
+  const clipped = '\u0060\u0060\u0060project-write\n{"filePath":"index.html","content":"discarded'
+  const env = environment([terminal(read), { content: clipped, finishReason: 'length' }, part(1, first),
+    { content: part(2, 'also discarded'), finishReason: 'length' }, part(2, second), part(3, last, true), '已创建并回读 index.html。'])
+  const { answer, changes } = await env.run({ message: '创建一个模拟海底的 HTML 文件' })
+  assert.match(answer, /已创建/)
+  assert.equal(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8'), first + second + last)
+  assert.deepEqual(changes.map(({ relativePath }) => relativePath), ['index.html'])
+  const results = env.events.filter(([kind]) => kind === 'result')
+  assert.equal(results.length, 2)
+  assert.match(results[1][2].output, /已回读/)
+  assert.match(env.requests[2].messages.at(-1).content, /project-write-part 第 1 段/)
+  assert.match(env.requests[4].messages.at(-1).content, /第 2 段/)
+  assert.ok(!env.requests.at(-1).messages.some(({ content }) => String(content).includes('discarded')))
+})
+
+test('a missing part cannot create a partial file or be reported as success', async () => {
+  const env = environment([part(1, '<html>'), part(3, '</html>', true), '文件已经写入。', '已完成。'])
+  const { answer, changes } = await env.run({ message: '创建 index.html' })
+  assert.match(answer, /未收齐的文件没有写入/)
+  assert.equal(changes.length, 0)
+  assert.equal(fs.existsSync(path.join(env.project, 'index.html')), false)
+  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 0)
+})
+
+test('new-file commands cannot replace existing files', async () => {
+  const env = environment([block('project-write', JSON.stringify({ filePath: 'input.css', content: 'overwrite' })), part(1, 'overwrite', true, 'input.css')])
+  const { changes } = await env.run({ message: '创建新文件' })
+  assert.match(env.events.find(([kind]) => kind === 'result')[2].error, /文件已经存在/)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /50px/)
+  assert.equal(changes.length, 0)
+})
 
 test('project mode sends real command results back and preserves the edit card', async () => {
   const env = environment([`先读取缩略图样式。\n${terminal(read)}`, edit, terminal(read), '已改为 80px 并回读确认。'])

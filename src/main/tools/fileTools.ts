@@ -40,11 +40,11 @@ export const readFileTool = tool(
 );
 
 export const writeFileTool = tool(
-  async ({ filePath, content }) => {
+  async ({ filePath, content, createOnly }) => {
     try {
       const resolvedPath = resolveToolPath(filePath);
       ensureWritableTarget(resolvedPath);
-      fs.writeFileSync(resolvedPath, content, "utf-8");
+      fs.writeFileSync(resolvedPath, content, { encoding: 'utf8', flag: createOnly ? 'wx' : 'w' });
       return `文件写入成功：${resolvedPath}`;
     } catch (error) {
       return toToolError("写入文件", error);
@@ -57,6 +57,7 @@ export const writeFileTool = tool(
     schema: z.object({
       filePath: z.string().describe("Path of the file to write."),
       content: z.string().describe("Content to write."),
+      createOnly: z.boolean().optional().describe('Refuse to overwrite an existing file.'),
     }),
   },
 );
