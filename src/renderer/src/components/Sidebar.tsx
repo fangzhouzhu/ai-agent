@@ -221,9 +221,10 @@ const Sidebar: React.FC<Props> = ({
             {[...projects].sort((a, b) => Number(pinnedProjects.includes(b.id)) - Number(pinnedProjects.includes(a.id))).map(project => {
               const expanded = projectExpanded[project.id] ?? false
               const chats = sortedConversations.filter(conv => conv.projectId === project.id)
+              const projectChatActive = chats.some(conv => conv.id === activeId)
               return <div key={project.id}>
-                <div className={`${styles.projectRow} ${currentView === 'chat' && activeProjectId === project.id ? styles.projectRowActive : ''}`}>
-                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} aria-expanded={!collapsed && expanded} aria-controls={!collapsed ? `project-chats-${project.id}` : undefined} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded })); onSelectProject(project.id) }}>
+                <div className={`${styles.projectRow} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.projectRowActive : ''}`}>
+                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} aria-expanded={!collapsed && expanded} aria-controls={!collapsed ? `project-chats-${project.id}` : undefined} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded })); onSelectProject(project.id) }}>
                     <span className={styles.navIcon}><AppIcon name="folder" /></span><span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
                   {!collapsed && <ProjectMenu name={project.name} pinned={pinnedProjects.includes(project.id)} onPin={() => togglePin(project.id)} onEdit={() => onEditProject(project)} onRemove={() => void removeProject(project)} />}
