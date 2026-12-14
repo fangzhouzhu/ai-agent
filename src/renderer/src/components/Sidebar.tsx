@@ -57,6 +57,15 @@ const Sidebar: React.FC<Props> = ({
     try { localStorage.setItem('centibot-pinned-projects', JSON.stringify(next)) } catch { /* Keep usable in memory. */ }
     return next
   })
+  const openProjectFolder = async (project: Project) => {
+    setProjectActionError('')
+    try {
+      const error = await window.electronAPI.openPath(project.root)
+      if (error) setProjectActionError(`无法打开项目“${project.name}”：${error}`)
+    } catch (error) {
+      setProjectActionError(`无法打开项目“${project.name}”：${String(error)}`)
+    }
+  }
   const removeProject = async (project: Project) => {
     if (!await confirm({ title: `移除项目“${project.name}”？`, message: '仅从列表移除，磁盘文件、聊天记录和目录授权仍会保留。', confirmText: '移除', tone: 'danger' })) return
     try { await onUpdateProject(project.id, null); setProjectActionError('') }
@@ -227,7 +236,14 @@ const Sidebar: React.FC<Props> = ({
                   <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} aria-expanded={!collapsed && expanded} aria-controls={!collapsed ? `project-chats-${project.id}` : undefined} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded })); onSelectProject(project.id) }}>
                     <span className={styles.navIcon}><AppIcon name="folder" /></span><span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
-                  {!collapsed && <ProjectMenu name={project.name} pinned={pinnedProjects.includes(project.id)} onPin={() => togglePin(project.id)} onEdit={() => onEditProject(project)} onRemove={() => void removeProject(project)} />}
+                  {!collapsed && <ProjectMenu
+                    name={project.name}
+                    pinned={pinnedProjects.includes(project.id)}
+                    onPin={() => togglePin(project.id)}
+                    onOpenFolder={() => void openProjectFolder(project)}
+                    onEdit={() => onEditProject(project)}
+                    onRemove={() => void removeProject(project)}
+                  />}
                 </div>
                 {!collapsed && expanded && <div id={`project-chats-${project.id}`} className={styles.projectChats}>
                   {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => <button key={conv.id} className={`${styles.navItem} ${styles.projectChat} ${currentView === 'chat' && activeId === conv.id ? styles.navItemActive : ''}`} onClick={() => onSelect(conv.id)} title={conv.title}><span className={styles.itemTitle}>{conv.title}</span></button>)}
