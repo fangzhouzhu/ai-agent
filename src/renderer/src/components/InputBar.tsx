@@ -84,7 +84,6 @@ interface Props {
   onSelectProject?: (id: string | null) => void
   onNewProject?: () => void
 
-  onBeforeSend?: () => Promise<boolean>
   projectMode?: boolean
   onSend: (
     message: string,
@@ -245,7 +244,6 @@ const InputBar: React.FC<Props> = ({
   inputRef, draft: externalDraft, onDraftChange, projects = [], selectedProjectId = null, onSelectProject, onNewProject,
   projectMode = false,
   onSend,
-  onBeforeSend,
   onAbort,
   isLoading,
   isRagProcessing,
@@ -280,9 +278,7 @@ const InputBar: React.FC<Props> = ({
   useLayoutEffect(() => resizeTextarea(textareaRef.current), [input])
   const inputStageRef = useRef<HTMLDivElement>(null)
   const suggestionDropdownRef = useRef<HTMLDivElement>(null)
-  const [preparing, setPreparing] = useState(false)
-  const preparingRef = useRef(false)
-  const isBusy = isLoading || isRagProcessing || preparing
+  const isBusy = isLoading || isRagProcessing
 
   useEffect(() => {
     if (isBusy) setIsAddMenuOpen(false)
@@ -469,14 +465,10 @@ const InputBar: React.FC<Props> = ({
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
-  const handleSend = async () => {
+  const handleSend = () => {
     const skillPrefix = selectedSkills.map((skill) => `#${skill.name}`).join(' ')
     const message = [skillPrefix, input.trim()].filter(Boolean).join(' ').trim()
-    if ((!message && imageAttachments.length === 0) || isBusy || preparingRef.current) return
-    preparingRef.current = true
-    setPreparing(true)
-    try { if (onBeforeSend && !await onBeforeSend()) return }
-    finally { preparingRef.current = false; setPreparing(false) }
+    if ((!message && imageAttachments.length === 0) || isBusy) return
 
     setInput('')
     setImageAttachments([])

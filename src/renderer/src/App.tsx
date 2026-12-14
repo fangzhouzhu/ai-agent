@@ -2147,10 +2147,6 @@ const App: React.FC = () => {
         selectedProjectId={activeProjectId}
         onSelectProject={!activeId ? id => { if (id !== activeProjectId) void selectProject(id) } : undefined}
         onNewProject={() => void openProject()}
-        onBeforeSend={async () => {
-          if (activeProjectId && !await ensureCapability('project', activeProjectId)) return false
-          return ensureCapability('chat')
-        }}
         projectMode={Boolean(activeProject)}
         onSend={handleSend}
         onAbort={handleAbort}
