@@ -1091,19 +1091,28 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         {/* 消息内容 */}
-        {(isUser || hasTextContent || message.isStreaming || attachments.length > 0 || message.isError) && (
+        {isUser && (
+          <>
+            {attachments.map(attachment => (
+              <div key={attachment.id} className={`${styles.bubble} ${styles.userBubble} ${styles.imageOnlyBubble}`}>
+                <AttachmentGallery attachments={[attachment]} />
+              </div>
+            ))}
+            {(hasTextContent || documentAttachments.length > 0) && (
+              <div className={`${styles.bubble} ${styles.userBubble}`}>
+                <DocumentAttachmentList documents={documentAttachments} />
+                {hasTextContent && <pre className={styles.userText}>{message.content}</pre>}
+              </div>
+            )}
+          </>
+        )}
+        {!isUser && (hasTextContent || message.isStreaming || attachments.length > 0 || message.isError) && (
         <div
-          className={`${styles.bubble} ${isUser ? styles.userBubble : styles.aiBubble} ${
+          className={`${styles.bubble} ${styles.aiBubble} ${
             message.isError ? styles.errorBubble : ''
           } ${isImageOnlyBubble ? styles.imageOnlyBubble : ''}`}
         >
-          {isUser ? (
-            <>
-              <DocumentAttachmentList documents={documentAttachments} />
-              <AttachmentGallery attachments={attachments} />
-              {message.content ? <pre className={styles.userText}>{message.content}</pre> : null}
-            </>
-          ) : message.isStreaming ? (
+          {message.isStreaming ? (
             <>
               <AttachmentGallery attachments={attachments} />
               <pre className={styles.assistantText}>

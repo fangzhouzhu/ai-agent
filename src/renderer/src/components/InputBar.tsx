@@ -469,17 +469,15 @@ const InputBar: React.FC<Props> = ({
     const skillPrefix = selectedSkills.map((skill) => `#${skill.name}`).join(' ')
     const message = [skillPrefix, input.trim()].filter(Boolean).join(' ').trim()
     if ((!message && imageAttachments.length === 0) || isBusy) return
-    const imageMessages = imageAttachments.map(attachment => ({ ...attachment }))
 
     setInput('')
     setImageAttachments([])
     setSelectedSkills([])
     setActiveSuggestionIndex(0)
-    if (message) onSend(message, sendMode, [], ragFiles)
-    imageMessages.forEach(attachment => onSend('', sendMode, [attachment], ragFiles))
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
     }
+    onSend(message, sendMode, imageAttachments, ragFiles)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
