@@ -53,6 +53,82 @@ function environment(replies = [], overrides = {}) {
 }
 
 const pageRequest = '创建一个html，使用three.js 模拟一个海底的环境'
+const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
+
+test('native project tools execute ordered operations and send matched results back', async () => {
+  const env = environment([
+    { content: '读取相关样式。', toolCalls: [call('a', 'read_file', { filePath: 'input.css' })] },
+    { content: '', toolCalls: [
+      call('b', 'replace_in_file', { filePath: 'input.css', searchText: '50px', replaceText: '80px' }),
+      call('c', 'write_file', { filePath: 'src/notes.md', content: '已更新样式' }),
+    ] },
+    '已修改样式和文档。',
+  ])
+  const { changes } = await env.run({ message: '修改样式并创建文档' })
+  assert.equal(changes.length, 2)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+  assert.equal(fs.readFileSync(path.join(env.project, 'src/notes.md'), 'utf8'), '已更新样式')
+  const history = env.requests.at(-1).messages
+  definitions.assertCompatibleToolHistory(history)
+  assert.deepEqual(Array.from(history.filter(m => m.role === 'tool'), m => m.tool_call_id), ['a', 'b', 'c'])
+  assert.ok(env.requests[0].tools.some(t => t.function.name === 'run_project_command'))
+  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 3)
+})
+
+test('native read-only turns reject unexpected mutations and preserve code examples', async () => {
+  const env = environment([{ content: '', toolCalls: [call('a', 'write_file', { filePath: 'new.txt', content: 'bad' })] }, block('css', 'input {}')])
+  const { answer } = await env.run({ message: '解释项目中的样式' })
+  assert.match(answer, /input \{\}/)
+  assert.ok(!env.requests[0].tools.some(t => ['write_file', 'run_project_command'].includes(t.function.name)))
+  assert.equal(fs.existsSync(path.join(env.project, 'new.txt')), false)
+})
+
+test('unsupported tool API switches to text without repeating any mutation', async () => {
+  const env = environment([() => { throw new Error('tools not supported') }, edit, '已完成。'])
+  const { changes } = await env.run()
+  assert.equal(changes.length, 1)
+  assert.equal(env.requests[1].tools, undefined)
+  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 1)
+})
+
+test('truncated native writes never execute the incomplete tool batch', async () => {
+  const env = environment([{
+    content: '', finishReason: 'length', toolCalls: [
+      call('a', 'write_file', { filePath: 'unexpected.txt', content: 'not yet' }),
+      { id: 'b', type: 'function', function: { name: 'write_file', arguments: '{"filePath":"broken.txt","content":"missing' } },
+    ],
+  }, part(1, 'ok', true, 'result.txt'), '已完成。'])
+  const { changes } = await env.run({ message: '创建 result.txt' })
+  assert.equal(changes.length, 1)
+  assert.equal(changes[0].relativePath, 'result.txt')
+  assert.equal(fs.existsSync(path.join(env.project, 'unexpected.txt')), false)
+})
+
+test('declined terminal calls stop the remainder of a native batch', async () => {
+  const env = environment([{ content: '', toolCalls: [
+    call('a', 'run_project_command', { command: read }),
+    call('b', 'write_file', { filePath: 'later.txt', content: 'blocked' }),
+  ] }])
+  const { answer, changes } = await env.run({ confirmTool: async () => false })
+  assert.match(answer, /取消/)
+  assert.equal(changes.length, 0)
+  assert.equal(env.requests.length, 1)
+})
+
+test('streamed tool arguments are merged by index across interleaved fragments', async () => {
+  const chunks = [
+    { tool_calls: [{ index: 0, id: 'a', function: { name: 'read_file', arguments: '{"file' } }] },
+    { tool_calls: [{ index: 1, id: 'b', function: { name: 'list_directory', arguments: '{"dirPath":"."}' } }] },
+    { tool_calls: [{ index: 0, function: { arguments: 'Path":"input.css"}' } }] },
+  ]
+  const body = chunks.map((delta, index) => 'data: ' + JSON.stringify({ choices: [{ delta, finish_reason: index === 2 ? 'tool_calls' : null }] }) + '\n\n').join('')
+  const load = createTsLoader({}, { TextDecoder, fetch: async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }) })
+  const response = await load('src/main/openaiCompatible.ts').invokeOpenAICompatibleChat({
+    settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' }, model: 'mock',
+    messages: [{ role: 'user', content: '读取目录' }], tools: definitions.OPENAI_COMPATIBLE_TOOLS, onProjectProgress: () => {},
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(response.toolCalls)), [call('a', 'read_file', { filePath: 'input.css' }), call('b', 'list_directory', { dirPath: '.' })])
+})
 const pageSource = '<!doctype html>\n<html lang="zh"><body><canvas></canvas></body></html>'
 
 test('empty project saves an ordinary HTML answer in one model round with a change card', async () => {

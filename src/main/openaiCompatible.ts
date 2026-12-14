@@ -42,7 +42,7 @@ export type CompatibleToolCall = {
   };
 };
 
-type CompatibleToolDefinition = {
+export type CompatibleToolDefinition = {
   type: "function";
   function: {
     name: string;
@@ -899,6 +899,12 @@ async function readProjectStream(response: Response, progress: ProjectProgress) 
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '', content = '';
+  let reasoningContent = '', argumentLength = 0;
+  const calls = new Map<number, CompatibleToolCall>();
+  const complete = (finishReason?: string) => ({
+    content, finishReason, reasoningContent,
+    toolCalls: [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call),
+  });
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -909,18 +915,26 @@ async function readProjectStream(response: Response, progress: ProjectProgress) 
         if (!line.startsWith('data:')) continue;
         const payload = line.slice(5).trim();
         if (!payload) continue;
-        if (payload === '[DONE]') return { content, toolCalls: [] };
+        if (payload === '[DONE]') return complete();
         const event = JSON.parse(payload);
         if (event.error) throw new Error('模型服务在生成中返回错误，请检查服务状态。');
         const choice = event.choices?.[0];
         const delta = choice?.delta;
-        if (typeof delta?.content === 'string' && delta.content) {
-          content += delta.content;
-          progress(content.length);
-        } else if (delta?.reasoning_content || delta?.reasoning) {
-          progress(content.length);
+        for (const fragment of delta?.tool_calls ?? []) {
+          const index = fragment.index ?? 0;
+          if (!Number.isInteger(index) || index < 0 || index >= 32) throw new Error('模型返回的工具序号无效。');
+          const call: CompatibleToolCall = calls.get(index) ?? { id: '', type: 'function', function: { name: '', arguments: '' } };
+          if (fragment.id) call.id = fragment.id;
+          call.function.name += fragment.function?.name ?? '';
+          const args = fragment.function?.arguments ?? '';
+          call.function.arguments += args;
+          argumentLength += args.length;
+          calls.set(index, call);
         }
-        if (choice?.finish_reason) return { content, finishReason: choice.finish_reason, toolCalls: [] };
+        if (typeof delta?.content === 'string') content += delta.content;
+        reasoningContent += delta?.reasoning_content || delta?.reasoning || '';
+        if (delta?.content || delta?.reasoning_content || delta?.reasoning || delta?.tool_calls?.length) progress(content.length + argumentLength);
+        if (choice?.finish_reason) return complete(choice.finish_reason);
       }
       if (done) throw new Error('模型连接在输出完成前中断。');
     }
