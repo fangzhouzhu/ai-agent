@@ -334,7 +334,6 @@ const Sidebar: React.FC<Props> = ({
       </div>
 
       <div className={styles.footer}>
-        <div className={styles.accountInfo}><strong>个人工作区</strong><span>Centibot Workspace</span></div>
         <button
           className={styles.settingsBtn}
           type="button"
