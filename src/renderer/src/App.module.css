@@ -1025,6 +1025,4 @@ aside + .main {
 .modal .primaryBtn { background: var(--ui-color-accent); border-color: transparent; }
 .modal .primaryBtn:hover:not(:disabled) { background: var(--ui-action-hover); box-shadow: none; }
 .modal input, .modal select, .modal textarea { font-size: 14px; }
-.capabilityNotice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 24px; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 8px; font-size: 12px; overflow-wrap: anywhere; }
-.capabilityNotice button { padding: 4px 8px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-surface-card); cursor: pointer; }
 :global(html[data-compact='true']) .modalSection { padding-top: 16px; padding-bottom: 16px; }
