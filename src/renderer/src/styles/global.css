@@ -8,6 +8,9 @@
   color-scheme: light;
   --title-bar-background: #f7f7f8;
   --chat-font-size: 14px;
+  --chat-line-height: 1.8;
+  --chat-code-white-space: pre;
+  --chat-code-overflow-wrap: normal;
   --appearance-accent: #345f82;
   --ui-shell: #f7f9fb;
   --ui-settings-background: #fbfcfe;
@@ -94,21 +97,17 @@ samp {
   font: inherit;
 }
 
-/* Keep dropdowns borderless across native controls and shared UI components. */
-select,
-button[aria-haspopup="listbox"],
+/* Keep the existing action menus borderless. CustomSelect owns its own states. */
 button[aria-haspopup="menu"] {
   border: 0 !important;
   box-shadow: none !important;
 }
 
-select:focus,
-button[aria-haspopup]:focus {
+button[aria-haspopup="menu"]:focus {
   outline: none;
 }
 
-select:focus-visible,
-button[aria-haspopup]:focus-visible {
+button[aria-haspopup="menu"]:focus-visible {
   outline: 2px solid var(--ui-border-active);
   outline-offset: 2px;
 }
@@ -212,6 +211,11 @@ button[aria-haspopup]:focus-visible {
 
 :root[data-font='mono'] {
   --ui-font-family: 'Cascadia Mono', Menlo, Consolas, 'Microsoft YaHei UI', monospace;
+}
+
+:root[data-wrap-code='true'] {
+  --chat-code-white-space: pre-wrap;
+  --chat-code-overflow-wrap: anywhere;
 }
 
 .markdown-body h1,

@@ -839,10 +839,10 @@ const InputBar: React.FC<Props> = ({
             <div className={styles.footerActions}>
               <CustomSelect
                 rootClassName={styles.modelSelectWrap}
-                triggerClassName={styles.modelSelect}
+                size="compact"
+                ariaLabel="聊天模型"
                 menuClassName={`${styles.selectMenu} ${styles.modelMenu}`}
                 optionClassName={styles.selectOption}
-                optionSelectedClassName={styles.selectOptionSelected}
                 renderValue={option => {
                   const model = modelOptionByValue.get(option.value)
                   const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)

@@ -15,12 +15,20 @@ export const FONT_FAMILIES = {
   mono: '等宽字体',
 } as const
 
+export const CHAT_LINE_SPACING = {
+  narrow: { label: '紧凑', height: 1.55 },
+  standard: { label: '标准', height: 1.8 },
+  relaxed: { label: '宽松', height: 2.05 },
+} as const
+
 export type AppearancePreferences = {
   theme: AppearanceTheme
   palette: AppearancePalette
   accent: keyof typeof ACCENT_COLORS
   font: keyof typeof FONT_FAMILIES
   fontSize: number
+  lineSpacing: keyof typeof CHAT_LINE_SPACING
+  wrapCode: boolean
   compact: boolean
   reduceMotion: boolean
 }
@@ -31,6 +39,8 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
   accent: 'default',
   font: 'system',
   fontSize: 14,
+  lineSpacing: 'standard',
+  wrapCode: false,
   compact: false,
   reduceMotion: false,
 }
@@ -56,6 +66,8 @@ function readAppearance(): AppearancePreferences {
     accent: hasOption(ACCENT_COLORS, saved.accent) ? saved.accent : DEFAULT_APPEARANCE.accent,
     font: hasOption(FONT_FAMILIES, saved.font) ? saved.font : DEFAULT_APPEARANCE.font,
     fontSize: typeof fontSize === 'number' && CHAT_FONT_SIZES.includes(fontSize) ? fontSize : DEFAULT_APPEARANCE.fontSize,
+    lineSpacing: hasOption(CHAT_LINE_SPACING, saved.lineSpacing) ? saved.lineSpacing : DEFAULT_APPEARANCE.lineSpacing,
+    wrapCode: saved.wrapCode === true,
     compact: saved.compact === true,
     reduceMotion: saved.reduceMotion === true,
   }
@@ -81,6 +93,8 @@ function applyTheme() {
 function applyAppearance() {
   const root = document.documentElement
   root.style.setProperty('--chat-font-size', `${appearance.fontSize}px`)
+  root.style.setProperty('--chat-line-height', String(CHAT_LINE_SPACING[appearance.lineSpacing].height))
+  root.dataset.wrapCode = String(appearance.wrapCode)
   root.dataset.compact = String(appearance.compact)
   root.dataset.font = appearance.font
   root.dataset.reduceMotion = String(appearance.reduceMotion)

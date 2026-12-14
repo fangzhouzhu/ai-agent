@@ -274,7 +274,6 @@
   cursor: pointer;
 }
 
-.fieldSelect,
 .fieldInput,
 .fieldTextarea {
   width: 100%;
@@ -293,26 +292,8 @@
   -webkit-app-region: no-drag;
 }
 
-.fieldSelect {
-  padding-right: 12px;
-}
-
 .fieldSelectWrap {
   width: 100%;
-}
-
-.fieldSelectMenu {
-  min-width: 100%;
-}
-
-.fieldSelectOption {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ui-color-primary);
-}
-
-.fieldSelectOptionSelected {
-  color: var(--ui-color-primary);
 }
 
 .fieldTextarea {
@@ -321,7 +302,6 @@
   font: inherit;
 }
 
-.fieldSelect:focus,
 .fieldInput:focus,
 .fieldTextarea:focus {
   border-color: var(--ui-border-active);

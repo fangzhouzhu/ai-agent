@@ -8,9 +8,11 @@
 .trigger {
   border: 0;
   border-radius: var(--ui-radius-sm);
-  background: var(--ui-surface-card-soft);
-  color: inherit;
-  padding: 8px 10px;
+  background: color-mix(in srgb, var(--ui-color-body) 6%, var(--ui-surface-card-soft));
+  color: var(--ui-color-body);
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
   cursor: pointer;
   width: 100%;
   display: inline-flex;
@@ -18,6 +20,15 @@
   justify-content: space-between;
   gap: 10px;
   text-align: left;
+}
+
+.root[data-size="compact"] .trigger { min-height: 30px; padding-block: 3px; font-size: 12px; }
+.trigger:hover:not(:disabled), .rootOpen .trigger { background: var(--ui-surface-accent); }
+.trigger:focus:not(:focus-visible) { outline: none; }
+.trigger:focus-visible, .option:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  box-shadow: inset 0 -2px var(--ui-border-active);
 }
 
 .label,
@@ -56,7 +67,7 @@
   max-height: min(360px, 60vh);
   overflow-y: auto;
   background: var(--ui-surface-card);
-  box-shadow: var(--ui-shadow-lg);
+  box-shadow: 0 10px 28px light-dark(#18263824, #0008);
   backdrop-filter: blur(14px);
 }
 
@@ -75,6 +86,7 @@
   color: var(--ui-color-body);
   cursor: pointer;
   padding: 9px 10px;
+  font-size: 13px;
   text-align: left;
 }
 
@@ -83,10 +95,12 @@
 .optionSelected {
   background: var(--ui-surface-accent);
 }
+.optionSelected { font-weight: 600; }
 
 .option:disabled,
 .trigger:disabled {
   cursor: not-allowed;
+  opacity: .6;
 }
 
 .groupHeading { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; gap: 9px; padding: 10px 8px; margin-top: 3px; background: var(--ui-surface-card); color: light-dark(#3a444d, var(--dark-text)); }

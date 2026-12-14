@@ -25,7 +25,7 @@ const ProjectScriptPanel: React.FC<{ message: Message }> = ({ message }) => {
     <summary className={styles.summary}><AppIcon name="code" size={16} /><span>{state}</span><span className={styles.meta}>Node.js{runs.length > 1 ? ` · ${runs.length} 段` : ''}</span><span className={styles.arrow}>›</span></summary>
     <div className={styles.body}>
       <div className={styles.toolbar}>
-        {runs.length > 1 && <CustomSelect ariaLabel="选择执行脚本" rootClassName={styles.scriptSelect} value={String(selected)} onChange={value => setSelected(Number(value))} options={runs.map((_, index) => ({value: String(index), label: `第 ${index + 1} 段脚本`}))} />}
+        {runs.length > 1 && <CustomSelect ariaLabel="选择执行脚本" size="compact" rootClassName={styles.scriptSelect} value={String(selected)} onChange={value => setSelected(Number(value))} options={runs.map((_, index) => ({value: String(index), label: `第 ${index + 1} 段脚本`}))} />}
         <button type="button" aria-pressed={tab === 'script'} onClick={() => setTab('script')}>脚本</button><button type="button" aria-pressed={tab === 'output'} onClick={() => setTab('output')}>输出</button>
       </div>
       <pre className={styles.preview} data-failed={tab === 'output' && result?.status === 'failed'}>{tab === 'script' ? input.script ?? '' : result ? [result.output, result.error].filter(Boolean).join('\n') || (result.status === 'completed' ? '脚本已完成，无标准输出。' : result.status === 'cancelled' ? '脚本执行已取消。' : '脚本未成功执行。') : '正在等待脚本确认或执行结果…'}</pre>

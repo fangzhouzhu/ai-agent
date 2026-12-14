@@ -38,7 +38,9 @@ import {
 import { v4 as uuidv4 } from 'uuid'
 import styles from './App.module.css'
 
-const SETTINGS_GROUP_IDS: Record<string, string[]> = { models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: [], diagnostics: ['traces', 'logs'] }
+type SettingsTab = 'appearance' | 'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics'
+const SETTINGS_GROUP_IDS: Record<SettingsTab, string[]> = { appearance: [], models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: [], diagnostics: ['traces', 'logs'] }
+const DEFAULT_SETTINGS_TAB: SettingsTab = 'appearance'
 
 const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ collapsed, onToggle }) => (
   <>
@@ -535,7 +537,7 @@ const App: React.FC = () => {
   const [agents, setAgents] = useState<AgentProfile[]>([])
   const [wechatBotConfig, setWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [draftWechatBotConfig, setDraftWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
-  const [settingsTab, setSettingsTab] = useState<'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics' | 'appearance'>('models')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(DEFAULT_SETTINGS_TAB)
   const [settingsSearch, setSettingsSearch] = useState('')
   const [draftSkills, setDraftSkills] = useState<SkillConfig[]>([])
   const [skillEditorDraft, setSkillEditorDraft] = useState<SkillConfig | null>(null)
@@ -1149,14 +1151,13 @@ const App: React.FC = () => {
     setSkillEditorSessionId(uuidv4())
   }, [draftSkills, skillEditorDraft, skillEditorMode])
 
-  const handleOpenModelConfig = useCallback(async (
-    initialTab: 'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics' = 'models',
-  ) => {
+  const handleOpenSettings = useCallback((initialTab: SettingsTab = DEFAULT_SETTINGS_TAB) => {
     loadedSettingsTabs.current.clear()
     setModelSaveError('')
+    setSettingsSearch('')
     setSettingsTab(initialTab)
     setCurrentView('settings')
-  }, [refreshModelConfig])
+  }, [])
 
   const handleCloseSettings = useCallback(async () => {
     await modelAutoSave.flush()
@@ -2123,7 +2124,7 @@ const App: React.FC = () => {
       {capability.status === 'unavailable' && <div role="alert" className={styles.capabilityNotice}>
         <span>{capability.message}</span>
         <button onClick={() => void ensureCapability(capability.kind, activeProjectId ?? undefined)}>重新检查</button>
-        {capability.action && <button onClick={() => void handleOpenModelConfig(capability.action === 'tools' ? 'tools' : 'models')}>打开{capability.action === 'tools' ? '权限审批' : '模型设置'}</button>}
+        {capability.action && <button onClick={() => handleOpenSettings(capability.action === 'tools' ? 'tools' : 'models')}>打开{capability.action === 'tools' ? '权限审批' : '模型设置'}</button>}
       </div>}
       <InputBar
         draft={composerDraft}
@@ -2207,7 +2208,7 @@ const App: React.FC = () => {
         onDelete={handleDelete}
         onRename={handleRenameConversation}
         onSearch={() => setShowSearch(true)}
-        onOpenSettings={() => void handleOpenModelConfig()}
+        onOpenSettings={() => handleOpenSettings()}
         currentView={currentView}
         onViewChange={setCurrentView}
         runningTaskCount={runningTaskCount}
@@ -2223,7 +2224,7 @@ const App: React.FC = () => {
             onSelectedTaskIdChange={setActiveTaskId}
           />
         ) : currentView === 'wechat' ? (
-          <WechatBotPanel onOpenSettings={() => void handleOpenModelConfig('wechat')} />
+          <WechatBotPanel onOpenSettings={() => handleOpenSettings('wechat')} />
         ) : currentView === 'settings' ? (
           <div className={styles.settingsPage}>
             <div className={styles.settingsHeader}>
@@ -2253,8 +2254,8 @@ const App: React.FC = () => {
                   />
                 </div>
                 {([
+                  { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 行距 布局 动画 代码 换行' },
                   { id: 'models', icon: 'sliders' as const, label: '模型设置' },
-                  { id: 'appearance', icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 布局 动画' },
                   { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
                   { id: 'tools', icon: 'shield' as const, label: '权限审批' },
                   { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
@@ -2480,13 +2481,11 @@ const App: React.FC = () => {
                   <div className={styles.modalLabel}>微信 ClawBot 模型</div>
                   <div className={styles.fieldGrid}>
                     <div className={styles.fieldItem}>
-                      <span>回复模型</span>
+                      <label htmlFor="wechat-reply-model">回复模型</label>
                       <CustomSelect
+                        id="wechat-reply-model"
+                        ariaLabel="回复模型"
                         rootClassName={styles.fieldSelectWrap}
-                        triggerClassName={styles.fieldSelect}
-                        menuClassName={styles.fieldSelectMenu}
-                        optionClassName={styles.fieldSelectOption}
-                        optionSelectedClassName={styles.fieldSelectOptionSelected}
                         value={selectedWechatModelValue}
                         onChange={(value) => {
                           if (!value) {

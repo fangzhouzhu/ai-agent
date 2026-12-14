@@ -1,9 +1,10 @@
 import { useState, type CSSProperties } from 'react'
 import {
-  ACCENT_COLORS, CHAT_FONT_SIZES, DEFAULT_APPEARANCE, FONT_FAMILIES,
+  ACCENT_COLORS, CHAT_FONT_SIZES, CHAT_LINE_SPACING, DEFAULT_APPEARANCE, FONT_FAMILIES,
   getAppearance, updateAppearance, type AppearancePreferences,
 } from '../appearance'
 import AppIcon from './AppIcon'
+import CustomSelect from './CustomSelect'
 import styles from './AppearanceSettings.module.css'
 
 const colorModes = [
@@ -17,6 +18,10 @@ const palettes = [
   { value: 'graphite', label: '石墨', sample: '#e4e4e8', detail: '#535358' },
   { value: 'linen', label: '亚麻', sample: '#f4e5d1', detail: '#9a7256' },
 ] as const
+
+const fontOptions = Object.entries(FONT_FAMILIES).map(([value, label]) => ({ value, label }))
+const fontSizeOptions = CHAT_FONT_SIZES.map(size => ({ value: String(size), label: `${size} px${size === 14 ? '（默认）' : ''}` }))
+const lineSpacingOptions = Object.entries(CHAT_LINE_SPACING).map(([value, { label }]) => ({ value, label }))
 
 function AppearanceSwitch({ id, label, description, checked, onChange }: {
   id: string
@@ -123,16 +128,23 @@ export default function AppearanceSettings() {
             <h3 id="appearance-reading-heading">文字与布局</h3>
             <div className={styles.row}>
               <div><label htmlFor="appearance-font">应用字体</label><p>用于菜单、控件和聊天文字</p></div>
-              <select id="appearance-font" value={preferences.font} onChange={event => update({ font: event.target.value as AppearancePreferences['font'] })}>
-                {Object.entries(FONT_FAMILIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              <CustomSelect id="appearance-font" ariaLabel="应用字体" rootClassName={styles.select}
+                value={preferences.font} options={fontOptions}
+                onChange={font => update({ font: font as AppearancePreferences['font'] })} />
             </div>
             <div className={styles.row}>
               <label htmlFor="appearance-font-size">聊天字号</label>
-              <select id="appearance-font-size" value={preferences.fontSize} onChange={event => update({ fontSize: Number(event.target.value) })}>
-                {CHAT_FONT_SIZES.map(size => <option key={size} value={size}>{size} px{size === 14 ? '（默认）' : ''}</option>)}
-              </select>
+              <CustomSelect id="appearance-font-size" ariaLabel="聊天字号" rootClassName={styles.select}
+                value={String(preferences.fontSize)} options={fontSizeOptions}
+                onChange={value => update({ fontSize: Number(value) })} />
             </div>
+            <div className={styles.row}>
+              <label htmlFor="appearance-line-spacing">消息行距</label>
+              <CustomSelect id="appearance-line-spacing" ariaLabel="消息行距" rootClassName={styles.select}
+                value={preferences.lineSpacing} options={lineSpacingOptions}
+                onChange={lineSpacing => update({ lineSpacing: lineSpacing as AppearancePreferences['lineSpacing'] })} />
+            </div>
+            <AppearanceSwitch id="appearance-wrap-code" label="代码自动换行" description="长代码在聊天区内折行，复制时保留原格式" checked={preferences.wrapCode} onChange={wrapCode => update({ wrapCode })} />
             <AppearanceSwitch id="appearance-compact" label="紧凑布局" description="缩小聊天消息和侧栏列表的间距" checked={preferences.compact} onChange={compact => update({ compact })} />
             <AppearanceSwitch id="appearance-motion" label="减少动态效果" description="减少界面动画和聊天滚动动效" checked={preferences.reduceMotion} onChange={reduceMotion => update({ reduceMotion })} />
           </section>

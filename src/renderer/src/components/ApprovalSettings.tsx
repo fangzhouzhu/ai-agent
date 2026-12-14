@@ -44,7 +44,7 @@ export default function ApprovalSettings() {
           <p>{scope === 'regular' ? '在聊天中主动发起的操作。' : '后台执行和按计划运行的任务。'}</p>
         </div>
         <CustomSelect ariaLabel={`${scope === 'regular' ? '常规' : '任务'}审批模式`} rootClassName={styles.select}
-          menuClassName={styles.menu} optionClassName={styles.option} optionSelectedClassName={styles.selected}
+          menuClassName={styles.menu} optionClassName={styles.option}
           triggerClassName={settings?.[scope] === 'full' ? styles.full : undefined}
           value={settings?.[scope] ?? 'auto'} options={options} disabled={!settings || saving}
           renderValue={option => <span className={styles.value}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={14} /><span>{option.label}</span></span>}

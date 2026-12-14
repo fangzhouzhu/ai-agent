@@ -18,11 +18,11 @@ interface Props {
   title?: string
   id?: string
   ariaLabel?: string
+  size?: 'default' | 'compact'
   rootClassName?: string
   triggerClassName?: string
   menuClassName?: string
   optionClassName?: string
-  optionSelectedClassName?: string
   renderValue?: (option: CustomSelectOption) => React.ReactNode
   renderOption?: (option: CustomSelectOption, selected: boolean) => React.ReactNode
 }
@@ -35,11 +35,11 @@ const CustomSelect: React.FC<Props> = ({
   title,
   id,
   ariaLabel,
+  size = 'default',
   rootClassName,
   triggerClassName,
   menuClassName,
   optionClassName,
-  optionSelectedClassName,
   renderValue,
   renderOption,
 }) => {
@@ -112,7 +112,9 @@ const CustomSelect: React.FC<Props> = ({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && isEventInsideRoot(event.target, event)) {
+        event.preventDefault()
+        event.stopPropagation()
         setIsOpen(false)
         triggerRef.current?.focus({ preventScroll: true })
       }
@@ -122,14 +124,14 @@ const CustomSelect: React.FC<Props> = ({
     window.addEventListener('mousedown', handlePointerDown, true)
     window.addEventListener('touchstart', handlePointerDown, true)
     document.addEventListener('focusin', handleFocusIn, true)
-    document.addEventListener('keydown', handleKeyDown, true)
+    window.addEventListener('keydown', handleKeyDown, true)
 
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, true)
       window.removeEventListener('mousedown', handlePointerDown, true)
       window.removeEventListener('touchstart', handlePointerDown, true)
       document.removeEventListener('focusin', handleFocusIn, true)
-      document.removeEventListener('keydown', handleKeyDown, true)
+      window.removeEventListener('keydown', handleKeyDown, true)
     }
   }, [isOpen])
 
@@ -177,6 +179,7 @@ const CustomSelect: React.FC<Props> = ({
     <div
       ref={rootRef}
       className={`${styles.root} ${isOpen ? styles.rootOpen : ''} ${rootClassName ?? ''}`.trim()}
+      data-size={size}
     >
       <button
         ref={triggerRef}
@@ -237,10 +240,11 @@ const CustomSelect: React.FC<Props> = ({
                 key={`${option.value}-${option.label}`}
                 type="button"
                 role="option"
+                tabIndex={-1}
                 aria-selected={isSelected}
                 title={option.label}
                 disabled={option.disabled}
-                className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? `${styles.optionSelected} ${optionSelectedClassName ?? ''}` : ''}`.trim()}
+                className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? styles.optionSelected : ''}`.trim()}
                 onMouseDown={(event) => event.preventDefault()}
                 onKeyDown={event => {
                   if (event.key === 'Enter' || event.key === ' ') {
