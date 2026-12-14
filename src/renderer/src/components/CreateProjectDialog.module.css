@@ -5,7 +5,7 @@
 .close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: light-dark(#555b5e, var(--dark-text-muted)); cursor: pointer; }
 .close:hover { background: light-dark(#eeeeee, var(--dark-surface-hover)); }
 .name { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 1px solid light-dark(#d9dfe2, var(--dark-border)); border-radius: 13px; background: light-dark(white, var(--dark-surface)); }
-.name:focus-within { border-color: #398cff; box-shadow: 0 0 0 1px #398cff; }
+.name:focus-within { border-color: light-dark(#d9dfe2, var(--dark-border)); box-shadow: none; }
 .name input { min-width: 0; width: 100%; border: 0; border-left: 1px solid light-dark(#e5e7e9, var(--dark-border)); padding: 2px 0 2px 9px; outline: 0; font: inherit; font-size: 15px; background: transparent; color: inherit; }
 .name input::placeholder { color: light-dark(#969b9e, var(--dark-text-muted)); }
 .dialog h3 { margin: 14px 0 9px; font-size: 14px; font-weight: 550; }
