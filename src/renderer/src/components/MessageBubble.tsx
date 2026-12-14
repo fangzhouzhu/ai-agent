@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
@@ -1031,10 +1031,22 @@ const RegenerateIcon: React.FC = () => (
   </svg>
 )
 
-const CodeBlockWithCopy: React.FC<{
+const codeTheme = { ...oneDark, comment: { color: '#a0acbf', fontStyle: 'italic' } }
+
+const MarkdownPre: Components['pre'] = ({ node, children }) => {
+  const element = node?.children[0]
+  if (element?.type !== 'element' || element.tagName !== 'code') return <pre>{children}</pre>
+  const text = element.children[0]
+  const classes = element.properties.className
+  const language = Array.isArray(classes) ? classes.find(name => String(name).startsWith('language-')) : undefined
+  if (!language || text?.type !== 'text') return <pre>{children}</pre>
+  return <CodeBlockWithCopy language={String(language).slice(9)} code={text.value.replace(/\n$/, '')} />
+}
+
+const CodeBlockWithCopy = React.memo(function CodeBlockWithCopy({ language, code }: {
   language: string
   code: string
-}> = ({ language, code }) => {
+}) {
   const [copied, setCopied] = React.useState(false)
 
   const handleCopy = async () => {
@@ -1061,23 +1073,25 @@ const CodeBlockWithCopy: React.FC<{
           {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <SyntaxHighlighter
-        style={oneDark as any}
-        language={language}
-        PreTag="div"
-        customStyle={{ margin: 0, borderRadius: '0 0 8px 8px', fontSize: '0.92em', lineHeight: 1.65, fontFamily: 'var(--ui-font-family)' }}
-        codeTagProps={{ className: styles.highlightedCode, style: {
-          fontFamily: 'var(--ui-font-family)',
-          fontSize: 'inherit',
-          lineHeight: 'inherit',
-          whiteSpace: 'var(--chat-code-white-space)',
-        } }}
-      >
-        {code}
-      </SyntaxHighlighter>
+      <CodeBody language={language} code={code} />
     </div>
   )
-}
+})
+
+const CodeBody = React.memo(function CodeBody({ language, code }: { language: string; code: string }) {
+  // Avoid creating tens of thousands of token spans for large pasted files.
+  if (code.length > 24_000) return <pre><code>{code}</code></pre>
+  return (
+    <SyntaxHighlighter
+      style={codeTheme}
+      language={language}
+      customStyle={{ margin: 0, borderRadius: 0, fontSize: 'inherit', fontFamily: 'inherit', lineHeight: 'inherit', textShadow: 'none' }}
+      codeTagProps={{ style: { whiteSpace: 'var(--chat-code-white-space)' } }}
+    >
+      {code}
+    </SyntaxHighlighter>
+  )
+})
 
 const MessageBubble: React.FC<Props> = ({
   message,
@@ -1093,12 +1107,8 @@ const MessageBubble: React.FC<Props> = ({
   const cursorRef = useRef<HTMLSpanElement>(null)
   const editInputRef = useRef<HTMLTextAreaElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
-  const [draft, setDraft] = React.useState(message.content)
+  const [draft, setDraft] = React.useState('')
   const [activeMarkdownImage, setActiveMarkdownImage] = React.useState<{ src: string; alt: string } | null>(null)
-
-  useEffect(() => {
-    setDraft(message.content)
-  }, [message.content])
 
   useEffect(() => {
     if (!message.isStreaming && cursorRef.current) {
@@ -1267,22 +1277,7 @@ const MessageBubble: React.FC<Props> = ({
                       </a>
                     )
                   },
-                  code({ className, children, ...props }) {
-                    const match = /language-(\w+)/.exec(className || '')
-                    const code = String(children).replace(/\n$/, '')
-
-                    if (!match) {
-                      return (
-                        <code className={className} {...props}>
-                          {children as ReactNode}
-                        </code>
-                      )
-                    }
-
-                    return (
-                      <CodeBlockWithCopy language={match[1]} code={code} />
-                    )
-                  }
+                  pre: MarkdownPre,
                 }}
               >
                 {displayContent || ' '}
@@ -1317,7 +1312,7 @@ const MessageBubble: React.FC<Props> = ({
             {isUser ? (
               <>
                 {isLast && (
-                  <button className={styles.actionBtn} onClick={() => setIsEditing(true)} disabled={isLoading} title="编辑消息" aria-label="编辑消息">
+                  <button className={styles.actionBtn} onClick={() => { setDraft(message.content); setIsEditing(true) }} disabled={isLoading} title="编辑消息" aria-label="编辑消息">
                     <EditIcon />
                   </button>
                 )}

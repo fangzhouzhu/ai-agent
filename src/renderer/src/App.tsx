@@ -11,7 +11,7 @@ import CreateProjectDialog from './components/CreateProjectDialog'
 import type { Project } from '../../preload'
 import { useMemo } from 'react'
 import ChatArea from './components/ChatArea'
-import InputBar, { type InputBarDraft } from './components/InputBar'
+import { ChatComposer, createComposerDraft } from './components/InputBar'
 import KnowledgeBasePanel from './components/KnowledgeBase'
 import SkillsPanel from './components/SkillsPanel'
 import TaskPanel from './components/TaskPanel'
@@ -604,7 +604,11 @@ const App: React.FC = () => {
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [showCreateProject, setShowCreateProject] = useState(false)
   const composerRef = useRef<HTMLTextAreaElement>(null)
-  const [composerDraft, setComposerDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' })
+  const [composerDraft] = useState(createComposerDraft)
+  const reuseAttachments = useCallback((attachments: ImageAttachment[]) => {
+    const copies = attachments.map(a => ({ ...a, id: uuidv4() }))
+    composerDraft.update(draft => ({ ...draft, imageAttachments: [...draft.imageAttachments, ...copies] }))
+  }, [composerDraft])
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null)
   const [projectError, setProjectError] = useState('')
   useEffect(() => { window.electronAPI.projects.list().then(setProjects).catch(e => setProjectError(String(e))) }, [])
@@ -2109,7 +2113,7 @@ const App: React.FC = () => {
 
       <ChatArea
         onSuggest={prompt => {
-          setComposerDraft(draft => ({
+          composerDraft.update(draft => ({
             ...draft,
             input: draft.input ? draft.input + '\n' + prompt : prompt,
           }))
@@ -2129,18 +2133,12 @@ const App: React.FC = () => {
         onCopyMessage={handleCopyMessage}
         onEditUserMessage={handleEditUserMessage}
         onRegenerateMessage={handleRegenerateMessage}
-        onAttachmentsReuse={(attachments) => {
-          setComposerDraft(draft => ({
-            ...draft,
-            imageAttachments: [...draft.imageAttachments, ...attachments.map(a => ({ ...a, id: a.id + '-reuse-' + Math.random().toString(36).slice(2, 7) }))],
-          }))
-        }}
+        onAttachmentsReuse={reuseAttachments}
       />
 
-      <InputBar
+      <ChatComposer
         inputRef={composerRef}
-        draft={composerDraft}
-        onDraftChange={setComposerDraft}
+        store={composerDraft}
         projects={projects}
         selectedProjectId={activeProjectId}
         onSelectProject={!activeId ? id => { if (id !== activeProjectId) void selectProject(id) } : undefined}

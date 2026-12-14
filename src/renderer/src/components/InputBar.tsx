@@ -1,7 +1,7 @@
 import ProviderIcon from './ProviderIcon'
 import type { CustomSelectGroup } from './CustomSelect'
 import { enabledProfileModels, isModelAvailable } from '../../../shared/modelAvailability'
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
@@ -73,6 +73,23 @@ export type InputBarDraft = {
   imageAttachments: ImageAttachment[]
   selectedSkills: SkillConfig[]
   sendMode: 'chat' | 'task'
+}
+
+// The draft survives project/view switches, but only the composer subscribes to typing.
+export function createComposerDraft() {
+  let draft: InputBarDraft = { input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' }
+  const listeners = new Set<() => void>()
+  return {
+    getSnapshot: () => draft,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    update(value: React.SetStateAction<InputBarDraft>) {
+      draft = typeof value === 'function' ? value(draft) : value
+      listeners.forEach(listener => listener())
+    },
+  }
 }
 
 interface Props {
@@ -155,12 +172,6 @@ function filterSuggestedSkills(skills: SkillConfig[], query: string, selectedIds
       )
     })
     .slice(0, 5)
-}
-
-function resizeTextarea(textarea: HTMLTextAreaElement | null) {
-  if (!textarea) return
-  textarea.style.height = 'auto'
-  textarea.style.height = Math.min(textarea.scrollHeight, 200) + 'px'
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -275,7 +286,6 @@ const InputBar: React.FC<Props> = ({
   const addMenuRef = useRef<HTMLDivElement>(null)
   const localRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = inputRef ?? localRef
-  useLayoutEffect(() => resizeTextarea(textareaRef.current), [input])
   const inputStageRef = useRef<HTMLDivElement>(null)
   const suggestionDropdownRef = useRef<HTMLDivElement>(null)
   const isBusy = isLoading || isRagProcessing
@@ -381,47 +391,50 @@ const InputBar: React.FC<Props> = ({
     }
   }, [skillQueryContext, suggestedSkills.length, input, selectedSkills.length])
 
-  const localGroup: CustomSelectGroup = { id: 'ollama', label: 'Ollama', description: '本地模型', icon: <ProviderIcon provider="ollama" /> }
-  const modelOptions: ModelOption[] = [
-    ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map(model => {
-      const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
-      return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, group: localGroup }
-    }),
-    ...modelConfig.onlineProfiles.flatMap(profile => enabledProfileModels(profile).map(model => {
-      const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
-      return {
-        ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`,
-        group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
-      }
-    })),
-  ]
-
-  const currentOptionBase =
-    unifiedRoute.provider === 'ollama'
-      ? { kind: 'local-model' as const, provider: 'ollama' as const, model: unifiedRoute.model }
-      : {
-          kind: 'online-model' as const,
-          provider: 'openai-compatible' as const,
-          profileId: activeOnlineProfile?.id,
-          model: unifiedRoute.model,
+  const { normalizedOptions, currentValue, modelOptionByValue } = useMemo(() => {
+    const localGroup: CustomSelectGroup = { id: 'ollama', label: 'Ollama', description: '本地模型', icon: <ProviderIcon provider="ollama" /> }
+    const modelOptions: ModelOption[] = [
+      ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map(model => {
+        const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
+        return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, group: localGroup }
+      }),
+      ...modelConfig.onlineProfiles.flatMap(profile => enabledProfileModels(profile).map(model => {
+        const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
+        return {
+          ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`,
+          group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
         }
-  const currentValue = encodeOption(currentOptionBase)
-  const normalizedOptions = modelOptions.some((option) => option.value === currentValue)
-    ? modelOptions
-    : [
-        {
-          ...currentOptionBase,
-          value: currentValue,
-          disabled: !isModelAvailable(modelConfig, unifiedRoute.provider, unifiedRoute.model),
-          label:
-            unifiedRoute.provider === 'ollama'
-              ? `本地 Ollama · ${unifiedRoute.model || '未选择模型'}`
-              : `${activeOnlineProfile?.name || '在线 API'} · ${unifiedRoute.model || '未选择模型'}`,
-        },
-        ...modelOptions,
-      ]
+      })),
+    ]
 
-  const modelOptionByValue = new Map<string, ModelOption>(normalizedOptions.map(option => [option.value, option]))
+    const currentOptionBase =
+      unifiedRoute.provider === 'ollama'
+        ? { kind: 'local-model' as const, provider: 'ollama' as const, model: unifiedRoute.model }
+        : {
+            kind: 'online-model' as const,
+            provider: 'openai-compatible' as const,
+            profileId: activeOnlineProfile?.id,
+            model: unifiedRoute.model,
+          }
+    const currentValue = encodeOption(currentOptionBase)
+    const normalizedOptions = modelOptions.some((option) => option.value === currentValue)
+      ? modelOptions
+      : [
+          {
+            ...currentOptionBase,
+            value: currentValue,
+            disabled: !isModelAvailable(modelConfig, unifiedRoute.provider, unifiedRoute.model),
+            label:
+              unifiedRoute.provider === 'ollama'
+                ? `本地 Ollama · ${unifiedRoute.model || '未选择模型'}`
+                : `${activeOnlineProfile?.name || '在线 API'} · ${unifiedRoute.model || '未选择模型'}`,
+          },
+          ...modelOptions,
+        ]
+
+    const modelOptionByValue = new Map<string, ModelOption>(normalizedOptions.map(option => [option.value, option]))
+    return { normalizedOptions, currentValue, modelOptionByValue }
+  }, [modelConfig, localModels, activeOnlineProfile, unifiedRoute])
 
   const handleModelChange = async (value: string) => {
     const selected = JSON.parse(value) as {
@@ -455,7 +468,6 @@ const InputBar: React.FC<Props> = ({
     setActiveSuggestionIndex(0)
 
     requestAnimationFrame(() => {
-      resizeTextarea(textareaRef.current)
       textareaRef.current?.focus()
     })
   }
@@ -474,9 +486,6 @@ const InputBar: React.FC<Props> = ({
     setImageAttachments([])
     setSelectedSkills([])
     setActiveSuggestionIndex(0)
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-    }
     onSend(message, sendMode, imageAttachments, ragFiles)
   }
 
@@ -533,7 +542,6 @@ const InputBar: React.FC<Props> = ({
     }
     setInput(extracted.nextInput)
     setActiveSuggestionIndex(0)
-    requestAnimationFrame(() => resizeTextarea(textareaRef.current))
   }
 
   const appendImages = async (files: FileList | File[], source: ImageAttachment['source']) => {
@@ -879,6 +887,11 @@ const InputBar: React.FC<Props> = ({
       </div>
     </div>
   )
+}
+
+export function ChatComposer({ store, ...props }: Omit<Props, 'draft' | 'onDraftChange'> & { store: ReturnType<typeof createComposerDraft> }) {
+  const draft = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  return <InputBar {...props} draft={draft} onDraftChange={store.update} />
 }
 
 export default InputBar
