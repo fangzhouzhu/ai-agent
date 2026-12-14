@@ -1,5 +1,5 @@
 import { assertModelAvailable } from '../../shared/modelAvailability';
-import { ipcMain, shell, dialog, app } from "electron";
+import { ipcMain, shell, dialog, app, clipboard, nativeImage } from "electron";
 import { searchConversations } from '../conversationSearch';
 import { checkCapability } from '../runtime/capabilities';
 import type { CapabilityKind } from '../../shared/capabilities';
@@ -257,6 +257,20 @@ export function registerAppIpcHandlers(): void {
       writeFile(result.filePath!, buffer),
     );
     return { ok: true, filePath: result.filePath };
+  });
+
+  ipcMain.handle("clipboard:writeImage", (_event, dataUrl: string) => {
+    try {
+      if (!dataUrl || !dataUrl.startsWith("data:image/")) {
+        return { ok: false, reason: "无效的图片数据" };
+      }
+      const image = nativeImage.createFromDataURL(dataUrl);
+      if (image.isEmpty()) return { ok: false, reason: "图片解析失败" };
+      clipboard.writeImage(image);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
   });
 
   ipcMain.handle(

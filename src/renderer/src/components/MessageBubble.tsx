@@ -496,16 +496,24 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[]; onReuse?: (a
     }
   }, [menu])
 
-  const copyImage = async (dataUrl: string) => {
-    try {
-      const res = await fetch(dataUrl)
-      const blob = await res.blob()
-      await navigator.clipboard.write([
-        new ClipboardItem({ [blob.type]: blob }),
-      ])
-    } catch {
-      // 无 ClipboardItem 时降级：不做
+  const copyImage = async (attachment: ImageAttachment) => {
+    // 优先用 filePath 读取后再复制（主进程 nativeImage 更可靠）
+    let dataUrl = attachment.dataUrl
+    if (!dataUrl?.startsWith('data:image/') && attachment.filePath) {
+      try {
+        const res = await fetch('file:///' + attachment.filePath.replace(/\\/g, '/'))
+        const blob = await res.blob()
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result))
+          reader.onerror = reject
+          reader.readAsDataURL(blob)
+        })
+      } catch {
+        // fallback
+      }
     }
+    await window.electronAPI.copyImage(dataUrl)
   }
 
   const downloadImage = async (attachment: ImageAttachment) => {
@@ -568,7 +576,7 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[]; onReuse?: (a
           <button
             type="button"
             className={styles.imageContextMenuItem}
-            onClick={() => { setMenu(null); void copyImage(menu.attachment.dataUrl) }}
+            onClick={() => { setMenu(null); void copyImage(menu.attachment) }}
           >
             <span className={styles.imageContextKey}><AppIcon name="attach" size={14} /></span>
             <span>复制图像</span>

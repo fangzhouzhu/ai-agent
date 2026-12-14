@@ -811,6 +811,8 @@ const api = {
     payload: { dataUrl: string; suggestedName?: string },
   ): Promise<{ ok: boolean; canceled?: boolean; reason?: string; filePath?: string }> =>
     ipcRenderer.invoke("shell:saveImage", payload),
+  copyImage: (dataUrl: string): Promise<{ ok: boolean; reason?: string }> =>
+    ipcRenderer.invoke("clipboard:writeImage", dataUrl),
   performInputEditAction: (action: InputEditAction): Promise<void> =>
     ipcRenderer.invoke("ui:perform-input-edit-action", action),
 };
