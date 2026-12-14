@@ -52,6 +52,40 @@ function environment(replies = [], overrides = {}) {
   return { project, file, approvals, requests, events, modelEvents, load, execute, run, parseProjectCommand }
 }
 
+const pageRequest = '创建一个html，使用three.js 模拟一个海底的环境'
+const pageSource = '<!doctype html>\n<html lang="zh"><body><canvas></canvas></body></html>'
+
+test('empty project saves an ordinary HTML answer in one model round with a change card', async () => {
+  const env = environment(['以下是网页。\n' + block('html', pageSource) + '\n保存后即可查看。'])
+  fs.unlinkSync(env.file)
+  const { answer, changes } = await env.run({ message: pageRequest, model: 'deepseek-v4-pro' })
+  assert.equal(env.requests.length, 1)
+  assert.equal(env.requests[0].model, 'deepseek-v4-pro')
+  assert.equal(env.requests[0].maxTokens, 8192)
+  assert.match(answer, /已创建 index.html/)
+  assert.equal(changes[0].relativePath, 'index.html')
+  assert.equal(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8'), pageSource)
+  assert.equal(env.events.filter(event => event[0] === 'call').length, 1)
+})
+
+test('standalone HTML resumes from complete lines without executing shell output', async () => {
+  const env = environment([terminal(read), { content: '<!doctype html>\n<html>\n<bo', finishReason: 'length' }, '<body>海底</body></html>'])
+  fs.unlinkSync(env.file)
+  await env.run({ message: pageRequest })
+  assert.equal(env.approvals.length, 0)
+  assert.equal(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8'), '<!doctype html>\n<html>\n<body>海底</body></html>')
+})
+
+test('standalone page generation respects existing project instructions and named destinations', async () => {
+  for (const withInstructions of [true, false]) {
+    const env = environment([block('html', pageSource)])
+    fs.unlinkSync(env.file)
+    if (withInstructions) fs.writeFileSync(path.join(env.project, 'AGENTS.md'), 'Use a specific folder')
+    await env.run({ message: withInstructions ? pageRequest : '创建一个 HTML 文件，命名为 sea.html' })
+    assert.equal(fs.existsSync(path.join(env.project, 'index.html')), false)
+  }
+})
+
 test('model waiting is reported before inference finishes and chunk progress names the next part', async () => {
   const env = environment([() => {
     assert.match(env.modelEvents.at(-1)[2].phase, /等待模型/)

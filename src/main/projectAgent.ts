@@ -103,6 +103,22 @@ function projectContext(root: string): string {
   return parts.join('\n\n');
 }
 
+// A new standalone page in an empty project needs no shell or encoded file command.
+function canCreateIndexPage(root: string, message: string) {
+  if (!/(创建|新建|生成|写一个|做一个|create\b|build\b)/i.test(message) || !/\bhtml\b/i.test(message)) return false;
+  if (/[\\/]|\.html?\b|目录|文件夹|命名|保存到|只(?:要|给|输出|展示)|不(?:要|用|需)|多个|分别|测试|运行|部署|提交|推送|\b(?:test|run|commit|push)\b/i.test(message)) return false;
+  if (!['list_directory', 'write_file', 'read_file'].every(isToolAllowed)) return false;
+  return fs.readdirSync(assertWorkspaceAccess(root)).every(name => name === '.git');
+}
+
+const PAGE_PROMPT = '在空项目中创建独立的 index.html。直接返回完整的 HTML 文档，从 <!doctype html> 开始，到 </html> 结束。可使用一个 html 代码块。应用会自动保存并回读。无需命令、JSON、分析或说明。保证代码精简可用。';
+
+function readPage(text: string) {
+  const visible = text.replace(/^\s*<think>[\s\S]*?<\/think>/i, '').trim();
+  const fenced = /(?:^|\n)\u0060{3}html[ \t]*\r?\n([\s\S]*?)(?:\r?\n\u0060{3}(?=\s|$)|$)/i.exec(visible);
+  return (fenced?.[1] ?? visible).trim();
+}
+
 export async function chatWithProjectAgent(options: {
   history: ChatMessage[]; message: string; systemPrompt: string;
   provider: ModelProvider; model: string; settings: OnlineProviderSettings;
@@ -115,13 +131,15 @@ export async function chatWithProjectAgent(options: {
   const root = currentProjectRoot();
   if (!root) throw new Error('项目编程缺少当前项目目录。');
   const editing = isProjectEditRequest(options.message, options.history);
+  const page = editing && canCreateIndexPage(root, options.message);
+  let pagePrefix = '';
   const messages: CompatibleMessage[] = [
-    { role: 'system', content: `${options.systemPrompt}\n\n${COMMAND_PROMPT}\n终端：${process.platform === 'win32' ? 'Windows PowerShell' : 'POSIX sh'}\n当前项目：${root}\n${projectContext(root)}` },
+    { role: 'system', content: page ? `${options.systemPrompt}\n\n${PAGE_PROMPT}` : `${options.systemPrompt}\n\n${COMMAND_PROMPT}\n终端：${process.platform === 'win32' ? 'Windows PowerShell' : 'POSIX sh'}\n当前项目：${root}\n${projectContext(root)}` },
     ...options.history.slice(-8).map(item => ({ role: item.role, content: item.content })),
     { role: 'user', content: buildCompatibleUserContent(options.message, options.attachments) },
   ];
   const llm = options.provider === 'ollama' ? new ChatOllama({ model: options.model, baseUrl: 'http://localhost:11434' }) : null;
-  let corrections = 0, failures = 0, budget = 4096, reason = '', completedCommands = 0, completedTerminal = false;
+  let corrections = 0, failures = 0, budget = page ? 8192 : 4096, reason = '', completedCommands = 0, completedTerminal = false;
   let draft: ProjectDraft | undefined;
   let acceptedParts = 0;
   const nextPart = () => draft ? `继续为 ${draft.filePath} 生成第 ${draft.parts.length + 1} 段。` : '新建长文件请从 project-write-part 第 1 段开始。';
@@ -130,7 +148,7 @@ export async function chatWithProjectAgent(options: {
   for (let round = 0; round < 10 + acceptedParts; round++) {
     options.signal?.throwIfAborted();
     const startedAt = Date.now();
-    const phase = draft ? `生成文件第 ${draft.parts.length + 1} 段` : '等待模型首个响应';
+    const phase = page ? (pagePrefix ? '续写 index.html' : '生成 index.html') : draft ? `生成文件第 ${draft.parts.length + 1} 段` : '等待模型首个响应';
     options.onToolCall('project_model_round', { phase, startedAt });
     let lastUpdate = 0;
     const idle = new AbortController();
@@ -145,7 +163,7 @@ export async function chatWithProjectAgent(options: {
       const now = Date.now();
       if (now - lastUpdate < 500) return;
       lastUpdate = now;
-      const label = draft ? phase : '模型正在生成';
+      const label = draft || page ? phase : '模型正在生成';
       report(characters ? label + ' · 已收到 ' + characters + ' 个字符' : '模型正在处理请求');
     };
     resetIdle();
@@ -177,8 +195,29 @@ export async function chatWithProjectAgent(options: {
     options.onToolResult('project_model_round', JSON.stringify({ status: 'completed', output: '', durationMs: Date.now() - startedAt }));
     options.signal?.throwIfAborted();
     let action: ReturnType<typeof parseProjectCommand> = null;
-    try { action = parseProjectCommand(response.content); } catch (error) { reason = (error as Error).message; }
     const truncated = response.finishReason === 'length';
+    if (page) {
+      const fragment = readPage(response.content);
+      const startsPage = /^(?:<!doctype\s+html\s*>\s*)?<html\b/i.test(fragment);
+      const html = startsPage ? fragment : pagePrefix + fragment;
+      if (!truncated && /^(?:<!doctype\s+html\s*>\s*)?<html\b/i.test(html) && /<body\b[^>]*>[\s\S]*<\/body>\s*<\/html>$/i.test(html)) {
+        action = { kind: 'project-write', command: JSON.stringify({ filePath: 'index.html', content: html }), note: '保存并回读 index.html' };
+      } else {
+        reason = '未收到完整的 HTML 文档，已停止写入。';
+        if (++corrections > 3 || Buffer.byteLength(html) > MAX_WRITE_BYTES) break;
+        const end = html.lastIndexOf('\n');
+        if (truncated && (startsPage || pagePrefix) && end >= 0) pagePrefix = html.slice(0, end + 1);
+        if (pagePrefix) {
+          messages.push({ role: 'assistant', content: pagePrefix });
+          messages.push({ role: 'user', content: '上文已保留到最后一个完整行。只输出紧接着的剩余 HTML 源码，保留缩进，不重复前文，不加代码围栏，写到 </html>。' });
+        } else {
+          messages.push({ role: 'user', content: PAGE_PROMPT + '请缩短实现，确保本次输出完整。' });
+        }
+        continue;
+      }
+    } else {
+      try { action = parseProjectCommand(response.content); } catch (error) { reason = (error as Error).message; }
+    }
     if (truncated) {
       budget = 8192;
       if (!draft && editing && isToolAllowed('write_file')) {
@@ -239,7 +278,7 @@ export async function chatWithProjectAgent(options: {
     const fileTool = kind === 'project-edit' ? 'replace_in_file' : kind === 'project-write' ? 'write_file' : null;
     const key = createHash('sha256').update(`${kind}\n${command}`).digest('hex');
     if (failedCommands.has(key)) { reason = '模型重复生成相同的失败命令，已停止重复执行。'; break; }
-    options.onToolCall('run_project_command', { command: fileTool ? `${kind} ${command}` : command, note });
+    options.onToolCall('run_project_command', { command: page ? 'project-write index.html' : fileTool ? `${kind} ${command}` : command, note });
     let result: ProjectCommandResult;
     const started = Date.now();
     try {
@@ -271,6 +310,7 @@ export async function chatWithProjectAgent(options: {
     options.onToolResult('run_project_command', JSON.stringify(result));
     options.signal?.throwIfAborted();
     if (result.status === 'cancelled') return finish('命令执行已取消。');
+    if (page) return finish(result.status === 'completed' ? '已创建 index.html，并回读确认文件内容一致。' : result.error || result.output);
     const modelOutput = result.output.length > 12_000 ? `${result.output.slice(0, 8000)}\n…（中段省略，可缩小命令范围）…\n${result.output.slice(-4000)}` : result.output;
     messages.push({ role: 'user', content: `终端实际执行结果：\n状态：${result.status}\nstdout / stderr：\n${modelOutput || '（无输出）'}\n${result.error ? `错误：${result.error}\n` : ''}本条命令耗时：${result.durationMs} ms；当前实际改动文件数：${currentProjectChanges()?.size ?? 0}。继续处理尚未完成的步骤；已完成时用中文说明改动和真实验证结果。` });
     if (result.status === 'failed') {
