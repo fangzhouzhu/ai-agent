@@ -19,6 +19,9 @@
   background: var(--ui-bg-page);
 }
 
+aside + .main {
+  border-start-start-radius: var(--ui-radius-xl);
+}
 
 @keyframes agentMenuIn {
   from {

@@ -7,7 +7,6 @@
   overflow: hidden;
   color: var(--ui-color-body);
   background: var(--ui-shell);
-  border-inline-end: 1px solid var(--ui-border);
   transition: width .18s ease, min-width .18s ease;
 }
 .header { padding: 16px 16px 14px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
@@ -73,7 +72,6 @@
   z-index: 1;
   flex-shrink: 0;
   padding: 12px 14px;
-  border-top: 1px solid var(--ui-border);
   display: flex;
   align-items: center;
   justify-content: flex-end;
