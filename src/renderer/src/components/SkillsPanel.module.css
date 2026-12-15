@@ -241,9 +241,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1px dashed light-dark(rgba(194, 194, 194, 0.9), color-mix(in srgb, var(--dark-border-strong) 90%, transparent));
+  border: 1px dashed var(--ui-border-strong);
   border-radius: var(--ui-radius-xl);
-  background: light-dark(rgba(251, 251, 251, 0.62), color-mix(in srgb, var(--dark-surface) 62%, transparent));
+  background: var(--ui-surface-card-soft);
 }
 
 .emptyTitle {
@@ -253,8 +253,8 @@
 }
 
 .dialog::backdrop {
-  background: rgba(46, 46, 46, 0.24);
-  backdrop-filter: blur(10px);
+  background: rgba(34, 34, 34, 0.18);
+  backdrop-filter: blur(8px);
 }
 
 .dialog,
@@ -271,10 +271,10 @@
   overflow: hidden;
   padding: 0;
   color: var(--ui-color-body);
-  border: 1px solid light-dark(rgba(205, 205, 205, 0.86), color-mix(in srgb, var(--dark-border-strong) 86%, transparent));
-  border-radius: 20px;
-  background: light-dark(rgba(251, 251, 251, 0.98), color-mix(in srgb, var(--dark-surface) 98%, transparent));
-  box-shadow: 0 30px 90px rgba(75, 75, 75, 0.22);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-card);
+  box-shadow: var(--ui-shadow-lg);
 }
 
 .modal {
@@ -353,17 +353,17 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   margin-top: 5px;
-  color: var(--ui-color-body);
+  color: var(--ui-color-secondary);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 550;
 }
 
 .field small {
-  color: var(--ui-color-body);
+  color: var(--ui-color-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.45;
 }
 
@@ -554,9 +554,9 @@
   gap: 5px;
   max-width: 100%;
   padding: 4px 5px 4px 9px;
-  border: 1px solid light-dark(rgba(197, 197, 197, 0.72), color-mix(in srgb, var(--dark-border-strong) 72%, transparent));
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: light-dark(rgba(243, 243, 243, 0.96), color-mix(in srgb, var(--dark-surface-raised) 96%, transparent));
+  background: var(--ui-surface-card-soft);
 }
 
 .keywordTag > button:first-child {
@@ -589,16 +589,16 @@
   height: 18px;
   border: none;
   border-radius: 50%;
-  background: light-dark(rgba(255, 255, 255, 0.78), color-mix(in srgb, var(--dark-surface) 78%, transparent));
-  color: var(--ui-color-body);
+  background: var(--ui-surface-card);
+  color: var(--ui-color-muted);
   cursor: pointer;
   line-height: 1;
   padding: 0;
 }
 
 .keywordRemove:hover {
-  color: light-dark(#d33a48, var(--dark-text-danger));
-  background: light-dark(#f3f3f3, var(--dark-surface-hover));
+  color: var(--ui-color-danger);
+  background: var(--ui-surface-card-soft);
 }
 
 .keywordEmpty {
@@ -637,14 +637,22 @@
 
 .assetUploadBtn {
   flex-shrink: 0;
-  border: 1px solid light-dark(rgba(126, 126, 126, 0.46), color-mix(in srgb, var(--dark-border-strong) 46%, transparent));
-  border-radius: 10px;
-  background: light-dark(rgba(243, 243, 243, 0.96), color-mix(in srgb, var(--dark-surface-raised) 96%, transparent));
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-control-bg);
   color: var(--ui-color-body);
   cursor: pointer;
   font-size: 12px;
-  font-weight: 650;
-  padding: 8px 12px;
+  font-weight: 550;
+  padding: 0 12px;
+  height: 30px;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.assetUploadBtn:hover:not(:disabled) {
+  background: var(--ui-surface-card-soft);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-color-primary);
 }
 
 .assetList {
@@ -655,9 +663,9 @@
 
 .assetItem,
 .assetEmpty {
-  border: 1px solid var(--ui-border-strong);
-  border-radius: var(--ui-radius-md);
-  background: light-dark(#fafafa, var(--dark-surface));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-surface-card-soft);
 }
 
 .assetItem {
@@ -689,23 +697,27 @@
 }
 
 .assetEmpty {
-  color: var(--ui-color-body);
+  color: var(--ui-color-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   padding: 12px;
 }
 
 .assetRemoveBtn {
   flex-shrink: 0;
-  border: none;
-  border-radius: 10px;
-  background: light-dark(rgba(243, 243, 243, 0.92), color-mix(in srgb, var(--dark-surface-raised) 92%, transparent));
-  color: light-dark(#d33a48, var(--dark-text-danger));
+  border: 1px solid transparent;
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-surface-danger);
+  color: var(--ui-color-danger);
   cursor: pointer;
   font-size: 12px;
-  font-weight: 650;
-  padding: 8px 10px;
+  font-weight: 550;
+  padding: 4px 10px;
+  height: 28px;
+  transition: filter .15s ease;
 }
+
+.assetRemoveBtn:hover:not(:disabled) { filter: brightness(.96); }
 
 .field input:focus,
 .field textarea:focus {
