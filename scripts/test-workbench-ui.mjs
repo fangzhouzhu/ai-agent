@@ -68,6 +68,36 @@ async function check(url, output) {
   assert.ok(await js('window.saved.project.enabled'))
   await capture('memory')
   await click('插件')
+  const checkSkillDialog = async title => {
+    assert.equal(await js('document.querySelector("dialog:modal h3")?.textContent'), title)
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '技能名称')
+    const visible = () => js(`[...document.querySelectorAll('dialog h3, dialog button[aria-label="关闭技能弹框"], dialog form > div:last-child button')].every(el => {
+      const r = el.getBoundingClientRect()
+      return r.top >= 40 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })`)
+    assert.ok(await visible())
+    await js('document.querySelector("dialog textarea").scrollIntoView({block:"end"})')
+    await settle()
+    assert.ok(await visible())
+  }
+  win.setContentSize(1280, 800)
+  await settle()
+  await click('新增 Skill')
+  await capture('skill-create')
+  await checkSkillDialog('新增 Skill')
+  await input('技能名称', '代码审查')
+  await input('自定义提示词', '检查代码质量')
+  await click('保存')
+  assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
+  win.setContentSize(1000, 540)
+  await settle()
+  await click('更多操作')
+  await click('编辑')
+  await checkSkillDialog('编辑 Skill')
+  await capture('skill-edit')
+  await click('取消')
+  assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
+  win.setContentSize(1090, 780)
   await click('MCP 服务')
   assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
   await click('自动化')
@@ -111,7 +141,7 @@ try {
       projects: { directory:async()=>[{name:'index.html',path:'index.html'}],read:async()=>({content:'<h2>示例</h2><script>throw Error()</script>'}) },
       memory: { get:async()=>({ personal:empty, project:empty, kbIds:[] }), save:async(_,draft)=>window.saved=draft },
       kb: {list:async()=>[{id:'one',name:'项目文档'}]},
-      listSkills:async()=>[], extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
+      listSkills:async()=>[], saveSkills:async rows=>rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
       task:{list:async()=>[], onUpdate:()=>()=>{}},
       automation: {
         list:async()=>[],
