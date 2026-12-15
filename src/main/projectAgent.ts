@@ -187,30 +187,61 @@ export async function chatWithProjectAgent(options: {
   const failedCommands = new Set<string>();
   const callFingerprints = new Map<string, number>();
   const noProgressRuns: string[] = [];
+  // 跟踪每个文件被 read_file 的次数与已读到的行号区间，用于自动递进 offset 和拦截原地踏步。
+  const readProgress = new Map<string, { count: number; lastOffset: number; lastLimit: number }>();
   // 连续若干轮都是同一只读调用、且没有任何写入进展时，判定为自循环并提前收敛，
   // 避免模型因反复拿到相同读取结果而无限重读/重复搜索。
   // read_file 已支持 offset/limit 分段：模型一旦改变偏移量，指纹就不同，不会被命中；
   // 只有参数完全不变、确属原地踏步时才介入。
   const NO_PROGRESS_LIMIT = 4;
-  // 返回 { stop: 是否停止循环, nudge: 第2/3次重复时注入给模型的强提醒（帮它换方法） }
-  const trackNoProgress = (fingerprints: string[]): { stop: boolean; nudge: string | null } => {
-    if ((currentProjectChanges()?.size ?? 0) > 0) return { stop: false, nudge: null };
+  // 返回 { stop: 是否停止循环, nudge: 注入给模型的强提醒, cached: 命中读取缓存时，直接返回这段内容而非重新执行 }
+  const trackNoProgress = (fingerprints: string[], name: string, args: Record<string, unknown>): { stop: boolean; nudge: string | null; cached: string | null } => {
+    if ((currentProjectChanges()?.size ?? 0) > 0) return { stop: false, nudge: null, cached: null };
     for (const fingerprint of fingerprints) {
       const count = (callFingerprints.get(fingerprint) ?? 0) + 1;
       callFingerprints.set(fingerprint, count);
       noProgressRuns.push(fingerprint);
       if (noProgressRuns.length > NO_PROGRESS_LIMIT) noProgressRuns.shift();
     }
+    // 针对 read_file：同一文件被重复读取（offset 未递进）时，直接给出缓存式指引，
+    // 不再真正执行下一次读取——从源头切断小模型"重复 read_file"的空转。
+    if (name === 'read_file' && typeof args.filePath === 'string') {
+      const fileKey = args.filePath;
+      const prev = readProgress.get(fileKey);
+      const offset = typeof args.offset === 'number' ? args.offset : 1;
+      const limit = typeof args.limit === 'number' ? args.limit : 400;
+      // 同一文件、相同 offset：这是原地踏步的重读。
+      if (prev && prev.lastOffset === offset) {
+        prev.count++;
+        const nextOffset = prev.lastOffset + prev.lastLimit;
+        if (prev.count >= NO_PROGRESS_LIMIT) {
+          reason = `连续 ${NO_PROGRESS_LIMIT} 次以相同参数读取同一文件且未产生改动，已停止循环。`;
+          return { stop: true, nudge: null, cached: null };
+        }
+        // 第 2、3 次重读：返回一段"指引式缓存"，明确告诉模型下一步该怎么做，而不是再读一遍。
+        return {
+          stop: false,
+          nudge: null,
+          cached: `文件读取成功（已跳过重复读取）：
+你刚才已用相同参数读取过 ${fileKey}（offset=${prev.lastOffset}），结果没有变化。不要再用相同参数重复读取。
+请二选一继续：
+1) 若还没看完文件，立即用 read_file({ filePath: "${fileKey}", offset: ${nextOffset}, limit: ${prev.lastLimit} }) 读取下一段；
+2) 若已了解足够结构，立即用 replace_in_file 或 write_file 进行修改，不要继续只读。`,
+        };
+      }
+      readProgress.set(fileKey, { count: 1, lastOffset: offset, lastLimit: limit });
+      return { stop: false, nudge: null, cached: null };
+    }
     const repeated = noProgressRuns.length >= 2 && noProgressRuns.every(item => item === noProgressRuns[0]);
     if (noProgressRuns.length >= NO_PROGRESS_LIMIT && noProgressRuns.every(item => item === noProgressRuns[0])) {
       reason = `连续 ${NO_PROGRESS_LIMIT} 轮重复读取/搜索同一只读操作且未产生改动，已停止循环。`;
-      return { stop: true, nudge: null };
+      return { stop: true, nudge: null, cached: null };
     }
-    // 第 2、3 次重复：不立即停，而是明确告诉模型换方法，避免它原地空转。
+    // 第 2、3 次重复（非 read_file 的其他只读工具）：不立即停，明确告诉模型换方法。
     if (repeated) {
-      return { stop: false, nudge: '你刚才已用相同参数读取过同一文件，结果没有变化。不要再用相同参数重复读取。若文件较长，改用 read_file 的 offset 读取下一段；若已了解结构，请直接用 replace_in_file 或 write_file 进行修改。' };
+      return { stop: false, nudge: '你刚才已用相同参数执行过同一操作，结果没有变化。不要再用相同参数重复执行。若已了解足够信息，请直接进行修改。', cached: null };
     }
-    return { stop: false, nudge: null };
+    return { stop: false, nudge: null, cached: null };
   };
   const finish = async (text: string, verify = true) => {
     const changes = currentProjectChanges();
@@ -348,8 +379,17 @@ export async function chatWithProjectAgent(options: {
         const key = createHash('sha256').update(name + '\n' + raw).digest('hex');
         if (failedCommands.has(key)) return finish('重复调用了已失败的工具，已停止。请查看执行记录。');
         const note = index === 0 ? response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim().split('\n')[0].slice(0, 200) : '';
-        const progress = trackNoProgress([key]);
+        let args: Record<string, unknown> = {};
+        try { const parsed = JSON.parse(raw); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed; } catch { /* invalid args handled below */ }
+        const progress = trackNoProgress([key], name, args);
         if (progress.stop) break;
+        // 命中"重复读取缓存"：不再真正执行，直接把指引式结果塞回给模型，切断空转。
+        if (progress.cached) {
+          options.onToolCall('run_project_command', { operation: name, command: describeProjectCall(name, args), note } satisfies ProjectCommandInput);
+          options.onToolResult('run_project_command', JSON.stringify({ status: 'completed', output: progress.cached, durationMs: 0 }));
+          messages.push({ role: 'tool', tool_call_id: call.id, content: progress.cached });
+          continue;
+        }
         const result = await perform(name, raw, note);
         if (result.status === 'cancelled') return finish('命令执行已取消。', false);
         // 重复读取时把强提醒追加到工具结果里，直接引导模型换方法，而不是等它继续空转。
@@ -478,8 +518,16 @@ export async function chatWithProjectAgent(options: {
     const fileTool = kind === 'project-edit' ? 'replace_in_file' : kind === 'project-write' ? 'write_file' : null;
     const key = createHash('sha256').update(`${kind}\n${command}`).digest('hex');
     if (failedCommands.has(key)) { reason = '模型重复生成相同的失败命令，已停止重复执行。'; break; }
-    const progress = fileTool ? { stop: false, nudge: null } : trackNoProgress([key]);
+    const progress = fileTool
+      ? { stop: false, nudge: null as string | null, cached: null as string | null }
+      : trackNoProgress([key], 'run_project_command', { command });
     if (progress.stop) break;
+    if (progress.cached) {
+      options.onToolCall('run_project_command', { operation: 'run_project_command', command, note } satisfies ProjectCommandInput);
+      options.onToolResult('run_project_command', JSON.stringify({ status: 'completed', output: progress.cached, durationMs: 0 }));
+      messages.push({ role: 'user', content: progress.cached });
+      continue;
+    }
     const result = await perform(fileTool ?? 'run_project_command', fileTool ? command : JSON.stringify({ command }), note);
     if (!fileTool && result.status === 'completed') completedTerminal = true;
     if (result.status === 'cancelled') return finish('命令执行已取消。', false);
