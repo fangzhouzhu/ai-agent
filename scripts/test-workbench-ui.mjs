@@ -119,6 +119,13 @@ async function check(url, output) {
   await click('查看任务')
   assert.equal(await js('window.opened.taskId'), 'one')
   await capture('outputs')
+  for (const tab of ['已加载对话', '按需加载对话', '已加载对话']) {
+    await js('window.firstGap = null')
+    await click(tab)
+    assert.ok(await js('window.firstGap !== null && Math.abs(window.firstGap) < 1'), tab + ' must open at the bottom before paint')
+  }
+  await click('搜索定位')
+  assert.ok(await js('document.querySelector("[data-message-id=q0]").getBoundingClientRect().top >= 0'))
   assert.deepEqual(errors, [])
   console.log('Workbench integration checks passed', output)
   app.exit(0)
@@ -131,6 +138,7 @@ try {
     import React from 'react'
     import {createRoot} from 'react-dom/client'
     import Dialog from '../src/renderer/src/components/AppDialogProvider'
+    import ChatArea from '../src/renderer/src/components/ChatArea'
     import Workbench from '../src/renderer/src/components/Workbench'
     import ExtensionCenter from '../src/renderer/src/components/ExtensionCenter'
     import AutomationPanel from '../src/renderer/src/components/AutomationPanel'
@@ -154,10 +162,29 @@ try {
         outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()}]
       }
     }
+    const history = Array.from({length:20}, (_,i) => [
+      {id:'q'+i, role:'user', content:'问题 '+i},
+      {id:'a'+i, role:'assistant', content:'回答 '+i}
+    ]).flat()
+    function Conversation({tab}){
+      const [messages, setMessages] = React.useState(tab === '按需加载对话' ? [] : history)
+      React.useEffect(() => { if (!messages.length) setMessages(history) }, [messages])
+      React.useLayoutEffect(() => {
+        if (!messages.length) return
+        const scroll = document.querySelector('[data-message-id]').parentElement.parentElement
+        if (scroll.scrollHeight > scroll.clientHeight) {
+          window.firstGap = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
+        }
+      }, [messages])
+      return <ChatArea messages={messages} isLoading={!messages.length}
+        jumpTarget={tab === '搜索定位' ? {messageId:'q0',requestId:1} : null} />
+    }
+    const chatTabs = ['已加载对话','按需加载对话','搜索定位']
     function Demo(){
       const [tab,set]=React.useState('工作区')
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
-        <div>{['工作区','插件','自动化','成果'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        <div>{['工作区','插件','自动化','成果',...chatTabs].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
         {tab==='工作区' && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench project={{id:'one',name:'示例'}} messages={[]} busy={false} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='自动化' && <AutomationPanel/>}

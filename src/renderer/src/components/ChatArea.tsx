@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Message } from '../types/conversation'
 import type { ImageAttachment } from '../../../preload'
 import { prefersReducedMotion } from '../appearance'
@@ -68,15 +68,7 @@ const ChatArea: React.FC<Props> = ({
   const bottomRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
-  const previousSnapshotRef = useRef<{
-    length: number
-    lastMessageId: string | null
-    lastMessageRole: Message['role'] | null
-  }>({
-    length: 0,
-    lastMessageId: null,
-    lastMessageRole: null,
-  })
+  const previousLength = useRef(0)
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const messageNodes = useRef(new Map<string, HTMLDivElement>())
   const [highlighted, setHighlighted] = useState<string | null>(null)
@@ -98,17 +90,18 @@ const ChatArea: React.FC<Props> = ({
     bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'end' })
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (jumpTarget) return
-    const previousSnapshot = previousSnapshotRef.current
-    const lastMessage = messages[messages.length - 1]
-    const hasNewMessage = messages.length > previousSnapshot.length
-    const appendedMessages = hasNewMessage
-      ? messages.slice(previousSnapshot.length)
-      : []
-    const hasNewUserMessage = appendedMessages.some((message) => message.role === 'user')
+    const previous = previousLength.current
+    previousLength.current = messages.length
+    if (!messages.length) return
 
-    if (hasNewUserMessage) {
+    // ChatArea is keyed by conversation. Position the first non-empty render
+    // before paint, including when history arrives asynchronously.
+    if (previous === 0) {
+      const container = scrollRef.current
+      if (container) container.scrollTo({ top: container.scrollHeight, behavior: 'instant' })
+    } else if (messages.length > previous && messages.slice(previous).some(message => message.role === 'user')) {
       isNearBottomRef.current = true
       bottomRef.current?.scrollIntoView({
         behavior: prefersReducedMotion() ? 'instant' : 'smooth',
@@ -119,12 +112,6 @@ const ChatArea: React.FC<Props> = ({
         behavior: isLoading || prefersReducedMotion() ? 'instant' : 'smooth',
         block: 'end',
       })
-    }
-
-    previousSnapshotRef.current = {
-      length: messages.length,
-      lastMessageId: lastMessage?.id ?? null,
-      lastMessageRole: lastMessage?.role ?? null,
     }
 
     updateScrollState()
@@ -138,7 +125,7 @@ const ChatArea: React.FC<Props> = ({
     node.scrollIntoView({ behavior: 'auto', block: 'center' })
     setHighlighted(jumpTarget.messageId)
     updateScrollState()
-    previousSnapshotRef.current = { length: messages.length, lastMessageId: messages.at(-1)?.id ?? null, lastMessageRole: messages.at(-1)?.role ?? null }
+    previousLength.current = messages.length
     onJumpHandled?.()
   }, [jumpTarget, messages, onJumpHandled, updateScrollState])
 
