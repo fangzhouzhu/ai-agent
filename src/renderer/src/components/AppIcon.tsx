@@ -1,7 +1,7 @@
 import React from 'react'
 import brandLogo from '../assets/brand/centibot.svg'
 
-export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search'
+export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe'
 
 const paths: Record<IconName, React.ReactNode> = {
   check: <path d="m5 12 4.5 4.5L19 7" />,
@@ -37,6 +37,7 @@ const paths: Record<IconName, React.ReactNode> = {
   history: <><path d="M3 5v5h5" /><path d="M3.5 9A9 9 0 1 1 4 16M12 7v5l3 2" /></>,
   close: <path d="m6 6 12 12M6 18 18 6" />,
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>,
 }
 
 const AppIcon: React.FC<{ name: IconName; size?: number; className?: string }> = ({ name, size = 20, className }) => name === 'brand' ? (

@@ -178,6 +178,15 @@ function isSafeExternalUrl(rawUrl: string): boolean {
   }
 }
 
+function isSafePreviewUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return url.protocol === "https:" || url.protocol === "http:" || (url.protocol === "file:" && !url.host);
+  } catch {
+    return false;
+  }
+}
+
 const chatRequests = new Map<string, ChatRequestState>();
 
 type ChatModelDiagnostics = {
@@ -791,6 +800,7 @@ function createWindow(): void {
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
+      webviewTag: true,
     },
   });
 
@@ -803,6 +813,23 @@ function createWindow(): void {
 
   mainWindow.once("ready-to-show", showMainWindow);
   mainWindow.webContents.once("did-finish-load", showMainWindow);
+  mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    if (params.src && params.src !== "about:blank" && !isSafePreviewUrl(params.src)) event.preventDefault();
+    delete webPreferences.preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
+    webPreferences.webSecurity = true;
+  });
+  mainWindow.webContents.on("did-attach-webview", (_event, guest) => {
+    guest.setWindowOpenHandler(() => ({ action: "deny" }));
+    guest.on("will-navigate", (event, url) => {
+      if (!isSafePreviewUrl(url)) event.preventDefault();
+    });
+    guest.on("will-redirect", (event, url) => {
+      if (!isSafePreviewUrl(url)) event.preventDefault();
+    });
+  });
   mainWindow.on("close", (event) => {
     if (shutdown.canExit) return;
     event.preventDefault();

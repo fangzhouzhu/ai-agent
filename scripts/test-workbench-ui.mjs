@@ -9,6 +9,8 @@ import react from '@vitejs/plugin-react'
 const require = createRequire(import.meta.url)
 const root = process.cwd()
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-workbench-'))
+const previewFile = path.join(output, 'underwater.html')
+fs.writeFileSync(previewFile, '<!doctype html><html><head><title>Reef Drift</title></head><body><h1>Local page</h1><script>document.body.dataset.ready = "yes"</script></body></html>')
 const fixture = path.join(root, 'scripts', '.workbench-' + process.pid + '.tsx')
 const html = path.join(root, '.workbench-' + process.pid + '.html')
 const electronFile = path.join(output, 'check.cjs')
@@ -21,7 +23,7 @@ async function check(url, output) {
   app.disableHardwareAcceleration()
   app.setPath('userData', path.join(output, 'profile'))
   await app.whenReady()
-  const win = new BrowserWindow({ show: false, width: 1090, height: 780, webPreferences: { sandbox: true, backgroundThrottling: false } })
+  const win = new BrowserWindow({ show: false, width: 1090, height: 780, webPreferences: { sandbox: true, webviewTag: true, backgroundThrottling: false } })
   const errors = []
   win.webContents.on('console-message', (_, level, message) => { if (level >= 3) errors.push(message) })
   const js = async code => {
@@ -57,24 +59,26 @@ async function check(url, output) {
   await settle()
   await js('document.querySelector("[role=separator]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}))')
   await settle()
-  assert.equal(await js('document.querySelector("aside").offsetWidth'), 396)
-  await js('window.__previewScriptRan = false; window.addEventListener("message", event => { if (event.data === "preview-script-ran") window.__previewScriptRan = true })')
-  await click('index.html')
-  assert.ok(await js(`(() => {
-    const frame = document.querySelector("iframe")
-    return frame.sandbox.contains("allow-scripts") && frame.sandbox.contains("allow-forms")
-      && frame.srcdoc.includes("<script>") && frame.srcdoc.includes("<base href=\\"file:///C:/demo/index.html\\">")
-  })()`))
-  await wait(250)
-  assert.ok(await js('window.__previewScriptRan'))
+  assert.equal(await js('document.querySelector("[role=separator]").getAttribute("aria-valuenow")'), '736')
+  await click('underwater.html')
+  const localUrl = 'file:///' + output.replace(/\\/g, '/').replace(/^\/+/, '') + '/underwater.html'
+  const localPath = output.replace(/\\/g, '/') + '/underwater.html'
+  for (let i = 0; i < 80 && !await js(`document.querySelector("webview")?.getURL() === ${JSON.stringify(localUrl)} && !document.querySelector("webview").isLoading()`); i++) await wait(50)
+  assert.equal(await js('document.querySelector("[aria-label=\\"预览地址\\"]").value'), localPath)
+  assert.equal(await js('document.querySelector("webview").executeJavaScript("document.body.dataset.ready")'), 'yes')
+  assert.ok(await js('document.querySelector("webview").getBoundingClientRect().height > document.querySelector("aside").clientHeight * .55'),
+    await js('JSON.stringify({browser:document.querySelector("webview").getBoundingClientRect().toJSON(),surface:document.querySelector("[class*=browserSurface]").getBoundingClientRect().toJSON(),aside:document.querySelector("aside").getBoundingClientRect().toJSON()})'))
   await input('预览地址', 'javascript:alert(1)')
   await js('document.querySelector("[aria-label=\\"预览地址\\"]").form.requestSubmit()')
-  assert.ok(await js('document.body.innerText.includes("请输入有效的 HTTP 或 HTTPS 地址") && !document.querySelector("iframe").getAttribute("src")'))
-  await input('预览地址', 'http://127.0.0.1:1/demo')
+  assert.ok(await js('document.body.innerText.includes("请输入有效的 HTTP、HTTPS 地址或本地文件路径") && document.querySelector("webview").getURL().startsWith("file:///")'))
+  const httpUrl = new URL('/build/logo.svg', url).href
+  await input('预览地址', httpUrl)
   await js('document.querySelector("[aria-label=\\"预览地址\\"]").form.requestSubmit()')
-  assert.equal(await js('document.querySelector("iframe").src'), 'http://127.0.0.1:1/demo')
-  await click('返回文件预览')
-  assert.ok(await js('!document.querySelector("iframe").getAttribute("src")'))
+  for (let i = 0; i < 80 && !await js(`document.querySelector("webview")?.getURL() === ${JSON.stringify(httpUrl)} && !document.querySelector("webview").isLoading()`); i++) await wait(50)
+  assert.equal(await js('document.querySelector("webview").getURL()'), httpUrl)
+  await click('后退')
+  for (let i = 0; i < 80 && !await js(`document.querySelector("webview")?.getURL() === ${JSON.stringify(localUrl)} && !document.querySelector("webview").isLoading()`); i++) await wait(50)
+  assert.equal(await js('document.querySelector("webview").getURL()'), localUrl)
   await capture('files')
   await click('工作区内容')
   assert.deepEqual(await js(`Array.from(document.querySelectorAll('[role="option"]'), item => item.textContent.trim())`), ['项目文件', '文件变更'])
@@ -86,6 +90,12 @@ async function check(url, output) {
   })()`))
   await click('收起工作区')
   assert.ok(await js('!document.querySelector("aside")'))
+  await click('文件预览测试')
+  for (let i = 0; i < 80 && !await js(`document.querySelector("webview")?.getURL() === ${JSON.stringify(localUrl)} && !document.querySelector("webview").isLoading()`); i++) await wait(50)
+  assert.equal(await js('document.querySelector("[aria-label=\\"预览地址\\"]").value'), localPath)
+  assert.ok(await js('document.querySelector("webview").getBoundingClientRect().height > document.querySelector("aside").clientHeight * .55'))
+  await capture('file-preview')
+  await click('收起工作区')
   await click('无项目工作区')
   assert.ok(await js('document.querySelector("aside header strong")?.textContent === "文件变更"'))
   assert.ok(await js('!document.querySelector("aside [aria-label=工作区内容]")'))
@@ -273,7 +283,8 @@ try {
     import '../src/renderer/src/styles/global.css'
     const projectChange = {id:'change',filePath:'underwater.html',relativePath:'underwater.html',added:8,removed:2,reverted:false}
     window.electronAPI = {
-      projects: { directory:async()=>[{name:'index.html',path:'index.html'}],read:async()=>({content:'<h2>示例</h2><script>window.top.postMessage("preview-script-ran","*")</script><form action="https://example.com"><input name="query"></form>'}) },
+      projects: { directory:async()=>[{name:'underwater.html',path:'underwater.html'}],read:async()=>({content:'<h2>示例</h2>'}) },
+      files: { preview:async()=>({name:'underwater.html',kind:'html',content:'<h2>示例</h2>'}) },
       changes: {status:async()=>[projectChange]},
       importAgentSkill:async()=>({name:'ui-review',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
       listSkills:async()=>[], saveSkills:async rows=>rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
@@ -335,10 +346,10 @@ try {
       const [tab,set]=React.useState('工作区')
       const [view,setView]=React.useState('chat')
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
-        <div>{['工作区','无项目工作区','插件','成果','侧栏测试',...chatTabs,'项目执行测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        <div>{['工作区','无项目工作区','文件预览测试','插件','成果','侧栏测试',...chatTabs,'项目执行测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
         {tab==='项目执行测试' && <ProjectRun/>}
-        {(tab==='工作区' || tab==='无项目工作区') && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:'C:/demo',createdAt:0} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
+        {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
@@ -363,5 +374,5 @@ try {
   if (code !== 0) throw new Error('Workbench UI checks failed: ' + code)
 } finally {
   await server.close()
-  for (const file of [fixture, html]) if (fs.existsSync(file)) fs.unlinkSync(file)
+  for (const file of [fixture, html, previewFile]) if (fs.existsSync(file)) fs.unlinkSync(file)
 }
