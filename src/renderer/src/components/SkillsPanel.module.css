@@ -286,19 +286,19 @@
 .modalHeader,
 .modalActions {
   flex: none;
-  padding: 14px 18px;
+  padding: 16px 22px;
 }
 
 .modalBody {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px 18px 16px;
+  padding: 6px 22px 18px;
 }
 
 .modalHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 14px;
   border-bottom: 1px solid var(--ui-border);
@@ -308,46 +308,81 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .modalHeader h3 {
   margin: 0;
   color: var(--ui-color-body);
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.modalTitleBlock p {
+  margin: 0;
+  color: var(--ui-color-muted);
+  font-size: 12px;
+}
+
+.modalHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
 }
 
 .closeBtn {
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--ui-control-border);
+  width: 30px;
+  height: 30px;
+  border: 0;
   border-radius: var(--ui-radius-sm);
-  background: var(--ui-control-bg);
-  color: var(--ui-color-body);
+  background: transparent;
+  color: var(--ui-color-muted);
   cursor: pointer;
   font-size: 20px;
   line-height: 1;
-  transition: background-color .15s ease, border-color .15s ease;
+  transition: background-color .15s ease, color .15s ease;
 }
 
 .closeBtn:hover:not(:disabled) {
   background: var(--ui-surface-card-soft);
-  border-color: var(--ui-border-strong);
-  color: var(--ui-color-primary);
+  color: var(--ui-color-body);
+}
+
+.formSection {
+  padding: 14px 0;
+}
+
+.formSection + .formSection {
+  border-top: 1px solid var(--ui-border);
 }
 
 .formGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 160px);
+  gap: 14px;
 }
 
-.formStack {
+.sectionHeader {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.sectionTitle {
+  color: var(--ui-color-body);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sectionHint {
+  margin: -4px 0 10px;
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .field {
@@ -430,54 +465,35 @@
   min-height: 150px;
 }
 
-.keywordSection {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 5px;
-  color: var(--ui-color-body);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.keywordHeader {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.keywordTitleGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-}
-
 .keywordAddBtn {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid light-dark(rgba(126, 126, 126, 0.46), color-mix(in srgb, var(--dark-border-strong) 46%, transparent));
+  border: 0;
   border-radius: 50%;
   background: var(--ui-surface-accent);
-  color: var(--ui-color-body);
+  color: var(--ui-color-accent);
   cursor: pointer;
-  font-size: 19px;
-  font-weight: 650;
+  font-size: 18px;
+  font-weight: 500;
   line-height: 0;
   padding: 0 0 2px;
+  transition: filter .15s ease;
 }
+
+.keywordAddBtn:hover { filter: brightness(.96); }
 
 .keywordEditor {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  min-height: 48px;
+  min-height: 44px;
   padding: 10px;
-  border: 1px solid light-dark(rgba(199, 199, 199, 0.78), color-mix(in srgb, var(--dark-border-strong) 78%, transparent));
-  border-radius: 12px;
-  background: light-dark(#fafafa, var(--dark-surface));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-card-soft);
 }
 
 .keywordInputRow {
@@ -491,18 +507,20 @@
   min-width: 0;
 }
 
-.keywordInputRow button {
+.keywordConfirmBtn {
   flex-shrink: 0;
-  border: 1px solid var(--ui-control-border);
+  border: 1px solid transparent;
   border-radius: var(--ui-control-radius);
-  background: var(--ui-control-bg);
-  color: var(--ui-color-body);
+  background: var(--ui-color-accent);
+  color: var(--ui-accent-on);
   cursor: pointer;
   font-size: 12px;
   font-weight: 550;
-  padding: 0 12px;
+  padding: 0 14px;
   height: var(--ui-control-height);
 }
+
+.keywordConfirmBtn:hover { background: var(--ui-action-hover); }
 
 .keywordTags {
   display: flex;
