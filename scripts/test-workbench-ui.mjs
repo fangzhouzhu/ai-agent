@@ -102,10 +102,8 @@ async function check(url, output) {
   await click('取消')
   assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
   win.setContentSize(1090, 780)
-  await click('添加前端设计技能')
-  assert.equal(await js('document.querySelector("dialog input[aria-label=技能名称]").value'), 'frontend-design')
-  await click('保存')
   assert.ok(await js('document.body.innerText.includes("frontend-design")'))
+  assert.ok(await js('!document.body.innerText.includes("添加前端设计技能")'))
   await click('导入 SKILL.md')
   assert.equal(await js('document.querySelector("dialog input[aria-label=技能名称]").value'), 'ui-review')
   await click('取消')
@@ -210,8 +208,8 @@ try {
     import '../src/renderer/src/styles/global.css'
     window.electronAPI = {
       projects: { directory:async()=>[{name:'index.html',path:'index.html'}],read:async()=>({content:'<h2>示例</h2><script>throw Error()</script>'}) },
-      importAgentSkill:async source=>({name:source==='file'?'ui-review':'frontend-design',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
-      listSkills:async()=>[], saveSkills:async rows=>rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
+      importAgentSkill:async()=>({name:'ui-review',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
+      listSkills:async()=>[{id:'builtin:frontend-design',name:'frontend-design',description:'测试默认技能',systemPrompt:'界面设计',keywords:['界面设计'],enabled:true,priority:50,createdAt:0,updatedAt:0}], saveSkills:async rows=>rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
       task:{list:async()=>[], onUpdate:()=>()=>{}},
       automation: {
         list:async()=>[],

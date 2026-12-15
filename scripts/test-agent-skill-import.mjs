@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
@@ -32,4 +34,23 @@ test('rejects unnamed skills, invalid YAML and files without instructions', () =
     '---\nname: ../escape\ndescription: example\n---\nbody',
     '---\nname: valid\ndescription: example\n---',
   ]) assert.throws(() => parseAgentSkill(source))
+})
+
+test('frontend design is enabled by default and preserves saved skills and the off switch', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-default-skills-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  const mocks = { electron: { app: { getPath: () => folder, getAppPath: () => process.cwd() } } }
+  const store = createTsLoader(mocks)('src/main/storage.ts')
+  const [builtin] = store.getSkills()
+  assert.equal(builtin.name, 'frontend-design')
+  assert.equal(builtin.enabled, true)
+  assert.equal(matchSkillForInput('帮我调整界面设计', [builtin])?.skill.id, builtin.id)
+  assert.equal(matchSkillForInput('今天怎么样', [builtin]), null)
+  await store.saveSkills([{ ...builtin, enabled: false }])
+  const reloaded = createTsLoader(mocks)('src/main/storage.ts').getSkills()
+  assert.equal(reloaded.length, 1)
+  assert.equal(reloaded[0].enabled, false)
+  await store.saveSkills([{ ...builtin, id: 'earlier-import', enabled: false }])
+  assert.equal(store.getSkills().length, 1)
+  assert.equal(store.getSkills()[0].id, 'earlier-import')
 })

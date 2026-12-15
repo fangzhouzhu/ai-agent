@@ -1,3 +1,4 @@
+import { FRONTEND_DESIGN_SKILL_ID } from '../../shared/builtinSkills'
 import { createModelSettingsAutoSave, type ModelSaveState } from './modelSettingsAutoSave'
 import ApprovalSettings from './components/ApprovalSettings'
 import AppearanceSettings from './components/AppearanceSettings'
@@ -2453,17 +2454,19 @@ const App: React.FC = () => {
                           >
                             {activeSkillDraft.enabled ? '停用' : '启用'}
                           </button>
-                          <button
-                            type="button"
-                            className={`${styles.miniBtn} ${styles.dangerBtn}`}
-                              onClick={async () => {
-                                if (await confirm({ message: `确定删除技能“${activeSkillDraft.name || '未命名技能'}”吗？`, tone: 'danger' })) {
-                                  void handleDeleteSkill(activeSkillDraft.id)
-                                }
-                              }}
-                          >
-                            删除
-                          </button>
+                          {activeSkillDraft.id !== FRONTEND_DESIGN_SKILL_ID && (
+                            <button
+                              type="button"
+                              className={`${styles.miniBtn} ${styles.dangerBtn}`}
+                                onClick={async () => {
+                                  if (await confirm({ message: `确定删除技能“${activeSkillDraft.name || '未命名技能'}”吗？`, tone: 'danger' })) {
+                                    void handleDeleteSkill(activeSkillDraft.id)
+                                  }
+                                }}
+                            >
+                              删除
+                            </button>
+                          )}
                         </div>
                       </div>
 

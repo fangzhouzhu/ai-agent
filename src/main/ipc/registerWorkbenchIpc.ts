@@ -86,24 +86,16 @@ export function registerWorkbenchIpcHandlers(
     return dependencies.wechatBotMessages;
   });
 
-  ipcMain.handle("skills:import-agent-skill", async (event, source: "file" | "frontend-design") => {
+  ipcMain.handle("skills:import-agent-skill", async event => {
     assertMainFrame(event);
-    let file: string;
-    if (source === "frontend-design") {
-      const skillRoot = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "build");
-      file = join(skillRoot, "skills", "frontend-design", "SKILL.md");
-    } else if (source === "file") {
-      const selection = await dialog.showOpenDialog({
-        title: "导入 SKILL.md",
-        properties: ["openFile"],
-        filters: [{ name: "Agent Skills", extensions: ["md"] }],
-      });
-      if (selection.canceled || !selection.filePaths[0]) return null;
-      file = selection.filePaths[0];
-      if (basename(file).toLowerCase() !== "skill.md") throw new Error("请选择技能目录中的 SKILL.md。");
-    } else {
-      throw new Error("未知技能来源。");
-    }
+    const selection = await dialog.showOpenDialog({
+      title: "导入 SKILL.md",
+      properties: ["openFile"],
+      filters: [{ name: "Agent Skills", extensions: ["md"] }],
+    });
+    if (selection.canceled || !selection.filePaths[0]) return null;
+    const file = selection.filePaths[0];
+    if (basename(file).toLowerCase() !== "skill.md") throw new Error("请选择技能目录中的 SKILL.md。");
 
     const handle = await open(file, "r");
     try {

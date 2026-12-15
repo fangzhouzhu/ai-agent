@@ -677,8 +677,8 @@ const api = {
     };
   },
 
-  importAgentSkill: (source: "file" | "frontend-design"): Promise<Pick<SkillConfig, "name" | "description" | "systemPrompt"> | null> =>
-    ipcRenderer.invoke("skills:import-agent-skill", source),
+  importAgentSkill: (): Promise<Pick<SkillConfig, "name" | "description" | "systemPrompt"> | null> =>
+    ipcRenderer.invoke("skills:import-agent-skill"),
   listSkills: (): Promise<SkillConfig[]> => ipcRenderer.invoke("skills:list"),
   saveSkills: (skills: SkillConfig[]): Promise<SkillConfig[]> =>
     ipcRenderer.invoke("skills:save", skills),

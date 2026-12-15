@@ -1,5 +1,7 @@
 import type { CodeChange } from '../shared/codeChanges';
 import type { EvidenceSnapshot } from '../shared/evidence';
+import { FRONTEND_DESIGN_SKILL_ID } from '../shared/builtinSkills';
+import { parseAgentSkill } from './agentSkillImport';
 import { app } from "electron";
 import { dirname, join, resolve, relative, isAbsolute } from "path";
 import { randomUUID } from "node:crypto";
@@ -685,9 +687,31 @@ export function saveModelSettings(settings: ModelSettings): Promise<void> {
   return operation;
 }
 
+let bundledFrontendDesign: SkillConfig | undefined;
+
 export function getSkills(): SkillConfig[] {
   const settings = getModelSettings();
-  return Array.isArray(settings.skills) ? settings.skills : [];
+  const skills = Array.isArray(settings.skills) ? settings.skills : [];
+  // Keep the user's existing import or their saved settings for the built-in.
+  if (skills.some(skill => skill.id === FRONTEND_DESIGN_SKILL_ID || skill.name.trim().toLowerCase() === "frontend-design")) {
+    return skills;
+  }
+
+  if (!bundledFrontendDesign) {
+    const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "build");
+    const source = fs.readFileSync(join(root, "skills", "frontend-design", "SKILL.md"), "utf8");
+    bundledFrontendDesign = {
+      ...parseAgentSkill(source),
+      id: FRONTEND_DESIGN_SKILL_ID,
+      enabled: true,
+      keywords: ["前端设计", "界面设计", "UI 设计", "页面布局"],
+      preferredScene: "auto",
+      priority: 50,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+  }
+  return [...skills, bundledFrontendDesign];
 }
 
 export function saveSkills(skills: SkillConfig[]): Promise<void> {

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { FRONTEND_DESIGN_SKILL_ID } from '../../../shared/builtinSkills'
 import styles from './SkillsPanel.module.css'
 import type { SkillAttachment, SkillConfig } from '../../../preload/index'
 import { useAppDialog } from './AppDialogProvider'
@@ -84,11 +85,11 @@ const SkillsPanel: React.FC = () => {
     setEditingKeywordValue('')
   }
 
-  const importSkill = async (source: 'file' | 'frontend-design') => {
+  const importSkill = async () => {
     setImporting(true)
     setImportError('')
     try {
-      const imported = await window.electronAPI.importAgentSkill(source)
+      const imported = await window.electronAPI.importAgentSkill()
       if (imported) openDraft({ ...createDraft(), ...imported })
     } catch (error) {
       setImportError(error instanceof Error ? error.message : String(error))
@@ -249,10 +250,7 @@ const SkillsPanel: React.FC = () => {
           <p>创建可复用的本地提示词技能，支持关键词或 #技能名 触发。</p>
         </div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill('frontend-design')}>
-            添加前端设计技能
-          </button>
-          <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill('file')}>
+          <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill()}>
             导入 SKILL.md
           </button>
           <button type="button" className={styles.primaryBtn} disabled={importing} onClick={() => openDraft(createDraft())}>
@@ -304,9 +302,11 @@ const SkillsPanel: React.FC = () => {
                         >
                           编辑
                         </button>
-                        <button className={styles.menuDanger} onClick={() => void handleDelete(skill.id)}>
-                          删除
-                        </button>
+                        {skill.id !== FRONTEND_DESIGN_SKILL_ID && (
+                          <button className={styles.menuDanger} onClick={() => void handleDelete(skill.id)}>
+                            删除
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
