@@ -13,15 +13,86 @@ export function Action({ icon, label, children, className = '', ...props }: Reac
   </button>
 }
 
-function staticPage(content: string) {
+function pageWithBase(content: string, baseUrl: string) {
   const template = document.createElement('template')
   template.innerHTML = content
-  template.content.querySelectorAll('script,meta,link,base,iframe,object,embed,form,svg animate,svg set').forEach(node => node.remove())
-  template.content.querySelectorAll('a,area').forEach(node => {
-    node.removeAttribute('href')
-    node.removeAttribute('xlink:href')
-  })
-  return `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">${template.innerHTML}`
+  const base = template.content.querySelector('base')
+  if (base) {
+    if (!base.hasAttribute('href')) base.setAttribute('href', baseUrl)
+  } else {
+    const element = document.createElement('base')
+    element.href = baseUrl
+    template.content.prepend(element)
+  }
+  return template.innerHTML
+}
+
+function fileUrl(filePath: string) {
+  const normalized = filePath.replace(/\\/g, '/')
+  if (/^[A-Za-z]:\//.test(normalized)) {
+    return `file:///${normalized.split('/').map((part, index) => index === 0 ? part : encodeURIComponent(part)).join('/')}`
+  }
+  if (normalized.startsWith('//')) {
+    return `file:${normalized.split('/').map(part => encodeURIComponent(part)).join('/')}`
+  }
+  return `file://${normalized.startsWith('/') ? '' : '/'}${normalized.split('/').map(part => encodeURIComponent(part)).join('/')}`
+}
+
+function PreviewBrowser({ content, baseUrl, name }: { content: string; baseUrl: string; name: string }) {
+  const [address, setAddress] = useState('')
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+  const [revision, refresh] = useState(0)
+  const page = useMemo(() => pageWithBase(content, baseUrl), [content, baseUrl])
+
+  const handleNavigate = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const value = address.trim()
+    if (!value) {
+      setUrl('')
+      setError('')
+      return
+    }
+    try {
+      const target = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`)
+      if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new Error()
+      setUrl(target.href)
+      setAddress(target.href)
+      setError('')
+    } catch {
+      setError('请输入有效的 HTTP 或 HTTPS 地址。')
+    }
+  }
+
+  return <>
+    <div className={styles.row}>
+      {url && <Action icon="arrowLeft" label="返回文件预览" onClick={() => { setUrl(''); setAddress(''); setError('') }} />}
+      <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
+      <form className={styles.addressForm} onSubmit={handleNavigate}>
+        <input
+          aria-label="预览地址"
+          className={styles.addressInput}
+          type="text"
+          inputMode="url"
+          autoComplete="url"
+          spellCheck={false}
+          placeholder={name}
+          value={address}
+          onChange={event => setAddress(event.target.value)}
+        />
+      </form>
+    </div>
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    <iframe
+      key={`${url || 'local'}:${revision}`}
+      title="网页预览"
+      className={styles.frame}
+      sandbox="allow-scripts allow-forms"
+      referrerPolicy="no-referrer"
+      src={url || undefined}
+      srcDoc={url ? undefined : page}
+    />
+  </>
 }
 
 function ProjectFiles({ project, initial }: { project: Project; initial: string }) {
@@ -42,7 +113,6 @@ function ProjectFiles({ project, initial }: { project: Project; initial: string 
     return () => { live = false }
   }, [project.id, folder, path, revision])
   const html = /\.html?$/i.test(path)
-  const page = useMemo(() => html && content && preview ? staticPage(content) : '', [html, content, preview])
   return <>
     <div className={styles.row}>
       <Action icon="arrowLeft" label="返回上级" disabled={!path && !folder} onClick={() => path ? setPath('') : setFolder(folder.split('/').slice(0,-1).join('/'))} />
@@ -54,11 +124,11 @@ function ProjectFiles({ project, initial }: { project: Project; initial: string 
     {!path && <div>{entries.map(item => <button key={item.path} className={styles.file} onClick={() => item.directory ? setFolder(item.path) : setPath(item.path)}>
       <AppIcon name={item.directory ? 'folder' : 'document'} size={16} />{item.name}
     </button>)}</div>}
-    {content !== undefined && (html && preview ? <>
-      <p className={styles.muted}>静态预览 · 已隔离脚本、外部资源和表单</p>
-      <iframe title="项目网页预览" className={styles.frame} sandbox="" referrerPolicy="no-referrer"
-        srcDoc={page} />
-    </> : <pre className={styles.code}>{content}</pre>)}
+    {content !== undefined && (html && preview ? <PreviewBrowser
+      content={content}
+      baseUrl={fileUrl(`${project.root}/${path}`)}
+      name={path}
+    /> : <pre className={styles.code}>{content}</pre>)}
   </>
 }
 
@@ -72,7 +142,6 @@ function FilePreview({ path }: { path: string }) {
     window.electronAPI.files.preview(path).then(value => { if (live) setData(value) }).catch(e => { if (live) setError(e.message) })
     return () => { live = false }
   }, [path, revision])
-  const page = useMemo(() => data?.kind === 'html' && data.content !== undefined ? staticPage(data.content) : '', [data])
   return <>
     <div className={styles.row}>
       <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
@@ -81,10 +150,11 @@ function FilePreview({ path }: { path: string }) {
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {!error && !data && <p className={styles.muted} role="status">正在加载预览…</p>}
-    {data?.kind === 'html' && <>
-      <p className={styles.muted}>静态预览 · 已隔离脚本、外部资源和表单</p>
-      <iframe title="文件网页预览" className={styles.frame} sandbox="" referrerPolicy="no-referrer" srcDoc={page} />
-    </>}
+    {data?.kind === 'html' && data.content !== undefined && <PreviewBrowser
+      content={data.content}
+      baseUrl={fileUrl(path)}
+      name={data.name}
+    />}
     {data?.kind === 'image' && <img className={styles.image} src={data.dataUrl} alt={data.name} />}
     {data?.kind === 'text' && <pre className={styles.code}>{data.content}</pre>}
   </>

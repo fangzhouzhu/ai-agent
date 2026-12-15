@@ -22,6 +22,10 @@
 .action, .primary, .file { display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; padding:6px 10px; background:transparent; border:0; border-radius:8px; color:var(--ui-color-body); font:inherit; font-size:13px; }
 .action:hover,.action[aria-pressed=true],.file:hover { color:var(--ui-color-primary); background:var(--ui-surface-card-soft); }
 .action:disabled,.primary:disabled { opacity:.45; cursor:default; }
+.addressForm { flex:1; min-width:120px; }
+.addressInput { width:100%; min-width:0; padding:7px 10px; border:1px solid var(--ui-border); border-radius:8px; color:var(--ui-color-body); background:var(--ui-surface-card-soft); font:inherit; font-size:12px; }
+.addressInput:focus { border-color:var(--ui-color-accent); outline:none; }
+.addressInput::placeholder { color:var(--ui-color-muted); opacity:1; }
 .primary { background:var(--ui-color-accent); color:white; }
 .primary:hover { filter:brightness(.94); }
 .action.workspaceToggle { margin-inline-start:auto; flex:none; width:32px; height:32px; padding:0; }
