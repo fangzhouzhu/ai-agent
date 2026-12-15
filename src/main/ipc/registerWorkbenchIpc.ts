@@ -1,5 +1,7 @@
 import { app, dialog, ipcMain, shell } from "electron";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { open } from "node:fs/promises";
+import { MAX_SKILL_FILE_BYTES, parseAgentSkill } from "../agentSkillImport";
 import {
   getCurrentLogFilePath,
   getLogDirectory,
@@ -20,7 +22,7 @@ import {
 } from "../storage";
 import { getOpenClawGatewayState, restartOpenClawGateway } from "../openclawRuntime";
 import { flushTaskWrites, hasActiveTasks } from '../taskRunner';
-import { registerWorkspaceIpcHandlers } from './registerWorkspaceIpc';
+import { assertMainFrame, registerWorkspaceIpcHandlers } from './registerWorkspaceIpc';
 
 type WorkbenchIpcDependencies = {
   restartApp: () => Promise<void>;
@@ -82,6 +84,35 @@ export function registerWorkbenchIpcHandlers(
 
   ipcMain.handle("wechat-bot:list-messages", async () => {
     return dependencies.wechatBotMessages;
+  });
+
+  ipcMain.handle("skills:import-agent-skill", async (event, source: "file" | "frontend-design") => {
+    assertMainFrame(event);
+    let file: string;
+    if (source === "frontend-design") {
+      const skillRoot = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "build");
+      file = join(skillRoot, "skills", "frontend-design", "SKILL.md");
+    } else if (source === "file") {
+      const selection = await dialog.showOpenDialog({
+        title: "导入 SKILL.md",
+        properties: ["openFile"],
+        filters: [{ name: "Agent Skills", extensions: ["md"] }],
+      });
+      if (selection.canceled || !selection.filePaths[0]) return null;
+      file = selection.filePaths[0];
+      if (basename(file).toLowerCase() !== "skill.md") throw new Error("请选择技能目录中的 SKILL.md。");
+    } else {
+      throw new Error("未知技能来源。");
+    }
+
+    const handle = await open(file, "r");
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > MAX_SKILL_FILE_BYTES) throw new Error("SKILL.md 必须是 64 KiB 以内的文件。");
+      return parseAgentSkill(await handle.readFile("utf8"));
+    } finally {
+      await handle.close();
+    }
   });
 
   ipcMain.handle("skills:list", async () => {

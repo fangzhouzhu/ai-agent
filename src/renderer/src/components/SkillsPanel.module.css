@@ -1,3 +1,15 @@
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.importError {
+  color: var(--ui-color-danger);
+  margin-bottom: 12px;
+}
+
 .container {
   position: relative;
   z-index: 1;

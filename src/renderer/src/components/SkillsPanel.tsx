@@ -60,6 +60,8 @@ const SkillsPanel: React.FC = () => {
   const [showKeywordInput, setShowKeywordInput] = useState(false)
   const [editingKeywordIndex, setEditingKeywordIndex] = useState<number | null>(null)
   const [editingKeywordValue, setEditingKeywordValue] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState('')
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
 
   const dialog = useRef<HTMLDialogElement>(null)
@@ -73,6 +75,27 @@ const SkillsPanel: React.FC = () => {
     nameInput.current?.focus({ preventScroll: true })
     return () => element.close()
   }, [editing])
+
+  const openDraft = (next: SkillDraft) => {
+    setDraft(next)
+    setKeywordInput('')
+    setShowKeywordInput(false)
+    setEditingKeywordIndex(null)
+    setEditingKeywordValue('')
+  }
+
+  const importSkill = async (source: 'file' | 'frontend-design') => {
+    setImporting(true)
+    setImportError('')
+    try {
+      const imported = await window.electronAPI.importAgentSkill(source)
+      if (imported) openDraft({ ...createDraft(), ...imported })
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setImporting(false)
+    }
+  }
 
   const sortedSkills = useMemo(
     () => [...skills].sort((a, b) => b.priority - a.priority || b.updatedAt - a.updatedAt),
@@ -225,19 +248,19 @@ const SkillsPanel: React.FC = () => {
           <h2>Skills</h2>
           <p>创建可复用的本地提示词技能，支持关键词或 #技能名 触发。</p>
         </div>
-        <button
-          className={styles.primaryBtn}
-          onClick={() => {
-            setDraft(createDraft())
-            setKeywordInput('')
-            setShowKeywordInput(false)
-            setEditingKeywordIndex(null)
-            setEditingKeywordValue('')
-          }}
-        >
-          新增 Skill
-        </button>
+        <div className={styles.headerActions}>
+          <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill('frontend-design')}>
+            添加前端设计技能
+          </button>
+          <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill('file')}>
+            导入 SKILL.md
+          </button>
+          <button type="button" className={styles.primaryBtn} disabled={importing} onClick={() => openDraft(createDraft())}>
+            新增 Skill
+          </button>
+        </div>
       </div>
+      {importError && <p role="alert" className={styles.importError}>{importError}</p>}
 
       {sortedSkills.length === 0 ? (
         <div className={styles.emptyState}>
@@ -275,11 +298,7 @@ const SkillsPanel: React.FC = () => {
                       <div className={styles.menu}>
                         <button
                           onClick={() => {
-                            setDraft(createDraft(skill))
-                            setKeywordInput('')
-                            setShowKeywordInput(false)
-                            setEditingKeywordIndex(null)
-                            setEditingKeywordValue('')
+                            openDraft(createDraft(skill))
                             setMenuOpenId(null)
                           }}
                         >
