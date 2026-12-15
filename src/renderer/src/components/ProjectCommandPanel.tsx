@@ -1,80 +1,141 @@
 import React, { useEffect, useState } from 'react'
 import type { Message } from '../types/conversation'
-import type { ProjectCommandResult } from '../../../shared/projectCommands'
+import type { ProjectCommandInput, ProjectCommandResult } from '../../../shared/projectCommands'
 import { pairToolRuns } from '../messagePresentation'
 import AppIcon from './AppIcon'
 import styles from './ProjectCommandPanel.module.css'
 
-const statusLabels = {
-  completed: '执行完成',
-  failed: '执行失败',
-  cancelled: '已取消',
-}
+const statusLabels = { completed: '已完成', failed: '失败', cancelled: '已取消' }
+
+const operations = {
+  read_file: { phase: 'inspect', title: '读取', icon: 'document' },
+  list_directory: { phase: 'inspect', title: '查看目录', icon: 'folder' },
+  search_files: { phase: 'inspect', title: '查找文件', icon: 'search' },
+  search_file_content: { phase: 'inspect', title: '搜索内容', icon: 'search' },
+  write_file: { phase: 'edit', title: '写入', icon: 'compose' },
+  replace_in_file: { phase: 'edit', title: '修改', icon: 'compose' },
+  rewrite_file: { phase: 'edit', title: '重写', icon: 'compose' },
+  create_directory: { phase: 'edit', title: '创建目录', icon: 'folder' },
+  run_project_command: { phase: 'terminal', title: '运行', icon: 'code' },
+  run_project_script: { phase: 'terminal', title: '运行脚本', icon: 'code' },
+  verify_command: { phase: 'verify', title: '验证', icon: 'code' },
+  verify_changes: { phase: 'verify', title: '回读变更文件', icon: 'check' },
+} as const
+
+const phases = {
+  inspect: { active: '查看项目', past: '已查看项目', icon: 'search' },
+  edit: { active: '编辑文件', past: '文件编辑', icon: 'compose' },
+  terminal: { active: '运行命令', past: '终端命令', icon: 'code' },
+  verify: { active: '检查变更', past: '变更检查', icon: 'check' },
+} as const
 
 function readCommandResult(raw: string): ProjectCommandResult {
   try {
     const result = JSON.parse(raw)
     if (result && Object.hasOwn(statusLabels, result.status)) return result
   } catch {
-    // Earlier records can store an unstructured error from the executor.
+    // Older records can contain a plain executor error.
   }
   return { status: 'failed', error: raw, output: '', durationMs: 0 }
 }
 
-const elapsedLabel = (ms: number) => ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
+const elapsedLabel = (ms: number) => ms >= 60_000
+  ? `${Math.floor(ms / 60_000)} 分 ${Math.floor(ms / 1000) % 60} 秒`
+  : ms < 1000 ? `${ms} 毫秒` : `${(ms / 1000).toFixed(1)} 秒`
 
 function ModelWait({ phase, startedAt }: { phase: string; startedAt: number }) {
-  const [now, setNow] = useState(Date.now)
+  const age = () => Math.floor(Math.max(0, Date.now() - startedAt) / 1000)
+  const [seconds, setSeconds] = useState(age)
   useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 1000)
+    const interval = setInterval(() => setSeconds(age()), 1000)
     return () => clearInterval(interval)
-  }, [])
-  return <p className={styles.note} role="status">{phase} <span className={styles.meta} aria-hidden="true">· {Math.floor(Math.max(0, now - startedAt) / 1000)} 秒</span></p>
+  }, [startedAt])
+  return <p className={styles.wait} role="status">{phase} <span className={styles.meta} aria-hidden="true">{seconds} 秒</span></p>
 }
 
-const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
-  const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-  const runs = activity.filter(run => run.toolName === 'run_project_command' || run.toolName === 'run_project_script')
-  const modelRounds = activity.filter(run => run.toolName === 'project_model_round')
-  const active = modelRounds.find(run => run.result === undefined)?.input as { phase: string; startedAt: number } | undefined
-  const modelDuration = modelRounds.reduce((total, run) => total + (run.result ? readCommandResult(run.result).durationMs : 0), 0)
-  if (!runs.length && !modelRounds.length) return null
+export const hasProjectActivity = (message: Message) => message.toolCalls?.some(({ toolName }) =>
+  toolName === 'project_model_round' || toolName === 'run_project_command' || toolName === 'run_project_script')
 
+const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
+  const streaming = Boolean(message.isStreaming)
+  const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
+  const model = activity.filter(run => run.toolName === 'project_model_round' && run.result === undefined).at(-1)
+    ?.input as { phase: string; startedAt: number } | undefined
+  const runs = activity.flatMap((run, index) => {
+    if (run.toolName !== 'run_project_command' && run.toolName !== 'run_project_script') return []
+    const input = run.input as ProjectCommandInput | undefined
+    const command = input?.command ?? input?.script
+    const legacyOperation = command?.match(/^(read_file|list_directory|search_files|search_file_content|write_file|replace_in_file|create_directory)\s/)?.[1]
+    const name = input?.operation ?? legacyOperation ?? run.toolName
+    const operation = Object.hasOwn(operations, name) ? operations[name as keyof typeof operations] : operations.run_project_command
+    const target = input?.target ?? (legacyOperation ? command?.slice(legacyOperation.length + 1) : undefined)
+    const label = target?.split(/[\\/]/).filter(Boolean).at(-1) ?? command
+    const result = run.result === undefined ? undefined : readCommandResult(run.result)
+    return [{ index, input, command, operation, label, result }]
+  })
+  const groups: { phase: keyof typeof phases; runs: typeof runs }[] = []
+  for (const run of runs) {
+    const last = groups.at(-1)
+    if (last?.phase === run.operation.phase) last.runs.push(run)
+    else groups.push({ phase: run.operation.phase, runs: [run] })
+  }
+  if (!runs.length && (!streaming || !model)) return null
+
+  const failed = runs.filter(run => run.result?.status === 'failed').length
   return (
-    <details className={styles.panel} open>
+    <details className={styles.panel} open={streaming} aria-label="项目执行过程">
       <summary className={styles.summary}>
-        <AppIcon name="code" size={16} />
-        <span>执行记录</span>
-        <span className={styles.meta}>{runs.length} 条命令{message.isStreaming ? active ? ' · 模型响应中' : ' · 处理中' : [message.durationMs === undefined ? '' : ` · 总耗时 ${elapsedLabel(message.durationMs)}`, modelRounds.length ? ` · 模型响应 ${elapsedLabel(modelDuration)}` : ''].join('')}</span>
-        <span className={styles.arrow} aria-hidden="true">›</span>
+        <AppIcon name="activity" size={16} />
+        <span>{streaming ? '正在处理项目' : message.isStopped ? '项目执行已停止' : '项目执行过程'}</span>
+        {!streaming && message.durationMs !== undefined && <span className={styles.meta}>用时 {elapsedLabel(message.durationMs)}</span>}
+        {!!failed && <span className={styles.failure}>{failed} 项失败</span>}
+        <span className={styles.arrow} aria-hidden="true" />
       </summary>
-      <ol className={styles.runs}>
-        {runs.map((run, index) => {
-          const result = run.result === undefined ? null : readCommandResult(run.result)
-          const input = run.input as { script?: string; command?: string; note?: string } | undefined
-          const command = input?.command ?? input?.script
+      <div className={styles.timeline}>
+        {groups.map(({ phase, runs: steps }, index) => {
+          const stage = phases[phase]
+          const pending = streaming && steps.some(step => !step.result)
+          const failed = steps.some(step => step.result?.status === 'failed')
+          const cancelled = steps.some(step => step.result?.status === 'cancelled')
+          const note = steps[0].input?.note
           return (
-            <li key={index}>
-              {input?.note && <p className={styles.note}>{input.note}</p>}
-              <details className={styles.run}>
+            <div className={styles.stage} key={steps[0].index}>
+              {note && <p className={styles.note}>{note}</p>}
+              <details className={styles.group} open={streaming && phase !== 'verify' && index === groups.length - 1}>
                 <summary className={styles.summary}>
-                  <AppIcon name="code" size={14} />
-                  {input?.command ? <code className={styles.command} title={input.command}>{input.command}</code> : <span>历史脚本</span>}
-                  <span className={styles.meta} data-failed={result?.status === 'failed'}>
-                    {result ? statusLabels[result.status] : message.isStreaming ? '等待执行结果' : '未记录结果'}
-                    {result && ` · ${result.durationMs} ms`}
-                  </span>
+                  <AppIcon name={stage.icon} size={15} />
+                  <span>{pending || failed || cancelled ? stage.active : stage.past}</span>
+                  <span className={failed ? styles.failure : styles.meta}>{failed ? '需查看' : cancelled ? '已取消' : pending ? '进行中' : `${steps.length} 项`}</span>
+                  <span className={styles.arrow} aria-hidden="true" />
                 </summary>
-                {command && <pre className={styles.preview}>{command}</pre>}
-                <pre className={styles.preview} data-failed={result?.status === 'failed'}>
-                  {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出。'}
-                </pre>
+                <ol className={styles.runs}>
+                  {steps.map(({ index, input, command, operation, label, result }, stepIndex) => (
+                    <li key={index}>
+                      {stepIndex > 0 && input?.note && input.note !== note && <p className={styles.note}>{input.note}</p>}
+                      <details className={styles.run}>
+                        <summary className={styles.summary}>
+                          <AppIcon name={operation.icon} size={14} />
+                          <span>{operation.title}</span>
+                          {label && <code className={styles.command} title={command}>{label}</code>}
+                          <span className={result?.status === 'failed' ? styles.failure : styles.meta}>
+                            {result ? result.status === 'completed' ? elapsedLabel(result.durationMs) : statusLabels[result.status] : streaming ? '执行中' : '未记录结果'}
+                          </span>
+                          <span className={styles.arrow} aria-hidden="true" />
+                        </summary>
+                        {command && <pre className={styles.preview}>{command}</pre>}
+                        <pre className={styles.preview} data-failed={result?.status === 'failed'}>
+                          {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出'}
+                        </pre>
+                      </details>
+                    </li>
+                  ))}
+                </ol>
               </details>
-            </li>
+            </div>
           )
         })}
-      </ol>
-      {message.isStreaming && active && <ModelWait key={active.startedAt} {...active} />}
+        {streaming && model && <ModelWait key={model.startedAt} {...model} />}
+      </div>
     </details>
   )
 }

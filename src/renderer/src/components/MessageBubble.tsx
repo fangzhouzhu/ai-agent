@@ -9,7 +9,8 @@ import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
-import ProjectCommandPanel from './ProjectCommandPanel'
+import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
+import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel from './EvidencePanel'
 import { cleanScene, readResultContent } from '../messagePresentation'
 
@@ -182,7 +183,7 @@ function renderFileList(items: Array<{ type: string; name: string; extra?: strin
 }
 
 function stripToolMarkup(text: string): string {
-  return text
+  return stripProjectToolMarkup(text)
     .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, ' ')
     .replace(/<arg_key>[\s\S]*?(?:<\/arg_key>|$)/gi, ' ')
     .replace(/<arg_value>[\s\S]*?(?:<\/arg_value>|$)/gi, ' ')
@@ -1221,7 +1222,7 @@ const MessageBubble: React.FC<Props> = ({
             )}
           </>
         )}
-        {!isUser && (hasTextContent || message.isStreaming || attachments.length > 0 || message.isError) && (
+        {!isUser && (hasTextContent || (message.isStreaming && !hasProjectActivity(message)) || attachments.length > 0 || message.isError) && (
         <div
           className={`${styles.bubble} ${styles.aiBubble} ${
             message.isError ? styles.errorBubble : ''
@@ -1309,7 +1310,7 @@ const MessageBubble: React.FC<Props> = ({
 
         {!isEditing && !readOnly && (
           <div className={styles.actions}>
-            <button className={styles.actionBtn} onClick={() => onCopy(message)} title="复制消息" aria-label="复制消息">
+            <button className={styles.actionBtn} onClick={() => onCopy(isUser ? message : { ...message, content: stripProjectToolMarkup(message.content) })} title="复制消息" aria-label="复制消息">
               <CopyIcon />
             </button>
             {isUser ? (

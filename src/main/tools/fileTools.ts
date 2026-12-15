@@ -5,6 +5,7 @@ import { createWorkspaceZip, extractWorkspaceZip } from '../runtime/archives';
 import { assertWorkspaceAccess, assertNotWorkspaceRoot, containsPath } from '../runtime/workspaces';
 import * as fs from "fs";
 import * as path from "path";
+import { randomUUID } from 'node:crypto';
 import {
   assertNotProtectedPath,
   assertReadableFile,
@@ -40,11 +41,20 @@ export const readFileTool = tool(
 );
 
 export const writeFileTool = tool(
-  async ({ filePath, content, createOnly }) => {
+  async ({ filePath, content, createOnly, existingOnly }) => {
     try {
       const resolvedPath = resolveToolPath(filePath);
       ensureWritableTarget(resolvedPath);
-      fs.writeFileSync(resolvedPath, content, { encoding: 'utf8', flag: createOnly ? 'wx' : 'w' });
+      if (existingOnly) {
+        const mode = fs.statSync(resolvedPath).mode;
+        const temporary = path.join(path.dirname(resolvedPath), `.centibot-rewrite-${randomUUID()}.tmp`);
+        try {
+          fs.writeFileSync(temporary, content, { flag: 'wx', encoding: 'utf8', mode });
+          fs.renameSync(temporary, resolvedPath);
+        } finally { fs.rmSync(temporary, { force: true }); }
+      } else {
+        fs.writeFileSync(resolvedPath, content, { encoding: 'utf8', flag: createOnly ? 'wx' : 'w' });
+      }
       return `文件写入成功：${resolvedPath}`;
     } catch (error) {
       return toToolError("写入文件", error);
@@ -58,6 +68,7 @@ export const writeFileTool = tool(
       filePath: z.string().describe("Path of the file to write."),
       content: z.string().describe("Content to write."),
       createOnly: z.boolean().optional().describe('Refuse to overwrite an existing file.'),
+      existingOnly: z.boolean().optional().describe('Refuse to create a missing file.'),
     }),
   },
 );

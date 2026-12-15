@@ -72,7 +72,7 @@ test('native project tools execute ordered operations and send matched results b
   definitions.assertCompatibleToolHistory(history)
   assert.deepEqual(Array.from(history.filter(m => m.role === 'tool'), m => m.tool_call_id), ['a', 'b', 'c'])
   assert.ok(env.requests[0].tools.some(t => t.function.name === 'run_project_command'))
-  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 3)
+  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 4)
 })
 
 test('project edit follow-ups can update an existing file after a prior read-only reply', async () => {
@@ -117,7 +117,7 @@ test('unsupported tool API switches to text without repeating any mutation', asy
   const { changes } = await env.run()
   assert.equal(changes.length, 1)
   assert.equal(env.requests[1].tools, undefined)
-  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 1)
+  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 2)
 })
 
 test('truncated native writes never execute the incomplete tool batch', async () => {
@@ -147,10 +147,66 @@ test('truncated native edits retry with the existing read result and apply only 
     assert.ok(retry.tools.some(tool => tool.function.name === 'replace_in_file'))
     assert.match(retry.messages.at(-1).content, /沿用已有读取结果/)
     assert.match(retry.messages.find(message => message.tool_call_id === 'read').content, /50px/)
-    assert.deepEqual(env.events.filter(([kind]) => kind === 'call').map(event => event[2].command), ['read_file input.css', 'replace_in_file input.css'])
+    assert.deepEqual(env.events.filter(([kind]) => kind === 'call').map(event => event[2].operation), ['read_file', 'replace_in_file', 'verify_changes'])
     assert.equal(changes.length, 1)
     assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
   }
+})
+
+test('DeepSeek text tool markup is executed through normal approval and records real validation output', async () => {
+  const tag = '｜｜DSML｜｜'
+  const markup = `<${tag}calls><${tag}invoke name="run_project_command"><${tag}parameter name="command" string="true">${read}</${tag}parameter><${tag}parameter name="purpose" string="true">verify</${tag}parameter></${tag}invoke></${tag}calls>`
+  const rewritten = '/* 缩略图 */\n.thumbnail { width: 80px; }\n'
+  const env = environment([
+    { content: '先查看当前样式。', toolCalls: [call('r', 'read_file', { filePath: 'input.css' })] },
+    { content: '', toolCalls: [call('w', 'rewrite_file', { filePath: 'input.css', content: rewritten })] },
+    { content: '检查写入结果。\n' + markup, finishReason: 'stop' },
+    '已修改并检查。',
+  ])
+  const { answer, changes } = await env.run()
+  const calls = env.events.filter(([kind]) => kind === 'call')
+  const results = env.events.filter(([kind]) => kind === 'result')
+  assert.equal(answer, '已修改并检查。')
+  assert.deepEqual(calls.map(event => event[2].operation), ['read_file', 'rewrite_file', 'verify_command', 'verify_changes'])
+  assert.equal(calls[2][2].note, '检查写入结果。')
+  assert.equal(env.approvals.length, 1)
+  assert.match(results[2][2].output, /80px/)
+  assert.match(results[3][2].output, /磁盘内容与变更记录一致/)
+  definitions.assertCompatibleToolHistory(env.requests.at(-1).messages)
+  assert.ok(!env.requests.at(-1).messages.some(message => String(message.content).includes('DSML')))
+  assert.equal(fs.readFileSync(env.file, 'utf8'), rewritten)
+  assert.equal(changes[0].removed, 1)
+})
+
+test('an incomplete text tool call triggers correction and never executes a shell command', async () => {
+  const env = environment([
+    { content: '', toolCalls: [call('edit', 'replace_in_file', { filePath: 'input.css', searchText: '50px', replaceText: '80px' })] },
+    { content: '我会校验。\n<||DSML||function_calls><||DSML||invoke name="run_project_command">' },
+    '已完成文件修改。',
+  ])
+  const { answer } = await env.run()
+  assert.equal(answer, '已完成文件修改。')
+  assert.match(env.requests[2].messages.at(-1).content, /重新调用/)
+  assert.equal(env.approvals.length, 0)
+})
+
+test('tool syntax quoted inside Markdown remains text', async () => {
+  const snippet = block('xml', '<||DSML||calls><||DSML||invoke name="read_file"></||DSML||invoke></||DSML||calls>')
+  const env = environment([snippet])
+  const { answer } = await env.run({ message: '解释工具协议' })
+  assert.equal(answer, snippet)
+  assert.equal(env.events.filter(([kind]) => kind === 'call').length, 0)
+})
+
+test('the automatic readback reports a file changed before the turn finished', async () => {
+  const env = environment([edit, () => {
+    fs.writeFileSync(env.file, '后续改动')
+    return { content: '已完成修改。' }
+  }])
+  const { answer } = await env.run()
+  assert.match(answer, /文件回读检查失败/)
+  assert.equal(env.events.findLast(([kind]) => kind === 'result')[2].status, 'failed')
+  assert.equal(fs.readFileSync(env.file, 'utf8'), '后续改动')
 })
 
 test('declined terminal calls stop the remainder of a native batch', async () => {
@@ -213,7 +269,7 @@ test('empty project saves an ordinary HTML answer in one model round with a chan
   assert.match(answer, /已创建 index.html/)
   assert.equal(changes[0].relativePath, 'index.html')
   assert.equal(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8'), pageSource)
-  assert.equal(env.events.filter(event => event[0] === 'call').length, 1)
+  assert.equal(env.events.filter(event => event[0] === 'call').length, 2)
 })
 
 test('standalone HTML resumes from complete lines without executing shell output', async () => {
@@ -236,7 +292,7 @@ test('standalone page generation respects existing project instructions and name
 
 test('model waiting is reported before inference finishes and chunk progress names the next part', async () => {
   const env = environment([() => {
-    assert.match(env.modelEvents.at(-1)[2].phase, /等待模型/)
+    assert.match(env.modelEvents.at(-1)[2].phase, /理解需求/)
     return { content: part(1, '<html>') }
   }, () => {
     assert.match(env.modelEvents.at(-1)[2].phase, /第 2 段/)
@@ -311,7 +367,7 @@ test('truncated full-file output recovers as ordered chunks and creates and veri
   assert.equal(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8'), first + second + last)
   assert.deepEqual(changes.map(({ relativePath }) => relativePath), ['index.html'])
   const results = env.events.filter(([kind]) => kind === 'result')
-  assert.equal(results.length, 2)
+  assert.equal(results.length, 3)
   assert.match(results[1][2].output, /已回读/)
   assert.match(env.requests[2].messages.at(-1).content, /project-write-part 第 1 段/)
   assert.match(env.requests[4].messages.at(-1).content, /第 2 段/)
@@ -343,7 +399,7 @@ test('project mode sends real command results back and preserves the edit card',
   assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
   const calls = env.events.filter(([kind]) => kind === 'call')
   const results = env.events.filter(([kind]) => kind === 'result')
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 4)
   assert.ok(calls.every(([, name]) => name === 'run_project_command'))
   assert.equal(calls[0][2].note, '先读取缩略图样式。')
   assert.equal(calls[0][2].command, read)

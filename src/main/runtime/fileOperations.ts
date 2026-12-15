@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
+import { TextDecoder } from 'node:util';
 import { assertWorkspaceAccess, assertNotWorkspaceRoot, containsPath, type FileAccess } from './workspaces';
 import { isRestorePending } from '../storage';
 import { isCodeFile, validateCodeEdit } from './codeValidation';
@@ -83,11 +84,23 @@ export function prepareFileOperation(name: string, input: unknown, options?: { r
   const budget = { count: 0, bytes: 0 };
   const states = accesses.map(item => pathState(item, budget));
   if (name === 'write_file' && args.createOnly && states[0] !== 'missing') throw new Error('文件已经存在，请使用编辑命令。');
+  const rewriting = name === 'write_file' && args.existingOnly === true;
+  if (rewriting) {
+    if (states[0] === 'missing') throw new Error('待重写的文件不存在，请重新检查路径。');
+    const target = assertWorkspaceAccess(accesses[0].path, 'read');
+    const stat = fs.statSync(target);
+    const content = String(args.content);
+    if (!stat.isFile() || stat.size > 1_000_000 || Buffer.byteLength(content) > 1_000_000 || content.includes('\0')) {
+      throw new Error('整份重写只支持不超过 1 MiB 的 UTF-8 文本文件。');
+    }
+  }
   let preview = accesses.map(item => `${item.access === 'read' ? '读取' : item.access === 'delete' ? '删除（移入回收站）' : fs.existsSync(item.path) ? '修改' : '创建'}：${item.path}`).join('\n');
   if (['write_file', 'append_file', 'write_json', 'replace_in_file', 'replace_regex_in_file', 'insert_into_file'].includes(name)) {
     const target = accesses[0].path;
     if (!fs.existsSync(target) || (fs.statSync(target).isFile() && fs.statSync(target).size <= 1_000_000)) {
-      const before = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
+      const bytes = fs.existsSync(target) ? fs.readFileSync(target) : Buffer.alloc(0);
+      if (rewriting && bytes.includes(0)) throw new Error('无法重写二进制文件。');
+      const before = rewriting ? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) : bytes.toString('utf8');
       let after = before;
       if (name === 'write_file') after = String(args.content);
       if (name === 'append_file') after += String(args.content);

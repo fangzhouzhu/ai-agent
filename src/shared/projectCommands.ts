@@ -4,3 +4,11 @@ export type ProjectCommandResult = {
   error?: string;
   durationMs: number;
 };
+
+export type ProjectCommandInput = {
+  operation?: string;
+  command?: string;
+  script?: string;
+  note?: string;
+  target?: string;
+};

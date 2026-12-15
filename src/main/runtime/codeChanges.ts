@@ -72,6 +72,15 @@ export function readCodeDiff(id: string): CodeDiff {
   const snapshot = readSnapshot(id);
   return { change: snapshot.change, lines: diffText(snapshot.before, snapshot.after) };
 }
+export function verifyProjectChanges(): Promise<void> {
+  return withFileOperationLock(async () => {
+    for (const change of currentProjectChanges()?.values() ?? []) {
+      if (textAt(change.filePath) !== readSnapshot(change.id).after) {
+        throw new Error(`文件内容与本轮变更记录不一致：${change.relativePath}`);
+      }
+    }
+  });
+}
 export function captureCodeBefore(plan: FileOperationPlan): BeforeFile[] {
   const root = currentProjectRoot();
   if (!root || !currentProjectChanges()) return [];

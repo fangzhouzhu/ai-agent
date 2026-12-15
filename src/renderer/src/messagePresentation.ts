@@ -1,4 +1,5 @@
 import type { Message } from './types/conversation'
+import { stripProjectToolMarkup } from '../../shared/projectToolMarkup'
 
 export function readResultContent(result: string): string {
   // File tools use both Chinese and ASCII punctuation. Only unwrap the outer
@@ -43,7 +44,7 @@ export function cleanScene(scene: string): string {
 export function timelineSummary(message?: Message) {
   if (!message) return '等待回复…'
   const text = message.role === 'assistant'
-    ? message.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+    ? stripProjectToolMarkup(message.content).replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
     : message.content
   return text.trim().slice(0, 400)
     .replace(/^#{1,6}\s+/gm, '').replace(/\*\*|`/g, '').trim()

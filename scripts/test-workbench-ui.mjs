@@ -24,7 +24,10 @@ async function check(url, output) {
   const win = new BrowserWindow({ show: false, width: 1090, height: 780, webPreferences: { sandbox: true, backgroundThrottling: false } })
   const errors = []
   win.webContents.on('console-message', (_, level, message) => { if (level >= 3) errors.push(message) })
-  const js = code => win.webContents.executeJavaScript(code)
+  const js = async code => {
+    try { return await win.webContents.executeJavaScript(code) }
+    catch (error) { throw new Error(`Renderer check failed: ${code}\n${errors.join('\n')}`, { cause: error }) }
+  }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   const settle = async () => { await win.webContents.capturePage(); await wait(90) }
   const click = async text => {
@@ -200,6 +203,40 @@ async function check(url, output) {
   await click('搜索定位')
   await checkWindow('q0')
   assert.ok(await js('document.querySelector("[data-message-id=q0]").getBoundingClientRect().top >= 0'))
+  await click('项目执行测试')
+  const projectPanel = 'details[aria-label="项目执行过程"]'
+  assert.ok(await js(`document.querySelector('${projectPanel}').open`))
+  assert.ok(await js('document.body.innerText.includes("正在理解需求")'))
+  await click('完成项目执行')
+  assert.equal(await js(`document.querySelector('${projectPanel}').open`), false)
+  assert.ok(await js('document.body.innerText.includes("已更新海底页面") && !document.body.innerText.includes("DSML")'))
+  win.setContentSize(600, 500)
+  win.webContents.debugger.attach('1.3')
+  for (const theme of ['light', 'dark']) {
+    await js(`document.documentElement.dataset.theme = '${theme}'; document.querySelector('${projectPanel} > summary').focus()`)
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r' })
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' })
+    await settle()
+    const state = await js(`(() => {
+      const panel = document.querySelector('${projectPanel}')
+      const summary = panel.querySelector('summary')
+      const groups = [...panel.querySelectorAll('details')].filter(item => item.parentElement.parentElement === panel.children[1])
+      return {open:panel.open, focus:summary.matches(':focus-visible'), outline:getComputedStyle(summary).outlineStyle,
+        stages:groups.map(group => group.querySelector('summary').textContent), hidden:groups.every(group => !group.open)}
+    })()`)
+    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['已查看项目1 项', '文件编辑1 项', '变更检查1 项'], hidden: true })
+    await capture('project-execution-' + theme)
+    await js(`document.querySelector('${projectPanel} > summary').click()`)
+    await settle()
+  }
+  win.webContents.debugger.detach()
+  await js(`document.querySelector('${projectPanel} > summary').click();
+    const groups = document.querySelectorAll('${projectPanel} details');
+    const check = Array.from(groups).find(item => item.querySelector('summary').textContent.includes('变更检查'));
+    check.querySelector(':scope > summary').click(); check.querySelector(':scope > ol > li > details > summary').click()`)
+  await settle()
+  assert.ok(await js('document.body.innerText.includes("输出仅在展开后可见")'))
   assert.deepEqual(errors, [])
   console.log('Workbench integration checks passed', output)
   app.exit(0)
@@ -219,8 +256,10 @@ try {
     import AutomationPanel from '../src/renderer/src/components/AutomationPanel'
     import OutputCenter from '../src/renderer/src/components/OutputCenter'
     import '../src/renderer/src/styles/global.css'
+    const projectChange = {id:'change',filePath:'underwater.html',relativePath:'underwater.html',added:8,removed:2,reverted:false}
     window.electronAPI = {
       projects: { directory:async()=>[{name:'index.html',path:'index.html'}],read:async()=>({content:'<h2>示例</h2><script>throw Error()</script>'}) },
+      changes: {status:async()=>[projectChange]},
       importAgentSkill:async()=>({name:'ui-review',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
       listSkills:async()=>[], saveSkills:async rows=>rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
       task:{list:async()=>[], onUpdate:()=>()=>{}},
@@ -262,12 +301,28 @@ try {
         jumpTarget={tab === '搜索定位' ? {messageId:'q0',requestId:1} : null} />
     }
     const chatTabs = ['已加载对话','按需加载对话','搜索定位']
+    function ProjectRun(){
+      const [running, setRunning] = React.useState(true)
+      const run = (operation, command, note, target) => ({toolName:'run_project_command',input:{operation,command,note,target}})
+      const result = output => ({toolName:'run_project_command',result:JSON.stringify({status:'completed',durationMs:12,output})})
+      const calls = [run('read_file','read_file underwater.html','我先看一下现有页面。','underwater.html'),
+        run('replace_in_file','replace_in_file underwater.html','已定位场景代码，接下来调整光线。','underwater.html'),run('verify_changes')]
+      const assistant = { id:'project-answer',role:'assistant',isStreaming:running,durationMs:2400,
+        content:running ? '' : '已更新海底页面。\\n<||DSML||calls><||DSML||invoke name="run_project_command">内部命令</||DSML||invoke></||DSML||calls>',
+        toolCalls:[{toolName:'project_model_round',input:{phase:'正在理解需求',startedAt:Date.now()}},...(!running ? calls : [])],
+        toolResults:running ? [] : [result('原文件内容'),result('已保存'),result('输出仅在展开后可见')],
+        fileChanges:running ? [] : [projectChange]
+      }
+      return <><button onClick={()=>setRunning(false)}>完成项目执行</button>
+        <ChatArea messages={[{id:'project-request',role:'user',content:'调整海底页面的光线'},assistant]} isLoading={running}/></>
+    }
     function Demo(){
       const [tab,set]=React.useState('工作区')
       const [view,setView]=React.useState('chat')
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
-        <div>{['工作区','无项目工作区','插件','成果','侧栏测试',...chatTabs].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        <div>{['工作区','无项目工作区','插件','成果','侧栏测试',...chatTabs,'项目执行测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
+        {tab==='项目执行测试' && <ProjectRun/>}
         {(tab==='工作区' || tab==='无项目工作区') && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例'} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
