@@ -4,11 +4,11 @@
 .header h2 { margin: 0; font-size: 22px; font-weight: 650; }
 .close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: light-dark(#555b5e, var(--dark-text-muted)); cursor: pointer; }
 .close:hover { background: light-dark(#eeeeee, var(--dark-surface-hover)); }
-.name { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 1px solid light-dark(#d9dfe2, var(--dark-border)); border-radius: 13px; background: light-dark(white, var(--dark-surface)); }
-.name:focus-within { border-color: light-dark(#d9dfe2, var(--dark-border)); box-shadow: none; }
-.name input { min-width: 0; width: 100%; border: 0; border-left: 1px solid light-dark(#e5e7e9, var(--dark-border)); padding: 2px 0 2px 9px; outline: 0; font: inherit; font-size: 15px; background: transparent; color: inherit; }
-.name input:focus, .name input:focus-visible { outline: none; box-shadow: none; border-left-color: light-dark(#e5e7e9, var(--dark-border)); }
-.name input::placeholder { color: light-dark(#969b9e, var(--dark-text-muted)); }
+.name { display: flex; align-items: center; gap: 10px; height: var(--ui-control-height); padding: 0 12px; border: 1px solid var(--ui-control-border); border-radius: var(--ui-control-radius); background: var(--ui-control-bg); transition: border-color .15s ease, box-shadow .15s ease; }
+.name:focus-within { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
+.name input { min-width: 0; width: 100%; border: 0; padding: 0; outline: 0; font: inherit; font-size: 13px; background: transparent; color: var(--ui-control-ink); }
+.name input:focus, .name input:focus-visible { outline: none; box-shadow: none; border: none; }
+.name input::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
 .dialog h3 { margin: 14px 0 9px; font-size: 14px; font-weight: 550; }
 .source { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 108px; padding: 14px; box-sizing: border-box; border: 1px solid light-dark(#e9ebed, var(--dark-border)); border-radius: 11px; background: light-dark(white, var(--dark-surface)); }
 .hint { color: light-dark(#797f82, var(--dark-text-muted)); font-size: 14px; }
@@ -17,15 +17,16 @@
 .folder > svg { flex-shrink: 0; }
 .folder span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .footer { display: flex; justify-content: flex-end; align-items: center; gap: 18px; margin-top: 30px; }
-.cancel, .create { border: 0; border-radius: 10px; padding: 7px 16px; font: inherit; font-size: 14px; cursor: pointer; }
-.cancel { background: transparent; color: light-dark(#898f92, var(--dark-text-muted)); }
-.create { background: #202324; color: white; font-weight: 600; }
-.create:hover:not(:disabled) { background: #3c4144; }
+.cancel, .create { border: 1px solid transparent; border-radius: var(--ui-control-radius); padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; min-height: var(--ui-control-height); transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.cancel { background: transparent; border-color: var(--ui-control-border); color: var(--ui-color-body); }
+.cancel:hover:not(:disabled) { background: var(--ui-surface-card-soft); color: var(--ui-color-primary); }
+.create { background: var(--ui-color-accent); color: var(--ui-accent-on); font-weight: 550; }
+.create:hover:not(:disabled) { background: var(--ui-action-hover); }
 .dialog button:disabled { opacity: .45; cursor: default; }
-.dialog button:focus-visible { outline: 2px solid #398cff; outline-offset: 2px; }
+.dialog button:focus-visible { outline: 2px solid var(--ui-border-active); outline-offset: 2px; }
 .error { margin: 12px 0 0; color: light-dark(#b54b40, var(--dark-text-danger)); font-size: 12px; overflow-wrap: anywhere; }
 
 .editSource { border: 1px solid light-dark(#e9ebed, var(--dark-border)); border-radius: 12px; background: light-dark(white, var(--dark-surface)); overflow: hidden; }
 .editSource .folder { box-sizing: border-box; padding: 10px 12px; }
 .editSource .add { width: 100%; padding: 12px; border-radius: 0; border-top: 1px solid light-dark(#eceeef, var(--dark-border)); background: transparent; }
-.remove { margin-right: auto; border: 0; border-radius: 10px; padding: 7px 14px; background: light-dark(#fbdedd, var(--dark-surface-danger)); color: light-dark(#ca4339, var(--dark-text-danger)); font: inherit; font-size: 14px; cursor: pointer; }
+.remove { margin-right: auto; border: 1px solid transparent; border-radius: var(--ui-control-radius); padding: 6px 14px; min-height: var(--ui-control-height); background: var(--ui-surface-danger); color: var(--ui-color-danger); font: inherit; font-size: 13px; cursor: pointer; }

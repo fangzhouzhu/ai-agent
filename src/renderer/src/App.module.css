@@ -99,13 +99,13 @@ aside + .main {
 
 .settingsNav { min-height: 0; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
 
-.settingsSearchBox { display: flex; align-items: center; gap: 6px; padding: 6px 10px; margin-bottom: 6px; border: 1px solid light-dark(#e0e7ed, var(--dark-border)); border-radius: 8px; background: light-dark(#fff, var(--dark-surface)); color: light-dark(#8a97a3, var(--dark-text-accent)); }
+.settingsSearchBox { display: flex; align-items: center; gap: 6px; padding: 0 10px; margin-bottom: 6px; border: 1px solid var(--ui-control-border); border-radius: var(--ui-control-radius); background: var(--ui-control-bg); color: var(--ui-color-muted); height: var(--ui-control-height); transition: border-color .15s ease, box-shadow .15s ease; }
 
-.settingsSearchBox:focus-within { border-color: light-dark(#b8c8d8, var(--dark-border-strong)); }
+.settingsSearchBox:focus-within { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
 
-.settingsSearchBox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 12.5px; color: var(--ui-color-body); }
+.settingsSearchBox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ui-color-body); }
 
-.settingsSearchBox input::placeholder { color: light-dark(#9aa6b1, var(--dark-text-accent)); }
+.settingsSearchBox input::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
 
 .settingsNavItem { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ui-color-body); padding: 6px 10px; text-align: left; cursor: pointer; transition: background .16s, border-color .16s; min-height: 32px; }
 
@@ -276,20 +276,26 @@ aside + .main {
 .fieldInput,
 .fieldTextarea {
   width: 100%;
-  background: var(--ui-surface-card-soft);
-  border: 1px solid var(--ui-border-strong);
-  border-radius: var(--ui-radius-md);
-  color: var(--ui-color-primary);
-  padding: 9px 11px;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  color: var(--ui-control-ink);
+  padding: 0 11px;
+  height: var(--ui-control-height);
   outline: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  font: inherit;
+  font-size: 13px;
   position: relative;
   z-index: 2;
   pointer-events: auto;
   user-select: text;
   -webkit-user-select: text;
   -webkit-app-region: no-drag;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
+
+.fieldInput:hover:not(:focus),
+.fieldTextarea:hover:not(:focus) { border-color: var(--ui-border-strong); }
 
 .fieldSelectWrap {
   width: 100%;
@@ -297,16 +303,18 @@ aside + .main {
 
 .fieldTextarea {
   min-height: 126px;
+  height: auto;
+  padding: 9px 11px;
   resize: vertical;
-  font: inherit;
+  line-height: 1.6;
 }
 
 .fieldInput:focus,
-.fieldTextarea:focus {
+.fieldInput:focus-visible,
+.fieldTextarea:focus,
+.fieldTextarea:focus-visible {
   border-color: var(--ui-border-active);
-  box-shadow:
-    0 0 0 3px rgba(124, 124, 124, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
 }
 
 .fieldInput::placeholder,

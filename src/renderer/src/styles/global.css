@@ -105,6 +105,115 @@ samp {
   font: inherit;
 }
 
+/* ---------- Shared form control tokens (single source of truth) ---------- */
+:root {
+  --ui-control-height: 36px;
+  --ui-control-radius: var(--ui-radius-md);
+  --ui-control-bg: var(--ui-surface-card-soft);
+  --ui-control-bg-strong: #ffffff;
+  --ui-control-border: var(--ui-border);
+  --ui-control-ink: var(--ui-color-body);
+  --ui-control-placeholder: var(--ui-color-muted);
+  --ui-control-focus-ring: color-mix(in srgb, var(--ui-color-accent) 22%, transparent);
+}
+
+:root[data-theme='dark'] {
+  --ui-control-bg: var(--dark-surface-raised);
+  --ui-control-bg-strong: var(--dark-surface-raised);
+}
+
+/* Unified base for text / number / search / url / time inputs & textareas.
+   Components that own their own chrome (InputBar, ConversationSearch,
+   ProjectSelect, CreateProjectDialog) should NOT use this class. */
+.ui-field {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ui-control-ink);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  padding: 0 11px;
+  height: var(--ui-control-height);
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+
+textarea.ui-field {
+  height: auto;
+  min-height: 96px;
+  padding: 9px 11px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.ui-field::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
+
+.ui-field:hover:not(:disabled):not(:focus) {
+  border-color: var(--ui-border-strong);
+}
+
+.ui-field:focus,
+.ui-field:focus-visible {
+  border-color: var(--ui-border-active);
+  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
+}
+
+.ui-field:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* Shared action buttons */
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--ui-control-height);
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-control-radius);
+  background: transparent;
+  color: var(--ui-color-body);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ui-btn:hover:not(:disabled) { background: var(--ui-surface-card-soft); color: var(--ui-color-primary); }
+.ui-btn:disabled { opacity: .45; cursor: default; }
+
+.ui-btn-primary {
+  background: var(--ui-color-accent);
+  border-color: transparent;
+  color: var(--ui-accent-on);
+}
+.ui-btn-primary:hover:not(:disabled) {
+  background: var(--ui-action-hover);
+  color: var(--ui-accent-on);
+}
+
+.ui-btn-outline {
+  background: var(--ui-control-bg);
+  border-color: var(--ui-control-border);
+}
+.ui-btn-outline:hover:not(:disabled) {
+  background: var(--ui-surface-card-soft);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-color-primary);
+}
+
+.ui-btn-danger {
+  background: var(--ui-color-danger);
+  border-color: transparent;
+  color: #fff;
+}
+.ui-btn-danger:hover:not(:disabled) { filter: brightness(.94); color: #fff; }
+
 /* Keep the existing action menus borderless. CustomSelect owns its own states. */
 button[aria-haspopup="menu"] {
   border: 0 !important;

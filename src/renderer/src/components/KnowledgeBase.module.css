@@ -62,23 +62,29 @@
 }
 
 .newKbInput {
-  background: light-dark(rgba(255, 255, 255, 0.86), color-mix(in srgb, var(--dark-surface) 86%, transparent));
-  border: 1px solid var(--ui-border-strong);
-  border-radius: var(--ui-radius-sm);
-  color: var(--ui-color-primary);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  color: var(--ui-control-ink);
   font-size: 13px;
-  padding: 8px 10px;
+  padding: 0 11px;
+  height: var(--ui-control-height);
   outline: none;
   width: 100%;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
 
 .newKbInput::placeholder {
-  color: var(--ui-color-body);
+  color: var(--ui-control-placeholder);
+  opacity: 1;
 }
 
-.newKbInput:focus {
+.newKbInput:hover:not(:focus) { border-color: var(--ui-border-strong); }
+
+.newKbInput:focus,
+.newKbInput:focus-visible {
   border-color: var(--ui-border-active);
-  box-shadow: 0 0 0 3px rgba(126, 126, 126, 0.1);
+  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
 }
 
 .newKbActions {
@@ -166,15 +172,20 @@
 
 .kbNameInput {
   flex: 1;
-  font-size: 13px;
-  color: var(--ui-color-body);
-  background: light-dark(#fff, var(--dark-surface));
-  border: 1px solid light-dark(rgba(199, 199, 199, 0.78), color-mix(in srgb, var(--dark-border-strong) 78%, transparent));
-  border-radius: 8px;
-  padding: 3px 7px;
-  outline: none;
   min-width: 0;
+  font-size: 13px;
+  color: var(--ui-control-ink);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  padding: 0 10px;
+  height: 30px;
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
+
+.kbNameInput:hover:not(:focus) { border-color: var(--ui-border-strong); }
+.kbNameInput:focus, .kbNameInput:focus-visible { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
 
 .kbItemActions {
   display: flex;

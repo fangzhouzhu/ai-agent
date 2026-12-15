@@ -92,18 +92,26 @@
 .input {
   width: 100%;
   margin-top: 12px;
-  border: 1px solid light-dark(rgba(212, 212, 212, 0.98), color-mix(in srgb, var(--dark-border) 98%, transparent));
-  border-radius: 4px;
-  padding: 10px 12px;
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  padding: 0 11px;
+  height: var(--ui-control-height);
   outline: none;
   font: inherit;
-  color: var(--ui-color-body);
-  background: light-dark(#ffffff, var(--dark-surface));
+  font-size: 13px;
+  color: var(--ui-control-ink);
+  background: var(--ui-control-bg);
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-.input:focus {
-  border-color: light-dark(#7e7e7e, var(--dark-border-strong));
-  box-shadow: 0 0 0 3px rgba(126, 126, 126, 0.12);
+.input::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
+
+.input:hover:not(:focus) { border-color: var(--ui-border-strong); }
+
+.input:focus,
+.input:focus-visible {
+  border-color: var(--ui-border-active);
+  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
 }
 
 .footer {
@@ -115,23 +123,40 @@
 
 .btn {
   min-width: 74px;
-  height: 36px;
-  border-radius: 12px;
-  border: 1px solid light-dark(rgba(223, 223, 223, 0.98), color-mix(in srgb, var(--dark-border) 98%, transparent));
-  background: light-dark(#ffffff, var(--dark-surface));
+  height: var(--ui-control-height);
+  border-radius: var(--ui-control-radius);
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-control-bg);
   color: var(--ui-color-body);
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 
+.btn:hover:not(:disabled) {
+  background: var(--ui-surface-card-soft);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-color-primary);
+}
+
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+
 .btnPrimary {
-  border-color: #606060;
-  background: linear-gradient(180deg, #6f6f6f, #595959);
-  color: #ffffff;
+  border-color: transparent;
+  background: var(--ui-color-accent);
+  color: var(--ui-accent-on);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--ui-action-hover);
+  border-color: transparent;
+  color: var(--ui-accent-on);
 }
 
 .btnDanger {
-  border-color: #ff4a43;
-  background: linear-gradient(180deg, #ff5a52, #ff3b33);
+  border-color: transparent;
+  background: var(--ui-color-danger);
   color: #ffffff;
 }
+
+.btnDanger:hover:not(:disabled) { filter: brightness(.94); color: #ffffff; }

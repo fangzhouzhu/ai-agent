@@ -320,15 +320,22 @@
 }
 
 .closeBtn {
-  width: 34px;
-  height: 34px;
-  border: 1px solid light-dark(rgba(199, 199, 199, 0.84), color-mix(in srgb, var(--dark-border-strong) 84%, transparent));
-  border-radius: 12px;
-  background: light-dark(#fff, var(--dark-surface));
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-control-bg);
   color: var(--ui-color-body);
   cursor: pointer;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+
+.closeBtn:hover:not(:disabled) {
+  background: var(--ui-surface-card-soft);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-color-primary);
 }
 
 .formGrid {
@@ -420,17 +427,32 @@
 .field input,
 .field textarea {
   width: 100%;
-  border: 1px solid var(--ui-border-strong);
-  border-radius: var(--ui-radius-md);
-  background: light-dark(#fafafa, var(--dark-surface));
-  color: var(--ui-color-primary);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-control-bg);
+  color: var(--ui-control-ink);
   outline: none;
-  padding: 9px 11px;
+  padding: 0 11px;
+  height: var(--ui-control-height);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
+
+.field input:hover:not(:focus),
+.field textarea:hover:not(:focus) { border-color: var(--ui-border-strong); }
+
+.field input:focus,
+.field input:focus-visible,
+.field textarea:focus,
+.field textarea:focus-visible { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
 
 .field textarea {
   min-height: 150px;
+  height: auto;
+  padding: 9px 11px;
   resize: vertical;
+  line-height: 1.6;
 }
 
 .keywordSection {
@@ -492,24 +514,32 @@
 .keywordInputRow input {
   flex: 1;
   min-width: 0;
-  border: 1px solid light-dark(rgba(199, 199, 199, 0.78), color-mix(in srgb, var(--dark-border-strong) 78%, transparent));
-  border-radius: 10px;
-  background: light-dark(#ffffff, var(--dark-surface));
-  color: var(--ui-color-body);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-control-bg);
+  color: var(--ui-control-ink);
   outline: none;
-  padding: 8px 10px;
+  padding: 0 11px;
+  height: var(--ui-control-height);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
+
+.keywordInputRow input:hover:not(:focus) { border-color: var(--ui-border-strong); }
+.keywordInputRow input:focus, .keywordInputRow input:focus-visible { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
 
 .keywordInputRow button {
   flex-shrink: 0;
-  border: 1px solid light-dark(rgba(126, 126, 126, 0.46), color-mix(in srgb, var(--dark-border-strong) 46%, transparent));
-  border-radius: 10px;
-  background: light-dark(rgba(243, 243, 243, 0.96), color-mix(in srgb, var(--dark-surface-raised) 96%, transparent));
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-control-bg);
   color: var(--ui-color-body);
   cursor: pointer;
   font-size: 12px;
   font-weight: 650;
-  padding: 8px 11px;
+  padding: 0 12px;
+  height: var(--ui-control-height);
 }
 
 .keywordTags {
@@ -692,23 +722,33 @@
 
 .primaryBtn,
 .secondaryBtn {
-  border-radius: 12px;
+  border-radius: var(--ui-control-radius);
   cursor: pointer;
-  font-weight: 650;
-  padding: 8px 13px;
+  font-weight: 550;
+  font-size: 13px;
+  padding: 6px 14px;
+  min-height: var(--ui-control-height);
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 
 .primaryBtn {
   border: 1px solid transparent;
   color: var(--ui-accent-on);
   background: var(--ui-color-accent);
-  box-shadow: var(--ui-shadow-primary);
 }
 
+.primaryBtn:hover:not(:disabled) { background: var(--ui-action-hover); }
+
 .secondaryBtn {
-  border: 1px solid var(--ui-border-strong);
-  background: var(--ui-surface-card-soft);
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-control-bg);
   color: var(--ui-color-body);
+}
+
+.secondaryBtn:hover:not(:disabled) {
+  background: var(--ui-surface-card-soft);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-color-primary);
 }
 
 @media (max-width: 760px) {
