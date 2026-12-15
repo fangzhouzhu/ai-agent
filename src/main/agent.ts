@@ -1,7 +1,9 @@
 import { assertModelAvailable } from '../shared/modelAvailability';
 import { extractMathExpression } from './queryRouting';
 import type { EvidenceSource } from '../shared/evidence';
-import { currentProjectRoot } from './runtime/projectContext';
+import { prepareHistory } from '../shared/chatContext';
+import { createToolGuard } from './runtime/toolGuard';
+import { currentProjectRoot, contextNotes } from './runtime/projectContext';
 import { chatWithProjectAgent } from './projectAgent';
 import { filterAllowedTools, describeAllowedTools } from './runtime/toolPermissions';
 import { ChatOllama } from "@langchain/ollama";
@@ -1165,6 +1167,7 @@ function buildSystemPrompt(
     enableTools ? describeAllowedTools() : "",
     buildRuntimeContextPrompt(enableTools),
     skillPrompt,
+    contextNotes(),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -1187,16 +1190,6 @@ function shouldUseLightweightChatPrompt(
   if (explicitHeavyIntent.test(compact)) return false;
 
   return true;
-}
-
-function trimChatHistory(
-  history: ChatMessage[],
-  maxMessages = 6,
-): ChatMessage[] {
-  if (history.length <= maxMessages) return history;
-
-  const trimmed = history.slice(-maxMessages);
-  return trimmed[0]?.role === "assistant" ? trimmed.slice(1) : trimmed;
 }
 
 // 带工具的流式聊天（Agent 模式）
@@ -1239,6 +1232,7 @@ export async function chatWithAgent(
     );
   }
 
+  const guard = createToolGuard();
   const preResults = await preCallTools(
     history,
     userMessage,
@@ -1269,6 +1263,7 @@ export async function chatWithAgent(
     }
   }
 
+  history = prepareHistory(history).recent;
   if (!hasUsableRecommendationEvidence(userMessage, preResults)) {
     const safeReply = buildWeakEvidenceRecommendationReply();
     onToken(safeReply);
@@ -1366,6 +1361,7 @@ export async function chatWithAgent(
             });
             continue;
           }
+          guard(toolCall.function.name, args);
           onToolCall(toolCall.function.name, args);
 
           let resultStr: string;
@@ -1484,8 +1480,9 @@ export async function chatWithAgent(
       for (const toolCall of response.tool_calls) {
         signal?.throwIfAborted();
         const tool = allTools.find((t) => t.name === toolCall.name);
-        if (!tool) continue;
+        if (!tool) throw new Error('模型请求了不可用的工具：' + toolCall.name);
 
+        guard(toolCall.name, toolCall.args);
         onToolCall(toolCall.name, toolCall.args);
         const resultStr = (
           await executeTool(toolCall.name, toolCall.args, {
@@ -1542,7 +1539,7 @@ export async function chatWithRag(
         .join("\n\n")
     : "未检索到可用文档片段。";
 
-  const scopedHistory = history.filter((msg) => msg.role === "user").slice(-4);
+  const scopedHistory = prepareHistory(history.filter((msg) => msg.role === "user").slice(-4)).recent;
   const fileScopeText = activeFileNames.length
     ? activeFileNames.join("、")
     : "当前没有激活的文档";
@@ -1611,14 +1608,14 @@ export async function chatStream(
     model: modelName || modelConfig.chat.model,
   };
   assertModelAvailable(modelConfig, route.provider, route.model);
-  const useLightweightPrompt = shouldUseLightweightChatPrompt(
+  const useLightweightPrompt = !contextNotes() && shouldUseLightweightChatPrompt(
     history,
     userMessage,
     skill,
   );
   const scopedHistory = useLightweightPrompt
     ? history.slice(-2)
-    : trimChatHistory(history, 6);
+    : prepareHistory(history).recent;
 
   if (route.provider === "openai-compatible") {
     const systemPrompt = useLightweightPrompt

@@ -855,7 +855,7 @@ ipcMain.handle(
   ) => {
     const projectId = conversationId ? getConversationMeta(conversationId)?.projectId : null;
     const root = projectId ? getProject(projectId).root : undefined;
-    getEffectiveAgentProfile(conversationId);
+    const profile = getEffectiveAgentProfile(conversationId);
     return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(undefined, async () => {
     const webContents = event.sender;
     const requestStartedAt = Date.now();
@@ -1043,7 +1043,7 @@ ipcMain.handle(
       requestApproval(request, { webContents, conversationId: requestConversationId, signal });
 
     try {
-      const activeAgent = getEffectiveAgentProfile(conversationId);
+      const activeAgent = profile;
       const knowledgeOptions: KnowledgeRequestOptions = {
         kbIds,
         ragOnly,

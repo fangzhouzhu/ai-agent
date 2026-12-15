@@ -6,6 +6,8 @@ import { enabledProfileModels } from '../../shared/modelAvailability'
 import Sidebar from './components/Sidebar'
 import ConversationSearch from './components/ConversationSearch'
 import AppIcon from './components/AppIcon'
+import Workbench, { Action } from './components/Workbench'
+import desk from './components/Workbench.module.css'
 import ProjectWorkbench from './components/ProjectWorkbench'
 import CreateProjectDialog from './components/CreateProjectDialog'
 import type { Project } from '../../preload'
@@ -2119,10 +2121,13 @@ const App: React.FC = () => {
     return () => document.removeEventListener('keydown', shortcut)
   }, [])
 
+  const [workbenchOpen, setWorkbenchOpen] = useState(false)
+  const workspaceToggle = <Action icon="sidebar" label="对话工作区" className={desk.toggle} aria-pressed={workbenchOpen} onClick={() => setWorkbenchOpen(open => !open)}>工作区</Action>
   const chatContent = (
     <>
       {!activeProject && <div className={`${styles.topbar} conversation-header`}>
         <span className={styles.convTitle}>{activeConversation?.title ?? '新对话'}</span>
+        {workspaceToggle}
       </div>}
 
       <ChatArea
@@ -2784,7 +2789,12 @@ const App: React.FC = () => {
             </div>
           </div>
         ) : (
-          activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent
+          <div className={desk.split}>
+            <div className={desk.chat}>
+              {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
+            </div>
+            {workbenchOpen && <Workbench key={JSON.stringify([activeId, activeProject?.root])} project={activeProject} messages={activeConversation?.messages ?? []} busy={activeIsLoading} onClose={() => setWorkbenchOpen(false)} />}
+          </div>
         )}
       </div>
     </div>

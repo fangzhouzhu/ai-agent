@@ -5,6 +5,8 @@ import { ChatOllama } from '@langchain/ollama';
 import { HumanMessage, SystemMessage, AIMessage } from '@langchain/core/messages';
 import { currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { assertWorkspaceAccess, hasTrustedProjectAccess } from './runtime/workspaces';
+import { prepareHistory } from '../shared/chatContext';
+import { createToolGuard } from './runtime/toolGuard';
 import { isToolAllowed } from './runtime/toolPermissions';
 import { projectTools, executeProjectCall, describeProjectCall, compactProjectOutput } from './runtime/projectTools';
 import { buildCompatibleUserContent, invokeOpenAICompatibleChat, type CompatibleMessage, type CompatibleToolCall, type ImageAttachment } from './openaiCompatible';
@@ -167,7 +169,7 @@ export async function chatWithProjectAgent(options: {
   let pagePrefix = '';
   const messages: CompatibleMessage[] = [
     { role: 'system', content: system() },
-    ...options.history.slice(-8).map(item => ({ role: item.role, content: item.content })),
+    ...prepareHistory(options.history).recent.map(item => ({ role: item.role, content: item.content })),
     { role: 'user', content: buildCompatibleUserContent(options.message, options.attachments) },
   ];
   const llm = options.provider === 'ollama' ? new ChatOllama({ model: options.model, baseUrl: 'http://localhost:11434' }) : null;
@@ -175,6 +177,7 @@ export async function chatWithProjectAgent(options: {
   let draft: ProjectDraft | undefined;
   let acceptedParts = 0;
   const nextPart = () => draft ? `继续为 ${draft.filePath} 生成第 ${draft.parts.length + 1} 段。` : '新建长文件请从 project-write-part 第 1 段开始。';
+  const guard = createToolGuard();
   const failedCommands = new Set<string>();
   const finish = (text: string) => {
     const changes = currentProjectChanges();
@@ -281,6 +284,9 @@ export async function chatWithProjectAgent(options: {
         const key = createHash('sha256').update(name + '\n' + raw).digest('hex');
         if (failedCommands.has(key)) return finish('重复调用了已失败的工具，已停止。请查看执行记录。');
         const note = index === 0 ? response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim().split('\n')[0].slice(0, 200) : '';
+        let args: unknown = raw;
+        try { args = JSON.parse(raw); } catch { /* perform reports malformed input */ }
+        guard(name, args);
         const result = await perform(name, raw, note);
         if (result.status === 'cancelled') return finish('命令执行已取消。');
         messages.push({ role: 'tool', tool_call_id: call.id, content: compactProjectOutput([result.status, result.output, result.error].filter(Boolean).join('\n')) });

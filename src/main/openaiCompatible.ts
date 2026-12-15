@@ -992,8 +992,9 @@ export async function invokeOpenAICompatibleChat(options: {
       tool_choice: hasTools ? "auto" : undefined,
       thinking: directProject || (isZhipu && !hasTools) ? { type: "disabled" } : undefined,
       stream: Boolean(options.onProjectProgress),
-      temperature: 0.2,
-      max_tokens: maxTokens,
+      ...(/^(?:o[134]|gpt-5)(?:-|$)/i.test(resolved.model)
+        ? { max_completion_tokens: maxTokens }
+        : { max_tokens: maxTokens, temperature: 0.2 }),
     }),
     signal,
   }, options.onRetry, Boolean(options.onProjectProgress));
@@ -1062,8 +1063,9 @@ export async function streamOpenAICompatibleChat(options: {
       messages: trimmedMessages,
       thinking: isZhipu ? { type: "disabled" } : undefined,
       stream: true,
-      temperature: 0.3,
-      max_tokens: isZhipu ? 1200 : 1800,
+      ...(/^(?:o[134]|gpt-5)(?:-|$)/i.test(resolved.model)
+        ? { max_completion_tokens: 4096 }
+        : { max_tokens: isZhipu ? 1200 : 1800, temperature: 0.3 }),
     }),
     signal,
   });
