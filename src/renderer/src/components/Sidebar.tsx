@@ -109,7 +109,7 @@ const Sidebar: React.FC<Props> = ({
     keepMoreOpen()
     const rect = moreTriggerRef.current?.getBoundingClientRect()
     if (!rect) return
-    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 150)), left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)) })
+    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 166)), left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)) })
     setMoreOpen(true)
   }
   const focusMoreItem = (last = false) => requestAnimationFrame(() => {
@@ -185,14 +185,14 @@ const Sidebar: React.FC<Props> = ({
           <span>任务中心</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
-        {([{ id: 'automation', label: '自动化', icon: 'history' }, { id: 'outputs', label: '成果中心', icon: 'document' }] as const).map(item =>
-          <button key={item.id} type="button" aria-label={item.label} title={item.label}
-            className={`${styles.navItem} ${currentView === item.id ? styles.navItemActive : ''}`} onClick={() => onViewChange(item.id)}>
-            <span className={styles.navIcon}><AppIcon name={item.icon} /></span><span>{item.label}</span>
-          </button>)}
+        <button type="button" aria-label="定时任务" title="定时任务"
+          className={`${styles.navItem} ${currentView === 'automation' ? styles.navItemActive : ''}`}
+          onClick={() => onViewChange('automation')}>
+          <span className={styles.navIcon}><AppIcon name="history" /></span><span>定时任务</span>
+        </button>
         <button
           ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
-          className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' ? styles.navItemActive : ''}`}
+          className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' || currentView === 'outputs' ? styles.navItemActive : ''}`}
           onMouseEnter={openMore} onMouseLeave={closeMoreSoon} onClick={openMore} onBlur={handleMoreBlur}
           onKeyDown={event => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); focusMoreItem(event.key === 'ArrowUp') }
@@ -214,7 +214,7 @@ const Sidebar: React.FC<Props> = ({
                 items[next]?.focus()
               }
             }}>
-            {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
+            {([{ view: 'outputs', icon: 'document', label: '成果中心' }, { view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
               <button key={item.view} type="button" role="menuitem" aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
                 <AppIcon name={item.icon} size={18} /><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true"><AppIcon name="check" size={16} /></span>}
               </button>

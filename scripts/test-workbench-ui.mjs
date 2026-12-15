@@ -104,7 +104,10 @@ async function check(url, output) {
   win.setContentSize(1090, 780)
   await click('MCP 服务')
   assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
-  await click('自动化')
+  await click('侧栏测试')
+  assert.equal(await js('document.querySelector("#app-sidebar button[aria-label=成果中心]")'), null)
+  await click('定时任务')
+  assert.ok(await js('document.querySelector("main h1").textContent.startsWith("定时任务")'))
   await click('新建计划')
   await input('计划名称', '周报')
   await input('任务要求', '生成工作总结')
@@ -115,7 +118,14 @@ async function check(url, output) {
   await click('暂停')
   assert.ok(await js('document.body.innerText.includes("已暂停")'))
   await capture('automation')
-  await click('成果')
+  await click('更多')
+  assert.ok(await js('Array.from(document.querySelectorAll("[role=menuitem]")).some(item => item.textContent.trim() === "成果中心")'))
+  await click('成果中心')
+  assert.ok(await js('document.querySelector("main h1").textContent === "成果中心"'))
+  await click('更多')
+  assert.equal(await js('document.querySelector("[role=menuitem][aria-current=page]").textContent.trim()'), '成果中心')
+  await js('document.querySelector("#sidebar-more-menu").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape", bubbles:true}))')
+  await settle()
   await input('搜索成果', 'report')
   assert.ok(await js('document.body.innerText.includes("report.pdf") && !document.body.innerText.includes("other.png")'))
   await click('预览')
@@ -183,6 +193,7 @@ try {
     import React from 'react'
     import {createRoot} from 'react-dom/client'
     import Dialog from '../src/renderer/src/components/AppDialogProvider'
+    import Sidebar from '../src/renderer/src/components/Sidebar'
     import ChatArea from '../src/renderer/src/components/ChatArea'
     import Workbench from '../src/renderer/src/components/Workbench'
     import ExtensionCenter from '../src/renderer/src/components/ExtensionCenter'
@@ -233,12 +244,17 @@ try {
     const chatTabs = ['已加载对话','按需加载对话','搜索定位']
     function Demo(){
       const [tab,set]=React.useState('工作区')
+      const [view,setView]=React.useState('chat')
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
-        <div>{['工作区','无项目工作区','插件','自动化','成果',...chatTabs].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        <div>{['工作区','无项目工作区','插件','成果','侧栏测试',...chatTabs].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
         {(tab==='工作区' || tab==='无项目工作区') && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例'} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
-        {tab==='自动化' && <AutomationPanel/>}
+        {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
+          <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
+          {view==='automation' && <AutomationPanel/>}
+          {view==='outputs' && <OutputCenter openSource={value=>window.opened=value}/>}
+        </div>}
         {tab==='成果' && <OutputCenter openSource={value=>window.opened=value}/>}
       </div></Dialog>
     }

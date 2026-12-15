@@ -43,7 +43,7 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return <main className={styles.page}>
-    <h1 className={styles.row}>自动化<button className={styles.primary + ' ' + styles.toggle} disabled={!!draft} onClick={() => setDraft(blank)}>新建计划</button></h1>
+    <h1 className={styles.row}>定时任务<button className={styles.primary + ' ' + styles.toggle} disabled={!!draft} onClick={() => setDraft(blank)}>新建计划</button></h1>
     <p className={styles.muted}>按本机时间执行，客户端需保持运行，可最小化到托盘。离线超过 90 秒错过的计划不补跑，上次未结束时跳过。</p>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {draft && <form className={styles.card} onSubmit={e => { e.preventDefault(); void apply({ action: 'save', id: draft.id, plan: draft }) }}>
