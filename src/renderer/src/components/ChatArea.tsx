@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Message } from '../types/conversation'
-import type { ImageAttachment } from '../../../preload'
+import type { CodeChange, ImageAttachment } from '../../../preload'
 import { prefersReducedMotion } from '../appearance'
 import { PAGE_SIZE, useMessagePages } from './useMessagePages'
 import ConversationTimeline from './ConversationTimeline'
@@ -22,6 +22,7 @@ interface Props {
   onEditUserMessage: (messageId: string, content: string) => void
   onRegenerateMessage: (messageId: string) => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
+  onPreviewFile?: (change: CodeChange) => void
 }
 
 const WelcomeScreen: React.FC<Pick<Props, 'onSuggest'> & { projectMode: boolean }> = ({ projectMode, onSuggest }) => {
@@ -69,6 +70,7 @@ const ChatArea: React.FC<Props> = ({
   onEditUserMessage,
   onRegenerateMessage,
   onAttachmentsReuse,
+  onPreviewFile,
 }) => {
   const [hiddenCount, setHiddenCount] = useState(() => Math.max(0, history.length - PAGE_SIZE))
   const searchIndex = jumpTarget ? history.findIndex(message => message.id === jumpTarget.messageId) : -1
@@ -277,6 +279,7 @@ const ChatArea: React.FC<Props> = ({
                           onEdit={onEditUserMessage}
                           onRegenerate={onRegenerateMessage}
                           onAttachmentsReuse={onAttachmentsReuse}
+                          onPreviewFile={onPreviewFile}
                         />
                       </div>
                     ))}

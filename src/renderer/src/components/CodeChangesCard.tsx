@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { CodeChange, CodeDiff } from '../../../preload'
+import { previewKindOf } from '../../../shared/preview'
 import AppIcon from './AppIcon'
 import styles from './CodeChangesCard.module.css'
 
 const Counts: React.FC<{ change: CodeChange }> = ({ change }) => <span className={styles.counts}><span>+{change.added}</span><span>−{change.removed}</span></span>
 
-const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean }> = ({ changes: initial, disabled }) => {
+const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; onPreview?: (change: CodeChange) => void }> = ({ changes: initial, disabled, onPreview }) => {
   const [changes, setChanges] = useState(initial)
   const [expanded, setExpanded] = useState(false)
   const [viewing, setViewing] = useState(false)
@@ -67,9 +68,13 @@ const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean }> =
         {changes.length === 1 && !first.reverted && <Counts change={first} />}
       </div>
       <button type="button" className={styles.undo} disabled={disabled || busy || !active.length} onClick={() => void undo(active.map(change => change.id))}>{busy ? '处理中…' : '撤销 ↶'}</button>
+      {onPreview && changes.length === 1 && previewKindOf(first.relativePath) && <button type="button" className={styles.view} onClick={() => onPreview(first)}>预览</button>}
       <button type="button" className={styles.view} onClick={() => void open(first.id)}>查看变更</button>
     </header>
-    {changes.length > 1 && <div className={styles.files}>{shown.map(change => <button key={change.id} type="button" className={styles.file} title={change.filePath} onClick={() => void open(change.id)}><span className={styles.path}>{change.relativePath}</span>{change.reverted ? <span className={styles.reverted}>已撤销</span> : <Counts change={change} />}</button>)}</div>}
+    {changes.length > 1 && <div className={styles.files}>{shown.map(change => <div key={change.id} className={styles.fileRow}>
+      <button type="button" className={styles.file} title={change.filePath} onClick={() => void open(change.id)}><span className={styles.path}>{change.relativePath}</span>{change.reverted ? <span className={styles.reverted}>已撤销</span> : <Counts change={change} />}</button>
+      {onPreview && previewKindOf(change.relativePath) && <button type="button" className={styles.filePreview} onClick={() => onPreview(change)}>预览</button>}
+    </div>)}</div>}
     {changes.length > 3 && <button type="button" className={styles.more} onClick={() => setExpanded(value => !value)}>{expanded ? '收起文件列表' : `再显示 ${changes.length - 3} 个文件`}<span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button>}
     {error && !viewing && <p className={styles.error} role="alert">{error}</p>}
     <dialog ref={dialog} className={styles.dialog} aria-label="代码改动详情" onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }}>

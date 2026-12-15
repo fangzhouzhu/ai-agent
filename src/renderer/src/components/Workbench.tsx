@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import type { Project, ProjectEntry } from '../../../preload'
+import type { FilePreview as FilePreviewData, Project, ProjectEntry } from '../../../preload'
 import type { Message } from '../types/conversation'
 import AppIcon, { type IconName } from './AppIcon'
 import CustomSelect from './CustomSelect'
@@ -62,28 +62,64 @@ function ProjectFiles({ project, initial }: { project: Project; initial: string 
   </>
 }
 
-export default function Workbench({ project, messages, busy, onClose }: {
+function FilePreview({ path }: { path: string }) {
+  const [data, setData] = useState<FilePreviewData | null>(null)
+  const [error, setError] = useState('')
+  const [revision, refresh] = useState(0)
+  useEffect(() => {
+    let live = true
+    setData(null); setError('')
+    window.electronAPI.files.preview(path).then(value => { if (live) setData(value) }).catch(e => { if (live) setError(e.message) })
+    return () => { live = false }
+  }, [path, revision])
+  const page = useMemo(() => data?.kind === 'html' && data.content !== undefined ? staticPage(data.content) : '', [data])
+  return <>
+    <div className={styles.row}>
+      <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
+      <Action icon="folder" label="在资源管理器中显示" onClick={() => void window.electronAPI.revealInFolder(path)} />
+      <span className={styles.muted} title={path}>{data?.name ?? path}</span>
+    </div>
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    {!error && !data && <p className={styles.muted} role="status">正在加载预览…</p>}
+    {data?.kind === 'html' && <>
+      <p className={styles.muted}>静态预览 · 已隔离脚本、外部资源和表单</p>
+      <iframe title="文件网页预览" className={styles.frame} sandbox="" referrerPolicy="no-referrer" srcDoc={page} />
+    </>}
+    {data?.kind === 'image' && <img className={styles.image} src={data.dataUrl} alt={data.name} />}
+    {data?.kind === 'text' && <pre className={styles.code}>{data.content}</pre>}
+  </>
+}
+
+export default function Workbench({ project, messages, busy, onClose, preview }: {
   project: Project | null; messages: Message[]; busy: boolean; onClose: () => void
+  preview?: { filePath: string; requestId: number } | null
 }) {
   const changes = useMemo(() => messages.filter(m => m.fileChanges?.length).reverse(), [messages])
   const [tab, setTab] = useState(changes.length ? 'changes' : project ? 'files' : 'changes')
   const [file, setFile] = useState('')
+  const [previewPath, setPreviewPath] = useState('')
+  useEffect(() => {
+    if (preview) { setPreviewPath(preview.filePath); setTab('preview') }
+  }, [preview])
+  const options = [
+    ...(project ? [{ value: 'files', label: '项目文件' }] : []),
+    { value: 'changes', label: '文件变更' },
+    ...(previewPath ? [{ value: 'preview', label: '文件预览' }] : []),
+  ]
   return <aside className={styles.panel} aria-label="对话工作区">
     <PanelResize side="right" label="调整工作区宽度" min={320} max={680} initial={380} />
     <div className={styles.panelScroll}>
     <header className={styles.toolbar}>
-      {project ? <CustomSelect ariaLabel="工作区内容" value={tab} onChange={value => { setFile(''); setTab(value) }} options={[
-        { value: 'files', label: '项目文件' },
-        { value: 'changes', label: '文件变更' },
-      ]} /> : <strong>文件变更</strong>}
+      {options.length > 1 ? <CustomSelect ariaLabel="工作区内容" value={tab} onChange={value => { setFile(''); setTab(value) }} options={options} /> : <strong>文件变更</strong>}
       <Action icon="sidebar" label="收起工作区" className={styles.workspaceToggle} aria-expanded={true} onClick={onClose} />
     </header>
     <div className={styles.body}>
       {tab === 'files' && project && <ProjectFiles project={project} initial={file} />}
+      {tab === 'preview' && previewPath && <FilePreview path={previewPath} />}
       {tab === 'changes' && <div>
         {!changes.length && <p className={styles.muted}>本次对话还没有文件变更。</p>}
         {changes.map(m => <section key={m.id}>
-          <CodeChangesCard changes={m.fileChanges!} disabled={busy} />
+          <CodeChangesCard changes={m.fileChanges!} disabled={busy} onPreview={change => { setPreviewPath(change.filePath); setTab('preview') }} />
           {project && m.fileChanges!.map(change => <Action key={change.id} label="查看当前文件" icon="document" onClick={() => {
             setFile(change.relativePath.replaceAll('\\', '/')); setTab('files')
           }}>{change.relativePath}</Action>)}

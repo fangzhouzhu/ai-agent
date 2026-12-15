@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { CodeChange, CodeDiff } from '../shared/codeChanges';
 export type { CodeChange, CodeDiff } from '../shared/codeChanges';
+export type { FilePreview, PreviewKind } from '../shared/preview';
 
 export type ChatMessage = {
   role: "user" | "assistant" | "system";
@@ -477,6 +478,9 @@ const api = {
     status: (ids: string[]): Promise<CodeChange[]> => ipcRenderer.invoke('changes:status', ids),
     diff: (id: string): Promise<CodeDiff> => ipcRenderer.invoke('changes:diff', id),
     undo: (ids: string[]): Promise<CodeChange[] | null> => ipcRenderer.invoke('changes:undo', ids),
+  },
+  files: {
+    preview: (filePath: string): Promise<import('../shared/preview').FilePreview> => ipcRenderer.invoke('files:preview', filePath),
   },
   checkCapability: (kind: import('../shared/capabilities').CapabilityKind, projectId?: string): Promise<import('../shared/capabilities').CapabilityResult> => ipcRenderer.invoke('capabilities:check', kind, projectId),
   projects: {

@@ -3,7 +3,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
-import type { DocumentAttachment, ImageAttachment } from '../../../preload'
+import type { CodeChange, DocumentAttachment, ImageAttachment } from '../../../preload'
 import type { Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
@@ -23,6 +23,7 @@ interface Props {
   onEdit: (messageId: string, content: string) => void
   onRegenerate: (messageId: string) => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
+  onPreviewFile?: (change: CodeChange) => void
 }
 
 const TOOL_META: Record<string, { icon: string; label: string }> = {
@@ -1106,6 +1107,7 @@ const MessageBubble: React.FC<Props> = ({
   onEdit,
   onRegenerate,
   onAttachmentsReuse,
+  onPreviewFile,
 }) => {
   const isUser = message.role === 'user'
   const cursorRef = useRef<HTMLSpanElement>(null)
@@ -1299,7 +1301,7 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         {!isUser && <EvidencePanel evidence={message.modelInfo?.evidence} />}
-        {!isUser && (message.fileChanges?.length ?? 0) > 0 && <CodeChangesCard changes={message.fileChanges!} disabled={Boolean(message.isStreaming || readOnly)} />}
+        {!isUser && (message.fileChanges?.length ?? 0) > 0 && <CodeChangesCard changes={message.fileChanges!} disabled={Boolean(message.isStreaming || readOnly)} onPreview={onPreviewFile} />}
 
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>

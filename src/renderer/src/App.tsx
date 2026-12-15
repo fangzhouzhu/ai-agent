@@ -28,7 +28,7 @@ import { trackConversationSave } from './conversationPersistence'
 import { reconcileModelSelection, selectProfileModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
 import { useAppDialog } from './components/AppDialogProvider'
-import type { ImageAttachment, RagFileMeta, Task } from '../../preload/index'
+import type { ImageAttachment, RagFileMeta, Task, CodeChange } from '../../preload/index'
 
 import {
   type Conversation,
@@ -2152,6 +2152,12 @@ const App: React.FC = () => {
   }, [])
 
   const [workbenchOpen, setWorkbenchOpen] = useState(false)
+  const [previewTarget, setPreviewTarget] = useState<{ filePath: string; requestId: number } | null>(null)
+  useEffect(() => setPreviewTarget(null), [activeId])
+  const handlePreviewFile = (change: CodeChange) => {
+    setWorkbenchOpen(true)
+    setPreviewTarget({ filePath: change.filePath, requestId: Date.now() })
+  }
   const workspaceToggle = !workbenchOpen && (
     <Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle}
       aria-expanded={false} onClick={() => setWorkbenchOpen(true)} />
@@ -2190,6 +2196,7 @@ const App: React.FC = () => {
         onEditUserMessage={handleEditUserMessage}
         onRegenerateMessage={handleRegenerateMessage}
         onAttachmentsReuse={reuseAttachments}
+        onPreviewFile={handlePreviewFile}
       />
 
       <ChatComposer
@@ -2838,7 +2845,7 @@ const App: React.FC = () => {
             <div className={desk.chat}>
               {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
             </div>
-            {workbenchOpen && <Workbench key={JSON.stringify([activeId, activeProject?.root])} project={activeProject} messages={activeConversation?.messages ?? []} busy={activeIsLoading} onClose={() => setWorkbenchOpen(false)} />}
+            {workbenchOpen && <Workbench key={JSON.stringify([activeId, activeProject?.root])} project={activeProject} messages={activeConversation?.messages ?? []} busy={activeIsLoading} onClose={() => setWorkbenchOpen(false)} preview={previewTarget} />}
           </div>
         )}
       </div>
