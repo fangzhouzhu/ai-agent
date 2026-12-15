@@ -133,6 +133,26 @@ test('truncated native writes never execute the incomplete tool batch', async ()
   assert.equal(fs.existsSync(path.join(env.project, 'unexpected.txt')), false)
 })
 
+test('truncated native edits retry with the existing read result and apply only the complete replacement', async () => {
+  for (const toolCalls of [[], [call('clipped', 'replace_in_file', { filePath: 'input.css', searchText: '50px', replaceText: '999px' })]]) {
+    const env = environment([
+      { content: '', toolCalls: [call('read', 'read_file', { filePath: 'input.css' })] },
+      { content: '', finishReason: 'length', toolCalls },
+      { content: '', toolCalls: [call('edit', 'replace_in_file', { filePath: 'input.css', searchText: '50px', replaceText: '80px' })] },
+      '已完成。',
+    ])
+    const { changes } = await env.run()
+    const retry = env.requests[2]
+    definitions.assertCompatibleToolHistory(retry.messages)
+    assert.ok(retry.tools.some(tool => tool.function.name === 'replace_in_file'))
+    assert.match(retry.messages.at(-1).content, /沿用已有读取结果/)
+    assert.match(retry.messages.find(message => message.tool_call_id === 'read').content, /50px/)
+    assert.deepEqual(env.events.filter(([kind]) => kind === 'call').map(event => event[2].command), ['read_file input.css', 'replace_in_file input.css'])
+    assert.equal(changes.length, 1)
+    assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+  }
+})
+
 test('declined terminal calls stop the remainder of a native batch', async () => {
   const env = environment([{ content: '', toolCalls: [
     call('a', 'run_project_command', { command: read }),
@@ -144,7 +164,7 @@ test('declined terminal calls stop the remainder of a native batch', async () =>
   assert.equal(env.requests.length, 1)
 })
 
-test('only official DeepSeek V4 project requests opt out of default thinking', async () => {
+test('only supported official DeepSeek project models opt out of default thinking', async () => {
   const requests = []
   const load = createTsLoader({}, { fetch: async (_url, init) => {
     requests.push(JSON.parse(init.body))
@@ -154,8 +174,9 @@ test('only official DeepSeek V4 project requests opt out of default thinking', a
   for (const [host, model, project] of [
     ['api.deepseek.com', 'deepseek-v4-pro', true],
     ['api.deepseek.com', 'deepseek-v4-flash', true],
-    ['api.deepseek.com', 'deepseek-v4-pro', false],
-    ['mock.invalid', 'deepseek-v4-pro', true],
+    ['api.deepseek.com', 'deepseek-flash', true],
+    ['api.deepseek.com', 'deepseek-flash', false],
+    ['mock.invalid', 'deepseek-flash', true],
     ['api.deepseek.com', 'deepseek-reasoner', true],
   ]) {
     await invokeOpenAICompatibleChat({
@@ -163,7 +184,7 @@ test('only official DeepSeek V4 project requests opt out of default thinking', a
       tools: definitions.OPENAI_COMPATIBLE_TOOLS, onProjectProgress: project ? () => {} : undefined,
     })
   }
-  assert.deepEqual(requests.map(request => request.thinking?.type), ['disabled', 'disabled', undefined, undefined, undefined])
+  assert.deepEqual(requests.map(request => request.thinking?.type), ['disabled', 'disabled', 'disabled', undefined, undefined, undefined])
 })
 
 test('streamed tool arguments are merged by index across interleaved fragments', async () => {

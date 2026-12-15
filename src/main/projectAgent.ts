@@ -305,6 +305,13 @@ export async function chatWithProjectAgent(options: {
       continue;
     }
     if (native && truncated) {
+      const edit = calls.length === 1 && calls[0].function?.name === 'replace_in_file';
+      if (editing && corrections === 0 && (edit || (!calls.length && completedCommands > 0))) {
+        corrections++;
+        reason = '模型命令输出被截断。';
+        messages.push({ role: 'user', content: reason + '未执行本次工具调用。沿用已有读取结果，直接调用一次工具继续；修改已有文件时用已有上下文定位，每次只替换一小段。' });
+        continue;
+      }
       const write = calls.length === 1 && calls[0].function?.name === 'write_file' ? calls[0] : undefined;
       if (write) response.content = '\u0060\u0060\u0060project-write\n' + write.function.arguments;
       useTextProtocol();
