@@ -192,19 +192,25 @@ export async function chatWithProjectAgent(options: {
   // read_file 已支持 offset/limit 分段：模型一旦改变偏移量，指纹就不同，不会被命中；
   // 只有参数完全不变、确属原地踏步时才介入。
   const NO_PROGRESS_LIMIT = 4;
-  const trackNoProgress = (fingerprints: string[]): boolean => {
-    if ((currentProjectChanges()?.size ?? 0) > 0) return false;
+  // 返回 { stop: 是否停止循环, nudge: 第2/3次重复时注入给模型的强提醒（帮它换方法） }
+  const trackNoProgress = (fingerprints: string[]): { stop: boolean; nudge: string | null } => {
+    if ((currentProjectChanges()?.size ?? 0) > 0) return { stop: false, nudge: null };
     for (const fingerprint of fingerprints) {
       const count = (callFingerprints.get(fingerprint) ?? 0) + 1;
       callFingerprints.set(fingerprint, count);
       noProgressRuns.push(fingerprint);
       if (noProgressRuns.length > NO_PROGRESS_LIMIT) noProgressRuns.shift();
     }
+    const repeated = noProgressRuns.length >= 2 && noProgressRuns.every(item => item === noProgressRuns[0]);
     if (noProgressRuns.length >= NO_PROGRESS_LIMIT && noProgressRuns.every(item => item === noProgressRuns[0])) {
       reason = `连续 ${NO_PROGRESS_LIMIT} 轮重复读取/搜索同一只读操作且未产生改动，已停止循环。`;
-      return true;
+      return { stop: true, nudge: null };
     }
-    return false;
+    // 第 2、3 次重复：不立即停，而是明确告诉模型换方法，避免它原地空转。
+    if (repeated) {
+      return { stop: false, nudge: '你刚才已用相同参数读取过同一文件，结果没有变化。不要再用相同参数重复读取。若文件较长，改用 read_file 的 offset 读取下一段；若已了解结构，请直接用 replace_in_file 或 write_file 进行修改。' };
+    }
+    return { stop: false, nudge: null };
   };
   const finish = async (text: string, verify = true) => {
     const changes = currentProjectChanges();
@@ -342,10 +348,13 @@ export async function chatWithProjectAgent(options: {
         const key = createHash('sha256').update(name + '\n' + raw).digest('hex');
         if (failedCommands.has(key)) return finish('重复调用了已失败的工具，已停止。请查看执行记录。');
         const note = index === 0 ? response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim().split('\n')[0].slice(0, 200) : '';
-        if (trackNoProgress([key])) break;
+        const progress = trackNoProgress([key]);
+        if (progress.stop) break;
         const result = await perform(name, raw, note);
         if (result.status === 'cancelled') return finish('命令执行已取消。', false);
-        messages.push({ role: 'tool', tool_call_id: call.id, content: compactProjectOutput([result.status, result.output, result.error].filter(Boolean).join('\n')) });
+        // 重复读取时把强提醒追加到工具结果里，直接引导模型换方法，而不是等它继续空转。
+        const toolOutput = compactProjectOutput([result.status, result.output, result.error].filter(Boolean).join('\n'));
+        messages.push({ role: 'tool', tool_call_id: call.id, content: progress.nudge ? `${toolOutput}\n\n${progress.nudge}` : toolOutput });
         if (result.status === 'failed') {
           failedCommands.add(key);
           reason = result.error || result.output;
@@ -469,13 +478,14 @@ export async function chatWithProjectAgent(options: {
     const fileTool = kind === 'project-edit' ? 'replace_in_file' : kind === 'project-write' ? 'write_file' : null;
     const key = createHash('sha256').update(`${kind}\n${command}`).digest('hex');
     if (failedCommands.has(key)) { reason = '模型重复生成相同的失败命令，已停止重复执行。'; break; }
-    if (!fileTool && trackNoProgress([key])) break;
+    const progress = fileTool ? { stop: false, nudge: null } : trackNoProgress([key]);
+    if (progress.stop) break;
     const result = await perform(fileTool ?? 'run_project_command', fileTool ? command : JSON.stringify({ command }), note);
     if (!fileTool && result.status === 'completed') completedTerminal = true;
     if (result.status === 'cancelled') return finish('命令执行已取消。', false);
     if (page) return finish(result.status === 'completed' ? '已创建 index.html，并回读确认文件内容一致。' : result.error || result.output);
     const modelOutput = compactProjectOutput(result.output);
-    messages.push({ role: 'user', content: `终端实际执行结果：\n状态：${result.status}\nstdout / stderr：\n${modelOutput || '（无输出）'}\n${result.error ? `错误：${result.error}\n` : ''}本条命令耗时：${result.durationMs} ms；当前实际改动文件数：${currentProjectChanges()?.size ?? 0}。继续处理尚未完成的步骤；已完成时用中文说明改动和真实验证结果。` });
+    messages.push({ role: 'user', content: `终端实际执行结果：\n状态：${result.status}\nstdout / stderr：\n${modelOutput || '（无输出）'}\n${result.error ? `错误：${result.error}\n` : ''}本条命令耗时：${result.durationMs} ms；当前实际改动文件数：${currentProjectChanges()?.size ?? 0}。${progress.nudge ? '\n' + progress.nudge : ''}继续处理尚未完成的步骤；已完成时用中文说明改动和真实验证结果。` });
     if (result.status === 'failed') {
       failedCommands.add(key); reason = result.error || '命令执行失败。';
       if (++failures >= 3) break;
