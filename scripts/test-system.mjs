@@ -761,3 +761,48 @@ test('model execution rejects disabled profiles and explicit disabled model over
   assert.throws(() => agent.getRagModel(), /停用/)
   await assert.rejects(agent.chatWithAgent([], 'hello', () => {}, () => {}, () => {}, undefined, undefined, undefined, { provider: 'openai-compatible', model: 'blocked' }), /停用/)
 })
+
+test('manual memory stays scoped to a project root and only enabled notes enter the prompt', () => {
+  let root = '/first'
+  const { load } = environment({ './projects': { getProject: () => ({ root }) } })
+  const memory = load('src/main/runtime/memory.ts')
+  const state = memory.loadMemory('one')
+  state.personal = { text: '偏好', enabled: true }
+  state.project = { text: '项目约定', enabled: true }
+  state.kbIds = ['docs', 'docs']
+  memory.saveMemory('one', state)
+  assert.match(memory.memoryPrompt(memory.loadMemory('one')), /项目约定/)
+  assert.equal(memory.loadMemory('one').kbIds.length, 1)
+  assert.equal(memory.loadMemory('two').project.text, '')
+  assert.equal(memory.loadMemory().personal.text, '偏好')
+  root = '/second'
+  assert.equal(memory.loadMemory('one').kbIds.length, 0)
+  state.personal.enabled = false
+  memory.saveMemory(undefined, state)
+  assert.equal(memory.memoryPrompt(memory.loadMemory()), '')
+})
+
+test('paused runs yield slots at checkpoints and shutdown retains safe progress for next launch', async () => {
+  const replies = []
+  const model = { OPENAI_COMPATIBLE_TOOLS: [], invokeOpenAICompatibleChat: () => new Promise(resolve => replies.push(resolve)) }
+  const { load, dir } = environment({ './openaiCompatible': model })
+  const runner = load('src/main/taskRunner.ts')
+  const [first, second, third] = ['第一','第二','第三'].map(text => runner.createAndRunTask(text))
+  try {
+    await until(() => replies.length === 2)
+    assert.equal(runner.getTask(third).status, 'pending')
+    runner.pauseTask(first)
+    runner.pauseTask(second)
+    replies.forEach(resolve => resolve({ content: 'plan', toolCalls: [] }))
+    await until(() => replies.length === 3)
+    assert.equal(runner.getTask(third).status, 'running')
+    assert.equal(runner.resumeTask(first), true)
+    await until(() => replies.length === 4)
+    assert.equal(runner.getTask(second).status, 'paused')
+  } finally { await runner.stopTasksForQuit() }
+  const next = environment({ electron: { app: { getPath: () => dir }, BrowserWindow: { getAllWindows: () => [] } }, './openaiCompatible': model })
+  const restored = next.load('src/main/taskRunner.ts')
+  assert.equal(restored.getTask(first).status, 'blocked')
+  assert.equal(restored.getTask(first).workflow.recoverable, true)
+  assert.equal(restored.hasActiveTasks(), false)
+})

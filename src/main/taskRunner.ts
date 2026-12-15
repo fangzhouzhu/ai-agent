@@ -132,7 +132,12 @@ export async function flushTaskWrites(): Promise<void> { await taskWrites; }
 export async function retryTaskSave(): Promise<void> { saveTasks(); await flushTaskWrites(); }
 export function hasActiveTasks(): boolean { return activeRuns.size > 0; }
 export async function stopTasksForQuit(): Promise<void> {
-  for (const id of activeRuns.keys()) cancelTask(id);
+  for (const id of activeRuns.keys()) {
+    const task = tasks.get(id);
+    if (!task || !cancelTask(id)) continue;
+    // Distinguish application shutdown from an explicit stop on the next launch.
+    updateCheckpoint(task, { node: 'shutdown', canResume: Boolean(task._workflow && !task._workflow.pending?.mutating) });
+  }
   while (activeRuns.size > 0) await new Promise(resolve => setTimeout(resolve, 0));
   if (!isRestorePending()) await retryTaskSave();
 }
@@ -204,6 +209,7 @@ function loadTasks(): void {
     for (const task of data) {
       // 重启后保留上下文，不直接判失败，方便用户查看并重新恢复。
       if (
+        (task.status === 'cancelled' && task.checkpoint?.node === 'shutdown') ||
         task.status === "running" ||
         task.status === "pending" ||
         task.status === "paused" ||
@@ -212,7 +218,7 @@ function loadTasks(): void {
       ) {
         task.status = "blocked";
         if (task._workflow) task.workflow = workflowView(task._workflow);
-        updateCheckpoint(task, { canResume: Boolean(task._workflow?.version === 2) });
+        updateCheckpoint(task, { node: 'interrupted', canResume: Boolean(task.workflow?.recoverable && task._workflow?.version === 2) });
         task.steps.push({
           id: uuidv4(),
           type: "error",
@@ -280,13 +286,31 @@ export function getTask(id: string): Task | undefined {
 
 // 暂停恢复的 Promise resolver 映射
 const pauseResolvers = new Map<string, () => void>();
+const slots = new Map<string, () => void>();
+
+async function acquireSlot(task: Task) {
+  const signal = taskSignal(task);
+  const release = await taskScheduler.acquire(signal);
+  slots.set(task.id, release);
+  signal.throwIfAborted();
+  task.status = 'running';
+  pushUpdate(task); saveTasks();
+}
+
+function releaseSlot(id: string) {
+  slots.get(id)?.();
+  slots.delete(id);
+}
 
 /** 若任务处于暂停中，则等待恢复信号 */
 async function waitIfPaused(task: Task): Promise<void> {
   if (task.status !== "paused") return;
+  // Yield only at a safe boundary after an in-flight tool or model finishes.
+  releaseSlot(task.id);
   await new Promise<void>((resolve) => {
     pauseResolvers.set(task.id, resolve);
   });
+  await acquireSlot(task);
 }
 
 export function cancelTask(id: string): boolean {
@@ -333,7 +357,8 @@ export function resumeTask(id: string): boolean {
   const task = tasks.get(id);
   if (!task || activeRuns.has(id) && task.status !== 'paused') return false;
   if (task.status === 'paused') {
-    task.status = 'running'; pauseResolvers.get(id)?.(); pauseResolvers.delete(id);
+    task.status = pauseResolvers.has(id) ? 'pending' : 'running';
+    pauseResolvers.get(id)?.(); pauseResolvers.delete(id);
     saveTasks(); pushUpdate(task); return true;
   }
   if (!['blocked', 'failed'].includes(task.status) || !task.workflow?.recoverable) return false;
@@ -528,12 +553,8 @@ async function runTask(task: Task): Promise<void> {
   pushUpdate(task);
   saveTasks();
 
-  let releaseSlot: (() => void) | undefined;
   try {
-    releaseSlot = await taskScheduler.acquire(controller.signal);
-    taskSignal(task);
-    task.status = "running";
-    pushUpdate(task); saveTasks();
+    await acquireSlot(task);
     const agent = task.agentProfileId ? getAgentProfile(task.agentProfileId) : null;
     if (task.agentProfileId && !agent) throw new Error('任务智能体已被删除，请重新创建任务。');
     await withApprovalScope('task', () => withToolPermissions(undefined, async () => {
@@ -572,11 +593,11 @@ async function runTask(task: Task): Promise<void> {
         task.workflow = { ...workflowView(task._workflow), recoverable, failure: { phase: task._workflow.phase, code: err?.code || 'TASK_STAGE_FAILED', message: err?.message || String(err), recoverable } };
         if (!task.result.trim() && task._workflow.draft.trim()) task.result = task._workflow.draft;
       }
-      updateCheckpoint(task, { node: task.status, canResume: false });
+      updateCheckpoint(task, { node: task.status, canResume: !!task.workflow?.recoverable });
       addStep(task, { type: 'error', label: err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
     }
   } finally {
-    releaseSlot?.();
+    releaseSlot(task.id);
     if (activeRuns.get(task.id) === controller) activeRuns.delete(task.id);
     saveTasks();
     pushUpdate(task);
@@ -592,7 +613,7 @@ async function saveWorkflow(task: Task, state: WorkflowState): Promise<void> {
   taskSignal(task);
   task._workflow = state;
   task.workflow = workflowView(state);
-  updateCheckpoint(task, { node: state.phase, round: state.round, toolCallCount: state.calls, canResume: true });
+  updateCheckpoint(task, { node: state.phase, round: state.round, toolCallCount: state.calls, canResume: !state.pending?.mutating });
   saveTasks();
   await flushTaskWrites();
   taskSignal(task);

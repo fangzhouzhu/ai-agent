@@ -1545,7 +1545,7 @@ export async function chatWithRag(
     : "当前没有激活的文档";
 
   const skillPrompt = buildSkillPrompt(skill);
-  const ragPrompt = `你是一个文档分析助手。当前有效文档仅限：${fileScopeText}。
+  const ragPrompt = `${contextNotes()}\n你是一个文档分析助手。当前有效文档仅限：${fileScopeText}。
 请优先依据“检索上下文”回答问题，并尽量给出简洁结论。
 如果用户之前聊过其他文件、旧版本文件或已移除的文件，你必须忽略那些历史内容，不能沿用旧文件信息。
 如果当前只有一个已上传文件，而用户问“这个文件讲了什么 / 具体内容是什么 / 帮我总结一下”，应将其理解为对该文件整体内容的概括请求。

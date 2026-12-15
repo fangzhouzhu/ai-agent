@@ -827,7 +827,7 @@ const App: React.FC = () => {
 
       setRagFiles(uploaded)
       ragFilesRef.current = uploaded
-      setRunningTaskCount(tasks.filter((task) => task.status === 'running').length)
+      setRunningTaskCount(tasks.filter(task => ['running','pending','waiting_for_approval'].includes(task.status)).length)
     }
     void init().catch(error => console.error('加载会话历史失败', error))
   }, [refreshModelConfig])
@@ -873,7 +873,7 @@ const App: React.FC = () => {
   useEffect(() => {
     const remove = window.electronAPI.task.onUpdate((task) => {
       window.electronAPI.task.list().then((list) => {
-        setRunningTaskCount(list.filter((t) => t.status === 'running').length)
+        setRunningTaskCount(list.filter(t => ['running','pending','waiting_for_approval'].includes(t.status)).length)
       })
 
       setConversations((prev) => {

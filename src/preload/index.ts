@@ -448,6 +448,10 @@ export type BackupActionResult = {
 export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
+  memory: {
+    get: (projectId?: string): Promise<import('../shared/memory').MemorySettings> => ipcRenderer.invoke('memory:get', projectId),
+    save: (projectId: string | undefined, settings: import('../shared/memory').MemorySettings): Promise<import('../shared/memory').MemorySettings> => ipcRenderer.invoke('memory:save', projectId, settings),
+  },
   setWindowTheme: (theme: import('../shared/appearance').ColorMode, palette: import('../shared/appearance').AppearancePalette): void =>
     ipcRenderer.send("window:set-theme", theme, palette),
   onPrepareQuit: (save: () => Promise<void>) => {

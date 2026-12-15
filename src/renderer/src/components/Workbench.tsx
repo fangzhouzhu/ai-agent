@@ -4,6 +4,7 @@ import type { Message } from '../types/conversation'
 import { historyBudget, prepareHistory } from '../../../shared/chatContext'
 import AppIcon, { type IconName } from './AppIcon'
 import CustomSelect from './CustomSelect'
+import MemoryEditor from './MemoryEditor'
 import CodeChangesCard from './CodeChangesCard'
 import styles from './Workbench.module.css'
 
@@ -76,10 +77,12 @@ export default function Workbench({ project, messages, busy, onClose }: {
         { value: 'context', label: '上下文与运行情况' },
         ...(project ? [{ value: 'files', label: '项目文件' }] : []),
         { value: 'changes', label: '文件变更' },
+        { value: 'memory', label: '记忆与知识库' },
       ]} />
       <Action icon="close" label="关闭工作区" onClick={onClose} />
     </header>
     <div className={styles.body}>
+      {tab === 'memory' && <MemoryEditor project={project} />}
       {tab === 'files' && project && <ProjectFiles project={project} initial={file} />}
       {tab === 'changes' && <div>
         {!changes.length && <p className={styles.muted}>本次对话还没有文件变更。</p>}

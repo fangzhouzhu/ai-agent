@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ChatOllama } from '@langchain/ollama';
 import { HumanMessage, SystemMessage, AIMessage } from '@langchain/core/messages';
-import { currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
+import { currentProjectRoot, currentProjectChanges, projectReference } from './runtime/projectContext';
 import { assertWorkspaceAccess, hasTrustedProjectAccess } from './runtime/workspaces';
 import { prepareHistory } from '../shared/chatContext';
 import { createToolGuard } from './runtime/toolGuard';
@@ -167,8 +167,10 @@ export async function chatWithProjectAgent(options: {
     allowed.has('replace_in_file') ? '修改已有文件时先读取当前内容，再用 replace_in_file 精确替换。' : '',
     '终端：' + (process.platform === 'win32' ? 'Windows PowerShell' : 'POSIX sh'), '当前项目：' + root, context].join('\n\n');
   let pagePrefix = '';
+  const reference = projectReference();
   const messages: CompatibleMessage[] = [
     { role: 'system', content: system() },
+    ...(reference ? [{ role: 'user' as const, content: reference }] : []),
     ...prepareHistory(options.history).recent.map(item => ({ role: item.role, content: item.content })),
     { role: 'user', content: buildCompatibleUserContent(options.message, options.attachments) },
   ];
