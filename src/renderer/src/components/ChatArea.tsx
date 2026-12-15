@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import type { Message } from '../types/conversation'
 import type { ImageAttachment } from '../../../preload'
 import { prefersReducedMotion } from '../appearance'
+import { PAGE_SIZE, useMessagePages } from './useMessagePages'
 import ConversationTimeline from './ConversationTimeline'
 import MessageBubble from './MessageBubble'
 import styles from './ChatArea.module.css'
@@ -72,6 +73,10 @@ const ChatArea: React.FC<Props> = ({
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const messageNodes = useRef(new Map<string, HTMLDivElement>())
   const [highlighted, setHighlighted] = useState<string | null>(null)
+  const [timelineTarget, setTimelineTarget] = useState<string | null>(null)
+  const { listRef, pages } = useMessagePages(scrollRef, messages.length)
+  const targetId = jumpTarget?.messageId ?? timelineTarget ?? highlighted
+  const targetPage = targetId ? Math.floor(messages.findIndex(m => m.id === targetId) / PAGE_SIZE) : -1
   const handledJump = useRef<number | null>(null)
 
   const updateScrollState = useCallback(() => {
@@ -117,17 +122,21 @@ const ChatArea: React.FC<Props> = ({
     updateScrollState()
   }, [messages, isLoading, updateScrollState, jumpTarget])
 
-  useEffect(() => {
-    if (!jumpTarget || handledJump.current === jumpTarget.requestId) return
-    const node = messageNodes.current.get(jumpTarget.messageId)
+  useLayoutEffect(() => {
+    const id = jumpTarget?.messageId ?? timelineTarget
+    if (!id || (jumpTarget && handledJump.current === jumpTarget.requestId)) return
+    const node = messageNodes.current.get(id)
     if (!node) return // Wait for lazily loaded conversation messages.
-    handledJump.current = jumpTarget.requestId
-    node.scrollIntoView({ behavior: 'auto', block: 'center' })
-    setHighlighted(jumpTarget.messageId)
+    node.scrollIntoView({ behavior: 'instant', block: jumpTarget ? 'center' : 'start' })
+    setHighlighted(id)
+    setTimelineTarget(null)
     updateScrollState()
     previousLength.current = messages.length
-    onJumpHandled?.()
-  }, [jumpTarget, messages, onJumpHandled, updateScrollState])
+    if (jumpTarget) {
+      handledJump.current = jumpTarget.requestId
+      onJumpHandled?.()
+    }
+  }, [jumpTarget, timelineTarget, messages, onJumpHandled, updateScrollState])
 
   useEffect(() => {
     if (!highlighted) return
@@ -135,30 +144,45 @@ const ChatArea: React.FC<Props> = ({
     return () => clearTimeout(timer)
   }, [highlighted])
 
+  const lastIndex = (role: Message['role']) => {
+    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === role) return i
+    return -1
+  }
+  const lastUserIdx = lastIndex('user')
+  const lastAiIdx = lastIndex('assistant')
+
   return (
     <div className={styles.container}>
       <div ref={scrollRef} className={styles.scroll} onScroll={updateScrollState}>
         {messages.length === 0 ? (
           isLoading ? <div role="status" className={styles.welcome}>正在加载对话…</div> : <WelcomeScreen projectMode={projectMode} onSuggest={onSuggest} />
         ) : (
-          <div className={styles.messages}>
-            {(() => {
-              const lastUserIdx = messages.reduce((acc, m, i) => m.role === 'user' ? i : acc, -1)
-              const lastAiIdx = messages.reduce((acc, m, i) => m.role === 'assistant' ? i : acc, -1)
-              return messages.map((msg, idx) => (
-                <div key={msg.id} data-message-id={msg.id} className={`${styles.messageAnchor} ${highlighted === msg.id ? styles.searchMatch : ''}`} ref={node => { if (node) messageNodes.current.set(msg.id, node); else messageNodes.current.delete(msg.id) }}>
-                <MessageBubble
-                  message={msg}
-                  isLoading={isLoading}
-                  isLast={msg.role === 'user' ? idx === lastUserIdx : idx === lastAiIdx}
-                  onCopy={onCopyMessage}
-                  onEdit={onEditUserMessage}
-                  onRegenerate={onRegenerateMessage}
-                  onAttachmentsReuse={onAttachmentsReuse}
-                />
+          <div ref={listRef} className={styles.messages}>
+            {pages.map(({ start, mounted, height }, page) => {
+              const visible = mounted || page === targetPage
+              return (
+                <div key={start} data-page={page} style={visible ? undefined : { height, overflowAnchor: 'none' }}>
+                  {visible && messages.slice(start, start + PAGE_SIZE).map((msg, offset) => (
+                    <div key={msg.id} data-message-id={msg.id}
+                      className={`${styles.messageAnchor} ${highlighted === msg.id ? styles.searchMatch : ''}`}
+                      ref={node => {
+                        if (node) messageNodes.current.set(msg.id, node)
+                        else messageNodes.current.delete(msg.id)
+                      }}>
+                      <MessageBubble
+                        message={msg}
+                        isLoading={isLoading}
+                        isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
+                        onCopy={onCopyMessage}
+                        onEdit={onEditUserMessage}
+                        onRegenerate={onRegenerateMessage}
+                        onAttachmentsReuse={onAttachmentsReuse}
+                      />
+                    </div>
+                  ))}
                 </div>
-              ))
-            })()}
+              )
+            })}
             {isLoading && messages[messages.length - 1]?.role === 'user' && (
               <div className={styles.thinkingWrapper}>
                 <div className={styles.thinkingDots}>
@@ -177,11 +201,8 @@ const ChatArea: React.FC<Props> = ({
           scrollRef={scrollRef}
           messageNodes={messageNodes}
           onToggleBookmark={onToggleBookmark}
-          onJump={id => {
-            messageNodes.current.get(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
-            setHighlighted(id)
-            updateScrollState()
-          }}
+          listRef={listRef}
+          onJump={setTimelineTarget}
         />
       )}
 

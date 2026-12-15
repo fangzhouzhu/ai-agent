@@ -526,6 +526,31 @@ export function loadConversation(id: string): StoredMessage[] {
   return readJSON<StoredMessage[]>(file, []);
 }
 
+// The desktop UI loads one conversation on demand. Share overlapping reads
+// during rapid switches and prefer any in-flight save over the disk snapshot.
+const conversationReads = new Map<string, Promise<StoredMessage[]>>();
+
+export function loadConversationAsync(id: string): Promise<StoredMessage[]> {
+  const file = join(getConvDir(), `${id}.json`);
+  if (pendingJsonCache.has(file)) return Promise.resolve(readJSON<StoredMessage[]>(file, []));
+  const existing = conversationReads.get(file);
+  if (existing) return existing;
+  const read = async () => {
+    for (const candidate of [file, `${file}.bak`]) {
+      try {
+        const text = await fs.promises.readFile(candidate, 'utf8');
+        return JSON.parse(pendingJsonCache.get(file) ?? text) as StoredMessage[];
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`读取 ${candidate} 失败，尝试恢复上一版本`);
+      }
+    }
+    return [];
+  };
+  const result = read().finally(() => conversationReads.delete(file));
+  conversationReads.set(file, result);
+  return result;
+}
+
 export function saveConversation(meta: ConvMeta, messages: StoredMessage[]): Promise<void> {
   const metas = readJSON<ConvMeta[]>(INDEX_FILE(), []);
   const idx = metas.findIndex((m) => m.id === meta.id);

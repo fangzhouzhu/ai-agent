@@ -950,7 +950,7 @@ const App: React.FC = () => {
     window.electronAPI.storage.load(activeId).then((storedMsgs) => {
       setConversations((prev) =>
         prev.map((c) =>
-          c.id === activeId
+          c.id === activeId && !c.loaded
             ? { ...c, messages: storedMsgs as Message[], loaded: true }
             : c
         )

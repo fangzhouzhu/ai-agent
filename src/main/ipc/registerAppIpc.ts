@@ -14,7 +14,7 @@ import {
 import { testOpenAICompatibleApi } from "../openaiCompatible";
 import {
   listConversations,
-  loadConversation,
+  loadConversationAsync,
   saveConversation,
   deleteConversation,
   updateConversationMeta,
@@ -159,7 +159,7 @@ export function registerAppIpcHandlers(): void {
   });
 
   ipcMain.handle("storage:load", (_event, id: string) => {
-    return loadConversation(id);
+    return loadConversationAsync(id);
   });
 
   ipcMain.handle(

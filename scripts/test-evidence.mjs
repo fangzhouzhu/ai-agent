@@ -22,3 +22,24 @@ test('evidence is a persisted snapshot, independent of later retrieval and sourc
   assert.equal(captureEvidence(restored.sources, 'fallback').sources.length, 0);
   assert.equal(store.loadConversation('missing').length, 0);
 });
+
+test('conversation switching shares reads and honours pending saves and backup recovery', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-switch-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const load = createTsLoader({ electron: { app: { getPath: () => root } } })
+  const store = load('src/main/storage.ts')
+  const meta = { id: 'long-chat', title: 'test', createdAt: 1, updatedAt: 1 }
+  const save = content => store.saveConversation(meta, [{ id: 'first', role: 'user', content }])
+  await save('first')
+  const a = store.loadConversationAsync(meta.id)
+  const b = store.loadConversationAsync(meta.id)
+  assert.equal(a, b)
+  assert.equal((await a)[0].content, 'first')
+  const saving = save('second')
+  assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'second')
+  await saving
+  assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'second')
+  fs.unlinkSync(path.join(store.getDataDir(), 'conversations', meta.id + '.json'))
+  assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'first')
+  assert.equal((await store.loadConversationAsync('missing')).length, 0)
+})

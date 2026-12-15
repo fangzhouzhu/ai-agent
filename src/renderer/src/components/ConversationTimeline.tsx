@@ -1,23 +1,30 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Message } from '../types/conversation'
+import { PAGE_SIZE } from './useMessagePages'
 import { timelineSummary } from '../messagePresentation'
 import AppIcon from './AppIcon'
 import styles from './ConversationTimeline.module.css'
 
+const TICK_HEIGHT = 12
+const BUFFER = 12
+
 interface Props {
   messages: Message[]
   scrollRef: React.RefObject<HTMLDivElement>
+  listRef: React.RefObject<HTMLDivElement>
   messageNodes: React.MutableRefObject<Map<string, HTMLDivElement>>
   onJump: (id: string) => void
   onToggleBookmark: (id: string) => void
 }
 
-export default function ConversationTimeline({ messages, scrollRef, messageNodes, onJump, onToggleBookmark }: Props) {
+export default function ConversationTimeline({ messages, scrollRef, listRef, messageNodes, onJump, onToggleBookmark }: Props) {
   const turns = useMemo(() => messages.flatMap((question, i) => question.role === 'user'
-    ? [{ question, answer: messages[i + 1]?.role === 'assistant' ? messages[i + 1] : undefined }]
+    ? [{ question, page: Math.floor(i / PAGE_SIZE), answer: messages[i + 1]?.role === 'assistant' ? messages[i + 1] : undefined }]
     : []), [messages])
   const rail = useRef<HTMLDivElement>(null)
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState(Math.max(0, turns.length - 1))
+  const [viewport, setViewport] = useState({ first: 0, end: 0 })
+  const pendingFocus = useRef<number | null>(null)
   const [preview, setPreview] = useState<{ index: number; top: number } | null>(null)
   const selected = preview && turns[preview.index]
 
@@ -35,7 +42,8 @@ export default function ConversationTimeline({ messages, scrollRef, messageNodes
       let high = turnCount
       while (low + 1 < high) {
         const mid = (low + high) >> 1
-        const node = messageNodes.current.get(anchors.current[mid].question.id)
+        const { question, page } = anchors.current[mid]
+        const node = messageNodes.current.get(question.id) ?? listRef.current?.children[page]
         if (node && node.getBoundingClientRect().top <= line) low = mid
         else high = mid
       }
@@ -51,13 +59,39 @@ export default function ConversationTimeline({ messages, scrollRef, messageNodes
       observer.disconnect()
       scroll.removeEventListener('scroll', update)
     }
-  }, [turnCount, scrollRef, messageNodes])
+  }, [turnCount, scrollRef, listRef, messageNodes])
+
+  const updateViewport = React.useCallback(() => {
+    const list = rail.current
+    if (!list) return
+    const first = Math.max(0, Math.floor(list.scrollTop / TICK_HEIGHT) - BUFFER)
+    const end = Math.ceil((list.scrollTop + list.clientHeight) / TICK_HEIGHT) + BUFFER
+    setViewport(old => old.first === first && old.end === end ? old : { first, end })
+  }, [])
 
   useLayoutEffect(() => {
-    if (preview || !rail.current) return
-    const tick = rail.current.children[active] as HTMLElement | undefined
-    if (tick) rail.current.scrollTop = tick.offsetTop - (rail.current.clientHeight - tick.offsetHeight) / 2
-  }, [active, turns.length, preview])
+    const list = rail.current
+    if (!list || preview) return
+    list.scrollTop = (active + 0.5) * TICK_HEIGHT - list.clientHeight / 2
+    updateViewport()
+  }, [active, turnCount, preview, updateViewport])
+
+  useLayoutEffect(() => {
+    if (!rail.current) return
+    const observer = new ResizeObserver(updateViewport)
+    observer.observe(rail.current)
+    return () => observer.disconnect()
+  }, [turnCount, updateViewport])
+
+  useLayoutEffect(() => {
+    const index = pendingFocus.current
+    if (index === null) return
+    const button = rail.current?.querySelector<HTMLButtonElement>(`[data-index="${index}"]`)
+    if (button) {
+      pendingFocus.current = null
+      button.focus({ preventScroll: true })
+    }
+  }, [viewport])
 
   if (!turns.length) return null
 
@@ -68,8 +102,7 @@ export default function ConversationTimeline({ messages, scrollRef, messageNodes
 
   function show(index: number) {
     const list = rail.current!
-    const tick = list.children[index] as HTMLElement
-    setPreview({ index, top: list.offsetTop + tick.offsetTop - list.scrollTop + tick.offsetHeight / 2 })
+    setPreview({ index, top: list.offsetTop + (index + 0.5) * TICK_HEIGHT - list.scrollTop })
   }
 
   return (
@@ -84,33 +117,46 @@ export default function ConversationTimeline({ messages, scrollRef, messageNodes
       }}>
       <div ref={rail} className={styles.rail}
         onScroll={() => {
+          updateViewport()
           const hovered = rail.current?.querySelector<HTMLButtonElement>('button:hover')
           if (hovered) show(Number(hovered.dataset.index))
         }}>
-        {turns.map(({ question }, index) => {
-          const distance = Math.abs(index - (preview?.index ?? active))
-          return (
-            <button type="button" key={question.id} data-index={index}
-              className={styles.tick} aria-current={index === active ? 'step' : undefined}
-              aria-label={`第 ${index + 1} 轮${question.bookmarked ? '，已添加书签' : ''}，${timelineSummary(question).slice(0, 60)}`}
-              data-saved={question.bookmarked} data-selected={distance === 0}
-              tabIndex={index === (preview?.index ?? active) ? 0 : -1}
-              onMouseEnter={() => show(index)} onFocus={() => show(index)}
-              onClick={() => jump(question.id)}
-              onKeyDown={event => {
-                const targets: Record<string, number> = {
-                  ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: turns.length - 1,
-                }
-                if (!Object.hasOwn(targets, event.key)) return
-                event.preventDefault()
-                const next = rail.current?.children[targets[event.key]] as HTMLButtonElement | undefined
-                next?.scrollIntoView({ block: 'nearest' })
-                next?.focus({ preventScroll: true })
-              }}>
-              <span style={{ width: Math.max(question.bookmarked ? 12 : 6, 24 - distance * 6) }} />
-            </button>
-          )
-        })}
+        <div style={{ height: turns.length * TICK_HEIGHT }}>
+          {turns.slice(viewport.first, viewport.end).map(({ question }, offset) => {
+            const index = viewport.first + offset
+            const distance = Math.abs(index - (preview?.index ?? active))
+            return (
+              <button type="button" key={question.id} data-index={index}
+                className={styles.tick} style={{ top: index * TICK_HEIGHT, height: TICK_HEIGHT }} aria-current={index === active ? 'step' : undefined}
+                aria-label={`第 ${index + 1} 轮${question.bookmarked ? '，已添加书签' : ''}，${timelineSummary(question).slice(0, 60)}`}
+                data-saved={question.bookmarked} data-selected={distance === 0}
+                tabIndex={index === (preview?.index ?? active) ? 0 : -1}
+                onMouseEnter={() => show(index)} onFocus={() => show(index)}
+                onClick={() => jump(question.id)}
+                onKeyDown={event => {
+                  const targets: Record<string, number> = {
+                    ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: turns.length - 1,
+                  }
+                  if (!Object.hasOwn(targets, event.key)) return
+                  event.preventDefault()
+                  const next = targets[event.key]
+                  const list = rail.current
+                  if (!list || next < 0 || next >= turns.length) return
+                  const button = list.querySelector<HTMLButtonElement>(`[data-index="${next}"]`)
+                  if (button) {
+                    button.scrollIntoView({ block: 'nearest' })
+                    button.focus({ preventScroll: true })
+                  } else {
+                    pendingFocus.current = next
+                    list.scrollTop = next * TICK_HEIGHT
+                    updateViewport()
+                  }
+                }}>
+                <span style={{ width: Math.max(question.bookmarked ? 12 : 6, 24 - distance * 6) }} />
+              </button>
+            )
+          })}
+        </div>
       </div>
       {selected && (
         <div className={styles.preview} style={{ top: `clamp(50px, ${preview.top}px, 100% - 50px)` }}>

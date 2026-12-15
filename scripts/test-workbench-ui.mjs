@@ -124,7 +124,46 @@ async function check(url, output) {
     await click(tab)
     assert.ok(await js('window.firstGap !== null && Math.abs(window.firstGap) < 1'), tab + ' must open at the bottom before paint')
   }
+  const checkWindow = async id => {
+    await settle()
+    const info = await js(`(() => {
+      const node = document.querySelector('[data-message-id="${id}"]')
+      const scroll = document.querySelector('[data-page]').parentElement.parentElement
+      const box = node?.getBoundingClientRect()
+      return { count: document.querySelectorAll('[data-message-id]').length,
+        visible: !!box && box.top < scroll.getBoundingClientRect().bottom && box.bottom > scroll.getBoundingClientRect().top,
+        gap: scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop }
+    })()`)
+    assert.ok(info.count <= 64 && info.visible, id + ': ' + JSON.stringify(info))
+    return info
+  }
+  const bottom = await checkWindow('a499')
+  assert.ok(Math.abs(bottom.gap) < 1)
+  console.log('Mounted messages at bottom:', bottom.count, 'of 1000')
+  assert.ok(await js('document.querySelectorAll("nav [data-index]").length < 100'))
+  await js('document.querySelector("nav [aria-current]").focus()')
+  for (const [key, expected] of [['Home','0'], ['ArrowDown','1'], ['End','499']]) {
+    await js(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"${key}",bubbles:true}))`)
+    await settle()
+    assert.equal(await js('document.activeElement.dataset.index'), expected)
+  }
+  await js('document.activeElement.blur()')
+  await settle()
+  await js('document.querySelector("nav [data-index]").parentElement.parentElement.scrollTop = 125 * 12')
+  await settle()
+  await settle()
+  await js('document.querySelector(`nav [data-index="125"]`).click()')
+  await settle()
+  await checkWindow('q125')
+  assert.equal(await js('document.querySelector("nav [aria-current]")?.dataset.index'), '125')
+  await js('document.querySelector("[data-page]").parentElement.parentElement.scrollTop = 0')
+  await settle()
+  await checkWindow('q0')
+  await click('滚动到最新消息')
+  await wait(1100)
+  await checkWindow('a499')
   await click('搜索定位')
+  await checkWindow('q0')
   assert.ok(await js('document.querySelector("[data-message-id=q0]").getBoundingClientRect().top >= 0'))
   assert.deepEqual(errors, [])
   console.log('Workbench integration checks passed', output)
@@ -162,7 +201,7 @@ try {
         outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()}]
       }
     }
-    const history = Array.from({length:20}, (_,i) => [
+    const history = Array.from({length:500}, (_,i) => [
       {id:'q'+i, role:'user', content:'问题 '+i},
       {id:'a'+i, role:'assistant', content:'回答 '+i}
     ]).flat()
@@ -171,7 +210,7 @@ try {
       React.useEffect(() => { if (!messages.length) setMessages(history) }, [messages])
       React.useLayoutEffect(() => {
         if (!messages.length) return
-        const scroll = document.querySelector('[data-message-id]').parentElement.parentElement
+        const scroll = document.querySelector('[data-page]').parentElement.parentElement
         if (scroll.scrollHeight > scroll.clientHeight) {
           window.firstGap = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
         }
