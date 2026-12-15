@@ -1232,7 +1232,7 @@ export async function chatWithAgent(
     );
   }
 
-  const guard = createToolGuard();
+  const guard = createToolGuard({ repeatableTools: ["read_file"] });
   const preResults = await preCallTools(
     history,
     userMessage,

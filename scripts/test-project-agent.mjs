@@ -75,6 +75,28 @@ test('native project tools execute ordered operations and send matched results b
   assert.equal(env.events.filter(([kind]) => kind === 'call').length, 4)
 })
 
+test('repeated reads across model rounds do not block later project edits', async () => {
+  const fileArgs = { filePath: 'input.css' }
+  const env = environment([
+    { content: '读取文件。', toolCalls: [call('read-1', 'read_file', fileArgs)] },
+    { content: '重新读取当前文件。', toolCalls: [call('read-2', 'read_file', fileArgs)] },
+    { content: '再确认一次文件内容。', toolCalls: [call('read-3', 'read_file', fileArgs)] },
+    { content: '调整样式。', toolCalls: [call('edit', 'replace_in_file', { filePath: 'input.css', searchText: 'width: 50px', replaceText: 'width: 80px' })] },
+    '已完成样式调整。',
+  ])
+  const { answer, changes } = await env.run({ message: '请将样式调整为80px' })
+  assert.match(answer, /已完成样式调整/)
+  assert.equal(changes.length, 1)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+  const reads = env.events.filter(([kind, , input]) => kind === 'call' && input.operation === 'read_file')
+  const edits = env.events.filter(([kind, , input]) => kind === 'call' && input.operation === 'replace_in_file')
+  const results = env.events.filter(([kind, name]) => kind === 'result' && name === 'run_project_command')
+  assert.equal(reads.length, 3)
+  assert.equal(edits.length, 1)
+  assert.equal(results.length, 5)
+  assert.ok(results.every(([, , result]) => result.status === 'completed'))
+})
+
 test('project edit follow-ups can update an existing file after a prior read-only reply', async () => {
   const history = [{ role: 'user', content: '直接写入' }, { role: 'assistant', content: '环境是只读的' }]
   const env = environment([

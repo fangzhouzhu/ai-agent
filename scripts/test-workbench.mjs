@@ -24,11 +24,13 @@ test('history is bounded, preserves recent questions, and does not mutate the tr
   assert.match(bounded.recent.at(-1).content, /截短/)
 })
 
-test('repeat guard scopes equivalent arguments to one response', () => {
+test('repeat guard scopes equivalent arguments and permits configured read retries', () => {
   const guard = createToolGuard()
-  guard('read', { a: 1, b: 2 })
-  guard('read', { b: 2, a: 1 })
-  assert.throws(() => guard('read', { a: 1, b: 2 }), /重复/)
-  guard('read', { a: 2 })
-  createToolGuard()('read', { a: 1, b: 2 })
+  guard('write_file', { a: 1, b: 2 })
+  guard('write_file', { b: 2, a: 1 })
+  assert.throws(() => guard('write_file', { a: 1, b: 2 }), /重复/)
+  guard('write_file', { a: 2 })
+  createToolGuard()('write_file', { a: 1, b: 2 })
+  const readGuard = createToolGuard({ repeatableTools: ['read_file'] })
+  for (let i = 0; i < 5; i++) readGuard('read_file', { filePath: 'index.html' })
 })

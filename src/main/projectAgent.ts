@@ -182,7 +182,7 @@ export async function chatWithProjectAgent(options: {
   let draft: ProjectDraft | undefined;
   let acceptedParts = 0;
   const nextPart = () => draft ? `继续为 ${draft.filePath} 生成第 ${draft.parts.length + 1} 段。` : '新建长文件请从 project-write-part 第 1 段开始。';
-  const guard = createToolGuard();
+  const guard = createToolGuard({ repeatableTools: ['read_file'] });
   const failedCommands = new Set<string>();
   const finish = async (text: string, verify = true) => {
     const changes = currentProjectChanges();
