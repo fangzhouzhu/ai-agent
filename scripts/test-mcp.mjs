@@ -6,7 +6,7 @@ import { createTsLoader } from './lib/load-typescript.mjs'
 let stored = []
 const api = createTsLoader({
   electron: { app: { getPath: () => '.' } },
-  './persistence': { readJsonWithBackup: () => stored, atomicWriteJsonSync: (_, json) => { stored = JSON.parse(json) } }
+  './persistence': { readActiveConfig: () => stored, atomicWriteJsonSync: (_, json) => { stored = JSON.parse(json) } }
 })('src/main/runtime/mcp.ts')
 
 test('MCP accepts only explicit loopback endpoints without credentials', () => {

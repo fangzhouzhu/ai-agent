@@ -5,13 +5,13 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ExtensionChange, McpConnection } from '../../shared/extensions'
 import type { CompatibleMessage, CompatibleToolDefinition } from '../openaiCompatible'
 import type { ToolApprovalRequest } from './ToolExecutor'
-import { atomicWriteJsonSync, readJsonWithBackup } from './persistence'
+import { atomicWriteJsonSync, readActiveConfig } from './persistence'
 import { runWithSignal } from './async'
 import { createToolGuard } from './toolGuard'
 
 // Machine-specific connections are deliberately excluded from portable backups.
 const file = () => join(app.getPath('userData'), 'centibot-mcp.json')
-export const connections = () => readJsonWithBackup<McpConnection[]>(file(), [])
+export const connections = () => readActiveConfig<McpConnection[]>(file(), [])
 export function localEndpoint(raw: string) {
   const url = new URL(raw)
   if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(url.hostname) ||
@@ -26,7 +26,7 @@ async function withClient<T>(endpoint: string, signal: AbortSignal | undefined, 
   const transport = new StreamableHTTPClientTransport(url, {
     fetch: (input, init) => {
       if (new URL(String(input)).href !== url.href) throw new Error('MCP 连接地址发生变化。')
-      return fetch(input, { ...init, redirect: 'error', signal: AbortSignal.any([signal, init?.signal].filter((s): s is AbortSignal => !!s)) })
+      return fetch(input, { ...init, redirect: 'error', signal: AbortSignal.any([signal, init?.signal, AbortSignal.timeout(65000)].filter((s): s is AbortSignal => !!s)) })
     },
   })
   try {
@@ -43,7 +43,7 @@ async function withClient<T>(endpoint: string, signal: AbortSignal | undefined, 
     if (JSON.stringify(tools).length > 64000) throw new Error('MCP 工具定义过长。')
     return await use(client, tools)
   } finally {
-    if (transport.sessionId) await transport.terminateSession().catch(() => {})
+    if (transport.sessionId) await runWithSignal(() => transport.terminateSession(), { timeoutMs: 2000, signal }).catch(() => {})
     await client.close().catch(() => {})
   }
 }

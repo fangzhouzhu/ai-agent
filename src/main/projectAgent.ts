@@ -202,6 +202,7 @@ export async function chatWithProjectAgent(options: {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
     } catch { /* Return an argument error to the model below. */ }
+    if (args) guard(name, args);
     const command = args ? describeProjectCall(name, args) : name;
     options.onToolCall('run_project_command', { command, note });
     try {
@@ -286,9 +287,6 @@ export async function chatWithProjectAgent(options: {
         const key = createHash('sha256').update(name + '\n' + raw).digest('hex');
         if (failedCommands.has(key)) return finish('重复调用了已失败的工具，已停止。请查看执行记录。');
         const note = index === 0 ? response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim().split('\n')[0].slice(0, 200) : '';
-        let args: unknown = raw;
-        try { args = JSON.parse(raw); } catch { /* perform reports malformed input */ }
-        guard(name, args);
         const result = await perform(name, raw, note);
         if (result.status === 'cancelled') return finish('命令执行已取消。');
         messages.push({ role: 'tool', tool_call_id: call.id, content: compactProjectOutput([result.status, result.output, result.error].filter(Boolean).join('\n')) });

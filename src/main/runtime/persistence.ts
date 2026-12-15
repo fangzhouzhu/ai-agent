@@ -47,6 +47,16 @@ export function atomicWriteJsonSync(file: string, serialized: string): void {
   }
 }
 
+// A restored older version could re-enable a deleted schedule or connection.
+export function readActiveConfig<T>(file: string, fallback: T): T {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fallback
+    throw new Error('本机配置读取失败，已停止自动执行。请检查 ' + file)
+  }
+}
+
 export function readJsonWithBackup<T>(file: string, fallback: T): T {
   for (const candidate of [file, `${file}.bak`]) {
     try { return JSON.parse(fs.readFileSync(candidate, 'utf8')) as T } catch (error) {

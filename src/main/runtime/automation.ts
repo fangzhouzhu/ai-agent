@@ -2,15 +2,15 @@ import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { nextOccurrence, type Plan, type Schedule, type ScheduleChange } from '../../shared/automation'
-import { atomicWriteJsonSync, readJsonWithBackup } from './persistence'
+import { atomicWriteJsonSync, readActiveConfig } from './persistence'
 import { isShutdownPending } from './shutdown'
 import { isRestorePending } from '../storage'
-import { createAndRunTask, getTask } from '../taskRunner'
+import { createAndRunTask, hasScheduleInProgress } from '../taskRunner'
 import { writeAppLog } from './logger'
 
 // Do not import armed schedules when restoring a backup on another machine.
 const file = () => join(app.getPath('userData'), 'centibot-schedules.json')
-export const listSchedules = () => readJsonWithBackup<Schedule[]>(file(), [])
+export const listSchedules = () => readActiveConfig<Schedule[]>(file(), [])
 const save = (items: Schedule[]) => atomicWriteJsonSync(file(), JSON.stringify(items))
 const unavailable = () => isShutdownPending() || isRestorePending()
 
@@ -24,8 +24,7 @@ export function validatePlan(plan: Plan): Plan {
 }
 
 function start(item: Schedule) {
-  const last = item.lastTask && getTask(item.lastTask)
-  if (last && !['completed', 'cancelled', 'failed'].includes(last.status)) throw new Error('上一次任务尚未结束，请先在任务中心处理。')
+  if (hasScheduleInProgress(item.id)) throw new Error('上一次任务尚未结束，请先在任务中心处理。')
   item.lastTask = createAndRunTask(item.prompt, null, item.id)
   delete item.issue
 }

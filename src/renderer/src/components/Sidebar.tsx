@@ -4,6 +4,7 @@ import type { Conversation } from '../types/conversation'
 import type { Project } from '../../../preload'
 import styles from './Sidebar.module.css'
 import AppIcon from './AppIcon'
+import PanelResize from './PanelResize'
 import ProjectMenu from './ProjectMenu'
 import { useAppDialog } from './AppDialogProvider'
 
@@ -369,6 +370,7 @@ const Sidebar: React.FC<Props> = ({
           <span>设置</span>
         </button>
       </div>
+      {!collapsed && <PanelResize side="left" label="调整侧栏宽度" min={208} max={380} initial={248} />}
     </aside>
   )
 }

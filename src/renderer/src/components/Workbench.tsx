@@ -4,6 +4,7 @@ import type { Message } from '../types/conversation'
 import { historyBudget, prepareHistory } from '../../../shared/chatContext'
 import AppIcon, { type IconName } from './AppIcon'
 import CustomSelect from './CustomSelect'
+import PanelResize from './PanelResize'
 import MemoryEditor from './MemoryEditor'
 import CodeChangesCard from './CodeChangesCard'
 import styles from './Workbench.module.css'
@@ -43,6 +44,7 @@ function ProjectFiles({ project, initial }: { project: Project; initial: string 
     return () => { live = false }
   }, [project.id, folder, path, revision])
   const html = /\.html?$/i.test(path)
+  const page = useMemo(() => html && content && preview ? staticPage(content) : '', [html, content, preview])
   return <>
     <div className={styles.row}>
       <Action icon="arrowLeft" label="返回上级" disabled={!path && !folder} onClick={() => path ? setPath('') : setFolder(folder.split('/').slice(0,-1).join('/'))} />
@@ -57,7 +59,7 @@ function ProjectFiles({ project, initial }: { project: Project; initial: string 
     {content !== undefined && (html && preview ? <>
       <p className={styles.muted}>静态预览 · 已隔离脚本、外部资源和表单</p>
       <iframe title="项目网页预览" className={styles.frame} sandbox="" referrerPolicy="no-referrer"
-        srcDoc={staticPage(content)} />
+        srcDoc={page} />
     </> : <pre className={styles.code}>{content}</pre>)}
   </>
 }
@@ -72,6 +74,8 @@ export default function Workbench({ project, messages, busy, onClose }: {
   const latest = messages.at(-1)
   const timing = latest?.modelInfo?.diagnostics
   return <aside className={styles.panel} aria-label="对话工作区">
+    <PanelResize side="right" label="调整工作区宽度" min={320} max={680} initial={380} />
+    <div className={styles.panelScroll}>
     <header className={styles.toolbar}>
       <CustomSelect ariaLabel="工作区内容" value={tab} onChange={value => { setFile(''); setTab(value) }} options={[
         { value: 'context', label: '上下文与运行情况' },
@@ -109,6 +113,7 @@ export default function Workbench({ project, messages, busy, onClose }: {
           {latest?.toolCalls?.map((call, i) => <p key={i}>{call.toolName}</p>)}
         </section>
       </>}
+    </div>
     </div>
   </aside>
 }

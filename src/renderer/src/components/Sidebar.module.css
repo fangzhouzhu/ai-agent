@@ -1,14 +1,15 @@
 .sidebar {
   --footer-fade-height: 20px;
-  width: 248px;
-  min-width: 248px;
+  position: relative;
+  width: var(--panel-width, 248px);
+  min-width: var(--panel-width, 248px);
   height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   color: var(--ui-color-body);
   background: var(--ui-shell);
-  transition: width .18s ease, min-width .18s ease;
+
 }
 .header { padding: 16px 16px 14px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
 .brandBtn { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 0; flex: 1; min-width: 0; background: none; cursor: pointer; color: var(--ui-color-primary); }

@@ -280,6 +280,13 @@ export function listTasks(): Task[] {
   return [...tasks.values()].sort((a, b) => b.createdAt - a.createdAt).map(toTaskSnapshot);
 }
 
+export function hasScheduleInProgress(scheduleId: string): boolean {
+  for (const task of tasks.values()) {
+    if (task.scheduleId === scheduleId && (activeRuns.has(task.id) || !['completed', 'cancelled', 'failed'].includes(task.status))) return true;
+  }
+  return false;
+}
+
 export function getTask(id: string): Task | undefined {
   const task = tasks.get(id);
   return task ? toTaskSnapshot(task) : undefined;
@@ -604,7 +611,8 @@ async function runTask(task: Task): Promise<void> {
     pushUpdate(task);
     if (task.scheduleId && !isShutdownPending() && Notification?.isSupported()) {
       const body = task.status === 'completed' ? '任务已完成，可在成果中心查看。' : '任务未完成，请在任务中心查看。';
-      new Notification({ title: 'Centibot 自动化', body }).show();
+      try { new Notification({ title: 'Centibot 自动化', body }).show(); }
+      catch (error) { writeAppLog('warn', 'schedules', '无法显示任务通知', String(error)); }
     }
   }
 }

@@ -12,7 +12,7 @@ function fixture() {
     electron: { app: { getPath: () => '.' } },
     './logger': { writeAppLog() {} },
     './persistence': {
-      readJsonWithBackup: () => structuredClone(rows),
+      readActiveConfig: () => structuredClone(rows),
       atomicWriteJsonSync: (_, data) => {
         if (writesBlocked) throw new Error('disk full')
         rows = JSON.parse(data)
@@ -20,7 +20,7 @@ function fixture() {
     },
     '../storage': { isRestorePending: () => false },
     '../taskRunner': {
-      getTask: id => tasks.find(t => t.id === id),
+      hasScheduleInProgress: id => tasks.some(t => t.scheduleId === id && !['completed','failed','cancelled'].includes(t.status)),
       createAndRunTask: (prompt, _, scheduleId) => {
         const id = String(tasks.length + 1)
         tasks.push({ prompt, id, status: 'pending', scheduleId })

@@ -1,7 +1,12 @@
 .split { display:flex; position:relative; flex:1; min-height:0; min-width:0; container-type:inline-size; }
 .chat { display:flex; flex-direction:column; flex:1; min-width:0; }
 .panel, .page { color:var(--ui-color-body); background:var(--ui-surface-card); font-size:13px; overflow:auto; line-height:1.65; }
-.panel { width:clamp(320px,36%,640px); border-left:1px solid var(--ui-border); z-index:3; }
+.resize { position:absolute; top:0; bottom:0; width:6px; touch-action:none; cursor:col-resize; z-index:5; }
+.resize[data-side=left] { right:0; }
+.resize[data-side=right] { left:0; }
+.resize:is(:hover,:focus-visible,:active) { background:color-mix(in srgb,var(--ui-color-accent) 30%,transparent); }
+.panelScroll { overflow:auto; height:100%; }
+.panel { position:relative; overflow:hidden; width:min(var(--panel-width,380px), 100% - 500px); border-left:1px solid var(--ui-border); z-index:3; }
 .page { flex:1; padding:24px clamp(18px,4vw,56px); }
 .page > * { max-width:1000px; margin-inline:auto; }
 .page > .muted { margin-block:12px 18px; }
@@ -33,5 +38,6 @@
 textarea.field { width:100%; resize:vertical; min-height:96px; display:block; margin-block:8px; }
 .body progress { display:block; width:100%; height:6px; accent-color:var(--ui-color-accent); margin-block:10px; }
 @container (max-width: 850px) {
+  .panel .resize { display:none; }
   .panel { position:absolute; inset:0 0 0 auto; width:min(100%,390px); box-shadow:var(--ui-shadow-md); }
 }
