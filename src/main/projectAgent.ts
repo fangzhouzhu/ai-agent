@@ -184,6 +184,25 @@ export async function chatWithProjectAgent(options: {
   const nextPart = () => draft ? `继续为 ${draft.filePath} 生成第 ${draft.parts.length + 1} 段。` : '新建长文件请从 project-write-part 第 1 段开始。';
   const guard = createToolGuard({ repeatableTools: ['read_file'] });
   const failedCommands = new Set<string>();
+  const callFingerprints = new Map<string, number>();
+  const noProgressRuns: string[] = [];
+  // 连续若干轮都是同一只读调用、且没有任何写入进展时，判定为自循环并提前收敛，
+  // 避免模型因反复拿到截断结果而无限重读/重复搜索。
+  const NO_PROGRESS_LIMIT = 4;
+  const trackNoProgress = (fingerprints: string[]): boolean => {
+    if ((currentProjectChanges()?.size ?? 0) > 0) return false;
+    for (const fingerprint of fingerprints) {
+      const count = (callFingerprints.get(fingerprint) ?? 0) + 1;
+      callFingerprints.set(fingerprint, count);
+      noProgressRuns.push(fingerprint);
+      if (noProgressRuns.length > NO_PROGRESS_LIMIT) noProgressRuns.shift();
+    }
+    if (noProgressRuns.length >= NO_PROGRESS_LIMIT && noProgressRuns.every(item => item === noProgressRuns[0])) {
+      reason = `连续 ${NO_PROGRESS_LIMIT} 轮重复读取/搜索同一只读操作且未产生改动，已停止循环。`;
+      return true;
+    }
+    return false;
+  };
   const finish = async (text: string, verify = true) => {
     const changes = currentProjectChanges();
     if (changes?.size && /无法(?:直接)?写入|没有写入权限|环境.{0,6}只读|未写入任何文件/.test(text)) {
@@ -320,6 +339,7 @@ export async function chatWithProjectAgent(options: {
         const key = createHash('sha256').update(name + '\n' + raw).digest('hex');
         if (failedCommands.has(key)) return finish('重复调用了已失败的工具，已停止。请查看执行记录。');
         const note = index === 0 ? response.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim().split('\n')[0].slice(0, 200) : '';
+        if (trackNoProgress([key])) break;
         const result = await perform(name, raw, note);
         if (result.status === 'cancelled') return finish('命令执行已取消。', false);
         messages.push({ role: 'tool', tool_call_id: call.id, content: compactProjectOutput([result.status, result.output, result.error].filter(Boolean).join('\n')) });
@@ -335,6 +355,7 @@ export async function chatWithProjectAgent(options: {
           reason = '';
         }
       }
+      if (reason.includes('已停止循环')) break;
       continue;
     }
     if (native && truncated) {
@@ -445,6 +466,7 @@ export async function chatWithProjectAgent(options: {
     const fileTool = kind === 'project-edit' ? 'replace_in_file' : kind === 'project-write' ? 'write_file' : null;
     const key = createHash('sha256').update(`${kind}\n${command}`).digest('hex');
     if (failedCommands.has(key)) { reason = '模型重复生成相同的失败命令，已停止重复执行。'; break; }
+    if (!fileTool && trackNoProgress([key])) break;
     const result = await perform(fileTool ?? 'run_project_command', fileTool ? command : JSON.stringify({ command }), note);
     if (!fileTool && result.status === 'completed') completedTerminal = true;
     if (result.status === 'cancelled') return finish('命令执行已取消。', false);
