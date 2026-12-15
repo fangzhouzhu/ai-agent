@@ -39,3 +39,15 @@ export function pairToolRuns(calls: NonNullable<Message['toolCalls']>, results: 
 export function cleanScene(scene: string): string {
   return scene.split(/\s*[·｜|]\s*/)[0].trim()
 }
+
+export function timelineSummary(message?: Message) {
+  if (!message) return '等待回复…'
+  const text = message.role === 'assistant'
+    ? message.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+    : message.content
+  return text.trim().slice(0, 400)
+    .replace(/^#{1,6}\s+/gm, '').replace(/\*\*|`/g, '').trim()
+    || message.documentAttachments?.[0]?.name
+    || (message.attachments?.length ? `图片 × ${message.attachments.length}` : '')
+    || (message.isStopped ? '已停止' : message.isStreaming ? '正在回复…' : '（无内容）')
+}

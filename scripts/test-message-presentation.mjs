@@ -61,3 +61,23 @@ test('read previews preserve source text and unwrap both real and historical res
   assert.equal(readResultContent('读取文件失败: ENOENT'), '读取文件失败: ENOENT')
   assert.equal(readResultContent('key: value\nother: value'), 'key: value\nother: value')
 })
+
+test('timeline previews handle Markdown, attachment-only prompts and unfinished replies', () => {
+  const { timelineSummary } = createTsLoader()('src/renderer/src/messagePresentation.ts')
+  assert.equal(timelineSummary({ content: '## **测试** `demo`' }), '测试 demo')
+  assert.equal(timelineSummary({ content: '', attachments: [{}] }), '图片 × 1')
+  assert.equal(timelineSummary({ content: '', documentAttachments: [{ name: '方案.pdf' }] }), '方案.pdf')
+  assert.equal(timelineSummary({ role: 'assistant', content: '<think>内部记录</think>结果' }), '结果')
+  assert.equal(timelineSummary(), '等待回复…')
+  assert.equal(timelineSummary({ content: '', isStreaming: true }), '正在回复…')
+  assert.equal(timelineSummary({ content: '', isStopped: true }), '已停止')
+})
+
+test('bookmarks survive conversation serialization and old messages remain unmarked', () => {
+  const { toStoredMessage } = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const question = { id: 'q', role: 'user', content: '测试' }
+  const roundTrip = message => JSON.parse(JSON.stringify(toStoredMessage(message)))
+  assert.deepEqual(roundTrip(question), question)
+  assert.equal(roundTrip({ ...question, bookmarked: true }).bookmarked, true)
+  assert.equal(roundTrip({ ...question, bookmarked: false }).bookmarked, false)
+})

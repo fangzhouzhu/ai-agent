@@ -36,6 +36,7 @@ export interface Message {
   isStreaming?: boolean;
   isError?: boolean;
   isStopped?: boolean;
+  bookmarked?: boolean;
 }
 
 export interface ConvMeta {
@@ -104,5 +105,6 @@ export function toStoredMessage(m: Message) {
     firstTokenMs: m.firstTokenMs,
     isError: m.isError,
     isStopped: m.isStopped,
+    bookmarked: m.bookmarked,
   };
 }

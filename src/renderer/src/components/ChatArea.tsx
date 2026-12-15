@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Message } from '../types/conversation'
 import type { ImageAttachment } from '../../../preload'
 import { prefersReducedMotion } from '../appearance'
+import ConversationTimeline from './ConversationTimeline'
 import MessageBubble from './MessageBubble'
 import styles from './ChatArea.module.css'
 import AppIcon, { type IconName } from './AppIcon'
@@ -13,6 +14,7 @@ interface Props {
   projectMode?: boolean
   messages: Message[]
   isLoading: boolean
+  onToggleBookmark: (id: string) => void
   onCopyMessage: (message: Message) => void
   onEditUserMessage: (messageId: string, content: string) => void
   onRegenerateMessage: (messageId: string) => void
@@ -57,6 +59,7 @@ const ChatArea: React.FC<Props> = ({
   projectMode = false,
   messages,
   isLoading,
+  onToggleBookmark,
   onCopyMessage,
   onEditUserMessage,
   onRegenerateMessage,
@@ -180,6 +183,20 @@ const ChatArea: React.FC<Props> = ({
         )}
         <div ref={bottomRef} />
       </div>
+
+      {messages.length > 0 && (
+        <ConversationTimeline
+          messages={messages}
+          scrollRef={scrollRef}
+          messageNodes={messageNodes}
+          onToggleBookmark={onToggleBookmark}
+          onJump={id => {
+            messageNodes.current.get(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
+            setHighlighted(id)
+            updateScrollState()
+          }}
+        />
+      )}
 
       {showScrollToBottom && (
         <button

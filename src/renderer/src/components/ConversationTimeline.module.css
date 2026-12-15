@@ -1,0 +1,88 @@
+.timeline {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.rail {
+  position: relative;
+  width: 36px;
+  max-height: 72%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.timeline button {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.timeline .tick {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 12px;
+  padding-left: 10px;
+  color: color-mix(in srgb, var(--ui-color-primary) 23%, transparent);
+  outline-offset: -2px;
+}
+
+.tick span {
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: width .1s, background .1s;
+}
+
+.tick[aria-current], .tick[data-selected=true] { color: var(--ui-color-primary); }
+.tick[data-saved=true] { color: var(--ui-color-accent); }
+.tick[data-saved=true] span { height: 3px; }
+
+.preview {
+  position: absolute;
+  left: 36px;
+  transform: translateY(-50%);
+  width: min(320px, 100% - 48px);
+  max-height: 100%;
+  overflow: hidden;
+  pointer-events: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 13px;
+  background: var(--ui-surface-card);
+  color: var(--ui-color-primary);
+  box-shadow: var(--ui-shadow-md), 0 3px 8px #00000008;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.timeline .jump { display: block; width: 100%; padding: 10px 12px; outline-offset: -3px; }
+.jump strong { display: block; margin-right: 24px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.jump span {
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.timeline .bookmark {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--ui-color-muted);
+  border-radius: 7px;
+}
+.bookmark:hover { background: var(--ui-surface-card-soft); }
+.bookmark[aria-pressed=true] svg { color: var(--ui-color-accent); fill: currentColor; }

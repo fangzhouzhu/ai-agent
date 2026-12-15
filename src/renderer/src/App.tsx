@@ -1537,6 +1537,20 @@ const App: React.FC = () => {
     }
   }, [])
 
+  const toggleBookmark = useCallback((messageId: string) => {
+    setConversations(prev => prev.map(conv => {
+      if (conv.id !== activeId) return conv
+      const updated = {
+        ...conv,
+        messages: conv.messages.map(message => message.id === messageId
+          ? { ...message, bookmarked: !message.bookmarked }
+          : message),
+      }
+      persistConversation(updated)
+      return updated
+    }))
+  }, [activeId, persistConversation])
+
   const handleEditUserMessage = useCallback(
     (messageId: string, content: string) => {
       if (!activeId) return
@@ -2112,6 +2126,8 @@ const App: React.FC = () => {
       </div>}
 
       <ChatArea
+        key={activeId}
+        onToggleBookmark={toggleBookmark}
         onSuggest={prompt => {
           composerDraft.update(draft => ({
             ...draft,

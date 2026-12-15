@@ -63,6 +63,7 @@ export type StoredMessage = {
   firstTokenMs?: number;
   isError?: boolean;
   isStopped?: boolean;
+  bookmarked?: boolean;
 };
 
 export type ModelRouteDiagnostics = {

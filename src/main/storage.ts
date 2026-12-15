@@ -133,6 +133,7 @@ export interface StoredMessage {
   durationMs?: number;
   isError?: boolean;
   isStopped?: boolean;
+  bookmarked?: boolean;
 }
 
 export type ModelProvider = "ollama" | "openai-compatible";
