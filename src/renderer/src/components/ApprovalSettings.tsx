@@ -15,7 +15,7 @@ const descriptions: Record<ApprovalMode, string> = {
   full: '在当前访问范围内自动执行，不再逐次询问。',
 }
 
-export default function ApprovalSettings() {
+export default function ApprovalSettings({ compactScope, disabled }: { compactScope?: ApprovalScope; disabled?: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -33,6 +33,22 @@ export default function ApprovalSettings() {
     } catch { setError('审批模式保存失败，请重试。') }
     finally { setSaving(false) }
   }
+  const select = (scope: ApprovalScope) => (
+    <CustomSelect ariaLabel={`${scope === 'regular' ? '常规' : '任务'}审批模式`}
+      size={compactScope ? 'compact' : 'default'} rootClassName={compactScope ? styles.compact : styles.select}
+      menuClassName={compactScope ? styles.compactMenu : styles.menu} optionClassName={styles.option}
+      triggerClassName={settings?.[scope] === 'full' ? styles.full : undefined}
+      value={settings?.[scope] ?? 'auto'} options={options} disabled={!settings || saving || disabled}
+      renderValue={option => <span className={styles.value}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={14} /><span>{option.label}</span></span>}
+      renderOption={(option, selected) => <>
+        <span className={`${styles.optionIcon} ${option.value === 'full' ? styles.full : ''}`}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={16} /></span>
+        <span className={`${styles.optionCopy} ${option.value === 'full' ? styles.full : ''}`}><span>{option.label}</span><small>{descriptions[option.value as ApprovalMode]}</small></span>
+        <span className={styles.check} aria-hidden="true">{selected && <AppIcon name="check" size={14} />}</span>
+      </>}
+      onChange={value => update(scope, value)} />
+  )
+  const retry = error && <div role="alert" className={styles.error}>{error}<button type="button" onClick={() => void load()} disabled={saving}>重试</button></div>
+  if (compactScope) return <>{select(compactScope)}{retry}</>
   return <section className={styles.page} aria-label="权限审批">
     <h2>权限审批</h2>
     <p className={styles.subtitle}>分别设置常规操作和任务的审批方式，更改立即生效。</p>
@@ -43,21 +59,11 @@ export default function ApprovalSettings() {
           <h3>{scope === 'regular' ? '常规' : '任务'}</h3>
           <p>{scope === 'regular' ? '在聊天中主动发起的操作。' : '后台执行和按计划运行的任务。'}</p>
         </div>
-        <CustomSelect ariaLabel={`${scope === 'regular' ? '常规' : '任务'}审批模式`} rootClassName={styles.select}
-          menuClassName={styles.menu} optionClassName={styles.option}
-          triggerClassName={settings?.[scope] === 'full' ? styles.full : undefined}
-          value={settings?.[scope] ?? 'auto'} options={options} disabled={!settings || saving}
-          renderValue={option => <span className={styles.value}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={14} /><span>{option.label}</span></span>}
-          renderOption={(option, selected) => <>
-            <span className={`${styles.optionIcon} ${option.value === 'full' ? styles.full : ''}`}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={16} /></span>
-            <span className={`${styles.optionCopy} ${option.value === 'full' ? styles.full : ''}`}><span>{option.label}</span><small>{descriptions[option.value as ApprovalMode]}</small></span>
-            <span className={styles.check} aria-hidden="true">{selected && <AppIcon name="check" size={14} />}</span>
-          </>}
-          onChange={value => update(scope, value)} />
+        {select(scope)}
       </div>)}
     </div>
     {!settings && !error && <p role="status" className={styles.subtitle}>正在加载…</p>}
-    {error && <div role="alert" className={styles.error}>{error}<button type="button" onClick={() => void load()} disabled={saving}>重试</button></div>}
+    {retry}
     {saving && <p role="status" className={styles.subtitle}>正在保存…</p>}
   </section>
 }

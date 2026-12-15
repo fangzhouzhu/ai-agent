@@ -7,6 +7,7 @@ import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
 import AppIcon from './AppIcon'
 import ProjectSelect from './ProjectSelect'
+import ApprovalSettings from './ApprovalSettings'
 
 type ModelProvider = 'ollama' | 'openai-compatible'
 type RouteKey = 'chat' | 'agent' | 'rag'
@@ -838,8 +839,7 @@ const InputBar: React.FC<Props> = ({
               >
                 <AppIcon name="plus" size={19} />
               </button>
-
-
+              <ApprovalSettings compactScope={!projectMode && sendMode === 'task' ? 'task' : 'regular'} disabled={isBusy} />
             </div>
 
             <div className={styles.footerActions}>

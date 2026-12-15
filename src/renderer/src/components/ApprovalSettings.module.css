@@ -9,12 +9,14 @@
 .copy h3 { margin: 0; font-size: 14px; font-weight: 500; }
 .copy p, .copy small { display: block; margin: 4px 0 0; color: light-dark(#687078, var(--dark-text-muted)); font-size: 12px; line-height: 1.7; }
 .select { width: 180px; flex-shrink: 0; }
-.select > .full { color: light-dark(#b65c18, var(--dark-text-warning)); }
+.compact { width: 116px; }
+.compactMenu { width: min(340px, calc(100vw - 100px)); }
+.select > .full, .compact > .full { color: light-dark(#b65c18, var(--dark-text-warning)); }
 .value { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .value span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .value svg { flex-shrink: 0; }
 .menu { left: auto; right: 0; width: min(380px, calc(100cqw - 32px)); }
-.menu .option { gap: 10px; }
+.menu .option, .compactMenu .option { gap: 10px; }
 .optionIcon { display: flex; flex-shrink: 0; color: light-dark(#353a40, var(--dark-text)); }
 .optionCopy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; color: light-dark(#222, var(--dark-text)); }
 .optionCopy small { color: light-dark(#777, var(--dark-text-muted)); font-size: 12px; line-height: 1.6; white-space: normal; overflow-wrap: anywhere; }

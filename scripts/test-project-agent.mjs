@@ -75,6 +75,35 @@ test('native project tools execute ordered operations and send matched results b
   assert.equal(env.events.filter(([kind]) => kind === 'call').length, 3)
 })
 
+test('project edit follow-ups can update an existing file after a prior read-only reply', async () => {
+  const history = [{ role: 'user', content: '直接写入' }, { role: 'assistant', content: '环境是只读的' }]
+  const env = environment([
+    { content: '', toolCalls: [call('a', 'replace_in_file', { filePath: 'input.css', searchText: '50px', replaceText: '80px' })] },
+    '无法直接写入',
+  ])
+  const { isProjectEditRequest } = env.load('src/main/projectAgent.ts')
+  for (const text of ['做的好丑啊，能好看一点吗', '直接写入', '保存到文件']) assert.equal(isProjectEditRequest(text), true)
+  for (const text of ['不要直接写入', '仅分析，别改', '为啥无法写入', 'do not overwrite']) assert.equal(isProjectEditRequest(text, history), false)
+  assert.equal(isProjectEditRequest('重试', [...history, { role: 'user', content: '只读分析' }]), false)
+  const { answer, changes } = await env.run({ message: '有啊，咋没有', history })
+  assert.ok(env.requests[0].tools.some(t => t.function.name === 'write_file'))
+  assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+  assert.equal(changes.length, 1)
+  assert.match(answer, /^本轮已记录文件改动：input.css/)
+})
+
+test('direct write still requires a writable project, even with full approval', async () => {
+  const env = environment([edit])
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  const workspaces = env.load('src/main/runtime/workspaces.ts')
+  const grant = workspaces.listWorkspaces().find(item => !item.builtin)
+  workspaces.updateWorkspace(grant.id, { allowWrite: false, allowDelete: false })
+  const { answer } = await env.run({ message: '直接写入' })
+  assert.match(answer, /未授权写入/)
+  assert.equal(env.requests.length, 0)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /50px/)
+})
+
 test('native read-only turns reject unexpected mutations and preserve code examples', async () => {
   const env = environment([{ content: '', toolCalls: [call('a', 'write_file', { filePath: 'new.txt', content: 'bad' })] }, block('css', 'input {}')])
   const { answer } = await env.run({ message: '解释项目中的样式' })
