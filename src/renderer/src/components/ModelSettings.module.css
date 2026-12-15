@@ -32,7 +32,7 @@
 .modelToolbar { font-size: 12px; color: light-dark(#87919c, var(--dark-text-accent)); margin-bottom: 10px; }
 .page input:not([type="checkbox"]), .editor input:not([type="checkbox"]) { min-width: 0; box-sizing: border-box; width: 100%; height: var(--ui-control-height); padding: 0 11px; border: 1px solid var(--ui-control-border); border-radius: var(--ui-control-radius); background: var(--ui-control-bg); color: var(--ui-control-ink); font: inherit; font-size: 13px; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
 .page input:not([type="checkbox"]):hover:not(:focus), .editor input:not([type="checkbox"]):hover:not(:focus) { border-color: var(--ui-border-strong); }
-.page input:not([type="checkbox"]):focus, .editor input:not([type="checkbox"]):focus { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
+.page input:not([type="checkbox"]):focus, .editor input:not([type="checkbox"]):focus { border-color: var(--ui-border-strong); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
 .select { width: 100%; }
 .modelToolbar input { max-width: 210px; height: 30px !important; padding: 0 10px; }
 .modelList { min-width: 0; }

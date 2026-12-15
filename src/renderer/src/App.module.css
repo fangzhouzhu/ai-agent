@@ -313,7 +313,7 @@ aside + .main {
 .fieldInput:focus-visible,
 .fieldTextarea:focus,
 .fieldTextarea:focus-visible {
-  border-color: var(--ui-border-active);
+  border-color: var(--ui-border-strong);
   box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
 }
 

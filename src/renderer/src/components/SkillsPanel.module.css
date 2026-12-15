@@ -683,8 +683,8 @@
 
 .field input:focus,
 .field textarea:focus {
-  border-color: var(--ui-border-active);
-  box-shadow: 0 0 0 3px rgba(124, 124, 124, 0.12);
+  border-color: var(--ui-border-strong);
+  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
 }
 
 .modalActions {

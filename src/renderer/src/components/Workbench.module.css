@@ -65,7 +65,7 @@
 .image { max-width:100%; border:1px solid var(--ui-border); border-radius:8px; background:var(--ui-surface-card-soft); }
 .field { font:inherit; font-size:13px; color:var(--ui-control-ink); background:var(--ui-control-bg); padding:0 11px; border:1px solid var(--ui-control-border); border-radius:var(--ui-control-radius); min-width:0; max-width:100%; height:var(--ui-control-height); outline:none; transition:border-color .15s ease, box-shadow .15s ease; }
 .field:hover:not(:disabled):not(:focus) { border-color:var(--ui-border-strong); }
-.field:focus, .field:focus-visible { border-color:var(--ui-border-active); box-shadow:0 0 0 3px var(--ui-control-focus-ring); }
+.field:focus, .field:focus-visible { border-color:var(--ui-border-strong); box-shadow:0 0 0 3px var(--ui-control-focus-ring); }
 .field:disabled { opacity:.55; cursor:not-allowed; }
 textarea.field { width:100%; height:auto; min-height:96px; padding:9px 11px; resize:vertical; display:block; margin-block:8px; line-height:1.6; }
 .body progress { display:block; width:100%; height:6px; accent-color:var(--ui-color-accent); margin-block:10px; }

@@ -158,7 +158,9 @@ textarea.ui-field {
 
 .ui-field:focus,
 .ui-field:focus-visible {
-  border-color: var(--ui-border-active);
+  /* Keep the border neutral on focus so we don't draw a second solid ring
+     inside the soft glow. The box-shadow ring is the single focus indicator. */
+  border-color: var(--ui-border-strong);
   box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
 }
 
