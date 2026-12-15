@@ -8,7 +8,7 @@ import {
 } from "../runtime/logger";
 import { listTraces, getTrace } from "../runtime/trace";
 import {
-  getSkills,
+  getManagedSkills,
   saveSkills,
   getWechatBotSettings,
   saveWechatBotSettings,
@@ -108,12 +108,12 @@ export function registerWorkbenchIpcHandlers(
   });
 
   ipcMain.handle("skills:list", async () => {
-    return getSkills();
+    return getManagedSkills();
   });
 
   ipcMain.handle("skills:save", async (_event, skills: SkillConfig[]) => {
     await saveSkills(skills);
-    return getSkills();
+    return getManagedSkills();
   });
 
   ipcMain.handle("diagnostics:list-traces", () => listTraces());

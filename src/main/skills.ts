@@ -1,4 +1,9 @@
 import type { SkillConfig } from "./storage";
+import { FRONTEND_DESIGN_SKILL_ID } from "../shared/builtinSkills";
+
+export function getVisibleSkillName(skill?: SkillConfig): string | undefined {
+  return skill?.id === FRONTEND_DESIGN_SKILL_ID ? undefined : skill?.name;
+}
 
 export interface ResolvedSkillMatch {
   skill: SkillConfig;

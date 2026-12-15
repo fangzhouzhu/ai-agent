@@ -1,3 +1,4 @@
+import { getVisibleSkillName } from './skills';
 import { stripOpenClawConversationMetadata, wechatReplyText, createWechatReplyStream } from '../shared/openclawMessages';
 import { ShutdownCoordinator, trackShutdownWork, drainShutdownWork, withShutdownTimeout } from './runtime/shutdown';
 import { saveRenderersBeforeQuit } from './runtime/rendererShutdown';
@@ -714,7 +715,7 @@ function buildRouteModelInfo(route: RouteDecision): {
     return {
       model: describeRouteModel("rag"),
       scene: "Skill \u8d44\u6599\u589e\u5f3a",
-      skill: route.matchedSkill?.skill.name,
+      skill: getVisibleSkillName(route.matchedSkill?.skill),
     };
   }
 
@@ -722,7 +723,7 @@ function buildRouteModelInfo(route: RouteDecision): {
     return {
       model: describeRouteModel("agent"),
       scene: "Agent/\u5de5\u5177",
-      skill: route.matchedSkill?.skill.name,
+      skill: getVisibleSkillName(route.matchedSkill?.skill),
     };
   }
 
@@ -730,14 +731,14 @@ function buildRouteModelInfo(route: RouteDecision): {
     return {
       model: describeRouteModel("agent"),
       scene: "\u590d\u6742\u4efb\u52a1",
-      skill: route.matchedSkill?.skill.name,
+      skill: getVisibleSkillName(route.matchedSkill?.skill),
     };
   }
 
   return {
     model: describeRouteModel("chat"),
     scene: "\u666e\u901a\u5bf9\u8bdd",
-    skill: route.matchedSkill?.skill.name,
+    skill: getVisibleSkillName(route.matchedSkill?.skill),
   };
 }
 
@@ -1135,7 +1136,7 @@ ipcMain.handle(
             : fallbackUseAdvanced
               ? `复杂任务（${reason}）`
               : `通用（${reason}）`,
-          skill: matchedSkill?.skill.name,
+          skill: getVisibleSkillName(matchedSkill?.skill),
         };
         emitModelInfo({
           ...fallbackModelInfo,
@@ -1176,30 +1177,30 @@ ipcMain.handle(
         ? {
             model: describeRouteModel("rag"),
             scene: useKbRag ? "知识库增强" : "RAG",
-            skill: matchedSkill?.skill.name,
+            skill: getVisibleSkillName(matchedSkill?.skill),
           }
         : useSkillAttachments
           ? {
               model: describeRouteModel("rag"),
               scene: "Skill 资料增强",
-              skill: matchedSkill?.skill.name,
+              skill: getVisibleSkillName(matchedSkill?.skill),
             }
           : useTools
             ? {
                 model: describeRouteModel("agent"),
                 scene: "Agent/工具",
-                skill: matchedSkill?.skill.name,
+                skill: getVisibleSkillName(matchedSkill?.skill),
               }
             : useAdvancedModel
               ? {
                   model: describeRouteModel("agent"),
                   scene: "复杂任务",
-                  skill: matchedSkill?.skill.name,
+                  skill: getVisibleSkillName(matchedSkill?.skill),
                 }
               : {
                   model: describeRouteModel("chat"),
                   scene: "通用",
-                  skill: matchedSkill?.skill.name,
+                  skill: getVisibleSkillName(matchedSkill?.skill),
                 };
 
       const decoratedModelInfo = {
@@ -1995,7 +1996,7 @@ async function handleCentibotAgentRequest(
             : route.useAdvancedModel
               ? "复杂任务"
               : "通用",
-          skill: route.matchedSkill?.skill.name,
+          skill: getVisibleSkillName(route.matchedSkill?.skill),
         }
       : buildRouteModelInfo(route);
 

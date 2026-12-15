@@ -714,8 +714,17 @@ export function getSkills(): SkillConfig[] {
   return [...skills, bundledFrontendDesign];
 }
 
+export function getManagedSkills(): SkillConfig[] {
+  const { skills } = getModelSettings();
+  return (skills ?? []).filter(skill => skill.id !== FRONTEND_DESIGN_SKILL_ID);
+}
+
 export function saveSkills(skills: SkillConfig[]): Promise<void> {
-  return saveModelSettings({ skills });
+  // Saving the visible list must preserve an existing system skill preference.
+  const systemSkills = (getModelSettings().skills ?? []).filter(skill => skill.id === FRONTEND_DESIGN_SKILL_ID);
+  return saveModelSettings({
+    skills: [...skills.filter(skill => skill.id !== FRONTEND_DESIGN_SKILL_ID), ...systemSkills],
+  });
 }
 
 export function getWechatBotSettings(): WechatBotSettings {

@@ -229,34 +229,10 @@
   pointer-events: none;
 }
 
-.switch span {
+.switch .enableSwitchTrack {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
-  background: light-dark(#e4e4e4, var(--dark-surface-raised));
   cursor: pointer;
-  transition: background 0.16s ease;
-}
-
-.switch span::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: light-dark(#ffffff, var(--dark-surface));
-  box-shadow: 0 4px 10px rgba(78, 78, 78, 0.18);
-  transition: transform 0.16s ease;
-}
-
-.switch input:checked + span {
-  background: linear-gradient(135deg, #6f6f6f, light-dark(#989898, var(--dark-surface-hover)));
-}
-
-.switch input:checked + span::after {
-  transform: translateX(16px);
 }
 
 .emptyState {
@@ -424,11 +400,16 @@
   transition: transform 0.16s ease;
 }
 
-.enableSwitch input:checked + .enableSwitchTrack {
-  background: var(--ui-color-accent);
+:is(.switch, .enableSwitch) input:checked + .enableSwitchTrack {
+  background: light-dark(#087a50, #49d4a1);
 }
 
-.enableSwitch input:checked + .enableSwitchTrack::after {
+:is(.switch, .enableSwitch) input:focus-visible + .enableSwitchTrack {
+  outline: 2px solid var(--ui-color-primary);
+  outline-offset: -2px;
+}
+
+:is(.switch, .enableSwitch) input:checked + .enableSwitchTrack::after {
   transform: translateX(16px);
 }
 

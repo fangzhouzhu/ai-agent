@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { FRONTEND_DESIGN_SKILL_ID } from '../../../shared/builtinSkills'
 import styles from './SkillsPanel.module.css'
 import type { SkillAttachment, SkillConfig } from '../../../preload/index'
 import { useAppDialog } from './AppDialogProvider'
@@ -278,10 +277,12 @@ const SkillsPanel: React.FC = () => {
                   <label className={styles.switch} title={skill.enabled ? '已启用' : '已停用'}>
                     <input
                       type="checkbox"
+                      role="switch"
+                      aria-label={skill.name}
                       checked={skill.enabled}
                       onChange={(e) => void handleToggle(skill.id, e.target.checked)}
                     />
-                    <span />
+                    <span className={styles.enableSwitchTrack} aria-hidden="true" />
                   </label>
                   <div className={styles.moreWrap} data-skill-menu-root>
                     <button
@@ -302,11 +303,9 @@ const SkillsPanel: React.FC = () => {
                         >
                           编辑
                         </button>
-                        {skill.id !== FRONTEND_DESIGN_SKILL_ID && (
-                          <button className={styles.menuDanger} onClick={() => void handleDelete(skill.id)}>
-                            删除
-                          </button>
-                        )}
+                        <button className={styles.menuDanger} onClick={() => void handleDelete(skill.id)}>
+                          删除
+                        </button>
                       </div>
                     )}
                   </div>
@@ -354,6 +353,7 @@ const SkillsPanel: React.FC = () => {
                 <label className={styles.enableSwitch}>
                   <input
                     type="checkbox"
+                    role="switch"
                     checked={draft.enabled}
                     onChange={(e) => setDraft((prev) => (prev ? { ...prev, enabled: e.target.checked } : prev))}
                   />

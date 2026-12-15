@@ -7,7 +7,7 @@ import { createTsLoader } from './lib/load-typescript.mjs'
 
 const load = createTsLoader()
 const { parseAgentSkill } = load('src/main/agentSkillImport.ts')
-const { buildSkillPrompt, matchSkillForInput } = load('src/main/skills.ts')
+const { buildSkillPrompt, matchSkillForInput, getVisibleSkillName } = load('src/main/skills.ts')
 
 test('bundled Anthropic skill can be imported and selected by name', () => {
   const source = fs.readFileSync('build/skills/frontend-design/SKILL.md', 'utf8')
@@ -36,7 +36,7 @@ test('rejects unnamed skills, invalid YAML and files without instructions', () =
   ]) assert.throws(() => parseAgentSkill(source))
 })
 
-test('frontend design is enabled by default and preserves saved skills and the off switch', async t => {
+test('frontend design routes by default but stays outside the managed list', async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-default-skills-'))
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
   const mocks = { electron: { app: { getPath: () => folder, getAppPath: () => process.cwd() } } }
@@ -46,11 +46,15 @@ test('frontend design is enabled by default and preserves saved skills and the o
   assert.equal(builtin.enabled, true)
   assert.equal(matchSkillForInput('帮我调整界面设计', [builtin])?.skill.id, builtin.id)
   assert.equal(matchSkillForInput('今天怎么样', [builtin]), null)
-  await store.saveSkills([{ ...builtin, enabled: false }])
+  assert.equal(store.getManagedSkills().length, 0)
+  assert.equal(getVisibleSkillName(builtin), undefined)
+  await store.saveModelSettings({ skills: [{ ...builtin, enabled: false }] })
+  await store.saveSkills([{ ...builtin, id: 'custom', name: 'custom-design' }])
+  assert.equal(store.getManagedSkills().length, 1)
   const reloaded = createTsLoader(mocks)('src/main/storage.ts').getSkills()
-  assert.equal(reloaded.length, 1)
-  assert.equal(reloaded[0].enabled, false)
-  await store.saveSkills([{ ...builtin, id: 'earlier-import', enabled: false }])
+  assert.equal(reloaded.length, 2)
+  assert.equal(reloaded.find(skill => skill.id === builtin.id).enabled, false)
+  await store.saveModelSettings({ skills: [{ ...builtin, id: 'earlier-import', enabled: false }] })
   assert.equal(store.getSkills().length, 1)
   assert.equal(store.getSkills()[0].id, 'earlier-import')
 })
