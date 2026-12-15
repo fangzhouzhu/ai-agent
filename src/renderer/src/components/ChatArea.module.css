@@ -99,7 +99,7 @@
   display: inline-block;
   width: 8px;
   height: 8px;
-  background: light-dark(#989898, var(--dark-surface-hover));
+  background: var(--ui-color-muted);
   border-radius: 50%;
   animation: bounce 1.2s ease-in-out infinite;
 }
@@ -123,17 +123,17 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid light-dark(#dce5ed, var(--dark-border));
+  border: 1px solid var(--ui-border);
   border-radius: 50%;
-  background: light-dark(#fff, var(--dark-surface));
-  color: light-dark(#182f41, var(--dark-text-accent));
-  box-shadow: 0 4px 16px #193d571a, 0 1px 3px #193d570a;
+  background: var(--ui-surface-card);
+  color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-md);
   cursor: pointer;
   z-index: 2;
   transition: background .15s, border-color .15s, box-shadow .15s;
 }
-.scrollToBottomBtn:hover { border-color: light-dark(#a9bfd1, var(--dark-border-strong)); background: light-dark(#edf5fb, var(--dark-surface-accent)); box-shadow: 0 5px 18px #193d5726; }
-.scrollToBottomBtn:active { background: light-dark(#e4eff8, var(--dark-surface-accent)); }
+.scrollToBottomBtn:hover { border-color: var(--ui-border-strong); background: var(--ui-surface-accent); }
+.scrollToBottomBtn:active { background: var(--ui-surface-card-soft); }
 .scrollToBottomIcon { width: 24px; height: 24px; stroke-width: 2; transform: rotate(180deg); }
 
 @keyframes bounce {

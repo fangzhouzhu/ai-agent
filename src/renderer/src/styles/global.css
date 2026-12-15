@@ -52,6 +52,7 @@
   --ui-surface-card-soft: #f3f6f9;
   --ui-surface-accent: color-mix(in srgb, var(--appearance-accent) 12%, var(--ui-bg-page));
   --ui-surface-success: #e7f6ef;
+  --ui-surface-danger: #fdeeee;
   --ui-action-hover: color-mix(in srgb, var(--ui-color-accent) 86%, var(--ui-color-primary));
   --ui-hover: color-mix(in srgb, var(--ui-color-accent) 7%, var(--ui-shell));
   --ui-shadow-sm: 0 2px 6px rgba(35, 35, 35, 0.03);
@@ -280,6 +281,7 @@ button[aria-haspopup="menu"]:focus-visible {
   --ui-surface-card: var(--dark-surface);
   --ui-surface-card-soft: var(--dark-surface-raised);
   --ui-surface-success: var(--dark-surface-success);
+  --ui-surface-danger: var(--dark-surface-danger);
   --ui-surface-warning: var(--dark-surface-warning);
   --ui-shadow-md: 0 6px 22px #0003;
   --ui-shadow-lg: 0 14px 40px #0005;

@@ -228,12 +228,12 @@
 }
 
 .selectBtnActive {
-  border-color: #20b77a;
-  background: light-dark(rgba(225, 250, 239, 0.98), color-mix(in srgb, var(--dark-surface-accent) 98%, transparent));
+  border-color: var(--ui-color-success);
+  background: var(--ui-surface-success);
 }
 
 .selectBtnActive::after {
-  background: #20b77a;
+  background: var(--ui-color-success);
 }
 
 .deleteKbBtn,
@@ -259,17 +259,17 @@
 
 .editKbBtn:hover {
   color: var(--ui-color-body);
-  background: light-dark(#f3f3f3, var(--dark-surface-hover));
+  background: var(--ui-surface-card-soft);
 }
 
 .deleteKbBtn:hover {
-  color: light-dark(#d33a48, var(--dark-text-danger));
-  background: light-dark(#f6f6f6, var(--dark-surface-hover));
+  color: var(--ui-color-danger);
+  background: var(--ui-surface-danger);
 }
 
 .kbStats {
   font-size: 12px;
-  color: var(--ui-color-body);
+  color: var(--ui-color-muted);
   margin-top: 5px;
   padding-left: 25px;
 }
@@ -278,12 +278,12 @@
   margin: 10px;
   padding: 10px 12px;
   font-size: 12px;
-  color: light-dark(#128160, var(--dark-text-accent));
-  background: light-dark(rgba(225, 250, 239, 0.94), color-mix(in srgb, var(--dark-surface-accent) 94%, transparent));
-  border: 1px solid rgba(80, 193, 145, 0.42);
-  border-radius: 12px;
+  color: var(--ui-color-success);
+  background: var(--ui-surface-success);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
   text-align: center;
-  font-weight: 650;
+  font-weight: 550;
 }
 
 .rightPanel {
@@ -329,34 +329,34 @@
 }
 
 .modeToggle {
-  border: 1px solid light-dark(rgba(199, 199, 199, 0.84), color-mix(in srgb, var(--dark-border-strong) 84%, transparent));
+  border: 1px solid var(--ui-control-border);
   border-radius: 999px;
-  background: light-dark(rgba(255, 255, 255, 0.88), color-mix(in srgb, var(--dark-surface) 88%, transparent));
+  background: var(--ui-control-bg);
   color: var(--ui-color-body);
   cursor: pointer;
-  padding: 8px 13px;
+  padding: 6px 13px;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 550;
 }
 
 .modeToggleActive {
-  border-color: rgba(80, 193, 145, 0.58);
-  background: light-dark(rgba(225, 250, 239, 0.98), color-mix(in srgb, var(--dark-surface-accent) 98%, transparent));
-  color: light-dark(#128160, var(--dark-text-accent));
+  border-color: var(--ui-border-active);
+  background: var(--ui-surface-accent);
+  color: var(--ui-color-accent);
 }
 
 .scoreControl {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--ui-color-body);
+  color: var(--ui-color-muted);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .scoreControl input {
   width: 120px;
-  accent-color: light-dark(#6f6f6f, var(--dark-text-muted));
+  accent-color: var(--ui-color-accent);
 }
 
 .noKbSelected,
