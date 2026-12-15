@@ -424,35 +424,10 @@
   white-space: nowrap;
 }
 
-.field input,
-.field textarea {
-  width: 100%;
-  border: 1px solid var(--ui-control-border);
-  border-radius: var(--ui-control-radius);
-  background: var(--ui-control-bg);
-  color: var(--ui-control-ink);
-  outline: none;
-  padding: 0 11px;
-  height: var(--ui-control-height);
-  font: inherit;
-  font-size: 13px;
-  transition: border-color .15s ease, box-shadow .15s ease;
-}
-
-.field input:hover:not(:focus),
-.field textarea:hover:not(:focus) { border-color: var(--ui-border-strong); }
-
-.field input:focus,
-.field input:focus-visible,
-.field textarea:focus,
-.field textarea:focus-visible { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
-
-.field textarea {
+/* Input styling is owned by the shared .ui-field class (FormField).
+   Here we only tweak the dialog-specific textarea height to fit. */
+.field textarea.ui-field {
   min-height: 150px;
-  height: auto;
-  padding: 9px 11px;
-  resize: vertical;
-  line-height: 1.6;
 }
 
 .keywordSection {
@@ -511,23 +486,10 @@
   align-items: center;
 }
 
-.keywordInputRow input {
+.keywordInputRow .ui-field {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--ui-control-border);
-  border-radius: var(--ui-control-radius);
-  background: var(--ui-control-bg);
-  color: var(--ui-control-ink);
-  outline: none;
-  padding: 0 11px;
-  height: var(--ui-control-height);
-  font: inherit;
-  font-size: 13px;
-  transition: border-color .15s ease, box-shadow .15s ease;
 }
-
-.keywordInputRow input:hover:not(:focus) { border-color: var(--ui-border-strong); }
-.keywordInputRow input:focus, .keywordInputRow input:focus-visible { border-color: var(--ui-border-active); box-shadow: 0 0 0 3px var(--ui-control-focus-ring); }
 
 .keywordInputRow button {
   flex-shrink: 0;
@@ -537,7 +499,7 @@
   color: var(--ui-color-body);
   cursor: pointer;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 550;
   padding: 0 12px;
   height: var(--ui-control-height);
 }

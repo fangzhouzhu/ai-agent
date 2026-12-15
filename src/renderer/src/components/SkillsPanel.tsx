@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import styles from './SkillsPanel.module.css'
 import type { SkillAttachment, SkillConfig } from '../../../preload/index'
 import { useAppDialog } from './AppDialogProvider'
+import { FormInput, FormTextarea } from './FormField'
 
 type SkillDraft = {
   id?: string
@@ -370,7 +371,7 @@ const SkillsPanel: React.FC = () => {
               <div className={styles.formStack}>
                 <label className={styles.field}>
                   <span>技能名称</span>
-                  <input
+                  <FormInput
                     value={draft.name}
                     onChange={(e) => setDraft((prev) => (prev ? { ...prev, name: e.target.value } : prev))}
                     aria-label="技能名称"
@@ -381,7 +382,7 @@ const SkillsPanel: React.FC = () => {
                 <label className={styles.field}>
                   <span>优先级（0-100）</span>
                   <small>多个 Skill 同时匹配时，优先级越高越先使用。</small>
-                  <input
+                  <FormInput
                     type="number"
                     min={0}
                     max={100}
@@ -412,7 +413,7 @@ const SkillsPanel: React.FC = () => {
                 <div className={styles.keywordEditor}>
                   {showKeywordInput && (
                     <div className={styles.keywordInputRow}>
-                      <input
+                      <FormInput
                         value={keywordInput}
                         onChange={(e) => setKeywordInput(e.target.value)}
                         onKeyDown={(e) => {
@@ -510,7 +511,7 @@ const SkillsPanel: React.FC = () => {
 
               <label className={styles.field}>
                 <span>技能说明</span>
-                <input
+                <FormInput
                   value={draft.description}
                   onChange={(e) => setDraft((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
                   placeholder="简要说明这个技能适合解决什么任务"
@@ -519,7 +520,7 @@ const SkillsPanel: React.FC = () => {
 
               <label className={styles.field}>
                 <span>自定义提示词</span>
-                <textarea
+                <FormTextarea
                   aria-label="自定义提示词"
                   value={draft.systemPrompt}
                   onChange={(e) => setDraft((prev) => (prev ? { ...prev, systemPrompt: e.target.value } : prev))}
