@@ -139,6 +139,13 @@ async function check(url, output) {
   }
   const bottom = await checkWindow('a499')
   assert.ok(Math.abs(bottom.gap) < 1)
+  assert.ok(await js(`(() => {
+    const long = document.querySelector('[data-message-id="a497"] pre code')
+    const short = document.querySelector('[data-message-id="a499"] pre code')
+    return long?.textContent.length > 6000 && !long.querySelector('span') &&
+      !!short?.querySelector('span') &&
+      !!document.querySelector('[data-message-id="a497"] [aria-label="复制代码"]')
+  })()`))
   console.log('Mounted messages at bottom:', bottom.count, 'of 1000')
   assert.equal(await js('document.querySelectorAll("[data-page]").length'), 1)
   assert.equal(await js('document.querySelectorAll("nav [data-index]").length'), 4)
@@ -196,9 +203,12 @@ try {
         outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()}]
       }
     }
+    const fence = String.fromCharCode(96).repeat(3)
+    const code = (source) => ['','',fence+'js',source,fence].join(String.fromCharCode(10))
     const history = Array.from({length:500}, (_,i) => [
       {id:'q'+i, role:'user', content:'问题 '+i},
-      {id:'a'+i, role:'assistant', content:'回答 '+i+' '+('用于测试历史滚动的文本。'.repeat(40))}
+      {id:'a'+i, role:'assistant', content:'回答 '+i+' '+('用于测试历史滚动的文本。'.repeat(40)) +
+        (i===497 ? code('const x = 42; '.repeat(500)) : i===499 ? code('const x = 42;') : '')}
     ]).flat()
     function Conversation({tab}){
       const [messages, setMessages] = React.useState(tab === '按需加载对话' ? [] : history)

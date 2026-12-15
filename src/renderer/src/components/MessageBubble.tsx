@@ -1079,8 +1079,11 @@ const CodeBlockWithCopy = React.memo(function CodeBlockWithCopy({ language, code
 })
 
 const CodeBody = React.memo(function CodeBody({ language, code }: { language: string; code: string }) {
-  // Avoid creating tens of thousands of token spans for large pasted files.
-  if (code.length > 24_000) return <pre><code>{code}</code></pre>
+  // Prism can create thousands of styled DOM nodes even for a 16 KiB snippet.
+  // Keep long snippets readable and copyable without tokenizing them on mount.
+  if (code.length > 6_000 || code.split('\n', 151).length > 150) {
+    return <pre><code>{code}</code></pre>
+  }
   return (
     <SyntaxHighlighter
       style={codeTheme}
