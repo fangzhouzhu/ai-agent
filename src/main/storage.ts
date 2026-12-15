@@ -551,7 +551,65 @@ export function loadConversationAsync(id: string): Promise<StoredMessage[]> {
   return result;
 }
 
-export function saveConversation(meta: ConvMeta, messages: StoredMessage[]): Promise<void> {
+const HISTORY_BATCH = 8;
+
+export async function loadConversationPage(id: string, before?: string, target?: string) {
+  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('对话 ID 无效。');
+  const file = join(getConvDir(), `${id}.json`);
+  // Our JSON writer indents top-level messages by two spaces. Read the tail
+  // directly on open. Other JSON layouts and recoveries use the normal reader.
+  if (!before && !target && !pendingJsonCache.has(file)) {
+    try {
+      const handle = await fs.promises.open(file, 'r');
+      try {
+        const { size } = await handle.stat();
+        const chunks: Buffer[] = [];
+        for (let end = size; end > 0 && size - end < 1048576;) {
+          const start = Math.max(0, end - 65536);
+          const chunk = Buffer.alloc(end - start);
+          const { bytesRead } = await handle.read(chunk, 0, chunk.length, start);
+          if (bytesRead !== chunk.length) break;
+          chunks.unshift(chunk);
+          const tail = Buffer.concat(chunks).toString('utf8');
+          let boundary = tail.length;
+          let found = 0;
+          while (found <= HISTORY_BATCH) {
+            boundary = tail.lastIndexOf('\n  {', boundary - 1);
+            if (boundary < 0) break;
+            found++;
+            if (boundary === 0) break;
+          }
+          if (pendingJsonCache.has(file)) break;
+          if (found > HISTORY_BATCH && tail.trimEnd().endsWith(']')) {
+            const next = tail.indexOf('\n  {', boundary + 1);
+            return { messages: JSON.parse('[' + tail.slice(next)) as StoredMessage[], hasOlder: true };
+          }
+          if (!start) return { messages: JSON.parse(tail) as StoredMessage[], hasOlder: false };
+          end = start;
+        }
+      } finally {
+        await handle.close();
+      }
+    } catch { /* Fall back to the existing JSON reader and backup recovery. */ }
+  }
+  const messages = await loadConversationAsync(id);
+  const end = before ? messages.findIndex(message => message.id === before) : messages.length;
+  if (end < 0) throw new Error('历史记录已更新，请重新打开对话。');
+  const targetIndex = target ? messages.findIndex(message => message.id === target) : -1;
+  if (before && target && targetIndex < 0) throw new Error('找不到指定的历史消息。');
+  const start = targetIndex >= 0
+    ? Math.max(0, Math.floor(targetIndex / HISTORY_BATCH) * HISTORY_BATCH)
+    : Math.max(0, end - HISTORY_BATCH);
+  return { messages: messages.slice(Math.min(start, end), end), hasOlder: start > 0 };
+}
+
+export function saveConversation(meta: ConvMeta, messages: StoredMessage[], historyBefore?: string): Promise<void> {
+  if (historyBefore) {
+    const history = loadConversation(meta.id);
+    const start = history.findIndex(message => message.id === historyBefore);
+    if (start < 0) return Promise.reject(new Error('无法确认历史记录边界，对话未覆盖。'));
+    messages = [...history.slice(0, start), ...messages];
+  }
   const metas = readJSON<ConvMeta[]>(INDEX_FILE(), []);
   const idx = metas.findIndex((m) => m.id === meta.id);
   if (idx >= 0) {

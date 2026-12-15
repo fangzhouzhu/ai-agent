@@ -530,6 +530,12 @@ function normalizeDraftSkills(skills: SkillConfig[]): SkillConfig[] {
     .sort((a, b) => b.priority - a.priority || b.updatedAt - a.updatedAt)
 }
 
+async function readEarlierMessages(conversation: Conversation) {
+  const messages = await window.electronAPI.storage.load(conversation.id)
+  const boundary = messages.findIndex(m => m.id === conversation.historyBefore)
+  return boundary < 0 ? [] : messages.slice(0, boundary)
+}
+
 const App: React.FC = () => {
   const { confirm } = useAppDialog()
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -917,7 +923,7 @@ const App: React.FC = () => {
           const messages = conversation.messages
             .filter((message) => !message.isStreaming)
             .map(toStoredMessage)
-          window.electronAPI.storage.save(meta, messages)
+          window.electronAPI.storage.save(meta, messages, conversation.historyBefore)
         })
         return updated
       })
@@ -941,17 +947,33 @@ const App: React.FC = () => {
     }
   }, [])
 
+  const historyRequests = useRef(new Set<string>())
+  const loadOlderMessages = useCallback(async (id: string, target?: string) => {
+    const conversation = currentConversations.current.find(c => c.id === id)
+    const before = conversation?.historyBefore
+    if (!before || historyRequests.current.has(id)) return
+    historyRequests.current.add(id)
+    try {
+      const page = await window.electronAPI.storage.page(id, before, target)
+      setConversations(previous => previous.map(c => c.id === id && c.historyBefore === before
+        ? { ...c, messages: [...page.messages as Message[], ...c.messages], historyBefore: page.hasOlder ? page.messages[0]?.id ?? before : undefined }
+        : c))
+    } finally {
+      historyRequests.current.delete(id)
+    }
+  }, [])
+
   // 切换到某个对话时懒加载消息
   useEffect(() => {
     if (!activeId) return
     const conv = conversations.find((c) => c.id === activeId)
     if (!conv || conv.loaded) return
 
-    window.electronAPI.storage.load(activeId).then((storedMsgs) => {
+    window.electronAPI.storage.page(activeId, undefined, searchJump?.messageId).then(({ messages, hasOlder }) => {
       setConversations((prev) =>
         prev.map((c) =>
           c.id === activeId && !c.loaded
-            ? { ...c, messages: storedMsgs as Message[], loaded: true }
+            ? { ...c, messages: messages as Message[], loaded: true, historyBefore: hasOlder ? messages[0]?.id : undefined }
             : c
         )
       )
@@ -1000,7 +1022,7 @@ const App: React.FC = () => {
     const messages = conv.messages
       .filter((m) => !m.isStreaming)
       .map(toStoredMessage)
-    const save = window.electronAPI.storage.save(meta, messages)
+    const save = window.electronAPI.storage.save(meta, messages, conv.historyBefore)
     // Attach a rejection handler even for completion callbacks that cannot await.
     // Keep returning the original promise so awaited callers still see failure.
     return trackConversationSave(pendingConversationSaves.current, conv, save, () => {
@@ -1028,6 +1050,7 @@ const App: React.FC = () => {
 
   // 切换对话
   const handleSelect = useCallback((id: string) => {
+    setSearchJump(null)
     setActiveId(id)
     setCurrentView('chat')
   }, [])
@@ -1563,7 +1586,7 @@ const App: React.FC = () => {
         const updated = prev.map((c) => {
           if (c.id !== activeId) return c
           const nextTitle =
-            c.messages.find((m) => m.role === 'user')?.id === messageId
+            !c.historyBefore && c.messages.find((m) => m.role === 'user')?.id === messageId
               ? generateTitle(content)
               : c.title
           return {
@@ -1607,12 +1630,10 @@ const App: React.FC = () => {
 
       const userMsg = targetConv.messages[userIndex]
       const targetRagContextId = targetConv.messages[aiIndex].ragContextId
-      const baseMessages = targetRagContextId
-        ? targetConv.messages.filter(
-            (m, idx) => idx <= userIndex && m.ragContextId === targetRagContextId
-          )
-        : targetConv.messages.slice(0, userIndex + 1)
-      const history = baseMessages.slice(0, -1).map((m) => ({
+      const baseMessages = targetConv.messages.slice(0, userIndex + 1)
+      const history = baseMessages.slice(0, -1)
+        .filter(m => !targetRagContextId || m.ragContextId === targetRagContextId)
+        .map((m) => ({
         role: m.role as 'user' | 'assistant',
         content: m.content,
         attachments: m.attachments,
@@ -1788,6 +1809,9 @@ const App: React.FC = () => {
       }
 
       try {
+        const earlier = targetConv.historyBefore ? await readEarlierMessages(targetConv) : []
+        history.unshift(...earlier.filter(m => !targetRagContextId || m.ragContextId === targetRagContextId).map(m =>
+          ({ role: m.role, content: m.content, attachments: m.attachments })))
         await persistConversation({ ...targetConv, messages: baseMessages })
         await window.electronAPI.sendMessage(
           history,
@@ -1833,7 +1857,7 @@ const App: React.FC = () => {
         convId = conv.id
       }
 
-      if (!convId || !targetConv) return
+      if (!convId || !targetConv?.loaded) return
 
       if (mode === 'task' && !targetConv.projectId) {
         const userMsg = createMessage('user', text, attachments, documentAttachments)
@@ -1927,7 +1951,7 @@ const App: React.FC = () => {
 
       markConversationLoading(convId)
 
-      const history = (targetConv?.messages ?? [])
+      const history = targetConv.messages
         .filter((m) => (!activeRagContextId ? true : m.ragContextId === activeRagContextId))
         .map((m) => ({
           role: m.role as 'user' | 'assistant',
@@ -2080,6 +2104,9 @@ const App: React.FC = () => {
       try {
         // Commit the agent binding before main resolves permissions, including
         // the first message of a newly created conversation.
+        const earlier = targetConv.historyBefore ? await readEarlierMessages(targetConv) : []
+        history.unshift(...earlier.filter(m => !activeRagContextId || m.ragContextId === activeRagContextId).map(m =>
+          ({ role: m.role, content: m.content, attachments: m.attachments })))
         await persistConversation({ ...targetConv, title: newTitle, messages: [...targetConv.messages, userMsg] })
         await window.electronAPI.sendMessage(
           history,
@@ -2150,6 +2177,8 @@ const App: React.FC = () => {
           })
         }}
         jumpTarget={searchJump}
+        hasOlder={!!activeConversation?.historyBefore}
+        onLoadOlder={activeId ? target => loadOlderMessages(activeId, target) : undefined}
         onJumpHandled={() => setSearchJump(null)}
         projectMode={Boolean(activeProject)}
         messages={activeConversation?.messages ?? []}

@@ -166,3 +166,13 @@
   .features { gap: 8px; }
   .feature { padding: 10px 14px; }
 }
+
+.loadHistory {
+  display: block;
+  margin: 4px auto 12px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ui-surface-accent);
+  color: var(--ui-color-primary);
+}

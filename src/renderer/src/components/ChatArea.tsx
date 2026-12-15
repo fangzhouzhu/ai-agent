@@ -10,6 +10,8 @@ import AppIcon, { type IconName } from './AppIcon'
 
 interface Props {
   onSuggest: (prompt: string) => void
+  hasOlder?: boolean
+  onLoadOlder?: (target?: string) => Promise<void>
   jumpTarget?: { messageId: string; requestId: number } | null
   onJumpHandled?: () => void
   projectMode?: boolean
@@ -56,9 +58,11 @@ const WelcomeScreen: React.FC<Pick<Props, 'onSuggest'> & { projectMode: boolean 
 const ChatArea: React.FC<Props> = ({
   onSuggest,
   jumpTarget,
+  hasOlder: hasOlderOnDisk,
+  onLoadOlder,
   onJumpHandled,
   projectMode = false,
-  messages,
+  messages: history,
   isLoading,
   onToggleBookmark,
   onCopyMessage,
@@ -66,17 +70,37 @@ const ChatArea: React.FC<Props> = ({
   onRegenerateMessage,
   onAttachmentsReuse,
 }) => {
+  const [hiddenCount, setHiddenCount] = useState(() => Math.max(0, history.length - PAGE_SIZE))
+  const searchIndex = jumpTarget ? history.findIndex(message => message.id === jumpTarget.messageId) : -1
+  const start = searchIndex >= 0 ? Math.min(searchIndex, hiddenCount) : hiddenCount
+  const messages = React.useMemo(() => history.slice(start), [history, start])
+  const hasOlder = start > 0 || hasOlderOnDisk
+
+  useLayoutEffect(() => {
+    if (start < hiddenCount) setHiddenCount(start)
+  }, [start, hiddenCount])
+
   const bottomRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
   const previousLength = useRef(0)
+  const previousFirst = useRef<string>()
+  const anchor = useRef<{ id: string; top: number }>()
+  const previousTop = useRef(0)
+  const loadingHistory = useRef(false)
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const attemptedSearch = useRef<number>()
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const messageNodes = useRef(new Map<string, HTMLDivElement>())
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [timelineTarget, setTimelineTarget] = useState<string | null>(null)
-  const { listRef, pages } = useMessagePages(scrollRef, messages.length)
+  const { listRef, pages } = useMessagePages(scrollRef, messages)
   const targetId = jumpTarget?.messageId ?? timelineTarget ?? highlighted
   const targetPage = targetId ? Math.floor(messages.findIndex(m => m.id === targetId) / PAGE_SIZE) : -1
+  const prependedCount = previousFirst.current && previousFirst.current !== messages[0]?.id
+    ? messages.findIndex(message => message.id === previousFirst.current) : 0
+  const anchorPage = anchor.current ? Math.floor(messages.findIndex(message => message.id === anchor.current?.id) / PAGE_SIZE) : -1
   const handledJump = useRef<number | null>(null)
 
   const updateScrollState = useCallback(() => {
@@ -91,11 +115,77 @@ const ChatArea: React.FC<Props> = ({
     setShowScrollToBottom(messages.length > 0 && !nearBottom)
   }, [messages.length])
 
+  const rememberAnchor = useCallback(() => {
+    const container = scrollRef.current
+    if (!container) return
+    const viewTop = container.getBoundingClientRect().top
+    const firstVisible = Array.from(container.querySelectorAll<HTMLElement>('[data-message-id]')).find(node =>
+      node.getBoundingClientRect().bottom > viewTop)
+    if (firstVisible) anchor.current = { id: firstVisible.dataset.messageId!, top: firstVisible.getBoundingClientRect().top }
+  }, [])
+
+  const loadOlder = useCallback(async (target?: string) => {
+    if (loadingHistory.current) return
+    rememberAnchor()
+    if (!target && start > 0) {
+      setHiddenCount(Math.max(0, start - PAGE_SIZE))
+      return
+    }
+    if (!onLoadOlder || !hasOlderOnDisk || loadingHistory.current) return
+    setHiddenCount(0)
+    loadingHistory.current = true
+    setHistoryBusy(true)
+    setHistoryError('')
+    try {
+      await onLoadOlder(target)
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : '加载历史消息失败')
+      if (target) onJumpHandled?.()
+    } finally {
+      loadingHistory.current = false
+      setHistoryBusy(false)
+    }
+  }, [onLoadOlder, hasOlderOnDisk, start, rememberAnchor, onJumpHandled])
+
+  const handleScroll = () => {
+    const container = scrollRef.current
+    if (!container) return
+    updateScrollState()
+    const top = container.scrollTop
+    rememberAnchor()
+    const upward = top < previousTop.current
+    previousTop.current = top
+    if (upward && top <= 64 && !jumpTarget && !historyError) void loadOlder()
+  }
+
+  useEffect(() => {
+    if (!jumpTarget || targetPage >= 0 || historyBusy || !messages.length ||
+        attemptedSearch.current === jumpTarget.requestId) return
+    attemptedSearch.current = jumpTarget.requestId
+    if (!hasOlder) onJumpHandled?.()
+    else void loadOlder(jumpTarget.messageId)
+  }, [jumpTarget, targetPage, historyBusy, messages.length, hasOlder, loadOlder, onJumpHandled])
+
   const handleScrollToBottom = useCallback(() => {
     bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'end' })
   }, [])
 
   useLayoutEffect(() => {
+    const first = messages[0]?.id
+    const oldFirst = previousFirst.current
+    previousFirst.current = first
+    const prepended = !!oldFirst && first !== oldFirst && messages.some(message => message.id === oldFirst)
+    if (prepended && !jumpTarget) {
+      const saved = anchor.current
+      const node = saved && messageNodes.current.get(saved.id)
+      if (node && scrollRef.current) {
+        scrollRef.current.scrollTop += node.getBoundingClientRect().top - saved.top
+      }
+      previousLength.current = messages.length
+      previousTop.current = scrollRef.current?.scrollTop ?? 0
+      updateScrollState()
+      return
+    }
     if (jumpTarget) return
     const previous = previousLength.current
     previousLength.current = messages.length
@@ -119,6 +209,7 @@ const ChatArea: React.FC<Props> = ({
       })
     }
 
+    previousTop.current = scrollRef.current?.scrollTop ?? 0
     updateScrollState()
   }, [messages, isLoading, updateScrollState, jumpTarget])
 
@@ -153,36 +244,46 @@ const ChatArea: React.FC<Props> = ({
 
   return (
     <div className={styles.container}>
-      <div ref={scrollRef} className={styles.scroll} onScroll={updateScrollState}>
+      <div ref={scrollRef} className={styles.scroll} onScroll={handleScroll}
+        onWheel={event => {
+          if (event.deltaY < 0 && event.currentTarget.scrollTop === 0 && !jumpTarget && !historyError) void loadOlder()
+        }}>
         {messages.length === 0 ? (
           isLoading ? <div role="status" className={styles.welcome}>正在加载对话…</div> : <WelcomeScreen projectMode={projectMode} onSuggest={onSuggest} />
         ) : (
-          <div ref={listRef} className={styles.messages}>
-            {pages.map(({ start, mounted, height }, page) => {
-              const visible = mounted || page === targetPage
-              return (
-                <div key={start} data-page={page} style={visible ? undefined : { height, overflowAnchor: 'none' }}>
-                  {visible && messages.slice(start, start + PAGE_SIZE).map((msg, offset) => (
-                    <div key={msg.id} data-message-id={msg.id}
-                      className={`${styles.messageAnchor} ${highlighted === msg.id ? styles.searchMatch : ''}`}
-                      ref={node => {
-                        if (node) messageNodes.current.set(msg.id, node)
-                        else messageNodes.current.delete(msg.id)
-                      }}>
-                      <MessageBubble
-                        message={msg}
-                        isLoading={isLoading}
-                        isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
-                        onCopy={onCopyMessage}
-                        onEdit={onEditUserMessage}
-                        onRegenerate={onRegenerateMessage}
-                        onAttachmentsReuse={onAttachmentsReuse}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )
-            })}
+          <div className={styles.messages}>
+            {hasOlder && <button type="button" className={styles.loadHistory} disabled={historyBusy} onClick={() => void loadOlder()}>
+              {historyBusy ? '正在加载历史消息…' : '加载更早消息'}
+            </button>}
+            {historyError && <p role="alert" className={styles.loadHistory}>{historyError}</p>}
+            <div ref={listRef}>
+              {pages.map(({ start, mounted, height }, page) => {
+                const justPrepended = start < prependedCount && start >= prependedCount - PAGE_SIZE
+                const visible = mounted || justPrepended || page === targetPage || page === anchorPage
+                return (
+                  <div key={messages[start].id} data-page={page} data-page-id={messages[start].id} style={visible ? undefined : { height, overflowAnchor: 'none' }}>
+                    {visible && messages.slice(start, start + PAGE_SIZE).map((msg, offset) => (
+                      <div key={msg.id} data-message-id={msg.id}
+                        className={`${styles.messageAnchor} ${highlighted === msg.id ? styles.searchMatch : ''}`}
+                        ref={node => {
+                          if (node) messageNodes.current.set(msg.id, node)
+                          else messageNodes.current.delete(msg.id)
+                        }}>
+                        <MessageBubble
+                          message={msg}
+                          isLoading={isLoading}
+                          isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
+                          onCopy={onCopyMessage}
+                          onEdit={onEditUserMessage}
+                          onRegenerate={onRegenerateMessage}
+                          onAttachmentsReuse={onAttachmentsReuse}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
             {isLoading && messages[messages.length - 1]?.role === 'user' && (
               <div className={styles.thinkingWrapper}>
                 <div className={styles.thinkingDots}>

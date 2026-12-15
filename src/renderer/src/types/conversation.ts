@@ -51,6 +51,7 @@ export interface ConvMeta {
 export interface Conversation extends ConvMeta {
   messages: Message[];
   loaded: boolean;
+  historyBefore?: string;
 }
 
 export function createConversation(

@@ -128,7 +128,7 @@ async function check(url, output) {
     await settle()
     const info = await js(`(() => {
       const node = document.querySelector('[data-message-id="${id}"]')
-      const scroll = document.querySelector('[data-page]').parentElement.parentElement
+      const scroll = document.querySelector('[data-page]').parentElement.parentElement.parentElement
       const box = node?.getBoundingClientRect()
       return { count: document.querySelectorAll('[data-message-id]').length,
         visible: !!box && box.top < scroll.getBoundingClientRect().bottom && box.bottom > scroll.getBoundingClientRect().top,
@@ -140,25 +140,20 @@ async function check(url, output) {
   const bottom = await checkWindow('a499')
   assert.ok(Math.abs(bottom.gap) < 1)
   console.log('Mounted messages at bottom:', bottom.count, 'of 1000')
-  assert.ok(await js('document.querySelectorAll("nav [data-index]").length < 100'))
-  await js('document.querySelector("nav [aria-current]").focus()')
-  for (const [key, expected] of [['Home','0'], ['ArrowDown','1'], ['End','499']]) {
-    await js(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"${key}",bubbles:true}))`)
-    await settle()
-    assert.equal(await js('document.activeElement.dataset.index'), expected)
-  }
-  await js('document.activeElement.blur()')
+  assert.equal(await js('document.querySelectorAll("[data-page]").length'), 1)
+  assert.equal(await js('document.querySelectorAll("nav [data-index]").length'), 4)
+  await click('按需加载对话')
+  assert.ok(await js('document.querySelector("[data-message-id=q496]")'))
+  await js(`(() => {
+    const scroll = document.querySelector('[data-page]').parentElement.parentElement.parentElement
+    scroll.scrollTop = 0
+    window.oldTop = document.querySelector('[data-message-id=q496]').getBoundingClientRect().top
+    scroll.dispatchEvent(new WheelEvent('wheel', {deltaY: -100, bubbles:true}))
+  })()`)
   await settle()
-  await js('document.querySelector("nav [data-index]").parentElement.parentElement.scrollTop = 125 * 12')
-  await settle()
-  await settle()
-  await js('document.querySelector(`nav [data-index="125"]`).click()')
-  await settle()
-  await checkWindow('q125')
-  assert.equal(await js('document.querySelector("nav [aria-current]")?.dataset.index'), '125')
-  await js('document.querySelector("[data-page]").parentElement.parentElement.scrollTop = 0')
-  await settle()
-  await checkWindow('q0')
+  assert.ok(await js('!!document.querySelector("[data-message-id=q492]")'))
+  const anchorDelta = await js('document.querySelector("[data-message-id=q496]").getBoundingClientRect().top - window.oldTop')
+  assert.ok(Math.abs(anchorDelta) < 2, 'Prepend anchor delta: ' + anchorDelta)
   await click('滚动到最新消息')
   await wait(1100)
   await checkWindow('a499')
@@ -203,19 +198,25 @@ try {
     }
     const history = Array.from({length:500}, (_,i) => [
       {id:'q'+i, role:'user', content:'问题 '+i},
-      {id:'a'+i, role:'assistant', content:'回答 '+i}
+      {id:'a'+i, role:'assistant', content:'回答 '+i+' '+('用于测试历史滚动的文本。'.repeat(40))}
     ]).flat()
     function Conversation({tab}){
       const [messages, setMessages] = React.useState(tab === '按需加载对话' ? [] : history)
-      React.useEffect(() => { if (!messages.length) setMessages(history) }, [messages])
+      React.useEffect(() => { if (!messages.length) setMessages(history.slice(-8)) }, [messages])
+      const offset = messages.length ? history.findIndex(item => item.id === messages[0].id) : 0
+      const loadOlder = async () => {
+        const older = history.slice(Math.max(0, offset - 8), offset)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        setMessages([...older, ...messages])
+      }
       React.useLayoutEffect(() => {
         if (!messages.length) return
-        const scroll = document.querySelector('[data-page]').parentElement.parentElement
+        const scroll = document.querySelector('[data-page]').parentElement.parentElement.parentElement
         if (scroll.scrollHeight > scroll.clientHeight) {
           window.firstGap = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
         }
       }, [messages])
-      return <ChatArea messages={messages} isLoading={!messages.length}
+      return <ChatArea messages={messages} isLoading={!messages.length} hasOlder={offset > 0} onLoadOlder={loadOlder}
         jumpTarget={tab === '搜索定位' ? {messageId:'q0',requestId:1} : null} />
     }
     const chatTabs = ['已加载对话','按需加载对话','搜索定位']

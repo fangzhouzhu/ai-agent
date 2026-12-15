@@ -43,3 +43,25 @@ test('conversation switching shares reads and honours pending saves and backup r
   assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'first')
   assert.equal((await store.loadConversationAsync('missing')).length, 0)
 })
+
+test('history pages start at the tail and saving a suffix preserves its earlier messages', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-page-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const store = createTsLoader({ electron: { app: { getPath: () => root } } })('src/main/storage.ts')
+  const meta = { id: 'paged', title: 'test', createdAt: 1, updatedAt: 1 }
+  const messages = Array.from({ length: 23 }, (_, i) => ({
+    id: 'm' + i, role: 'user', content: '历史 {\n'.repeat(2400) + i,
+  }))
+  await store.saveConversation(meta, messages)
+  const recent = await store.loadConversationPage(meta.id)
+  assert.equal(recent.hasOlder, true)
+  assert.deepEqual(Array.from(recent.messages, m => m.id), messages.slice(-8).map(m => m.id))
+  const older = await store.loadConversationPage(meta.id, recent.messages[0].id)
+  assert.deepEqual(Array.from(older.messages, m => m.id), messages.slice(7, 15).map(m => m.id))
+  const target = await store.loadConversationPage(meta.id, recent.messages[0].id, 'm2')
+  assert.equal(target.hasOlder, false)
+  assert.equal(target.messages[2].id, 'm2')
+  await store.saveConversation(meta, [...recent.messages, { id: 'new', role: 'user', content: '新消息' }], recent.messages[0].id)
+  assert.deepEqual(Array.from(store.loadConversation(meta.id), m => m.id), [...messages.map(m => m.id), 'new'])
+  await assert.rejects(store.saveConversation(meta, [], 'missing'), /边界/)
+})

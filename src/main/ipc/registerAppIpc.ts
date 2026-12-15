@@ -15,6 +15,7 @@ import { testOpenAICompatibleApi } from "../openaiCompatible";
 import {
   listConversations,
   loadConversationAsync,
+  loadConversationPage,
   saveConversation,
   deleteConversation,
   updateConversationMeta,
@@ -158,14 +159,16 @@ export function registerAppIpcHandlers(): void {
     return listConversations();
   });
 
+  ipcMain.handle("storage:page", (_event, id: string, before?: string, target?: string) => loadConversationPage(id, before, target));
+
   ipcMain.handle("storage:load", (_event, id: string) => {
     return loadConversationAsync(id);
   });
 
   ipcMain.handle(
     "storage:save",
-    async (_event, meta: ConvMeta, messages: StoredMessage[]) => {
-      await saveConversation(meta, messages);
+    async (_event, meta: ConvMeta, messages: StoredMessage[], historyBefore?: string) => {
+      await saveConversation(meta, messages, historyBefore);
     },
   );
 

@@ -779,8 +779,10 @@ const api = {
     list: (): Promise<ConvMeta[]> => ipcRenderer.invoke("storage:list"),
     load: (id: string): Promise<StoredMessage[]> =>
       ipcRenderer.invoke("storage:load", id),
-    save: (meta: ConvMeta, messages: StoredMessage[]): Promise<void> =>
-      ipcRenderer.invoke("storage:save", meta, messages),
+    page: (id: string, before?: string, target?: string): Promise<{ messages: StoredMessage[]; hasOlder: boolean }> =>
+      ipcRenderer.invoke("storage:page", id, before, target),
+    save: (meta: ConvMeta, messages: StoredMessage[], historyBefore?: string): Promise<void> =>
+      ipcRenderer.invoke("storage:save", meta, messages, historyBefore),
     updateMeta: (meta: ConvMeta): Promise<void> =>
       ipcRenderer.invoke("storage:update-meta", meta),
     delete: (id: string): Promise<void> =>
