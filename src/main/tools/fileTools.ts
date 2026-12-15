@@ -19,13 +19,21 @@ function toToolError(action: string, error: unknown): string {
 }
 
 export const readFileTool = tool(
-  async ({ filePath }) => {
+  async ({ filePath, offset, limit }) => {
     try {
       const resolvedPath = resolveToolPath(filePath);
       assertReadableFile(resolvedPath);
       const content = fs.readFileSync(resolvedPath, "utf-8");
-      const lines = content.split("\n").length;
-      return `文件读取成功（${lines} 行）：\n\`\`\`\n${content}\n\`\`\``;
+      const lines = content.split("\n");
+      const total = lines.length;
+      // 长文件按需分段返回，避免一次性输出过长内容；同时让模型知道总行数和偏移。
+      const start = Math.max(0, Math.min((offset ?? 1) - 1, total));
+      const count = Math.max(1, Math.min(limit ?? 400, total - start));
+      const end = start + count;
+      const slice = lines.slice(start, end);
+      const numbered = slice.map((line, index) => `${start + index + 1}\t${line}`).join("\n");
+      const more = end < total ? `\n…（本文件共 ${total} 行，已返回第 ${start + 1}–${end} 行；用 offset=${end + 1} limit=${count} 继续读取）…` : "";
+      return `文件读取成功（共 ${total} 行，当前显示第 ${start + 1}–${end} 行）：\n\`\`\`\n${numbered}\n\`\`\`${more}`;
     } catch (error) {
       return toToolError("读取文件", error);
     }
@@ -33,9 +41,11 @@ export const readFileTool = tool(
   {
     name: "read_file",
     description:
-      "Read a local text file. Protected system paths and files larger than 1 MB are refused.",
+      "Read a local text file and return its content with line numbers. For long files, use offset (1-based line number, default 1) and limit (lines to read, default 400) to page through it incrementally. Protected system paths and files larger than 1 MB are refused.",
     schema: z.object({
       filePath: z.string().describe("Absolute or relative path of the file to read."),
+      offset: z.number().int().min(1).optional().describe("1-based line number to start reading from. Defaults to 1."),
+      limit: z.number().int().min(1).max(1000).optional().describe("Maximum number of lines to return. Defaults to 400."),
     }),
   },
 );
