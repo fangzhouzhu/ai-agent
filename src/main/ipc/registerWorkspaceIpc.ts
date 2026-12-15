@@ -8,7 +8,7 @@ import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeCh
 import { getApprovalMode, getApprovalSettings, setApprovalMode } from '../runtime/approvalMode';
 import type { ApprovalMode, ApprovalScope } from '../../shared/approvalMode';
 
-function assertMainFrame(event: IpcMainInvokeEvent): void {
+export function assertMainFrame(event: IpcMainInvokeEvent): void {
   if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error('只允许应用主窗口管理工作区授权。');
   const url = event.senderFrame.url;
   const developmentOrigin = process.env.ELECTRON_RENDERER_URL;

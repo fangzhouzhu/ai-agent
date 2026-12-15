@@ -206,7 +206,7 @@ const Sidebar: React.FC<Props> = ({
                 items[next]?.focus()
               }
             }}>
-            {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: 'Skills' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
+            {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
               <button key={item.view} type="button" role="menuitem" aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
                 <AppIcon name={item.icon} size={18} /><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true"><AppIcon name="check" size={16} /></span>}
               </button>

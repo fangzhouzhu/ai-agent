@@ -448,6 +448,10 @@ export type BackupActionResult = {
 export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
+  extensions: {
+    list: (): Promise<import('../shared/extensions').McpConnection[]> => ipcRenderer.invoke('extensions:list'),
+    change: (change: import('../shared/extensions').ExtensionChange): Promise<import('../shared/extensions').McpConnection[]> => ipcRenderer.invoke('extensions:change', change),
+  },
   memory: {
     get: (projectId?: string): Promise<import('../shared/memory').MemorySettings> => ipcRenderer.invoke('memory:get', projectId),
     save: (projectId: string | undefined, settings: import('../shared/memory').MemorySettings): Promise<import('../shared/memory').MemorySettings> => ipcRenderer.invoke('memory:save', projectId, settings),

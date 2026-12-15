@@ -40,6 +40,7 @@ import {
   type ChatMessage,
 } from "./agent";
 import {
+  invokeOpenAICompatibleChat,
   generateOpenAICompatibleImage,
   type ImageAttachment,
 } from "./openaiCompatible";
@@ -56,6 +57,9 @@ import { recordTrace } from "./runtime/trace";
 import { writeAppLog } from "./runtime/logger";
 import { executeTool } from "./runtime/ToolExecutor";
 import { withToolPermissions } from './runtime/toolPermissions';
+import { assertModelAvailable } from '../shared/modelAvailability';
+import { assertMainFrame } from './ipc/registerWorkspaceIpc';
+import { changeConnection, connections, runMcp } from './runtime/mcp';
 import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
@@ -1045,6 +1049,23 @@ ipcMain.handle(
       requestApproval(request, { webContents, conversationId: requestConversationId, signal });
 
     try {
+      const mcp = /^\/mcp(?:\s+(\S+))?(?:\s+([\s\S]+))?$/i.exec(message.trim());
+      if (mcp) {
+        assertMainFrame(event);
+        if (root || fileIds?.length || requestAttachments.length || kbIds?.length) throw new Error('请在无附件、无知识库的普通对话中调用 MCP。');
+        if (getAgentProvider() !== 'openai-compatible') throw new Error('MCP 需要支持工具调用的 OpenAI 兼容 Agent 模型。');
+        const model = getAgentModel();
+        const settings = getModelSettings();
+        assertModelAvailable(settings, 'openai-compatible', model);
+        emitModelInfo({ model, scene: 'MCP · ' + (mcp[1] || '插件'), routeMs: Date.now() - requestStartedAt });
+        const output = await runMcp(mcp[1], mcp[2] || '', {
+          signal, confirm: requestToolApproval, call: emitToolCall, result: emitToolResult,
+          infer: (messages, tools) => invokeOpenAICompatibleChat({ settings: settings.online ?? {}, model, messages, tools, signal }),
+        });
+        emitToken(output);
+        emitDone();
+        return;
+      }
       const activeAgent = profile;
       const knowledgeOptions: KnowledgeRequestOptions = {
         kbIds,
@@ -1550,8 +1571,10 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('memory:get', (_, id) => loadMemory(id));
-ipcMain.handle('memory:save', (_, id, value) => saveMemory(id, value));
+ipcMain.handle('extensions:list', event => { assertMainFrame(event); return connections(); });
+ipcMain.handle('extensions:change', (event, change) => { assertMainFrame(event); return changeConnection(change); });
+ipcMain.handle('memory:get', (event, id) => { assertMainFrame(event); return loadMemory(id); });
+ipcMain.handle('memory:save', (event, id, value) => { assertMainFrame(event); return saveMemory(id, value); });
 registerAppIpcHandlers();
 registerKnowledgeIpcHandlers();
 registerWorkbenchIpcHandlers({

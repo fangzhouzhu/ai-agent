@@ -15,7 +15,7 @@ import { useMemo } from 'react'
 import ChatArea from './components/ChatArea'
 import { ChatComposer, createComposerDraft } from './components/InputBar'
 import KnowledgeBasePanel from './components/KnowledgeBase'
-import SkillsPanel from './components/SkillsPanel'
+import ExtensionCenter from './components/ExtensionCenter'
 import TaskPanel from './components/TaskPanel'
 import WechatBotPanel from './components/WechatBotPanel'
 import CustomSelect from './components/CustomSelect'
@@ -2244,7 +2244,7 @@ const App: React.FC = () => {
         {currentView === 'kb' ? (
           <KnowledgeBasePanel activeKbId={activeKbId} onActiveKbIdChange={setActiveKbId} />
         ) : currentView === 'skills' ? (
-          <SkillsPanel />
+          <ExtensionCenter />
         ) : currentView === 'task' ? (
           <TaskPanel
             selectedTaskId={activeTaskId}
