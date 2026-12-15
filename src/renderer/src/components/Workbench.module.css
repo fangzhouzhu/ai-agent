@@ -24,6 +24,8 @@
 .action:disabled,.primary:disabled { opacity:.45; cursor:default; }
 .primary { background:var(--ui-color-accent); color:white; }
 .primary:hover { filter:brightness(.94); }
+.action.workspaceToggle { margin-inline-start:auto; flex:none; width:32px; height:32px; padding:0; }
+.workspaceToggle svg { transform:scaleX(-1); }
 .toggle { margin-left:auto; flex-shrink:0; }
 .file { width:100%; justify-content:flex-start; text-align:left; overflow-wrap:anywhere; }
 .card { border:1px solid var(--ui-border); padding:15px; border-radius:12px; overflow-wrap:anywhere; }

@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import type { Project, ProjectEntry } from '../../../preload'
 import type { Message } from '../types/conversation'
-import { historyBudget, prepareHistory } from '../../../shared/chatContext'
 import AppIcon, { type IconName } from './AppIcon'
 import CustomSelect from './CustomSelect'
 import PanelResize from './PanelResize'
-import MemoryEditor from './MemoryEditor'
 import CodeChangesCard from './CodeChangesCard'
 import styles from './Workbench.module.css'
 
@@ -68,25 +66,19 @@ export default function Workbench({ project, messages, busy, onClose }: {
   project: Project | null; messages: Message[]; busy: boolean; onClose: () => void
 }) {
   const changes = useMemo(() => messages.filter(m => m.fileChanges?.length).reverse(), [messages])
-  const [tab, setTab] = useState(changes.length ? 'changes' : project ? 'files' : 'context')
+  const [tab, setTab] = useState(changes.length ? 'changes' : project ? 'files' : 'changes')
   const [file, setFile] = useState('')
-  const history = useMemo(() => prepareHistory(messages), [messages])
-  const latest = messages.at(-1)
-  const timing = latest?.modelInfo?.diagnostics
   return <aside className={styles.panel} aria-label="对话工作区">
     <PanelResize side="right" label="调整工作区宽度" min={320} max={680} initial={380} />
     <div className={styles.panelScroll}>
     <header className={styles.toolbar}>
-      <CustomSelect ariaLabel="工作区内容" value={tab} onChange={value => { setFile(''); setTab(value) }} options={[
-        { value: 'context', label: '上下文与运行情况' },
-        ...(project ? [{ value: 'files', label: '项目文件' }] : []),
+      {project ? <CustomSelect ariaLabel="工作区内容" value={tab} onChange={value => { setFile(''); setTab(value) }} options={[
+        { value: 'files', label: '项目文件' },
         { value: 'changes', label: '文件变更' },
-        { value: 'memory', label: '记忆与知识库' },
-      ]} />
-      <Action icon="close" label="关闭工作区" onClick={onClose} />
+      ]} /> : <strong>文件变更</strong>}
+      <Action icon="sidebar" label="收起工作区" className={styles.workspaceToggle} aria-expanded={true} onClick={onClose} />
     </header>
     <div className={styles.body}>
-      {tab === 'memory' && <MemoryEditor project={project} />}
       {tab === 'files' && project && <ProjectFiles project={project} initial={file} />}
       {tab === 'changes' && <div>
         {!changes.length && <p className={styles.muted}>本次对话还没有文件变更。</p>}
@@ -97,22 +89,6 @@ export default function Workbench({ project, messages, busy, onClose }: {
           }}>{change.relativePath}</Action>)}
         </section>)}
       </div>}
-      {tab === 'context' && <>
-        <section className={styles.card}>
-          <h3>对话历史预算</h3>
-          {history.characters.toLocaleString()} / {historyBudget.toLocaleString()} 字符
-          <progress max={historyBudget} value={history.characters} />
-          <p>保留最近 {history.recent.length} 条 · 更早 {history.omitted} 条仅摘录问题</p>
-          <p className={styles.muted}>下轮文本估算，不含系统提示、图片、知识库和工具结果。实际内容随模型和检索范围变化。</p>
-          {history.notes && <details><summary>查看摘录</summary><pre className={styles.code}>{history.notes}</pre></details>}
-        </section>
-        <section className={styles.card}>
-          <h3>{busy ? '执行中' : '最近一次回复'}</h3>
-          <p>{latest?.modelInfo?.model || '暂无模型记录'}</p>
-          {timing?.totalMs != null && <p>总耗时 {(timing.totalMs / 1000).toFixed(1)} 秒 · 工具 {timing.toolTotalMs ?? 0} 毫秒</p>}
-          {latest?.toolCalls?.map((call, i) => <p key={i}>{call.toolName}</p>)}
-        </section>
-      </>}
     </div>
     </div>
   </aside>

@@ -59,14 +59,18 @@ async function check(url, output) {
   assert.ok(await js('document.querySelector("iframe").sandbox.length === 0 && !document.querySelector("iframe").srcdoc.includes("script")'))
   await capture('files')
   await click('工作区内容')
-  await click('记忆与知识库')
-  await input('项目约定 · 示例', '测试后提交')
-  await js('document.querySelectorAll("input[type=checkbox]")[1].click()')
-  await settle()
-  await click('保存设置')
-  assert.equal(await js('window.saved.project.text'), '测试后提交')
-  assert.ok(await js('window.saved.project.enabled'))
-  await capture('memory')
+  assert.deepEqual(await js(`Array.from(document.querySelectorAll('[role="option"]'), item => item.textContent.trim())`), ['项目文件', '文件变更'])
+  await click('文件变更')
+  assert.ok(await js('document.body.innerText.includes("本次对话还没有文件变更")'))
+  assert.ok(await js(`(() => {
+    const button = document.querySelector('aside header [aria-label="收起工作区"]')
+    return button?.textContent.trim() === '' && button === button.parentElement.lastElementChild
+  })()`))
+  await click('收起工作区')
+  assert.ok(await js('!document.querySelector("aside")'))
+  await click('无项目工作区')
+  assert.ok(await js('document.querySelector("aside header strong")?.textContent === "文件变更"'))
+  assert.ok(await js('!document.querySelector("aside [aria-label=工作区内容]")'))
   await click('插件')
   const checkSkillDialog = async title => {
     assert.equal(await js('document.querySelector("dialog:modal h3")?.textContent'), title)
@@ -185,11 +189,8 @@ try {
     import AutomationPanel from '../src/renderer/src/components/AutomationPanel'
     import OutputCenter from '../src/renderer/src/components/OutputCenter'
     import '../src/renderer/src/styles/global.css'
-    const empty = { text:'', enabled:false }
     window.electronAPI = {
       projects: { directory:async()=>[{name:'index.html',path:'index.html'}],read:async()=>({content:'<h2>示例</h2><script>throw Error()</script>'}) },
-      memory: { get:async()=>({ personal:empty, project:empty, kbIds:[] }), save:async(_,draft)=>window.saved=draft },
-      kb: {list:async()=>[{id:'one',name:'项目文档'}]},
       listSkills:async()=>[], saveSkills:async rows=>rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
       task:{list:async()=>[], onUpdate:()=>()=>{}},
       automation: {
@@ -233,9 +234,9 @@ try {
     function Demo(){
       const [tab,set]=React.useState('工作区')
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
-        <div>{['工作区','插件','自动化','成果',...chatTabs].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        <div>{['工作区','无项目工作区','插件','自动化','成果',...chatTabs].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
-        {tab==='工作区' && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench project={{id:'one',name:'示例'}} messages={[]} busy={false} /></div>}
+        {(tab==='工作区' || tab==='无项目工作区') && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例'} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='自动化' && <AutomationPanel/>}
         {tab==='成果' && <OutputCenter openSource={value=>window.opened=value}/>}

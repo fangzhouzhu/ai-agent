@@ -2152,7 +2152,10 @@ const App: React.FC = () => {
   }, [])
 
   const [workbenchOpen, setWorkbenchOpen] = useState(false)
-  const workspaceToggle = <Action icon="sidebar" label="对话工作区" className={desk.toggle} aria-pressed={workbenchOpen} onClick={() => setWorkbenchOpen(open => !open)}>工作区</Action>
+  const workspaceToggle = !workbenchOpen && (
+    <Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle}
+      aria-expanded={false} onClick={() => setWorkbenchOpen(true)} />
+  )
   const chatContent = (
     <>
       {!activeProject && <div className={`${styles.topbar} conversation-header`}>
