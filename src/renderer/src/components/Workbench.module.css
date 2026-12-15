@@ -4,6 +4,10 @@
 .panel { width:clamp(320px,36%,640px); border-left:1px solid var(--ui-border); z-index:3; }
 .page { flex:1; padding:24px clamp(18px,4vw,56px); }
 .page > * { max-width:1000px; margin-inline:auto; }
+.page > .muted { margin-block:12px 18px; }
+.page > form.card, .page > section.card { margin-block:12px; }
+.page .row + p { margin-top:6px; }
+.page .card > p + .row { margin-top:12px; }
 .page h1 { font-size:21px; margin-bottom:16px; color:var(--ui-color-primary); }
 .body { padding:16px; display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
 .toolbar, .row { display:flex; align-items:center; gap:8px; min-width:0; }
@@ -18,7 +22,8 @@
 .toggle { margin-left:auto; flex-shrink:0; }
 .file { width:100%; justify-content:flex-start; text-align:left; overflow-wrap:anywhere; }
 .card { border:1px solid var(--ui-border); padding:15px; border-radius:12px; overflow-wrap:anywhere; }
-.card + .card { margin-top:10px; }
+.page summary { cursor:pointer; color:var(--ui-color-muted); }
+.saveBar { background:var(--ui-surface-card); padding-block:12px; position:sticky; bottom:0; border-top:1px solid var(--ui-border); }
 .card h3 { font-size:14px; color:var(--ui-color-primary); margin-bottom:6px; }
 .muted { color:var(--ui-color-muted); font-size:12px; overflow-wrap:anywhere; }
 .error { color:var(--ui-color-danger); overflow-wrap:anywhere; }

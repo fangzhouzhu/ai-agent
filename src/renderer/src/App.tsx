@@ -15,6 +15,9 @@ import { useMemo } from 'react'
 import ChatArea from './components/ChatArea'
 import { ChatComposer, createComposerDraft } from './components/InputBar'
 import KnowledgeBasePanel from './components/KnowledgeBase'
+import AutomationPanel from './components/AutomationPanel'
+import OutputCenter from './components/OutputCenter'
+import type { MainView } from './components/Sidebar'
 import ExtensionCenter from './components/ExtensionCenter'
 import TaskPanel from './components/TaskPanel'
 import WechatBotPanel from './components/WechatBotPanel'
@@ -589,7 +592,7 @@ const App: React.FC = () => {
     message: '',
   })
   const [ragContextId, setRagContextId] = useState(() => uuidv4())
-  const [currentView, setCurrentView] = useState<'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'>('chat')
+  const [currentView, setCurrentView] = useState<MainView>('chat')
   const [showSearch, setShowSearch] = useState(false)
   const [searchJump, setSearchJump] = useState<{ messageId: string; requestId: number } | null>(null)
 
@@ -2241,7 +2244,17 @@ const App: React.FC = () => {
         runningTaskCount={runningTaskCount}
       />}
       <div className={styles.main}>
-        {currentView === 'kb' ? (
+        {currentView === 'automation' ? (
+          <AutomationPanel openTask={id => { setActiveTaskId(id); setCurrentView('task') }} />
+        ) : currentView === 'outputs' ? (
+          <OutputCenter openSource={item => {
+            if (item.taskId) { setActiveTaskId(item.taskId); setCurrentView('task') }
+            if (item.conversationId && item.messageId) {
+              handleSelect(item.conversationId)
+              setSearchJump({ messageId: item.messageId, requestId: Date.now() })
+            }
+          }} />
+        ) : currentView === 'kb' ? (
           <KnowledgeBasePanel activeKbId={activeKbId} onActiveKbIdChange={setActiveKbId} />
         ) : currentView === 'skills' ? (
           <ExtensionCenter />

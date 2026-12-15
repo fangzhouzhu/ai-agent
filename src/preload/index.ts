@@ -221,6 +221,7 @@ export type TaskStep = {
 };
 
 export type Task = {
+  scheduleId?: string;
   persistenceError?: string;
   id: string;
   title: string;
@@ -448,6 +449,12 @@ export type BackupActionResult = {
 export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
+  automation: {
+    list: (): Promise<import('../shared/automation').Schedule[]> => ipcRenderer.invoke('automation:list'),
+    change: (change: import('../shared/automation').ScheduleChange): Promise<import('../shared/automation').Schedule[]> => ipcRenderer.invoke('automation:change', change),
+    preview: (item: import('../shared/automation').Output): Promise<import('../shared/automation').OutputPreview> => ipcRenderer.invoke('automation:preview', item),
+    outputs: (): Promise<import('../shared/automation').Output[]> => ipcRenderer.invoke('automation:outputs'),
+  },
   extensions: {
     list: (): Promise<import('../shared/extensions').McpConnection[]> => ipcRenderer.invoke('extensions:list'),
     change: (change: import('../shared/extensions').ExtensionChange): Promise<import('../shared/extensions').McpConnection[]> => ipcRenderer.invoke('extensions:change', change),

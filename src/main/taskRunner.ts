@@ -12,7 +12,7 @@ import type { TaskWorkflowView } from '../shared/taskWorkflow';
  * - 任务步骤：plan → 逐步工具调用 → 最终 AI 总结 → 可选生成报告
  */
 
-import { BrowserWindow, app } from "electron";
+import { BrowserWindow, Notification, app } from "electron";
 import { join } from "path";
 import * as fs from "fs";
 import { v4 as uuidv4 } from "uuid";
@@ -59,6 +59,7 @@ export type TaskStep = {
 
 export type Task = {
   id: string;
+  scheduleId?: string;
   agentProfileId?: string | null;
   title: string;
   prompt: string;
@@ -382,7 +383,7 @@ export function deleteTask(id: string): boolean {
  * 创建并立即异步执行一个任务，立即返回任务 ID。
  * 执行进度通过 IPC 事件 `task:update` 实时推送。
  */
-export function createAndRunTask(prompt: string, agentProfileId?: string | null): string {
+export function createAndRunTask(prompt: string, agentProfileId?: string | null, scheduleId?: string): string {
   if (isShutdownPending()) throw new Error('应用正在保存并退出。');
   if (isRestorePending()) throw new Error('备份已恢复，请重启应用后创建任务。');
   if (agentProfileId && !getAgentProfile(agentProfileId)) throw new Error('智能体不存在，请重新选择。');
@@ -390,7 +391,7 @@ export function createAndRunTask(prompt: string, agentProfileId?: string | null)
   const now = Date.now();
 
   const task: Task = {
-    id,
+    id, scheduleId,
     agentProfileId: agentProfileId ?? null,
     title: prompt.slice(0, 60) + (prompt.length > 60 ? "…" : ""),
     prompt,
@@ -601,6 +602,10 @@ async function runTask(task: Task): Promise<void> {
     if (activeRuns.get(task.id) === controller) activeRuns.delete(task.id);
     saveTasks();
     pushUpdate(task);
+    if (task.scheduleId && !isShutdownPending() && Notification?.isSupported()) {
+      const body = task.status === 'completed' ? '任务已完成，可在成果中心查看。' : '任务未完成，请在任务中心查看。';
+      new Notification({ title: 'Centibot 自动化', body }).show();
+    }
   }
 }
 

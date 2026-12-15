@@ -1,0 +1,150 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { spawn } from 'node:child_process'
+import { createServer } from 'vite'
+import react from '@vitejs/plugin-react'
+
+const require = createRequire(import.meta.url)
+const root = process.cwd()
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-workbench-'))
+const fixture = path.join(root, 'scripts', '.workbench-' + process.pid + '.tsx')
+const html = path.join(root, '.workbench-' + process.pid + '.html')
+const electronFile = path.join(output, 'check.cjs')
+
+async function check(url, output) {
+  const { app, BrowserWindow } = require('electron')
+  const assert = require('node:assert/strict')
+  const fs = require('node:fs')
+  const path = require('node:path')
+  app.disableHardwareAcceleration()
+  app.setPath('userData', path.join(output, 'profile'))
+  await app.whenReady()
+  const win = new BrowserWindow({ show: false, width: 1090, height: 780, webPreferences: { sandbox: true, backgroundThrottling: false } })
+  const errors = []
+  win.webContents.on('console-message', (_, level, message) => { if (level >= 3) errors.push(message) })
+  const js = code => win.webContents.executeJavaScript(code)
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const settle = async () => { await win.webContents.capturePage(); await wait(90) }
+  const click = async text => {
+    const found = await js(`(() => {
+      const target = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === ${JSON.stringify(text)} || el.getAttribute('aria-label') === ${JSON.stringify(text)})
+      target?.click()
+      return !!target
+    })()`)
+    assert.ok(found, 'Missing ' + text + ': ' + await js('document.body.innerText'))
+    await settle()
+  }
+  const input = async (name, value) => {
+    await js(`(() => {
+      const el = document.querySelector('[aria-label="' + ${JSON.stringify(name)} + '"]')
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el, ${JSON.stringify(value)})
+      el.dispatchEvent(new Event('input',{bubbles:true}))
+    })()`)
+    await settle()
+  }
+  const capture = async file => {
+    await settle()
+    fs.writeFileSync(path.join(output, file + '.png'), (await win.webContents.capturePage()).toPNG())
+    assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'))
+  }
+  await win.loadURL(url)
+  for (let i = 0; i < 120 && !await js('!!document.querySelector("aside")'); i++) await wait(50)
+  await settle()
+  await click('index.html')
+  assert.ok(await js('document.querySelector("iframe").sandbox.length === 0 && !document.querySelector("iframe").srcdoc.includes("script")'))
+  await capture('files')
+  await click('工作区内容')
+  await click('记忆与知识库')
+  await input('项目约定 · 示例', '测试后提交')
+  await js('document.querySelectorAll("input[type=checkbox]")[1].click()')
+  await settle()
+  await click('保存设置')
+  assert.equal(await js('window.saved.project.text'), '测试后提交')
+  assert.ok(await js('window.saved.project.enabled'))
+  await capture('memory')
+  await click('插件')
+  await click('MCP 服务')
+  assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
+  await click('自动化')
+  await click('新建计划')
+  await input('计划名称', '周报')
+  await input('任务要求', '生成工作总结')
+  await click('执行频率')
+  await click('每周')
+  await click('创建并启用')
+  assert.equal(await js('window.plan.frequency'), 'weekly')
+  await click('暂停')
+  assert.ok(await js('document.body.innerText.includes("已暂停")'))
+  await capture('automation')
+  await click('成果')
+  await input('搜索成果', 'report')
+  assert.ok(await js('document.body.innerText.includes("report.pdf") && !document.body.innerText.includes("other.png")'))
+  await click('预览')
+  assert.ok(await js('document.body.innerText.includes("成果预览正文")'))
+  await click('查看任务')
+  assert.equal(await js('window.opened.taskId'), 'one')
+  await capture('outputs')
+  assert.deepEqual(errors, [])
+  console.log('Workbench integration checks passed', output)
+  app.exit(0)
+}
+
+const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+try {
+  fs.writeFileSync(html, `<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`)
+  fs.writeFileSync(fixture, `
+    import React from 'react'
+    import {createRoot} from 'react-dom/client'
+    import Dialog from '../src/renderer/src/components/AppDialogProvider'
+    import Workbench from '../src/renderer/src/components/Workbench'
+    import ExtensionCenter from '../src/renderer/src/components/ExtensionCenter'
+    import AutomationPanel from '../src/renderer/src/components/AutomationPanel'
+    import OutputCenter from '../src/renderer/src/components/OutputCenter'
+    import '../src/renderer/src/styles/global.css'
+    const empty = { text:'', enabled:false }
+    window.electronAPI = {
+      projects: { directory:async()=>[{name:'index.html',path:'index.html'}],read:async()=>({content:'<h2>示例</h2><script>throw Error()</script>'}) },
+      memory: { get:async()=>({ personal:empty, project:empty, kbIds:[] }), save:async(_,draft)=>window.saved=draft },
+      kb: {list:async()=>[{id:'one',name:'项目文档'}]},
+      listSkills:async()=>[], extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
+      task:{list:async()=>[], onUpdate:()=>()=>{}},
+      automation: {
+        list:async()=>[],
+        change:async change=>{
+          if (change.action==='save') window.plan={...change.plan,id:'one',enabled:true,next:Date.now()}
+          if (change.action==='toggle') window.plan.enabled=!window.plan.enabled
+          return [{...window.plan}]
+        },
+        preview:async()=>({format:'text',content:'成果预览正文'}),
+        outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()}]
+      }
+    }
+    function Demo(){
+      const [tab,set]=React.useState('工作区')
+      return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
+        <div>{['工作区','插件','自动化','成果'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        {tab==='工作区' && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench project={{id:'one',name:'示例'}} messages={[]} busy={false} /></div>}
+        {tab==='插件' && <ExtensionCenter/>}
+        {tab==='自动化' && <AutomationPanel/>}
+        {tab==='成果' && <OutputCenter openSource={value=>window.opened=value}/>}
+      </div></Dialog>
+    }
+    createRoot(document.getElementById('root')).render(<Demo/>)
+  `)
+  await server.listen()
+  const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)
+  fs.writeFileSync(electronFile, `(${check.toString()})(${JSON.stringify(url)},${JSON.stringify(output)}).catch(e=>{ console.error(e); require('electron').app.exit(1) })`)
+  const env = { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  const code = await new Promise((resolve, reject) => {
+    const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' })
+    child.on('error', reject)
+    child.on('exit', resolve)
+  })
+  if (code !== 0) throw new Error('Workbench UI checks failed: ' + code)
+} finally {
+  await server.close()
+  for (const file of [fixture, html]) if (fs.existsSync(file)) fs.unlinkSync(file)
+}

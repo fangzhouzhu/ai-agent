@@ -59,6 +59,8 @@ import { executeTool } from "./runtime/ToolExecutor";
 import { withToolPermissions } from './runtime/toolPermissions';
 import { assertModelAvailable } from '../shared/modelAvailability';
 import { assertMainFrame } from './ipc/registerWorkspaceIpc';
+import { listSchedules, updateSchedule, startSchedules } from './runtime/automation';
+import { listOutputs, previewOutput } from './runtime/outputs';
 import { changeConnection, connections, runMcp } from './runtime/mcp';
 import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
@@ -1571,6 +1573,10 @@ ipcMain.handle(
   },
 );
 
+ipcMain.handle('automation:list', event => { assertMainFrame(event); return listSchedules(); });
+ipcMain.handle('automation:change', (event, change) => { assertMainFrame(event); return updateSchedule(change); });
+ipcMain.handle('automation:preview', (event, item) => { assertMainFrame(event); return previewOutput(item); });
+ipcMain.handle('automation:outputs', event => { assertMainFrame(event); return listOutputs(); });
 ipcMain.handle('extensions:list', event => { assertMainFrame(event); return connections(); });
 ipcMain.handle('extensions:change', (event, change) => { assertMainFrame(event); return changeConnection(change); });
 ipcMain.handle('memory:get', (event, id) => { assertMainFrame(event); return loadMemory(id); });
@@ -2319,6 +2325,7 @@ app.whenReady().then(async () => {
 
   createWindow();
   createTray();
+  if (hasSingleInstanceLock) startSchedules();
   startCentibotAgentServer();
   void checkWechatBotBinding();
   void fetchOllamaModels()

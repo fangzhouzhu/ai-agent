@@ -7,6 +7,8 @@ import AppIcon from './AppIcon'
 import ProjectMenu from './ProjectMenu'
 import { useAppDialog } from './AppDialogProvider'
 
+export type MainView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings' | 'automation' | 'outputs'
+
 interface Props {
   collapsed: boolean
   projects: Project[]
@@ -24,8 +26,8 @@ interface Props {
   onRename: (id: string, title: string) => void | Promise<void>
   onOpenSettings: () => void
   onSearch: () => void
-  currentView: 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'
-  onViewChange: (view: 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings') => void
+  currentView: MainView
+  onViewChange: (view: MainView) => void
   runningTaskCount: number
 }
 
@@ -182,6 +184,11 @@ const Sidebar: React.FC<Props> = ({
           <span>任务中心</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
+        {([{ id: 'automation', label: '自动化', icon: 'history' }, { id: 'outputs', label: '成果中心', icon: 'document' }] as const).map(item =>
+          <button key={item.id} type="button" aria-label={item.label} title={item.label}
+            className={`${styles.navItem} ${currentView === item.id ? styles.navItemActive : ''}`} onClick={() => onViewChange(item.id)}>
+            <span className={styles.navIcon}><AppIcon name={item.icon} /></span><span>{item.label}</span>
+          </button>)}
         <button
           ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
           className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' ? styles.navItemActive : ''}`}

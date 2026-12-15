@@ -39,7 +39,7 @@ export default function MemoryEditor({ project }: { project: Project | null }) {
         {bases.find(k => k.id === id)?.name ?? '已失效的知识库'}
       </label>)}
     </section>}
-    <div className={styles.row}>
+    <div className={styles.row + ' ' + styles.saveBar}>
       <button className={styles.primary} disabled={busy} onClick={async () => {
         setBusy(true)
         try {
