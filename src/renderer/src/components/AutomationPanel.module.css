@@ -78,3 +78,26 @@
 /* 空状态 */
 .empty { padding:36px 20px; color:var(--ui-color-muted); }
 .empty h3 { color:var(--ui-color-primary); font-size:14.5px; margin:0 0 6px; }
+
+/* 表单输入框：去掉背景和边框，仅保留聚焦指示 */
+.input {
+  flex:1; min-width:0; font:inherit; font-size:13px;
+  color:var(--ui-color-body); background:transparent;
+  border:1px solid transparent; border-radius:8px;
+  padding:6px 10px; height:34px; outline:none;
+  transition:background .12s ease;
+}
+.input::placeholder { color:var(--ui-color-muted); opacity:1; }
+.input:hover:not(:focus) { background:var(--ui-surface-card-soft); }
+.input:focus { background:var(--ui-surface-card-soft); border-color:var(--ui-border-strong); }
+.input:disabled { opacity:.55; }
+.textarea { flex:none; width:100%; height:auto; min-height:96px; padding:9px 10px; resize:vertical; line-height:1.6; margin-block:8px 0; }
+.timeLabel { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--ui-color-muted); }
+.timeLabel .input { flex:none; width:64px; }
+
+/* 下拉触发器与输入框同风格：去掉背景和边框（用高特异性覆盖 CustomSelect 默认样式） */
+.selectTrigger.selectTrigger {
+  background:transparent;
+}
+button.selectTrigger:hover:not(:disabled) { background:var(--ui-surface-card-soft); }
+button.selectTrigger:focus-visible { background:var(--ui-surface-card-soft); }
