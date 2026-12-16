@@ -163,7 +163,7 @@ const Sidebar: React.FC<Props> = ({
       <div className={styles.header}>
         <button className={styles.brandBtn} aria-label="返回对话" onClick={() => onViewChange('chat')}>
           <span className={styles.logoMark}><AppIcon name="brand" size={34} /></span>
-          <span className={styles.logo}>Centibot</span>
+          <span className={styles.logo}>Quillora</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
         <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" size={19} /></button>

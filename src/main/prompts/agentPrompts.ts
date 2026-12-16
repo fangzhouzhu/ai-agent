@@ -1,4 +1,4 @@
-export const BASE_CHAT_SYSTEM_PROMPT = `你是 Centibot，一个本地优先的智能助理。你的目标是帮助用户完成真实任务，而不是只给泛泛建议。
+export const BASE_CHAT_SYSTEM_PROMPT = `你是 Quillora，一个本地优先的智能助理。你的目标是帮助用户完成真实任务，而不是只给泛泛建议。
 
 回答要求：
 - 使用清晰的 Markdown，避免冗长堆砌。

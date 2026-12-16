@@ -110,6 +110,8 @@ import {
   writeOpenClawConfig,
 } from "./openclawRuntime";
 
+app.setName("Quillora");
+
 // 当前请求的 AbortController 和 WebContents 引用
 type ChatRequestState = {
   controller: AbortController;
@@ -150,7 +152,7 @@ function createTray(): void {
 
   const trayIcon = nativeImage.createFromPath(getTrayIconPath());
   appTray = new Tray(trayIcon);
-  appTray.setToolTip("Centibot");
+  appTray.setToolTip("Quillora");
   appTray.setContextMenu(
     Menu.buildFromTemplate([
       {
@@ -609,7 +611,7 @@ async function checkWechatBotBinding(): Promise<WechatBotStatus> {
       activeWechatLogin = null;
       appendWechatBotMessage({
         role: "system",
-        text: "微信 ClawBot 已完成绑定，消息将转发到 Centibot",
+        text: "微信 ClawBot 已完成绑定，消息将转发到 Quillora",
         status: "received",
         source: "system",
       });
@@ -1943,7 +1945,7 @@ async function handleCentibotAgentRequest(
     (url.pathname === "/" || url.pathname === "/openclaw/agent.json")
   ) {
     sendJson(res, 200, {
-      name: "Centibot Agent",
+      name: "Quillora Agent",
       id: "centibot-current",
       type: "openai-compatible",
       baseUrl: `http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1`,
@@ -2193,7 +2195,7 @@ async function handleCentibotAgentRequest(
         finalizeWechatAssistant(replyText);
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Centibot Agent failed";
+          error instanceof Error ? error.message : "Quillora Agent failed";
         finalizeWechatAssistant(message, "error");
         sendSseChunk(res, {
           id,
@@ -2253,7 +2255,7 @@ async function handleCentibotAgentRequest(
       finalizeWechatAssistant(content);
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Centibot Agent failed";
+        error instanceof Error ? error.message : "Quillora Agent failed";
       finalizeWechatAssistant(message, "error");
       throw error;
     }
@@ -2280,7 +2282,7 @@ async function handleCentibotAgentRequest(
     sendJson(res, 500, {
       error: {
         message:
-          error instanceof Error ? error.message : "Centibot Agent failed",
+          error instanceof Error ? error.message : "Quillora Agent failed",
       },
     });
   }
@@ -2304,18 +2306,18 @@ function startCentibotAgentServer(): void {
     writeAppLog(
       "info",
       "server",
-      `Centibot Agent listening at http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
+      `Quillora Agent listening at http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
     );
     console.log(
-      `Centibot Agent listening at http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
+      `Quillora Agent listening at http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
     );
   });
 
   centibotAgentServer.on("error", (error) => {
-    writeAppLog("error", "server", "Centibot Agent server failed", {
+    writeAppLog("error", "server", "Quillora Agent server failed", {
       error: error instanceof Error ? error.message : String(error),
     });
-    console.error("Centibot Agent server failed", error);
+    console.error("Quillora Agent server failed", error);
   });
 }
 
@@ -2410,7 +2412,7 @@ const shutdown = new ShutdownCoordinator({
     isQuitting = false;
     writeAppLog('error', 'shutdown', '退出已取消，数据保存未完成', String(error));
     showPrimaryWindow();
-    dialog.showErrorBox('尚未退出 Centibot', '数据保存或停止执行失败，应用已保留。请重试保存后再退出。\n'+String(error));
+    dialog.showErrorBox('尚未退出 Quillora', '数据保存或停止执行失败，应用已保留。请重试保存后再退出。\n'+String(error));
   },
 });
 app.on('before-quit', event => {

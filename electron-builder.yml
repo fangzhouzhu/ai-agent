@@ -1,5 +1,5 @@
 appId: com.example.centibot
-productName: Centibot
+productName: Quillora
 directories:
   buildResources: build
   output: dist
@@ -35,8 +35,8 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
-  shortcutName: Centibot
-  uninstallDisplayName: Centibot
+  shortcutName: Quillora
+  uninstallDisplayName: Quillora
   createDesktopShortcut: always
 mac:
   target:

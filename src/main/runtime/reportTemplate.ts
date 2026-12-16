@@ -81,5 +81,5 @@ hr { border: 0; border-top: .7pt solid #dbe4e1; margin: 18pt 0; }
 .image-caption { display: block; margin-top: 7pt; font-size: 8.5pt; line-height: 1.6; color: #687a80; }
 .image-unavailable { text-align: left; color: #687a80; background: #f7f9f8; border-style: dashed; font-size: 9pt; }
 @media print { html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-</style></head><body><header class="report-header"><div class="eyebrow">CENTIBOT / 任务成果</div><h1 class="report-title">${safeTitle}</h1></header><main>${body}</main></body></html>` };
+</style></head><body><header class="report-header"><div class="eyebrow">Quillora / 任务成果</div><h1 class="report-title">${safeTitle}</h1></header><main>${body}</main></body></html>` };
 }
