@@ -1,3 +1,4 @@
+import { createAssistantTextStream, stripPrivateReasoning } from "../shared/assistantText";
 import { fetchModelResponse, ModelTransportError, type ModelRetryNotice } from './runtime/modelTransport';
 import type { OnlineProviderSettings } from "./storage";
 
@@ -762,7 +763,6 @@ function coerceInlineArgumentValue(rawValue: string): unknown {
 
 function parseInlineTaggedToolCalls(
   content: string,
-  options: { preserveThink?: boolean } = {},
 ): {
   sanitizedContent: string;
   toolCalls: CompatibleToolCall[];
@@ -771,8 +771,9 @@ function parseInlineTaggedToolCalls(
     return { sanitizedContent: "", toolCalls: [] };
   }
 
+  const visible = stripPrivateReasoning(content);
   const toolCalls = [
-    ...content.matchAll(/<tool_call>([\s\S]*?)<\/tool_call>/gi),
+    ...visible.matchAll(/<tool_call>([\s\S]*?)<\/tool_call>/gi),
   ]
     .map((match, index) => {
       const block = match[1]?.trim() || "";
@@ -804,11 +805,7 @@ function parseInlineTaggedToolCalls(
     })
     .filter((item): item is CompatibleToolCall => Boolean(item));
 
-  const contentWithThoughts = options.preserveThink
-    ? content
-    : content.replace(/<think>[\s\S]*?<\/think>/gi, " ");
-
-  const sanitizedContent = contentWithThoughts
+  const sanitizedContent = visible
     .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -895,7 +892,7 @@ export function assertCompatibleToolHistory(messages: CompatibleMessage[]): void
 
 type ProjectProgress = (characters: number) => void;
 
-async function readProjectStream(response: Response, progress: ProjectProgress) {
+async function readProjectStream(response: Response, progress: ProjectProgress, onContent?: (text: string) => void) {
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '', content = '';
@@ -931,7 +928,10 @@ async function readProjectStream(response: Response, progress: ProjectProgress) 
           argumentLength += args.length;
           calls.set(index, call);
         }
-        if (typeof delta?.content === 'string') content += delta.content;
+        if (typeof delta?.content === 'string') {
+          content += delta.content;
+          onContent?.(delta.content);
+        }
         reasoningContent += delta?.reasoning_content || delta?.reasoning || '';
         if (delta?.content || delta?.reasoning_content || delta?.reasoning || delta?.tool_calls?.length) progress(content.length + argumentLength);
         if (choice?.finish_reason) return complete(choice.finish_reason);
@@ -1057,176 +1057,35 @@ export async function streamOpenAICompatibleChat(options: {
   const isReasoningModel = /^(?:o[134]|gpt-5)(?:-|$)/i.test(resolved.model);
   const maxTokens = isZhipu ? 4096 : 8192;
 
-  // 单次流式请求；返回 { text, finishReason }，text 中 <think> 块保留、正文增量已通过 onToken 推送
-  const runStream = async (
-    msgs: CompatibleMessage[],
-    emittedBaseline: number,
-  ): Promise<{ text: string; finishReason?: string }> => {
-    const response = await fetch(`${resolved.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: buildHeaders(resolved.apiKey),
-      body: JSON.stringify({
-        model: resolved.model,
-        messages: msgs,
-        thinking: isZhipu ? { type: "disabled" } : undefined,
-        stream: true,
-        ...(isReasoningModel
-          ? { max_completion_tokens: maxTokens }
-          : { max_tokens: maxTokens, temperature: 0.3 }),
-      }),
-      signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(
-        withProviderErrorHint(
-          await extractErrorMessage(response),
-          settings,
-          resolved.model,
-        ),
-      );
-    }
-
-    if (!response.body) {
-      const fallback = (await response.json()) as {
-        choices?: Array<{
-          message?: {
-            content?: string;
-          };
-        }>;
-      };
-      const content = getCompatibleTextContent(
-        fallback.choices?.[0]?.message?.content,
-      );
-      if (content) onToken(content);
-      return { text: content, finishReason: "stop" };
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let rawResponse = "";
-    let emittedSanitizedContent = emittedBaseline;
-    let reasoningOpen = false;
-    let finishReason: string | undefined;
-
-    const emitAvailableContent = () => {
-      const sanitized = parseInlineTaggedToolCalls(rawResponse, {
-        preserveThink: true,
-      }).sanitizedContent;
-      const nextChunk = sanitized.slice(emittedSanitizedContent);
-      emittedSanitizedContent = sanitized.length;
-      if (nextChunk) {
-        onToken(nextChunk);
-      }
-    };
-
-    while (true) {
-      signal?.throwIfAborted();
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const events = buffer.split(/\r?\n\r?\n/);
-      buffer = events.pop() || "";
-
-      for (const event of events) {
-        const lines = event.split(/\r?\n/);
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-
-          const payload = trimmed.slice(5).trim();
-          if (!payload) continue;
-          if (payload === "[DONE]") {
-            if (reasoningOpen) {
-              rawResponse += "\n</think>\n";
-              reasoningOpen = false;
-              emitAvailableContent();
-            }
-            return { text: rawResponse, finishReason };
-          }
-
-          try {
-            const data = JSON.parse(payload) as {
-              choices?: Array<{
-                delta?: {
-                  content?: string;
-                  reasoning_content?: string;
-                  reasoning?: string;
-                };
-                finish_reason?: string | null;
-              }>;
-            };
-            const choice = data.choices?.[0];
-            const delta = choice?.delta;
-            const reasoning = delta?.reasoning_content || delta?.reasoning || "";
-            const token = delta?.content || "";
-            if (reasoning) {
-              if (!reasoningOpen) {
-                rawResponse += "<think>\n";
-                reasoningOpen = true;
-              }
-              rawResponse += reasoning;
-            }
-            if (token) {
-              if (reasoningOpen) {
-                rawResponse += "\n</think>\n";
-                reasoningOpen = false;
-              }
-              rawResponse += token;
-            }
-            if (reasoning || token) {
-              emitAvailableContent();
-            }
-            if (choice?.finish_reason) {
-              finishReason = choice.finish_reason;
-              if (reasoningOpen) {
-                rawResponse += "\n</think>\n";
-                reasoningOpen = false;
-                emitAvailableContent();
-              }
-              return { text: rawResponse, finishReason };
-            }
-          } catch {
-            // 忽略非 JSON 心跳包
-          }
-        }
-      }
-    }
-
-    if (reasoningOpen) {
-      rawResponse += "\n</think>\n";
-      reasoningOpen = false;
-      emitAvailableContent();
-    }
-
-    return { text: rawResponse, finishReason };
-  };
-
-  // 首轮
-  let first = await runStream(trimmedMessages, 0);
-  // finish_reason === "length" 表示被 max_tokens 截断，自动以"请续接"追加请求拼接
-  let continuation = 0;
-  while (first.finishReason === "length" && continuation < 3) {
-    signal?.throwIfAborted();
-    continuation += 1;
-    const sanitizedPrev = parseInlineTaggedToolCalls(first.text, {
-      preserveThink: true,
-    }).sanitizedContent;
-    const continueMessages: CompatibleMessage[] = [
-      ...trimmedMessages,
-      { role: "assistant", content: sanitizedPrev },
-      { role: "user", content: "你的上一次回复因长度限制被截断了。请直接从被截断的位置继续输出剩余内容，不要重复任何已输出的内容，不要寒暄。" },
-    ];
-    const next = await runStream(continueMessages, sanitizedPrev.length);
-    first = {
-      text: first.text + next.text.replace(/^[\s\n]*<think>[\s\S]*?<\/think>[\s\n]*/i, ""),
-      finishReason: next.finishReason,
-    };
+  const response = await fetch(`${resolved.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: buildHeaders(resolved.apiKey),
+    body: JSON.stringify({
+      model: resolved.model,
+      messages: trimmedMessages,
+      thinking: isZhipu ? { type: "disabled" } : undefined,
+      stream: true,
+      ...(isReasoningModel
+        ? { max_completion_tokens: maxTokens }
+        : { max_tokens: maxTokens, temperature: 0.3 }),
+    }),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(withProviderErrorHint(await extractErrorMessage(response), settings, resolved.model));
   }
 
-  return parseInlineTaggedToolCalls(first.text, { preserveThink: true }).sanitizedContent;
+  const text = createAssistantTextStream(onToken);
+  let finishReason: string | undefined;
+  if (!response.body || response.headers.get('content-type')?.includes('application/json')) {
+    const data = await response.json();
+    const choice = data.choices?.[0];
+    text.append(getCompatibleTextContent(choice?.message?.content));
+    finishReason = choice?.finish_reason;
+  } else {
+    ({ finishReason } = await readProjectStream(response, () => {}, text.append));
+  }
+  return text.finish(finishReason === 'length' || finishReason === 'max_tokens');
 }
 
 export function buildCompatibleUserContent(

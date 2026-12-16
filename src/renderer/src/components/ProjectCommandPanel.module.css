@@ -24,8 +24,7 @@
 .summary:hover { background: var(--ui-hover); }
 .summary:focus-visible { outline: 2px solid var(--ui-color-accent); outline-offset: 2px; }
 .summary svg { flex: none; }
-.panel > .summary { color: var(--ui-color-primary); font-weight: 600; }
-.panel > .summary svg { color: var(--ui-color-accent); }
+.total { margin: 0 0 4px; padding-inline: 6px; color: var(--ui-color-muted); }
 
 .meta, .failure { font-size: 12px; font-weight: 400; }
 .meta { color: var(--ui-color-muted); }
@@ -46,9 +45,7 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 .timeline {
   display: grid;
   gap: 7px;
-  margin: 4px 0 1px 13px;
-  padding: 2px 0 2px 13px;
-  border-left: 1px solid var(--ui-border);
+  margin: 4px 0 1px;
 }
 
 .timeline > *, .runs > li { min-width: 0; }
@@ -73,3 +70,18 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 }
 
 .preview + .preview { border-top: 1px solid var(--ui-border); }
+.exitCode { margin: 0; padding-inline: 10px; color: var(--ui-color-muted); }
+
+.fileActions { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0; }
+.fileActions button {
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-color-accent);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.fileActions button:hover { background: var(--ui-hover); }
+.fileActions button:focus-visible { outline: 2px solid var(--ui-color-accent); outline-offset: 2px; }

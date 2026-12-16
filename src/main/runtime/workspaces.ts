@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { atomicWriteJsonSync } from './persistence';
 import { isRestorePending } from '../storage';
 import { currentProjectRoot } from './projectContext';
@@ -11,6 +11,13 @@ export type FileAccess = 'read' | 'write' | 'delete';
 
 export function artifactRoot(): string {
   return path.join(app.getPath('userData'), 'ai-agent', 'artifacts');
+}
+
+export function conversationWorkspace(id: string): string {
+  const key = createHash('sha256').update(id).digest('hex').slice(0, 32);
+  const root = assertWorkspaceAccess(path.join(artifactRoot(), 'conversations', key), 'write');
+  fs.mkdirSync(root, { recursive: true });
+  return assertWorkspaceAccess(root, 'write');
 }
 const storePath = () => path.join(app.getPath('userData'), 'ai-agent', 'workspaces.json');
 

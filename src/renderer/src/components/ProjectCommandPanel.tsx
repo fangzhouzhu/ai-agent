@@ -44,6 +44,11 @@ const elapsedLabel = (ms: number) => ms >= 60_000
   ? `${Math.floor(ms / 60_000)} 分 ${Math.floor(ms / 1000) % 60} 秒`
   : ms < 1000 ? `${ms} 毫秒` : `${(ms / 1000).toFixed(1)} 秒`
 
+async function openResult(filePath: string, reveal = false) {
+  const error = await (reveal ? window.electronAPI.revealInFolder(filePath) : window.electronAPI.openPath(filePath))
+  if (error) window.alert(error)
+}
+
 function ModelWait({ phase, startedAt }: { phase: string; startedAt: number }) {
   const age = () => Math.floor(Math.max(0, Date.now() - startedAt) / 1000)
   const [seconds, setSeconds] = useState(age)
@@ -79,23 +84,17 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const groups: { phase: keyof typeof phases; runs: typeof runs }[] = []
   for (const run of runs) {
     const last = groups.at(-1)
-    if (last?.phase === run.operation.phase) last.runs.push(run)
+    if (last?.phase === run.operation.phase && !run.input?.note) last.runs.push(run)
     else groups.push({ phase: run.operation.phase, runs: [run] })
   }
   if (!runs.length && (!streaming || !model)) return null
 
-  const failed = runs.filter(run => run.result?.status === 'failed').length
+  const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
   return (
-    <details className={styles.panel} open={streaming} aria-label="项目执行过程">
-      <summary className={styles.summary}>
-        <AppIcon name="activity" size={16} />
-        <span>{streaming ? '正在处理项目' : message.isStopped ? '项目执行已停止' : '项目执行过程'}</span>
-        {!streaming && message.durationMs !== undefined && <span className={styles.meta}>用时 {elapsedLabel(message.durationMs)}</span>}
-        {!!failed && <span className={styles.failure}>{failed} 项失败</span>}
-        <span className={styles.arrow} aria-hidden="true" />
-      </summary>
+    <section className={styles.panel} aria-label="命令执行记录">
+      {!streaming && message.durationMs !== undefined && <p className={styles.total}>用时 {elapsedLabel(message.durationMs)}</p>}
       <div className={styles.timeline}>
-        {groups.map(({ phase, runs: steps }, index) => {
+        {groups.map(({ phase, runs: steps }) => {
           const stage = phases[phase]
           const pending = streaming && steps.some(step => !step.result)
           const failed = steps.some(step => step.result?.status === 'failed')
@@ -107,7 +106,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
           return (
             <div className={styles.stage} key={steps[0].index}>
               {note && <p className={styles.note}>{note}</p>}
-              <details className={styles.group} open={streaming && phase !== 'verify' && index === groups.length - 1}>
+              <details className={styles.group}>
                 <summary className={styles.summary}>
                   <AppIcon name={stage.icon} size={15} />
                   <span>{title}</span>
@@ -121,15 +120,17 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
                       <details className={styles.run}>
                         <summary className={styles.summary}>
                           <AppIcon name={operation.icon} size={14} />
-                          <span>{terminal && result?.status === 'completed' ? '已运行' : operation.title}</span>
-                          {label && <code className={styles.command} title={command}>{label}</code>}
+                          <span>{terminal && result?.status === 'completed' ? `已在 ${elapsedLabel(result.durationMs)} 内运行` : operation.title}</span>
+                          {label && <code className={styles.command} title={command}>{terminal ? command : label}</code>}
                           <span className={result?.status === 'failed' ? styles.failure : styles.meta}>
                             {result && result.status !== 'completed' && statusLabels[result.status] + ' · '}
-                            {result ? elapsedLabel(result.durationMs) : streaming ? '执行中' : '未记录结果'}
+                            {result ? terminal && result.status === 'completed' ? '' : elapsedLabel(result.durationMs)
+                              : streaming ? '执行中' : message.isStopped ? '已停止' : '未记录结果'}
                           </span>
                           <span className={styles.arrow} aria-hidden="true" />
                         </summary>
                         {command && <pre className={styles.preview}>{command}</pre>}
+                        {result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
                         <pre className={styles.preview} data-failed={result?.status === 'failed'}>
                           {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出'}
                         </pre>
@@ -143,7 +144,13 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
         })}
         {streaming && model && <ModelWait key={model.startedAt} {...model} />}
       </div>
-    </details>
+      {!streaming && files.map(filePath => (
+        <div key={filePath} className={styles.fileActions}>
+          <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>
+          <button type="button" onClick={() => void openResult(filePath, true)}>打开所在目录</button>
+        </div>
+      ))}
+    </section>
   )
 }
 

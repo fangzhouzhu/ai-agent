@@ -5,7 +5,8 @@ import { prepareHistory } from '../shared/chatContext';
 import { createToolGuard } from './runtime/toolGuard';
 import { currentProjectRoot, contextNotes } from './runtime/projectContext';
 import { chatWithProjectAgent } from './projectAgent';
-import { filterAllowedTools, describeAllowedTools } from './runtime/toolPermissions';
+import { filterAllowedTools, describeAllowedTools, isToolAllowed } from './runtime/toolPermissions';
+import { createAssistantTextStream, markTruncatedReply, splitTruncatedReply, stripPrivateReasoning } from '../shared/assistantText';
 import { ChatOllama } from "@langchain/ollama";
 import {
   HumanMessage,
@@ -372,17 +373,16 @@ async function streamFromOllama(
     at: startedAt,
   });
   const llm = buildLLM(modelName, true);
-  let fullResponse = "";
+  const text = createAssistantTextStream(onToken);
+  let truncated = false;
   try {
     const stream = await llm.stream(messages, { signal });
 
     for await (const chunk of stream) {
       signal?.throwIfAborted();
       const token = typeof chunk.content === "string" ? chunk.content : "";
-      if (token) {
-        onToken(token);
-        fullResponse += token;
-      }
+      if (token) text.append(token);
+      if (chunk.response_metadata?.done_reason === 'length') truncated = true;
     }
 
     recordTrace({
@@ -393,7 +393,7 @@ async function streamFromOllama(
       at: Date.now(),
     });
 
-    return fullResponse;
+    return text.finish(truncated);
   } catch (error) {
     recordTrace({
       type: "error",
@@ -597,7 +597,8 @@ async function streamFromOllamaApi(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  let fullResponse = "";
+  const text = createAssistantTextStream(onToken);
+  let truncated = false;
 
   try {
     while (true) {
@@ -615,6 +616,7 @@ async function streamFromOllamaApi(
 
         const payload = JSON.parse(trimmed) as {
           done?: boolean;
+          done_reason?: string;
           message?: {
             content?: string;
           };
@@ -626,10 +628,7 @@ async function streamFromOllamaApi(
         }
 
         const token = payload.message?.content ?? "";
-        if (token) {
-          onToken(token);
-          fullResponse += token;
-        }
+        if (token) text.append(token);
 
         if (payload.done) {
           recordTrace({
@@ -639,7 +638,7 @@ async function streamFromOllamaApi(
             durationMs: Date.now() - startedAt,
             at: Date.now(),
           });
-          return fullResponse;
+          return text.finish(payload.done_reason === 'length');
         }
       }
     }
@@ -647,15 +646,14 @@ async function streamFromOllamaApi(
     if (buffer.trim()) {
       const payload = JSON.parse(buffer.trim()) as {
         done?: boolean;
+        done_reason?: string;
         message?: { content?: string };
         error?: string;
       };
       if (payload.error) throw new Error(payload.error);
       const token = payload.message?.content ?? "";
-      if (token) {
-        onToken(token);
-        fullResponse += token;
-      }
+      if (token) text.append(token);
+      truncated = payload.done_reason === 'length';
     }
 
     recordTrace({
@@ -666,7 +664,7 @@ async function streamFromOllamaApi(
       at: Date.now(),
     });
 
-    return fullResponse;
+    return text.finish(truncated);
   } catch (error) {
     recordTrace({
       type: "error",
@@ -949,7 +947,7 @@ async function preCallTools(
   const results: PreCalledResult[] = [];
 
   const localSystemTool = detectLocalSystemToolCall(userMessage, history);
-  if (localSystemTool) {
+  if (localSystemTool && isToolAllowed(localSystemTool.toolName)) {
     onToolCall(localSystemTool.toolName, localSystemTool.args);
     try {
       const { result } = await executeTool(
@@ -1118,9 +1116,7 @@ export async function fetchOllamaModels(): Promise<string[]> {
 }
 
 function stripReasoningContent(text: string): string {
-  return text
-    .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, " ")
-    .trim();
+  return stripPrivateReasoning(splitTruncatedReply(text).text).trim();
 }
 
 function toLC(msg: ChatMessage) {
@@ -1323,6 +1319,11 @@ export async function chatWithAgent(
       });
       signal?.throwIfAborted();
 
+      if (response.finishReason === 'length' || response.finishReason === 'max_tokens') {
+        const partial = markTruncatedReply(response.content);
+        onToken(partial);
+        return partial;
+      }
       if (response.toolCalls.length > 0) {
         messages.push({
           role: "assistant",

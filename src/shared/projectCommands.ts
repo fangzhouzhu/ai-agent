@@ -3,6 +3,8 @@ export type ProjectCommandResult = {
   output: string;
   error?: string;
   durationMs: number;
+  exitCode?: number | null;
+  filePath?: string;
 };
 
 export type ProjectCommandInput = {

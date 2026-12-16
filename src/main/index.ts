@@ -57,7 +57,11 @@ import { RAG_CITATION_PROMPT } from "./prompts/agentPrompts";
 import { recordTrace } from "./runtime/trace";
 import { writeAppLog } from "./runtime/logger";
 import { executeTool } from "./runtime/ToolExecutor";
-import { withToolPermissions } from './runtime/toolPermissions';
+import { defaultToolPermissions, withToolPermissions } from './runtime/toolPermissions';
+import { conversationWorkspace } from './runtime/workspaces';
+import { wantsConversationCommands } from './runtime/commandRouting';
+import { fileTools } from './tools/fileTools';
+import { toolPolicies } from './tools/policy';
 import { assertModelAvailable } from '../shared/modelAvailability';
 import { assertMainFrame } from './ipc/registerWorkspaceIpc';
 import { listSchedules, updateSchedule, startSchedules } from './runtime/automation';
@@ -889,10 +893,17 @@ ipcMain.handle(
     },
   ) => {
     const projectId = conversationId ? getConversationMeta(conversationId)?.projectId : null;
-    const root = projectId ? getProject(projectId).root : undefined;
+    const root = projectId ? getProject(projectId).root
+      : conversationId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history)
+        ? conversationWorkspace(conversationId) : undefined;
     const profile = getEffectiveAgentProfile(conversationId);
     const memory = loadMemory(projectId ?? undefined);
-    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(undefined, async () => {
+    const fileToolNames = new Set(fileTools.map(tool => tool.name));
+    const permissions = {
+      ...defaultToolPermissions,
+      enabledToolNames: Object.keys(toolPolicies).filter(name => !fileToolNames.has(name) || ['open_url', 'open_path', 'reveal_in_folder'].includes(name)),
+    };
+    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(permissions, async () => {
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();

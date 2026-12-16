@@ -81,7 +81,7 @@ export function verifyProjectChanges(): Promise<void> {
     }
   });
 }
-export function captureCodeBefore(plan: FileOperationPlan): BeforeFile[] {
+export function captureCodeBefore(plan: Pick<FileOperationPlan, 'accesses'>): BeforeFile[] {
   const root = currentProjectRoot();
   if (!root || !currentProjectChanges()) return [];
   return plan.accesses.filter(item => item.access !== 'read' && !item.tree).flatMap(item => {

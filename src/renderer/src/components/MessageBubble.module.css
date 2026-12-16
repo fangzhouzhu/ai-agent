@@ -941,43 +941,6 @@
 .weatherDisclosure[open] .disclosureArrow { transform: rotate(90deg); }
 .weatherDisclosureBody { padding: 4px 16px 16px; }
 
-.thoughtDisclosure {
-  width: min(100%, 680px);
-  margin: 0 0 10px;
-  border: 1px solid light-dark(rgba(226, 226, 226, 0.9), color-mix(in srgb, var(--dark-border) 92%, transparent));
-  border-radius: 12px;
-  background: light-dark(rgba(248, 249, 251, 0.85), color-mix(in srgb, var(--dark-surface) 85%, transparent));
-}
-.thoughtDisclosure > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 13px;
-  list-style: none;
-  font-size: 12.5px;
-  color: var(--ui-color-body);
-  cursor: pointer;
-  user-select: none;
-}
-.thoughtDisclosure > summary::-webkit-details-marker { display: none; }
-.thoughtIcon { flex-shrink: 0; font-size: 13px; }
-.thoughtDisclosure > summary .disclosureArrow { margin-left: auto; }
-.thoughtDisclosure[open] > summary .disclosureArrow { transform: rotate(90deg); }
-.thoughtBody { padding: 2px 14px 12px; }
-.thoughtText {
-  margin: 0;
-  font-family: inherit;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--ui-color-body);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 320px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  opacity: 0.82;
-}
-
 .stoppedNotice {
   display: inline-flex;
   align-items: center;

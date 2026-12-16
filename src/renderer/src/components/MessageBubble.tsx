@@ -11,6 +11,7 @@ import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import { previewKindOf } from '../../../shared/preview'
 import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
+import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel from './EvidencePanel'
 import { cleanScene, readResultContent } from '../messagePresentation'
@@ -75,11 +76,6 @@ const TASK_STEP_ICONS: Record<NonNullable<Message['task']>['steps'][number]['typ
   output: <AppIcon name="check" size={16} />,
   error: '❌',
 }
-type AssistantContentParts = {
-  answer: string
-  thought: string
-}
-
 function isLocalFileHref(value: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('localfile://')
 }
@@ -100,24 +96,6 @@ function linkifyLocalFilePaths(text: string): string {
 
 function preserveMarkdownHref(href: string): string {
   return href
-}
-
-function splitStructuredKnowledgeAnswer(text: string): AssistantContentParts | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-
-  const hasAnswerSection = /(^|\n)\s*(?:#{1,6}\s*)?回答\s*[:：]/.test(trimmed)
-  const hasEvidenceSection = /(^|\n)\s*(?:#{1,6}\s*)?依据\s*[:：]/.test(trimmed)
-
-  if (hasAnswerSection && hasEvidenceSection) {
-    return { answer: trimmed, thought: '' }
-  }
-
-  if (/^\s*(?:#{1,6}\s*)?回答\s*[:：]/.test(trimmed)) {
-    return { answer: trimmed, thought: '' }
-  }
-
-  return null
 }
 
 function parseDetailLines(text: string): DetailItem[] {
@@ -191,153 +169,6 @@ function stripToolMarkup(text: string): string {
     .replace(/<arg_value>[\s\S]*?(?:<\/arg_value>|$)/gi, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-}
-
-function findLikelyAnswerStart(text: string): number | null {
-  let previousLineWasBlank = false
-  let sawFinalizeCue = false
-  let offset = 0
-
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line) {
-      previousLineWasBlank = true
-      offset += rawLine.length + 1
-      continue
-    }
-
-    if (/(?:let'?s|lets)\s+finalize|final\s+(?:answer|response|version)|最终答案|最终回答/i.test(line)) {
-      sawFinalizeCue = true
-      previousLineWasBlank = true
-      offset += rawLine.length + 1
-      continue
-    }
-
-    const looksLikeChineseAnswer =
-      /[\u4e00-\u9fff]/.test(line) &&
-      !/^[-*•\d.)]/.test(line) &&
-      !/(?:user|constraint|format|prompt|instruction|analy[sz]e|determine|checking|用户|约束|格式|提示词)/i.test(line)
-
-    if ((previousLineWasBlank || sawFinalizeCue) && looksLikeChineseAnswer) {
-      return offset + rawLine.search(/\S/)
-    }
-
-    previousLineWasBlank = false
-    offset += rawLine.length + 1
-  }
-
-  return null
-}
-
-function isLikelyThoughtLeakLine(line: string): boolean {
-  return /^(?:[*_`>\s-]*)?(?:wait\b|okay\b|actually\b|let'?s\b|lets\b|check\b|checking\b|revised draft\b|draft\b|final output generation\b|no latex\b)/i.test(line) ||
-    /(?:system prompt|instruction|constraint|format|markdown|current time|reveal specific model identity)/i.test(line)
-}
-
-function findTrailingThoughtStart(text: string): number | null {
-  const lines = text.split(/\r?\n/)
-  let offset = 0
-  let sawAnswerContent = false
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const rawLine = lines[index]
-    const line = rawLine.trim()
-
-    if (!line) {
-      offset += rawLine.length + 1
-      continue
-    }
-
-    if (sawAnswerContent) {
-      const codeBlockLooksLikeThought =
-        /^```/.test(line) &&
-        lines
-          .slice(index + 1, index + 8)
-          .some((nextLine) => isLikelyThoughtLeakLine(nextLine.trim()))
-
-      if (isLikelyThoughtLeakLine(line) || codeBlockLooksLikeThought) {
-        return offset + rawLine.search(/\S/)
-      }
-    }
-
-    if (/[\u4e00-\u9fff]/.test(line) && !isLikelyThoughtLeakLine(line)) {
-      sawAnswerContent = true
-    }
-
-    offset += rawLine.length + 1
-  }
-
-  return null
-}
-
-function splitTrailingThoughtContent(text: string): AssistantContentParts {
-  const trailingThoughtStart = findTrailingThoughtStart(text)
-  if (trailingThoughtStart !== null && trailingThoughtStart > 0) {
-    return {
-      answer: text.slice(0, trailingThoughtStart).trim(),
-      thought: text.slice(trailingThoughtStart).trim(),
-    }
-  }
-
-  return { answer: text.trim(), thought: '' }
-}
-
-function splitPlainThoughtContent(text: string): AssistantContentParts | null {
-  const trimmed = text.trim()
-  if (!/^(?:#{1,6}\s*)?(?:thinking process|thought process|reasoning process|思考过程|推理过程)\s*[:：]?/i.test(trimmed)) {
-    return null
-  }
-
-  const answerMarkers = [
-    /\n\s*(?:#{1,6}\s*)?(?:final answer|final response|answer|最终答案|最终回答|正式回答|直接回答)\s*[:：]\s*/i,
-    /\n\s*(?:\*\*)?(?:final answer|final response|最终答案|最终回答)(?:\*\*)?\s*[:：]?\s*/i,
-    /\n\s*(?:let'?s|lets)\s+finalize(?:\s+the\s+(?:text|answer|response))?\.?\s*/i,
-    /\n\s*(?:okay,\s*)?(?:final|final version|final response)\s*[:：.]?\s*/i,
-    /\n\s*(?:draft\s*\d+)\s*[:：.]?\s*/i,
-  ]
-  const marker = answerMarkers
-    .map((pattern) => {
-      const match = pattern.exec(trimmed)
-      return match ? { index: match.index, end: match.index + match[0].length } : null
-    })
-    .filter((item): item is { index: number; end: number } => item !== null)
-    .sort((a, b) => a.index - b.index)[0]
-
-  if (!marker) {
-    const likelyAnswerStart = findLikelyAnswerStart(trimmed)
-    if (likelyAnswerStart !== null && likelyAnswerStart > 0) {
-      return {
-        thought: trimmed.slice(0, likelyAnswerStart).trim(),
-        answer: trimmed.slice(likelyAnswerStart).trim(),
-      }
-    }
-
-    return { thought: trimmed, answer: '' }
-  }
-
-  return {
-    thought: trimmed.slice(0, marker.index).trim(),
-    answer: trimmed.slice(marker.end).trim(),
-  }
-}
-
-function splitAssistantDisplayContent(text: string): AssistantContentParts {
-  const stripped = stripToolMarkup(text)
-  // 提取 <think>...</think> 块（含未闭合的流式半截），保留其余正文作为 answer
-  const thoughtParts: string[] = []
-  const answerText = stripped
-    .replace(/<think>([\s\S]*?)(?:<\/think>|$)/gi, (_, thought) => {
-      const body = String(thought ?? '').trim()
-      if (body) thoughtParts.push(body)
-      return ''
-    })
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-
-  return {
-    thought: thoughtParts.join('\n\n'),
-    answer: answerText,
-  }
 }
 
 const ImagePreviewDialog: React.FC<{
@@ -1106,33 +937,6 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
   )
 })
 
-const ThoughtBlock: React.FC<{ text: string; streaming: boolean }> = ({ text, streaming }) => {
-  const [expanded, setExpanded] = React.useState(streaming)
-  // 流式过程中保持展开，完成后自动收起
-  React.useEffect(() => {
-    if (!streaming) setExpanded(false)
-  }, [streaming])
-
-  if (!text.trim()) return null
-
-  return (
-    <details
-      className={styles.thoughtDisclosure}
-      open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
-    >
-      <summary>
-        <span className={styles.thoughtIcon}>🤔</span>
-        <span>思考过程{streaming ? '…' : ''}</span>
-        <span className={styles.disclosureArrow}>›</span>
-      </summary>
-      <div className={styles.thoughtBody}>
-        <pre className={styles.thoughtText}>{text}</pre>
-      </div>
-    </details>
-  )
-}
-
 const MessageBubble: React.FC<Props> = ({
   message,
   isLoading,
@@ -1222,9 +1026,8 @@ const MessageBubble: React.FC<Props> = ({
     )
   }
 
-  const assistantContentParts = splitAssistantDisplayContent(message.content)
-  const displayContent = isUser ? message.content : linkifyLocalFilePaths(assistantContentParts.answer)
-  const thoughtText = isUser ? '' : assistantContentParts.thought
+  const reply = splitTruncatedReply(message.content)
+  const displayContent = isUser ? message.content : linkifyLocalFilePaths(stripToolMarkup(stripPrivateReasoning(reply.text)))
   const promotedToolResult =
     !message.task && !isUser && !message.isStreaming
       ? getPromotedToolResult(message.toolResults)
@@ -1260,13 +1063,12 @@ const MessageBubble: React.FC<Props> = ({
             )}
           </>
         )}
-        {!isUser && (hasTextContent || thoughtText || (message.isStreaming && !hasProjectActivity(message)) || attachments.length > 0 || message.isError) && (
+        {!isUser && (hasTextContent || (message.isStreaming && !hasProjectActivity(message)) || attachments.length > 0 || message.isError) && (
         <div
           className={`${styles.bubble} ${styles.aiBubble} ${
             message.isError ? styles.errorBubble : ''
           } ${isImageOnlyBubble ? styles.imageOnlyBubble : ''}`}
         >
-          <ThoughtBlock text={thoughtText} streaming={Boolean(message.isStreaming)} />
           {message.isStreaming ? (
             <>
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
@@ -1349,6 +1151,7 @@ const MessageBubble: React.FC<Props> = ({
           } />
         )}
 
+        {!isUser && reply.truncated && <div className={styles.stoppedNotice} role="status">{truncatedReplyNotice}</div>}
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>
         )}
@@ -1358,7 +1161,7 @@ const MessageBubble: React.FC<Props> = ({
 
         {!isEditing && !readOnly && !message.isStreaming && (
           <div className={styles.actions}>
-            <button className={styles.actionBtn} onClick={() => onCopy(isUser ? message : { ...message, content: stripProjectToolMarkup(message.content) })} title="复制消息" aria-label="复制消息">
+            <button className={styles.actionBtn} onClick={() => onCopy(isUser ? message : { ...message, content: stripToolMarkup(stripPrivateReasoning(reply.text)) })} title="复制消息" aria-label="复制消息">
               <CopyIcon />
             </button>
             {isUser ? (
