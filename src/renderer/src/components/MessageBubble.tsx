@@ -322,14 +322,21 @@ function splitPlainThoughtContent(text: string): AssistantContentParts | null {
 }
 
 function splitAssistantDisplayContent(text: string): AssistantContentParts {
-  const plainContent = stripToolMarkup(text)
-    .replace(/<think>([\s\S]*?)(?:<\/think>|$)/gi, (_, thought) => String(thought ?? ''))
+  const stripped = stripToolMarkup(text)
+  // 提取 <think>...</think> 块（含未闭合的流式半截），保留其余正文作为 answer
+  const thoughtParts: string[] = []
+  const answerText = stripped
+    .replace(/<think>([\s\S]*?)(?:<\/think>|$)/gi, (_, thought) => {
+      const body = String(thought ?? '').trim()
+      if (body) thoughtParts.push(body)
+      return ''
+    })
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
   return {
-    thought: '',
-    answer: plainContent,
+    thought: thoughtParts.join('\n\n'),
+    answer: answerText,
   }
 }
 
@@ -1099,6 +1106,33 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
   )
 })
 
+const ThoughtBlock: React.FC<{ text: string; streaming: boolean }> = ({ text, streaming }) => {
+  const [expanded, setExpanded] = React.useState(streaming)
+  // 流式过程中保持展开，完成后自动收起
+  React.useEffect(() => {
+    if (!streaming) setExpanded(false)
+  }, [streaming])
+
+  if (!text.trim()) return null
+
+  return (
+    <details
+      className={styles.thoughtDisclosure}
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>
+        <span className={styles.thoughtIcon}>🤔</span>
+        <span>思考过程{streaming ? '…' : ''}</span>
+        <span className={styles.disclosureArrow}>›</span>
+      </summary>
+      <div className={styles.thoughtBody}>
+        <pre className={styles.thoughtText}>{text}</pre>
+      </div>
+    </details>
+  )
+}
+
 const MessageBubble: React.FC<Props> = ({
   message,
   isLoading,
@@ -1190,6 +1224,7 @@ const MessageBubble: React.FC<Props> = ({
 
   const assistantContentParts = splitAssistantDisplayContent(message.content)
   const displayContent = isUser ? message.content : linkifyLocalFilePaths(assistantContentParts.answer)
+  const thoughtText = isUser ? '' : assistantContentParts.thought
   const promotedToolResult =
     !message.task && !isUser && !message.isStreaming
       ? getPromotedToolResult(message.toolResults)
@@ -1225,12 +1260,13 @@ const MessageBubble: React.FC<Props> = ({
             )}
           </>
         )}
-        {!isUser && (hasTextContent || (message.isStreaming && !hasProjectActivity(message)) || attachments.length > 0 || message.isError) && (
+        {!isUser && (hasTextContent || thoughtText || (message.isStreaming && !hasProjectActivity(message)) || attachments.length > 0 || message.isError) && (
         <div
           className={`${styles.bubble} ${styles.aiBubble} ${
             message.isError ? styles.errorBubble : ''
           } ${isImageOnlyBubble ? styles.imageOnlyBubble : ''}`}
         >
+          <ThoughtBlock text={thoughtText} streaming={Boolean(message.isStreaming)} />
           {message.isStreaming ? (
             <>
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
