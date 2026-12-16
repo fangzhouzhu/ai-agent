@@ -30,6 +30,7 @@ interface Props {
   currentView: MainView
   onViewChange: (view: MainView) => void
   runningTaskCount: number
+  streamingConversationIds: string[]
 }
 
 const Sidebar: React.FC<Props> = ({
@@ -46,6 +47,7 @@ const Sidebar: React.FC<Props> = ({
   currentView,
   onViewChange,
   runningTaskCount,
+  streamingConversationIds,
 }) => {
   const { confirm, prompt } = useAppDialog()
   const [pinnedProjects, setPinnedProjects] = useState<string[]>(() => {
@@ -145,6 +147,13 @@ const Sidebar: React.FC<Props> = ({
 
   const isNew = currentView === 'chat' && !activeId && !activeProjectId
   const sortedConversations = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
+  const streamingSet = new Set(streamingConversationIds)
+  const renderConvStatus = (id: string) => {
+    if (streamingSet.has(id)) {
+      return <span className={styles.convStatus} data-state="streaming" title="生成中"><AppIcon name="refresh" size={13} /></span>
+    }
+    return <span className={styles.convStatus} data-state="done" title="已完成" />
+  }
 
   useEffect(() => {
     if (!menuOpenId) return
@@ -270,7 +279,7 @@ const Sidebar: React.FC<Props> = ({
                   />}
                 </div>
                 {!collapsed && expanded && <div id={`project-chats-${project.id}`} className={styles.projectChats}>
-                  {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => <button key={conv.id} className={`${styles.navItem} ${styles.projectChat} ${currentView === 'chat' && activeId === conv.id ? styles.navItemActive : ''}`} onClick={() => onSelect(conv.id)} title={conv.title}><span className={styles.itemTitle}>{conv.title}</span></button>)}
+                  {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => <button key={conv.id} className={`${styles.navItem} ${styles.projectChat} ${currentView === 'chat' && activeId === conv.id ? styles.navItemActive : ''}`} onClick={() => onSelect(conv.id)} title={conv.title}><span className={styles.itemTitle}>{conv.title}</span>{renderConvStatus(conv.id)}</button>)}
                 </div>}
               </div>
             })}
@@ -297,6 +306,7 @@ const Sidebar: React.FC<Props> = ({
                           aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
                           <span className={styles.navIcon}><AppIcon name="chat" size={17} /></span>
                           <span className={styles.itemTitle}>{conv.title}</span>
+                          {renderConvStatus(conv.id)}
                         </button>
                         <div className={styles.itemMenuWrap} ref={menuOpenId === conv.id ? menuRef : null}
                           onKeyDown={event => {

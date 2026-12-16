@@ -2463,6 +2463,7 @@ const App: React.FC = () => {
         currentView={currentView}
         onViewChange={setCurrentView}
         runningTaskCount={runningTaskCount}
+        streamingConversationIds={loadingConversationIds}
       />}
       <div className={styles.main}>
         {currentView === 'automation' ? (
