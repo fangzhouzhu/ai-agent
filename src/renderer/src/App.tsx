@@ -2151,7 +2151,16 @@ const App: React.FC = () => {
     return () => document.removeEventListener('keydown', shortcut)
   }, [])
 
-  const [workbenchOpen, setWorkbenchOpen] = useState(false)
+  // 工作区开合状态按会话独立记忆：曾打开的会话切回时保持打开，其余默认关闭
+  const [workbenchOpen, setWorkbenchOpenState] = useState(false)
+  const workbenchOpenByConv = useRef<Record<string, boolean>>({})
+  useEffect(() => {
+    setWorkbenchOpenState(activeId ? Boolean(workbenchOpenByConv.current[activeId]) : false)
+  }, [activeId])
+  const setWorkbenchOpen = useCallback((open: boolean) => {
+    setWorkbenchOpenState(open)
+    if (activeId) workbenchOpenByConv.current[activeId] = open
+  }, [activeId])
   const [previewTarget, setPreviewTarget] = useState<{ filePath: string; requestId: number } | null>(null)
   useEffect(() => setPreviewTarget(null), [activeId])
   const handlePreviewFile = (change: CodeChange) => {
