@@ -6,15 +6,13 @@ import { PAGE_SIZE, useMessagePages } from './useMessagePages'
 import ConversationTimeline from './ConversationTimeline'
 import MessageBubble from './MessageBubble'
 import styles from './ChatArea.module.css'
-import AppIcon, { type IconName } from './AppIcon'
+import AppIcon from './AppIcon'
 
 interface Props {
-  onSuggest: (prompt: string) => void
   hasOlder?: boolean
   onLoadOlder?: (target?: string) => Promise<void>
   jumpTarget?: { messageId: string; requestId: number } | null
   onJumpHandled?: () => void
-  projectMode?: boolean
   messages: Message[]
   isLoading: boolean
   onToggleBookmark: (id: string) => void
@@ -25,44 +23,11 @@ interface Props {
   onPreviewFile?: (change: CodeChange) => void
 }
 
-const WelcomeScreen: React.FC<Pick<Props, 'onSuggest'> & { projectMode: boolean }> = ({ projectMode, onSuggest }) => {
-  const features: { icon: IconName; title: string; description: string; prompt: string }[] = projectMode ? [
-    { icon: 'code', title: '实现新想法', description: '把需求变成可用的代码', prompt: '请先梳理现有实现，再给出分步方案。我想添加的功能是：' },
-    { icon: 'document', title: '读懂项目', description: '梳理结构，理解现有实现', prompt: '请梳理这个项目的目录结构、启动入口和核心数据流，并列出建议先读的文件。' },
-    { icon: 'tasks', title: '修复与优化', description: '定位问题，完善代码细节', prompt: '请分析以下问题的可能原因，给出最小修复方案和验证步骤：' },
-    { icon: 'skills', title: '一起探索', description: '讨论方案，找到下一步', prompt: '请比较几种可行的实现方案，说明各自的成本和取舍。需求是：' },
-  ] : [
-    { icon: 'chat', title: '整理想法', description: '总结、改写，或聊聊灵感', prompt: '请把下面的想法整理成目标、关键问题和下一步行动：' },
-    { icon: 'document', title: '分析文档', description: '从资料中找到关键信息', prompt: '请总结这份资料的核心结论，标注依据和仍需核实的内容。' },
-    { icon: 'code', title: '编写代码', description: '在项目中实现你的想法', prompt: '请给出可运行的代码和测试示例。我的需求是：' },
-    { icon: 'skills', title: '完成任务', description: '让工具协助处理日常工作', prompt: '请把以下目标拆成可执行的步骤，标出优先级和完成标准：' },
-  ]
-
-  return (
-    <div className={styles.welcome}>
-      <div className={styles.welcomeIcon}><AppIcon name="brand" size={52} /></div>
-      <h1 className={styles.welcomeTitle}>{projectMode ? '想在项目里做些什么？' : '今天想做些什么？'}</h1>
-      <p className={styles.welcomeSubtitle}>选择一个起点，或直接在下方输入你的需求</p>
-      <div className={styles.features}>
-        {features.map(feature => (
-          <button type="button" className={styles.feature} key={feature.title} onClick={() => onSuggest(feature.prompt)} title="将建议添加到输入框">
-            <span className={styles.featureIcon}><AppIcon name={feature.icon} size={19} /></span>
-            <span className={styles.featureCopy}><strong>{feature.title}</strong><span>{feature.description}</span></span>
-            <AppIcon name="arrow" size={16} className={styles.featureArrow} />
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 const ChatArea: React.FC<Props> = ({
-  onSuggest,
   jumpTarget,
   hasOlder: hasOlderOnDisk,
   onLoadOlder,
   onJumpHandled,
-  projectMode = false,
   messages: history,
   isLoading,
   onToggleBookmark,
@@ -251,7 +216,7 @@ const ChatArea: React.FC<Props> = ({
           if (event.deltaY < 0 && event.currentTarget.scrollTop === 0 && !jumpTarget && !historyError) void loadOlder()
         }}>
         {messages.length === 0 ? (
-          isLoading ? <div role="status" className={styles.welcome}>正在加载对话…</div> : <WelcomeScreen projectMode={projectMode} onSuggest={onSuggest} />
+          <div role="status" className={styles.loading}>正在加载对话…</div>
         ) : (
           <div className={styles.messages}>
             {hasOlder && <button type="button" className={styles.loadHistory} disabled={historyBusy} onClick={() => void loadOlder()}>

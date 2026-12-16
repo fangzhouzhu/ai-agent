@@ -1,3 +1,4 @@
+import { FormTextarea } from './FormField'
 import ProviderIcon from './ProviderIcon'
 import type { CustomSelectGroup } from './CustomSelect'
 import { enabledProfileModels, isModelAvailable } from '../../../shared/modelAvailability'
@@ -5,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
-import AppIcon from './AppIcon'
+import AppIcon, { type IconName } from './AppIcon'
 import ProjectSelect from './ProjectSelect'
 import ApprovalSettings from './ApprovalSettings'
 
@@ -93,6 +94,30 @@ export function createComposerDraft() {
   }
 }
 
+function Starters({ projectMode, onSuggest }: { projectMode: boolean; onSuggest: (prompt: string) => void }) {
+  const features: { icon: IconName; title: string; prompt: string }[] = projectMode ? [
+    { icon: 'code', title: '实现新想法', prompt: '请先梳理现有实现，再给出分步方案。我想添加的功能是：' },
+    { icon: 'document', title: '读懂项目', prompt: '请梳理这个项目的目录结构、启动入口和核心数据流，并列出建议先读的文件。' },
+    { icon: 'tasks', title: '修复与优化', prompt: '请分析以下问题的可能原因，给出最小修复方案和验证步骤：' },
+    { icon: 'skills', title: '比较方案', prompt: '请比较几种可行的实现方案，说明各自的成本和取舍。需求是：' },
+  ] : [
+    { icon: 'chat', title: '整理想法', prompt: '请把下面的想法整理成目标、关键问题和下一步行动：' },
+    { icon: 'document', title: '分析文档', prompt: '请总结这份资料的核心结论，标注依据和仍需核实的内容。' },
+    { icon: 'code', title: '编写代码', prompt: '请给出可运行的代码和测试示例。我的需求是：' },
+    { icon: 'skills', title: '拆解任务', prompt: '请把以下目标拆成可执行的步骤，标出优先级和完成标准：' },
+  ]
+
+  return (
+    <div className={styles.starters} role="group" aria-label="添加提示词">
+      {features.map(({ icon, title, prompt }) => (
+        <button type="button" key={title} onClick={() => onSuggest(prompt)} title={prompt}>
+          <AppIcon name={icon} size={17} />{title}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 interface Props {
   inputRef?: React.RefObject<HTMLTextAreaElement>
   draft?: InputBarDraft
@@ -102,6 +127,7 @@ interface Props {
   onSelectProject?: (id: string | null) => void
   onNewProject?: () => void
 
+  welcome?: boolean
   projectMode?: boolean
   onSend: (
     message: string,
@@ -254,6 +280,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
 
 const InputBar: React.FC<Props> = ({
   inputRef, draft: externalDraft, onDraftChange, projects = [], selectedProjectId = null, onSelectProject, onNewProject,
+  welcome = false,
   projectMode = false,
   onSend,
   onAbort,
@@ -628,8 +655,11 @@ const InputBar: React.FC<Props> = ({
         : projectMode ? '描述要在当前项目中编写或修改的代码...' : '输入消息，Shift + Enter 换行'
 
   return (
-    <div className={styles.container}>
-      {onSelectProject && <div className={styles.projectRow}><ProjectSelect projects={projects} value={selectedProjectId} onChange={onSelectProject} onCreate={onNewProject} disabled={isBusy} /></div>}
+    <div className={`${styles.container} ${welcome ? styles.welcome : ''}`}>
+      {welcome && <h1 className={styles.heading}>
+        <AppIcon name="brand" size={50} />
+        {projectMode ? '想在项目里做些什么？' : sendMode === 'task' ? '想交给 Sage 什么任务？' : '今天想做些什么？'}
+      </h1>}
       <div className={styles.inner}>
         {isAddMenuOpen && (
           <div ref={addMenuRef} id="composer-add-menu" className={styles.addMenu} role="menu" aria-label="添加">
@@ -677,14 +707,14 @@ const InputBar: React.FC<Props> = ({
 
         <div className={styles.composer}>
           <div className={styles.inputStage} ref={inputStageRef}>
-            <div className={styles.inputShell} onClick={() => textareaRef.current?.focus()}>
+            <div className={styles.inputShell}>
               <div className={styles.inputTopRow}>
                 <div className={styles.modeSwitch}>
                   <button
                     type="button"
                     className={`${styles.modeBtn} ${sendMode === 'chat' ? styles.modeBtnActive : ''}`}
                     aria-pressed={sendMode === 'chat'}
-                    onClick={() => setSendMode('chat')}
+                    onClick={() => { setSendMode('chat'); textareaRef.current?.focus() }}
                     disabled={isBusy}
                   >
                     {projectMode ? '项目' : '对话'}
@@ -693,13 +723,14 @@ const InputBar: React.FC<Props> = ({
                     type="button"
                     className={`${styles.modeBtn} ${sendMode === 'task' ? styles.modeBtnActive : ''}`}
                     aria-pressed={sendMode === 'task'}
-                    onClick={() => setSendMode('task')}
+                    onClick={() => { setSendMode('task'); textareaRef.current?.focus() }}
                     disabled={isBusy || projectMode}
                     title={projectMode ? '项目编程在当前对话中执行，可实时查看代码修改' : undefined}
                   >
                     任务
                   </button>
                 </div>
+                {onSelectProject && <ProjectSelect projects={projects} value={selectedProjectId} onChange={onSelectProject} onCreate={onNewProject} disabled={isBusy} />}
               </div>
 
               {selectedSkills.length > 0 && (
@@ -747,7 +778,7 @@ const InputBar: React.FC<Props> = ({
                 </div>
               )}
 
-              <textarea
+              <FormTextarea
                 ref={textareaRef}
                 className={styles.textarea}
                 value={input}
@@ -885,6 +916,16 @@ const InputBar: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      {welcome && <Starters projectMode={projectMode} onSuggest={prompt => {
+        setInput(input ? input + '\n' + prompt : prompt)
+        requestAnimationFrame(() => {
+          const field = textareaRef.current
+          if (!field) return
+          field.focus()
+          field.setSelectionRange(field.value.length, field.value.length)
+          field.scrollTop = field.scrollHeight
+        })
+      }} />}
     </div>
   )
 }

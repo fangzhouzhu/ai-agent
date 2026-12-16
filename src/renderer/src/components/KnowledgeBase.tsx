@@ -1,3 +1,4 @@
+import { FormInput } from './FormField'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import styles from './KnowledgeBase.module.css'
 import AppIcon from './AppIcon'
@@ -241,8 +242,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
 
         {isAddingKb && (
           <div className={styles.newKbForm}>
-            <input
-              className={styles.newKbInput}
+            <FormInput
               placeholder="知识库名称"
               value={newKbName}
               onChange={(e) => setNewKbName(e.target.value)}
@@ -252,8 +252,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
               }}
               autoFocus
             />
-            <input
-              className={styles.newKbInput}
+            <FormInput
               placeholder="描述（可选）"
               value={newKbDesc}
               onChange={(e) => setNewKbDesc(e.target.value)}
@@ -281,7 +280,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
             >
               <div className={styles.kbItemTop}>
                 {editingKbId === kb.id ? (
-                  <input
+                  <FormInput
                     className={styles.kbNameInput}
                     value={editingKbName}
                     autoFocus

@@ -33,9 +33,16 @@ try {
   await new Promise(r=>setTimeout(r,100));
   assert.ok(await win.webContents.executeJavaScript('document.querySelector("main h1").innerText.includes("整理公开政策资料")'));
   assert.equal(await win.webContents.executeJavaScript('document.querySelector("aside button[aria-pressed=true]").innerText'),'全部');
+  await win.webContents.executeJavaScript('document.querySelector("input[aria-label=搜索任务]").focus()');
+  await win.webContents.insertText('不存在的标题');
+  await new Promise(r=>setTimeout(r,100));
+  assert.ok(await win.webContents.executeJavaScript('document.querySelector("aside").innerText.includes("没有匹配")'));
+  await win.webContents.executeJavaScript('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal(await win.webContents.executeJavaScript('document.querySelector("input[aria-label=搜索任务]").value'), '');
   await click('进行中');
   assert.ok(await win.webContents.executeJavaScript('document.querySelector("main").innerText.includes("查看全部任务")'));
-  await win.webContents.executeJavaScript('document.querySelector("button[aria-label=新建任务]").click()');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));assert.ok(await win.webContents.executeJavaScript('Boolean(document.querySelector("#task-goal"))'));fs.writeFileSync(path.join(${JSON.stringify(output)},'create.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);win.setSize(720,900);await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'narrow.png'),(await win.webContents.capturePage()).toPNG());assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
+  await win.webContents.executeJavaScript('document.querySelector("button[aria-label=新建任务]").click()');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.activeElement.id'),'task-goal');fs.writeFileSync(path.join(${JSON.stringify(output)},'create.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);win.setSize(720,900);await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'narrow.png'),(await win.webContents.capturePage()).toPNG());assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });
   if (code !== 0) throw new Error(`UI verification failed: ${code}`);

@@ -5,7 +5,7 @@
 /* 头部 */
 .header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .title { font-size:21px; color:var(--ui-color-primary); }
-.headerNote { margin:-4px 0 0; color:var(--ui-color-muted); font-size:12.5px; line-height:1.6; }
+.headerNote { margin:0; color:var(--ui-color-muted); font-size:12.5px; line-height:1.6; }
 .createBtn { flex:none; }
 
 /* 卡片 */
@@ -14,10 +14,9 @@
   border-radius:14px;
   padding:16px 18px;
   background:var(--ui-surface-card);
-  box-shadow:var(--ui-shadow-sm);
-  transition:border-color .15s ease, box-shadow .15s ease;
+
 }
-.card:hover { border-color:var(--ui-border-strong); box-shadow:var(--ui-shadow-md); }
+
 .card[data-paused='true'] { opacity:.82; }
 
 /* 卡片头部：名称 + 状态徽标 + 下次执行 */
@@ -81,3 +80,12 @@
 
 /* "第 X 分" 行内输入框的辅助文案 */
 .timeLabel { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--ui-color-muted); }
+
+.editor { display:grid; gap:16px; padding:16px 0 24px; border-bottom:1px solid var(--ui-border); }
+.editor h3 { color:var(--ui-color-primary); font-size:16px; }
+.field { display:grid; gap:6px; font-size:13px; font-weight:600; }
+.field input, .field textarea { font-weight:400; }
+.timing { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.timing > input { width:130px; }
+.timeLabel input { width:80px; }
+.schedule { font-size:13px; color:var(--ui-color-secondary); }

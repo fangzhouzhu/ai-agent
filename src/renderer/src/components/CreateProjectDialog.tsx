@@ -1,3 +1,4 @@
+import { FormInput } from './FormField'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import type { Project } from '../../../preload'
 import AppIcon from './AppIcon'
@@ -50,7 +51,7 @@ export default function CreateProjectDialog({ project, onClose, onCreated, onRem
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
     <form onSubmit={event => void create(event)}>
       <header className={styles.header}><h2 id={titleId}>{project ? '编辑项目' : '创建项目'}</h2><button type="button" className={styles.close} aria-label="关闭" disabled={busy} onClick={onClose}><AppIcon name="close" size={16} /></button></header>
-      <label className={styles.name}><AppIcon name="folder" size={17} /><input ref={nameInput} aria-label="项目名称" placeholder="项目名称" maxLength={100} value={name} onChange={event => setName(event.target.value)} disabled={busy} required /></label>
+      <label className={styles.name}><AppIcon name="folder" size={17} /><FormInput ref={nameInput} aria-label="项目名称" placeholder="项目名称" maxLength={100} value={name} onChange={event => setName(event.target.value)} disabled={busy} required /></label>
       <h3>源文件夹</h3>
       <div className={project ? styles.editSource : styles.source}>
         {source ? <><div className={styles.folder}><AppIcon name="folder" size={18} /><span title={source.path}>{project ? source.path.split(/[\\/]/).filter(Boolean).at(-1) : source.path}</span><button type="button" className={styles.close} aria-label="移除源文件夹" disabled={busy} onClick={() => setSource(null)}><AppIcon name="close" size={14} /></button></div><button type="button" className={styles.add} disabled={busy} onClick={() => void pickSource()}>更换文件夹</button></> : <>{!project && <span className={styles.hint}>在此电脑上添加文件夹</span>}<button type="button" className={styles.add} disabled={busy} onClick={() => void pickSource()}><AppIcon name="plus" size={15} />{project ? '添加文件夹' : '添加'}</button></>}

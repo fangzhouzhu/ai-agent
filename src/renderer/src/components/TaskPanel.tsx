@@ -1,5 +1,5 @@
 import AppIcon from './AppIcon'
-import { FormSelect, FormTextarea } from './FormField'
+import { FormInput, FormSelect, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -42,6 +42,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const [tasks, setTasks] = useState<Task[]>([]);
     const [localId, setLocalId] = useState<string | null>(null);
     const [composing, setComposing] = useState(false);
+    const [query, setQuery] = useState('');
     const [filter, setFilter] = useState('all');
     const [requestedTab, setTab] = useState('result');
     const [goal, setGoal] = useState('');
@@ -52,10 +53,13 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const selectedId = selectedTaskId ?? localId;
     const sorted = [...tasks].sort((a, b) => b.createdAt - a.createdAt);
     const filtered = sorted.filter(task => matchesFilter(task, filter));
+    const term = query.trim().toLocaleLowerCase();
+    const visible = term ? filtered.filter(task => task.title.toLocaleLowerCase().includes(term)) : filtered;
     const selected = tasks.find(task => task.id === selectedId) ?? filtered[0];
     const tab = requestedTab === 'sources' && !selected?.evidence?.length ? 'result' : requestedTab;
     const select = useCallback((id: string | null, createNew = false) => { setLocalId(id); onSelectedTaskIdChange?.(id); setComposing(createNew); setTab('result'); setError(''); }, [onSelectedTaskIdChange]);
     const changeFilter = (next: string) => {
+        setQuery('');
         setFilter(next);
         const target = selected && matchesFilter(selected, next) ? selected : sorted.find(task => matchesFilter(task, next));
         select(target?.id ?? null);
@@ -107,6 +111,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         const id = await window.electronAPI.task.create(request);
         const list = await window.electronAPI.task.list();
         setTasks(list);
+        setQuery('');
         setFilter('all');
         select(id);
         setGoal('');
@@ -122,13 +127,27 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     <aside className={styles.sidebar}>
       <div className={styles.sidebarHeading}>
         <h2>任务</h2>
-        <button type="button" className={styles.createButton} onClick={() => select(null, true)} aria-label="新建任务" title="新建任务">
+        <button type="button" className={styles.createButton} onClick={() => {
+          select(null, true)
+          requestAnimationFrame(() => document.getElementById('task-goal')?.focus())
+        }} aria-label="新建任务" title="新建任务">
           <AppIcon name="plus" size={18} />
         </button>
       </div>
+      {!!tasks.length && <div className={styles.search}>
+        <AppIcon name="search" size={16} />
+        <FormInput search aria-label="搜索任务" placeholder="搜索任务标题" value={query}
+          onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape') setQuery('')
+            if (event.key === 'Enter' && visible.length) select(visible[0].id)
+          }} />
+      </div>}
       <div className={styles.filters} aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>
       <p className={styles.muted} style={{ padding: '0 14px 8px' }}>后台执行 {tasks.filter(t => ['running','waiting_for_approval'].includes(t.status)).length} / 2 · 排队 {tasks.filter(t => t.status === 'pending').length} · 可恢复 {tasks.filter(t => ['blocked','failed'].includes(t.status) && t.workflow?.recoverable).length}</p>
-      <div className={styles.taskList}>{filtered.map(task => <button key={task.id} className={`${styles.taskCard} ${!composing && task.id === selected?.id ? styles.selected : ''}`} onClick={() => select(task.id)}>
+      <div className={styles.taskList}>{term && !visible.length && <p className={styles.muted} role="status">当前分类中没有匹配的任务</p>}
+      {visible.map(task => <button key={task.id} className={`${styles.taskCard} ${!composing && task.id === selected?.id ? styles.selected : ''}`} onClick={() => select(task.id)}>
         <div className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{labels[task.status]}<time>{time(task.updatedAt)}</time></div>
         <strong>{task.title.replace(/^>\s*/, '')}</strong>
       </button>)}{!tasks.length && <p className={styles.muted}>暂无任务</p>}</div>
@@ -139,14 +158,14 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         <h1>新建任务</h1>
         <form onSubmit={event => { event.preventDefault(); void create(); }}>
           <label htmlFor="task-goal">需要完成什么？</label>
-          <FormTextarea id="task-goal" spellCheck={false} value={goal} maxLength={24000} onChange={event => setGoal(event.target.value)} placeholder="例如：比较两种方案，列出依据、差异与适用条件……" rows={5} required onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          <FormTextarea id="task-goal" spellCheck={false} value={goal} maxLength={24000} onChange={event => setGoal(event.target.value)} placeholder="例如：比较两种方案，列出依据、差异与适用条件……" rows={5} required onKeyDown={event => { if (!event.nativeEvent.isComposing && goal.trim() && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
             void create();
         } }}/>
           <details className={styles.extra}><summary>补充要求（选填）</summary>
           <FormTextarea id="task-scope" aria-label="范围与要求" spellCheck={false} value={requirements} maxLength={24000} onChange={event => setRequirements(event.target.value)} placeholder="时间、地区、已有资料、重点问题，或希望避开的内容" rows={3}/>
           </details>
-          <div className={styles.composeBottom}><div><label htmlFor="task-delivery-format">交付方式</label><FormSelect id="task-delivery-format" ariaLabel="交付方式" className={styles.formatSelect} value={format} onChange={setFormat} options={[{value:"text",label:"按目标交付"},{value:"PDF",label:"PDF 报告"},{value:"Markdown",label:"Markdown 文档"},{value:"PPTX",label:"PPT 演示文稿"}]} /></div><button className={styles.primary} disabled={busy || !goal.trim()} type="submit">{busy ? '正在创建…' : '开始任务 →'}</button></div>
+          <div className={styles.composeBottom}><div><label htmlFor="task-delivery-format">交付方式</label><FormSelect id="task-delivery-format" ariaLabel="交付方式" className={styles.formatSelect} value={format} onChange={setFormat} options={[{value:"text",label:"按目标交付"},{value:"PDF",label:"PDF 报告"},{value:"Markdown",label:"Markdown 文档"},{value:"PPTX",label:"PPT 演示文稿"}]} /></div><button className={styles.primary} disabled={busy || !goal.trim()} type="submit" title="Ctrl / ⌘ + Enter 开始任务">{busy ? '正在创建…' : '开始任务'}</button></div>
         </form>
       </div> : <React.Fragment key={selected.id}>
         <header className={styles.header}>

@@ -143,6 +143,7 @@ const Sidebar: React.FC<Props> = ({
     onNew()
   }, [onNew])
 
+  const isNew = currentView === 'chat' && !activeId && !activeProjectId
   const sortedConversations = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
 
   useEffect(() => {
@@ -154,6 +155,9 @@ const Sidebar: React.FC<Props> = ({
       }
     }
 
+    const popup = menuRef.current?.querySelector<HTMLElement>('[data-chat-actions]')
+    popup?.scrollIntoView({ block: 'nearest' })
+    popup?.querySelector('button')?.focus({ preventScroll: true })
     document.addEventListener('mousedown', handlePointerDown)
     return () => document.removeEventListener('mousedown', handlePointerDown)
   }, [menuOpenId])
@@ -170,7 +174,7 @@ const Sidebar: React.FC<Props> = ({
       </div>
 
       <nav className={styles.primaryNav}>
-        <button className={styles.navItem} onClick={handleNewChat} aria-label="新对话" title="新对话">
+        <button className={`${styles.navItem} ${isNew ? styles.navItemActive : ''}`} aria-current={isNew ? 'page' : undefined} onClick={handleNewChat} aria-label="新对话" title="新对话">
           <span className={styles.navIcon}>
             <AppIcon name="newChat" />
           </span>
@@ -241,8 +245,20 @@ const Sidebar: React.FC<Props> = ({
               const projectChatActive = chats.some(conv => conv.id === activeId)
               return <div key={project.id}>
                 <div className={`${styles.projectRow} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.projectRowActive : ''}`}>
-                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`} aria-label={`打开项目 ${project.name}`} aria-expanded={!collapsed && expanded} aria-controls={!collapsed ? `project-chats-${project.id}` : undefined} title={project.name} onClick={() => { setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded })); onSelectProject(project.id) }}>
-                    <span className={styles.navIcon}><AppIcon name="folder" /></span><span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
+                  {!collapsed && <button type="button" className={styles.projectToggle}
+                    aria-label={`${expanded ? '收起' : '展开'}项目对话 ${project.name}`}
+                    aria-expanded={expanded} aria-controls={expanded ? `project-chats-${project.id}` : undefined}
+                    onClick={() => setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded }))}>
+                    <AppIcon name="folder" size={19} />
+                    <span className={styles.chevron} data-expanded={expanded}><AppIcon name="chevronRight" size={15} /></span>
+                  </button>}
+                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`}
+                    aria-label={`打开项目 ${project.name}`} title={project.name} onClick={() => {
+                      if (!collapsed) setProjectExpanded(previous => ({ ...previous, [project.id]: true }))
+                      onSelectProject(project.id)
+                    }}>
+                    {collapsed && <span className={styles.navIcon}><AppIcon name="folder" /></span>}
+                    <span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
                   {!collapsed && <ProjectMenu
                     name={project.name}
@@ -276,20 +292,22 @@ const Sidebar: React.FC<Props> = ({
                         className={`${styles.listItem} ${
                           currentView === 'chat' && conv.id === activeId ? styles.active : ''
                         }`}
-                        onClick={() => onSelect(conv.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            onSelect(conv.id)
-                          }
-                        }}
-                        role="button"
-                        tabIndex={0}
-                        title={conv.title}
                       >
-                        <span className={styles.navIcon}><AppIcon name="chat" /></span>
-                        <span className={styles.itemTitle}>{conv.title}</span>
-                        <div className={styles.itemMenuWrap} ref={menuOpenId === conv.id ? menuRef : null}>
+                        <button type="button" className={styles.openChat} onClick={() => onSelect(conv.id)}
+                          aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
+                          <span className={styles.navIcon}><AppIcon name="chat" size={17} /></span>
+                          <span className={styles.itemTitle}>{conv.title}</span>
+                        </button>
+                        <div className={styles.itemMenuWrap} ref={menuOpenId === conv.id ? menuRef : null}
+                          onKeyDown={event => {
+                            if (event.key === 'Escape' && menuOpenId === conv.id) {
+                              setMenuOpenId(null)
+                              event.currentTarget.querySelector('button')?.focus()
+                            }
+                          }}
+                          onBlur={event => {
+                            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && menuOpenId === conv.id) setMenuOpenId(null)
+                          }}>
                           <button
                             type="button"
                             className={`${styles.itemMenuBtn} ${menuOpenId === conv.id ? styles.itemMenuBtnVisible : ''}`}
@@ -298,16 +316,19 @@ const Sidebar: React.FC<Props> = ({
                               setMenuOpenId((prev) => (prev === conv.id ? null : conv.id))
                             }}
                             title="更多操作"
-                            aria-label="更多操作"
+                            aria-expanded={menuOpenId === conv.id}
+                            aria-label={`更多操作，${conv.title}`}
                           >
                             <AppIcon name="more" size={16} />
                           </button>
                           {menuOpenId === conv.id && (
-                            <div className={styles.itemMenuDropdown} onClick={(e) => e.stopPropagation()}>
+                            <div data-chat-actions className={styles.itemMenuDropdown} onClick={(e) => e.stopPropagation()}>
                               <button
                                 type="button"
                                 className={styles.itemMenuAction}
                                 onClick={async () => {
+                                  menuRef.current?.querySelector('button')?.focus()
+                                  setMenuOpenId(null)
                                   const nextTitle = await prompt({
                                     title: '编辑对话名称',
                                     initialValue: conv.title,
@@ -316,7 +337,6 @@ const Sidebar: React.FC<Props> = ({
                                   if (nextTitle && nextTitle.trim()) {
                                     await onRename(conv.id, nextTitle)
                                   }
-                                  setMenuOpenId(null)
                                 }}
                               >
                                 重命名
@@ -325,6 +345,8 @@ const Sidebar: React.FC<Props> = ({
                                 type="button"
                                 className={`${styles.itemMenuAction} ${styles.itemMenuActionDanger}`}
                                 onClick={async () => {
+                                  menuRef.current?.querySelector('button')?.focus()
+                                  setMenuOpenId(null)
                                   if (
                                     await confirm({
                                       title: '确认删除对话？',
@@ -335,7 +357,6 @@ const Sidebar: React.FC<Props> = ({
                                   ) {
                                     onDelete(conv.id)
                                   }
-                                  setMenuOpenId(null)
                                 }}
                               >
                                 删除

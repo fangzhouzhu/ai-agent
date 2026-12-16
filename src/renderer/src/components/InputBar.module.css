@@ -1,18 +1,52 @@
-.container { position: relative; z-index: 2; padding: 16px 36px 24px; flex-shrink: 0; }
+.container {
+  position: relative;
+  z-index: 2;
+  padding: 12px clamp(14px, 3vw, 36px) 22px;
+  flex-shrink: 0;
+  container-type: inline-size;
+}
+.welcome { margin-block: auto; padding-block: 12px min(10vh, 92px); }
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 26px;
+  font-size: clamp(21px, 4cqi, 29px);
+  font-weight: 600;
+  color: var(--ui-color-primary);
+}
 .inner {
+  position: relative;
   max-width: 860px;
   margin: 0 auto;
-  border-radius: 18px;
-  border: 1px solid var(--ui-border-strong);
-  background: var(--ui-surface-card);
-  box-shadow: var(--ui-shadow-md);
-  transition: border-color .2s, box-shadow .2s;
+  border-radius: var(--ui-radius-shell);
+  background: var(--ui-surface-card-soft);
 }
-.inner:has(.textarea:focus) {
-  border-color: var(--ui-color-accent);
+.welcome .inner { max-width: 740px; }
+.starters {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 18px;
 }
+.starters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  font-size: 13px;
+  color: var(--ui-color-secondary);
+  cursor: pointer;
+}
+.starters svg { color: var(--ui-color-accent); }
+.starters button:is(:hover, :focus-visible) { background: var(--ui-surface-accent); color: var(--ui-color-accent); }
 .uploadBtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; border: none; border-radius: 50%; background: light-dark(#f2f2f2, var(--dark-surface-raised)); color: var(--ui-color-body); padding: 0; cursor: pointer; }
-.inner { position: relative; }
+
 .addMenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 8; padding: 7px; border: 1px solid light-dark(#e8e8e8, var(--dark-border)); border-radius: 18px; background: light-dark(#fff, var(--dark-surface)); box-shadow: 0 4px 20px #2525250a; max-height: min(320px, 50vh); overflow-y: auto; }
 .addMenuHeading { padding: 3px 6px 7px; color: light-dark(#999, var(--dark-text-muted)); font-size: 13px; }
 .addMenuItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 6px; border: 0; border-radius: 13px; background: transparent; color: var(--ui-color-body); font-family: inherit; font-size: 14px; text-align: left; cursor: pointer; }
@@ -25,9 +59,9 @@
 .selectMenu { min-width: 180px; }
 .modelMenu { left: auto; right: 0; width: 300px; max-width: calc(100vw - 48px); box-sizing: border-box; padding: 6px; }
 .selectOption { gap: 10px; padding-inline-start: 44px; }
-.modeSwitch { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 8px; background: var(--ui-surface-card-soft); }
+.modeSwitch { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 8px; background: var(--ui-surface-card); }
 .modeBtn { border: 0; padding: 4px 10px; border-radius: 5px; background: none; color: var(--ui-color-body); font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: none; }
-.modeBtnActive { background: var(--ui-surface-card); color: var(--ui-color-accent); box-shadow: 0 1px 3px #2525250a; font-weight: 600; }
+.modeBtnActive { background: var(--ui-surface-accent); color: var(--ui-color-accent); box-shadow: 0 1px 3px #2525250a; font-weight: 600; }
 .modeBtn:hover:not(:disabled) { color: var(--ui-color-body); }
 .uploadBtn:disabled, .modeBtn:disabled { opacity: .65; cursor: default; }
 
@@ -98,7 +132,7 @@
   cursor: not-allowed;
 }
 
-.composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 10px; }
+.composer { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
 
 .inputStage {
   position: relative;
@@ -110,11 +144,9 @@
   flex-direction: column;
   gap: 6px;
   min-height: 34px;
-  border-radius: var(--ui-radius-xl);
-  cursor: text;
 }
 
-.inputTopRow { display: flex; align-items: center; justify-content: flex-start; margin-bottom: 2px; }
+.inputTopRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .selectedSkillRow {
   display: flex;
@@ -197,10 +229,16 @@
   background: rgba(211, 58, 72, 0.9);
 }
 
-.textarea { width: 100%; box-sizing: border-box; padding: 0; font-size: var(--chat-font-size); font-family: inherit; line-height: 1.8; min-height: 36px; max-height: 210px; background: transparent; border: none; outline: none; color: var(--ui-color-body); resize: none; overflow-y: auto; }
-
-.textarea { field-sizing: content; }
-.textarea::placeholder { color: var(--ui-color-muted); }
+textarea.textarea {
+  field-sizing: content;
+  padding: 9px 10px;
+  min-height: 56px;
+  max-height: min(210px, 28vh);
+  font-size: var(--chat-font-size);
+  line-height: 1.7;
+  resize: none;
+  overflow-y: auto;
+}
 
 .textarea:disabled {
   opacity: 0.6;
@@ -388,29 +426,27 @@
   }
 }
 
-@media (max-width: 720px) {
-  .container {
-    padding: 12px 14px 18px;
-  }
-
-  .composer {
-    gap: 8px;
-    padding: 10px 12px;
-  }
-
-  .selectedSkillRow {
-    margin-bottom: 6px;
-  }
-
-  .footerActions { gap: 8px; min-width: 0; }
-
-  .modelSelectWrap { width: 172px; min-width: 0; flex-shrink: 1; }
-
+@container (max-width: 480px) {
+  .composer { padding: 10px; }
+  .composerFooter { flex-wrap: wrap; gap: 8px; align-items: center; }
+  .footerControls { flex: 1 0 154px; }
+  .footerActions { gap: 8px; min-width: 0; flex: 1 1 168px; margin-left: auto; }
+  .modelSelectWrap { min-width: 0; flex-shrink: 1; }
+  .starters { display: grid; grid-template-columns: repeat(2, max-content); }
+}
+@media (max-height: 680px) {
+  .welcome { padding-block: 8px 28px; }
+  .heading { margin-bottom: 14px; font-size: 23px; }
+  .starters { margin-top: 8px; }
+}
+.welcome:has(.fileList, .imagePreviewRow, .selectedSkillRow) { padding-block: 8px; }
+.welcome:has(.fileList, .imagePreviewRow, .selectedSkillRow) :is(.heading, .starters) { display: none; }
+.container:has(.fileList, .imagePreviewRow, .selectedSkillRow) textarea.textarea { max-height: min(140px, 18vh); }
+.fileList, .imagePreviewRow, .selectedSkillRow { max-height: min(14vh, 112px); overflow-y: auto; }
+@media (max-height: 680px) {
+  .fileList, .selectedSkillRow { max-height: 10vh; }
 }
 
-@media (max-width: 1150px) { .container { padding-left: 24px; padding-right: 24px; } }
-
-.projectRow { max-width: 860px; margin: 0 auto 6px; display: flex; align-items: center; }
 
 .modelValue { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .modelValue > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -16,10 +16,11 @@ fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {create
 window.modes={regular:'auto',task:'full'};
 window.electronAPI={approvalMode:{getSettings:async()=>({...window.modes}),set:async(mode,scope)=>window.modes[scope]=mode}};
 function Fixture(){const [project,setProject]=useState(null);const [store]=useState(()=>{const draft=createComposerDraft();draft.update(prev=>({...prev,input:'第一行\\n第二行'}));return draft});
-const source='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(300)+'~~~';
+const source='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(120)+'~~~';
+const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(300)+'~~~';
 const longSource='~~~js\\n'+'const example = 1;\\n'.repeat(1500)+'~~~';
 return <div style={{height:'100vh',display:'flex',flexDirection:'column',justifyContent:'flex-end'}}><div style={{overflow:'auto',minHeight:0}}><React.Profiler id="history" onRender={()=>window.historyRenders=(window.historyRenders||0)+1}>
-{[source,longSource].map((content,i)=><MessageBubble key={i} message={{id:String(i),role:'assistant',content}} isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />)}
+{[source,mediumSource,longSource].map((content,i)=><MessageBubble key={i} message={{id:String(i),role:'assistant',content}} isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />)}
 </React.Profiler></div>
 <ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={setProject} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project}}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
@@ -32,6 +33,7 @@ await wait();
 assert.equal(await js('getComputedStyle(document.querySelector("pre > code")).color'),'rgb(220, 227, 238)');
 assert.ok(await js('document.querySelector("pre > code").childElementCount > 0'));
 assert.equal(await js('document.querySelectorAll("pre > code")[1].childElementCount'),0);
+assert.equal(await js('document.querySelectorAll("pre > code")[2].childElementCount'),0);
 const before=await js('window.historyRenders');
 await js('document.querySelector("textarea").focus()');
 for (const char of '直接输入测试长对话') await win.webContents.insertText(char);
@@ -48,13 +50,17 @@ await click('任务');assert.equal(await js('document.querySelector("[aria-label
 await click('对话');
 await click('选择项目');assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索项目');
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"money");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();
-assert.equal(await js('document.querySelectorAll("[data-project-option]").length'),3);
+assert.equal(await js('document.querySelectorAll("[role=option]").length'),3);
 await click('moneyBoom');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
 assert.equal(await js('document.querySelector("[aria-label=常规审批模式]").textContent.trim()'),'手动审批');
 assert.ok(await js('Array.from(document.querySelectorAll("button")).some(button => button.textContent.trim() === "项目")'));
-await click('moneyBoom');await js('document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("[aria-label=选择工作项目]"))'),false);
+await click('moneyBoom');await js('document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("[role=dialog]"))'),false);
 await click('moneyBoom');await click('不在项目中工作');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
-await click('选择项目');fs.writeFileSync(path.join(${JSON.stringify(output)},'project-menu.png'),(await win.webContents.capturePage()).toPNG());
+await click('选择项目');
+assert.equal(await js('document.querySelector("input[aria-label=搜索项目]").value'), '');
+assert.equal(await js('document.querySelectorAll("[role=option]").length'),4);
+await win.webContents.capturePage();await wait();
+fs.writeFileSync(path.join(${JSON.stringify(output)},'project-menu.png'),(await win.webContents.capturePage()).toPNG());
 await click('新建项目');assert.equal(await js('window.created'),true);
 await click('选择项目');await click('ai-agent');await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();assert.equal((await js('window.sent')).project,'a');
 await js('window.beforeComposer=document.querySelector("textarea").getBoundingClientRect().toJSON();window.beforeScroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)window.beforeScroll.push(el.scrollTop)');await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();assert.equal(await js('document.querySelector("textarea").getBoundingClientRect().top'),await js('window.beforeComposer.top'));assert.equal(await js('(()=>{const scroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)scroll.push(el.scrollTop);return JSON.stringify(scroll)===JSON.stringify(window.beforeScroll)})()'),true);assert.equal(await js('(()=>{const menu=document.querySelector("[role=listbox]").getBoundingClientRect();return menu.top>=0&&menu.bottom<=document.querySelector("button[aria-label=聊天模型]").getBoundingClientRect().top})()'),true);assert.ok(await js('document.querySelector("[role=listbox]").scrollTop>0'));await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'model-menu.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await js('Array.from(document.querySelectorAll("[role=option]")).some(el=>/blocked|hidden|停用 API/.test(el.textContent))'),false);assert.equal(await js('document.querySelectorAll("[role=group]").length'),3);assert.equal(await js('document.querySelector("[role=listbox]").textContent.includes("在线预设")'),false);assert.equal(await js('document.querySelectorAll("[role=listbox] [aria-selected=true]").length'),1);await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}))');await wait();await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'model-groups.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await js('Array.from(document.querySelectorAll("[role=group] img")).every(img=>img.complete&&img.naturalWidth>0)'),true);await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title==="DeepSeek 工作 · allowed").click()');await wait();assert.deepEqual(await js('window.applied'),{id:'api',model:'allowed'});assert.equal(await js('Boolean(window.routeUpdated)'),false);

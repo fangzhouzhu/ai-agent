@@ -30,9 +30,7 @@
 .toggle[aria-checked="true"] span { transform: translateX(12px); }
 .modelSection { border-top: 1px solid light-dark(#edf0f3, var(--dark-border)); padding: 12px 16px 14px 40px; }
 .modelToolbar { font-size: 12px; color: light-dark(#87919c, var(--dark-text-accent)); margin-bottom: 10px; }
-.page input:not([type="checkbox"]), .editor input:not([type="checkbox"]) { min-width: 0; box-sizing: border-box; width: 100%; height: var(--ui-control-height); padding: 0 11px; border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--ui-color-body) 3%, transparent); color: var(--ui-control-ink); font: inherit; font-size: 13px; outline: none; transition: border-color .15s ease, background-color .15s ease; }
-.page input:not([type="checkbox"]):hover:not(:focus), .editor input:not([type="checkbox"]):hover:not(:focus) { background: color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
-.page input:not([type="checkbox"]):focus, .editor input:not([type="checkbox"]):focus { background: var(--ui-surface-card); border-color: var(--ui-color-accent); }
+
 .select { width: 100%; }
 .modelToolbar input { max-width: 210px; height: 30px !important; padding: 0 10px; }
 .modelList { min-width: 0; }

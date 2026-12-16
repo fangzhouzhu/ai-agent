@@ -1,3 +1,4 @@
+import { FormInput, FormNumberInput, FormTextarea } from './components/FormField'
 import { createModelSettingsAutoSave, type ModelSaveState } from './modelSettingsAutoSave'
 import ApprovalSettings from './components/ApprovalSettings'
 import AppearanceSettings from './components/AppearanceSettings'
@@ -1041,6 +1042,7 @@ const App: React.FC = () => {
 
   // 新建对话
   const handleNew = useCallback(() => {
+    requestAnimationFrame(() => composerRef.current?.focus())
     setPendingProjectId(null)
     setActiveId(null)
     setCurrentView('chat')
@@ -2346,6 +2348,15 @@ const App: React.FC = () => {
     <Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle}
       aria-expanded={false} onClick={() => setWorkbenchOpen(true)} />
   )
+  const matchingSettings = [
+    { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 行距 布局 动画 代码 换行' },
+    { id: 'models', icon: 'sliders' as const, label: '模型设置', keywords: ' API Key 密钥 模型 服务商 本地 Ollama' },
+    { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot', keywords: ' 机器人 绑定 二维码' },
+    { id: 'tools', icon: 'shield' as const, label: '权限审批', keywords: ' 工具 安全 自动 手动 访问' },
+    { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断', keywords: ' Trace 错误 排查' },
+  ].filter(item => `${item.label}${item.keywords ?? ''}`.toLowerCase().includes(settingsSearch.trim().toLowerCase()))
+  const chatLoading = activeIsLoading || (activeConversation !== null && !activeConversation.loaded)
+  const showWelcome = !chatLoading && !activeConversation?.messages.length
   const chatContent = (
     <>
       {!activeProject && <div className={`${styles.topbar} conversation-header`}>
@@ -2353,37 +2364,24 @@ const App: React.FC = () => {
         {workspaceToggle}
       </div>}
 
-      <ChatArea
+      {!showWelcome && <ChatArea
         key={activeId}
         onToggleBookmark={toggleBookmark}
-        onSuggest={prompt => {
-          composerDraft.update(draft => ({
-            ...draft,
-            input: draft.input ? draft.input + '\n' + prompt : prompt,
-          }))
-          requestAnimationFrame(() => {
-            const input = composerRef.current
-            if (!input) return
-            input.focus()
-            input.setSelectionRange(input.value.length, input.value.length)
-            input.scrollTop = input.scrollHeight
-          })
-        }}
         jumpTarget={searchJump}
         hasOlder={!!activeConversation?.historyBefore}
         onLoadOlder={activeId ? target => loadOlderMessages(activeId, target) : undefined}
         onJumpHandled={() => setSearchJump(null)}
-        projectMode={Boolean(activeProject)}
         messages={activeConversation?.messages ?? []}
-        isLoading={activeIsLoading || (activeConversation !== null && !activeConversation.loaded)}
+        isLoading={chatLoading}
         onCopyMessage={handleCopyMessage}
         onEditUserMessage={handleEditUserMessage}
         onRegenerateMessage={handleRegenerateMessage}
         onAttachmentsReuse={reuseAttachments}
         onPreviewFile={handlePreviewFile}
-      />
+      />}
 
       <ChatComposer
+        welcome={showWelcome}
         inputRef={composerRef}
         store={composerDraft}
         projects={projects}
@@ -2507,21 +2505,21 @@ const App: React.FC = () => {
                 <nav className={styles.settingsNav} aria-label="设置分类">
                   <div className={styles.settingsSearchBox}>
                     <AppIcon name="search" size={14} />
-                    <input
+                    <FormInput
                       type="search"
                       aria-label="搜索设置项"
                       placeholder="搜索设置…"
                       value={settingsSearch}
+                      onKeyDown={event => {
+                        if (event.nativeEvent.isComposing) return
+                        if (event.key === 'Escape') setSettingsSearch('')
+                        if (event.key === 'Enter' && matchingSettings.length) setSettingsTab(matchingSettings[0].id as SettingsTab)
+                      }}
                       onChange={(e) => setSettingsSearch(e.target.value)}
                     />
                   </div>
-                  {([
-                    { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 行距 布局 动画 代码 换行' },
-                    { id: 'models', icon: 'sliders' as const, label: '模型设置' },
-                    { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot' },
-                    { id: 'tools', icon: 'shield' as const, label: '权限审批' },
-                    { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断' },
-                  ]).filter(item => `${item.label}${item.keywords ?? ''}`.toLowerCase().includes(settingsSearch.trim().toLowerCase())).map(item => (
+                  {!matchingSettings.length && <p role="status" className={styles.emptyHint}>没有匹配的设置</p>}
+                  {matchingSettings.map(item => (
                     <button
                       key={item.id}
                       type="button"
@@ -2661,8 +2659,7 @@ const App: React.FC = () => {
                       <div className={styles.fieldGrid}>
                         <label className={styles.fieldItem}>
                           <span>技能名称</span>
-                          <input
-                            className={styles.fieldInput}
+                          <FormInput
                             name="name"
                             defaultValue={activeSkillDraft.name}
                             placeholder="例如：写作助手 / 前端代码审查"
@@ -2671,9 +2668,7 @@ const App: React.FC = () => {
 
                         <label className={styles.fieldItem}>
                           <span>优先级（0-100）</span>
-                          <input
-                            className={styles.fieldInput}
-                            type="number"
+                          <FormNumberInput
                             min={0}
                             max={100}
                             name="priority"
@@ -2683,8 +2678,7 @@ const App: React.FC = () => {
 
                         <label className={styles.fieldItem}>
                           <span>触发关键词</span>
-                          <input
-                            className={styles.fieldInput}
+                          <FormInput
                             name="keywords"
                             defaultValue={formatSkillKeywords(activeSkillDraft.keywords)}
                             placeholder="例如：润色, 摘要, 邮件"
@@ -2694,8 +2688,7 @@ const App: React.FC = () => {
 
                       <label className={styles.fieldItem}>
                         <span>技能说明</span>
-                        <input
-                          className={styles.fieldInput}
+                        <FormInput
                           name="description"
                           defaultValue={activeSkillDraft.description}
                           placeholder="简要说明这个技能适合解决什么任务"
@@ -2704,7 +2697,7 @@ const App: React.FC = () => {
 
                       <label className={styles.fieldItem}>
                         <span>自定义提示词</span>
-                        <textarea
+                        <FormTextarea
                           className={styles.fieldTextarea}
                           name="systemPrompt"
                           defaultValue={activeSkillDraft.systemPrompt}

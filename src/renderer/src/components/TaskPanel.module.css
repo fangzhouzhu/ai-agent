@@ -77,6 +77,14 @@
   background:var(--ui-surface-accent,light-dark(#eef2f5, var(--dark-surface-hover)));
 }
 
+.search {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  color:var(--ui-color-muted);
+  margin:0 12px 10px 16px;
+}
+
 .filters {
   display:flex;
   gap:3px;
@@ -86,6 +94,7 @@
 }
 
 .filters button {
+  flex:1 0 auto;
   border:0;
   background:transparent;
   color:var(--ui-color-muted,light-dark(#78838c, var(--dark-text-accent)));
@@ -94,8 +103,9 @@
   border-radius:5px;
 }
 
+.filters button:hover { background:var(--ui-hover); }
 .filters button[aria-pressed=true] {
-  color:inherit;
+  color:var(--ui-color-accent);
   background:var(--ui-surface-accent,light-dark(#e8eef3, var(--dark-surface-raised)));
   font-weight:650;
 }
@@ -183,7 +193,7 @@
 }
 
 .compose {
-  padding:clamp(24px,5vw,72px);
+  padding:clamp(20px,4vw,48px);
   max-width:820px;
   width:100%;
   box-sizing:border-box;
@@ -192,48 +202,19 @@
 }
 
 .compose h1 {
-  font-size:30px;
-  letter-spacing:-1px;
-  margin:12px 0 14px;
+  font-size:22px;
+  margin:0 0 20px;
   font-weight:650;
 }
 
 .compose form label {
   display:block;
   font-weight:600;
-  font-size:12px;
-  margin:20px 0 9px;
-}
-
-.workspace textarea {
-  display:block;
-  box-sizing:border-box;
-  width:100%;
-  resize:vertical;
-  min-height:80px;
-  border:1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent);
-  background:color-mix(in srgb, var(--ui-color-body) 3%, transparent);
-  border-radius:10px;
-  padding:10px 12px;
-  line-height:1.7;
   font-size:13px;
-  color:var(--ui-control-ink);
-  outline:none;
-  transition:border-color .15s ease, background-color .15s ease;
+  margin:20px 0 6px;
 }
 
-.workspace textarea:hover:not(:focus) { background:color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color:color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
-
-.workspace textarea:focus,
-.workspace textarea:focus-visible {
-  background:var(--ui-surface-card);
-  border-color:var(--ui-color-accent);
-}
-
-.workspace textarea::placeholder {
-  color:var(--ui-control-placeholder);
-  opacity:1;
-}
+.workspace textarea { display: block; min-height: 80px; }
 
 .composeBottom {
   display:flex;
@@ -250,6 +231,7 @@
 }
 
 .formatSelect {
+  width:160px;
   display:block;
   margin-top:7px;
 }

@@ -1,3 +1,4 @@
+import { FormInput } from './FormField'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FilePreview as FilePreviewData, Project, ProjectEntry } from '../../../preload'
 import type { Message } from '../types/conversation'
@@ -224,7 +225,7 @@ function PreviewBrowser({ initialUrl, name, onClose }: { initialUrl: string; nam
         <Action icon="refresh" label="重新加载" className={styles.browserControl} onClick={() => viewsRef.current.get(activeId)?.reload()} />
         <form className={styles.browserAddressForm} onSubmit={handleNavigate}>
           <AppIcon name="globe" size={15} />
-          <input
+          <FormInput
             aria-label="预览地址"
             className={styles.browserAddress}
             type="text"

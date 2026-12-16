@@ -17,8 +17,9 @@ import { getModelProvider } from '../../../shared/modelProviders'
 const logos: Record<string, string> = { openai, deepseek, moonshot, siliconflow, zhipu, openrouter, ollama, qwen, gemini, grok, groq, mistral }
 
 export default function ProviderIcon({ provider, size = 18 }: { provider?: string; size?: number }) {
-  const logo = logos[getModelProvider(provider ?? '')?.logo ?? (provider ?? '').toLowerCase().replace(/\s/g, '')]
+  const key = getModelProvider(provider ?? '')?.logo ?? (provider ?? '').toLowerCase().replace(/\s/g, '')
+  const logo = logos[key]
   return logo
-    ? <img src={logo} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{ flexShrink: 0, objectFit: 'contain' }} />
+    ? <img src={logo} className={['openai', 'moonshot', 'openrouter', 'ollama', 'grok', 'groq'].includes(key) ? 'provider-monochrome' : undefined} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{ flexShrink: 0, objectFit: 'contain' }} />
     : <AppIcon name="server" size={size} />
 }

@@ -99,14 +99,7 @@ aside + .main {
 
 .settingsNav { min-height: 0; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
 
-.settingsSearchBox { display: flex; align-items: center; gap: 6px; padding: 0 10px; margin-bottom: 6px; border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--ui-color-body) 3%, transparent); color: var(--ui-color-muted); height: var(--ui-control-height); transition: border-color .15s ease, background-color .15s ease; }
-
-.settingsSearchBox:hover:not(:focus-within) { background: color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
-.settingsSearchBox:focus-within { background: var(--ui-surface-card); border-color: var(--ui-color-accent); }
-
-.settingsSearchBox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ui-color-body); }
-
-.settingsSearchBox input::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
+.settingsSearchBox { display: flex; align-items: center; gap: 4px; padding-left: 12px; margin-bottom: 6px; color: var(--ui-color-muted); }
 
 .settingsNavItem { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ui-color-body); padding: 6px 10px; text-align: left; cursor: pointer; transition: background .16s, border-color .16s; min-height: 32px; }
 
@@ -274,54 +267,8 @@ aside + .main {
   cursor: pointer;
 }
 
-.fieldInput,
-.fieldTextarea {
-  width: 100%;
-  background: color-mix(in srgb, var(--ui-color-body) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent);
-  border-radius: 10px;
-  color: var(--ui-control-ink);
-  padding: 0 11px;
-  height: var(--ui-control-height);
-  outline: none;
-  font: inherit;
-  font-size: 13px;
-  position: relative;
-  z-index: 2;
-  pointer-events: auto;
-  user-select: text;
-  -webkit-user-select: text;
-  -webkit-app-region: no-drag;
-  transition: border-color .15s ease, background-color .15s ease;
-}
-
-.fieldInput:hover:not(:focus),
-.fieldTextarea:hover:not(:focus) { background: color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
-
-.fieldSelectWrap {
-  width: 100%;
-}
-
-.fieldTextarea {
-  min-height: 126px;
-  height: auto;
-  padding: 9px 11px;
-  resize: vertical;
-  line-height: 1.6;
-}
-
-.fieldInput:focus,
-.fieldInput:focus-visible,
-.fieldTextarea:focus,
-.fieldTextarea:focus-visible {
-  background: var(--ui-surface-card);
-  border-color: var(--ui-color-accent);
-}
-
-.fieldInput::placeholder,
-.fieldTextarea::placeholder {
-  color: var(--ui-color-subtle);
-}
+.fieldSelectWrap { width: 100%; }
+.fieldTextarea { min-height: 126px; }
 
 .fieldHint {
   font-size: 12px;

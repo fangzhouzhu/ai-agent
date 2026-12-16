@@ -461,7 +461,7 @@
 
 /* Input styling is owned by the shared .ui-field class (FormField).
    Here we only tweak the dialog-specific textarea height to fit. */
-.field textarea.ui-field {
+.field textarea:global(.ui-field) {
   min-height: 150px;
 }
 
@@ -490,10 +490,6 @@
   flex-direction: column;
   gap: 9px;
   min-height: 44px;
-  padding: 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-surface-card-soft);
 }
 
 .keywordInputRow {
@@ -502,7 +498,7 @@
   align-items: center;
 }
 
-.keywordInputRow .ui-field {
+.keywordInputRow :global(.ui-field) {
   flex: 1;
   min-width: 0;
 }
@@ -553,16 +549,7 @@
   padding: 0;
 }
 
-.keywordTag input {
-  width: 120px;
-  min-width: 80px;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--ui-color-body);
-  font-size: 12px;
-  font-weight: 650;
-}
+.keywordTag input { width: 120px; height: 28px; }
 
 .keywordRemove {
   width: 18px;
@@ -699,12 +686,7 @@
 
 .assetRemoveBtn:hover:not(:disabled) { filter: brightness(.96); }
 
-.field input:focus,
-.field textarea:focus {
-  background: var(--ui-surface-card);
-  border-color: var(--ui-color-accent);
-  box-shadow: none;
-}
+
 
 .modalActions {
   display: flex;

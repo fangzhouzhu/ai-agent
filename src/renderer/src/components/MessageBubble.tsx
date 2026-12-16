@@ -1,3 +1,4 @@
+import { FormTextarea } from './FormField'
 import React, { useEffect, useRef } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -988,7 +989,7 @@ const MessageBubble: React.FC<Props> = ({
           </svg>
         </button>
         <div className={styles.editBarInner}>
-          <textarea
+          <FormTextarea
             ref={editInputRef}
             className={styles.editBarInput}
             value={draft}

@@ -4,12 +4,7 @@
 .header h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--ui-color-primary); }
 .close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; border: 0; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-color-muted); cursor: pointer; }
 .close:hover { background: var(--ui-surface-card-soft); color: var(--ui-color-body); }
-.name { display: flex; align-items: center; gap: 10px; height: var(--ui-control-height); padding: 0 12px; border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--ui-color-body) 3%, transparent); transition: border-color .15s ease, background-color .15s ease; }
-.name:hover:not(:focus-within) { background: color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
-.name:focus-within { background: var(--ui-surface-card); border-color: var(--ui-color-accent); }
-.name input { min-width: 0; width: 100%; border: 0; padding: 0; outline: 0; font: inherit; font-size: 13px; background: transparent; color: var(--ui-control-ink); }
-.name input:focus, .name input:focus-visible { outline: none; box-shadow: none; border: none; }
-.name input::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
+.name { display: flex; align-items: center; gap: 6px; }
 .dialog h3 { margin: 14px 0 9px; font-size: 14px; font-weight: 550; }
 .source { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 108px; padding: 14px; box-sizing: border-box; border: 1px dashed var(--ui-border-strong); border-radius: var(--ui-radius-lg); background: var(--ui-surface-card-soft); color: var(--ui-color-muted); }
 .hint { color: var(--ui-color-muted); font-size: 13px; }

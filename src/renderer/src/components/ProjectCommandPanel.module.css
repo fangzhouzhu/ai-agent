@@ -24,7 +24,6 @@
 .summary:hover { background: var(--ui-hover); }
 .summary:focus-visible { outline: 2px solid var(--ui-color-accent); outline-offset: 2px; }
 .summary svg { flex: none; }
-.total { margin: 0 0 4px; padding-inline: 6px; color: var(--ui-color-muted); }
 
 .meta, .failure { font-size: 12px; font-weight: 400; }
 .meta { color: var(--ui-color-muted); }
@@ -45,7 +44,9 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 .timeline {
   display: grid;
   gap: 7px;
-  margin: 4px 0 1px;
+  margin: 4px 0 1px 12px;
+  padding-left: 10px;
+  border-left: 1px solid var(--ui-border);
 }
 
 .timeline > *, .runs > li { min-width: 0; }

@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useState } from 'react'
+import CustomSelect from './CustomSelect'
+import { FormInput } from './FormField'
 import AppIcon from './AppIcon'
 import styles from './ProjectSelect.module.css'
 
@@ -11,56 +13,40 @@ interface Props {
 }
 
 export default function ProjectSelect({ projects, value, onChange, onCreate, disabled }: Props) {
-  const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const root = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const search = useRef<HTMLInputElement>(null)
   const selected = projects.find(project => project.id === value)
   const matches = projects.filter(project => project.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const options = [
+    ...matches.map(project => ({ value: `project:${project.id}`, label: project.name })),
+    ...(onCreate ? [{ value: 'create', label: '新建项目' }] : []),
+    { value: 'none', label: '不在项目中工作' },
+  ]
 
-  useEffect(() => { if (disabled) setOpen(false) }, [disabled])
-  useEffect(() => {
-    if (!open) return
-    search.current?.focus()
-    const outside = (event: PointerEvent | FocusEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [open])
-
-  const close = () => { setOpen(false); trigger.current?.focus() }
-  const choose = (id: string | null) => { close(); onChange(id) }
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close() }
-    if (!open && !disabled && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setQuery(''); setOpen(true); return }
-    if (!open || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
-    const items = Array.from(root.current?.querySelectorAll<HTMLElement>('input, [data-project-option]') ?? [])
-    const index = items.indexOf(document.activeElement as HTMLElement)
-    event.preventDefault()
-    items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
-  }
-
-  return <div className={styles.root} ref={root} onKeyDown={onKeyDown}>
-    <button type="button" className={styles.trigger} ref={trigger} disabled={disabled} aria-haspopup="dialog" aria-expanded={open} aria-label={`选择项目：${selected?.name ?? '不在项目中工作'}`} onClick={() => { setQuery(''); setOpen(current => !current) }}>
-      <AppIcon name="folder" size={15} /><span>{selected?.name ?? '选择项目'}</span>
-      <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
-    </button>
-    {open && <div className={styles.menu} role="dialog" aria-label="选择工作项目">
-      <label className={styles.search}><AppIcon name="search" size={14} /><input ref={search} aria-label="搜索项目" placeholder="搜索项目" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <div className={styles.list}>
-        {matches.map(project => <button type="button" data-project-option key={project.id} className={`${styles.option} ${project.id === value ? styles.selected : ''}`} aria-pressed={project.id === value} onClick={() => choose(project.id)}><AppIcon name="folder" size={15} /><span>{project.name}</span>{project.id === value && <span className={styles.check}><AppIcon name="check" size={16} /></span>}</button>)}
-        {!matches.length && <p className={styles.empty}>{projects.length ? '未找到匹配的项目' : '暂无项目'}</p>}
-      </div>
-      <div className={styles.footer}>
-        {onCreate && <button type="button" data-project-option className={styles.option} onClick={() => { close(); onCreate() }}><AppIcon name="plus" size={15} /><span>新建项目</span></button>}
-        <button type="button" data-project-option className={styles.option} aria-pressed={!value} onClick={() => choose(null)}><AppIcon name="close" size={15} /><span>不在项目中工作</span>{!value && <span className={styles.check}><AppIcon name="check" size={16} /></span>}</button>
-      </div>
-    </div>}
-  </div>
+  return <CustomSelect
+    size="compact"
+    rootClassName={styles.root}
+    menuClassName={styles.menu}
+    ariaLabel={`选择项目：${selected?.name ?? '不在项目中工作'}`}
+    title={selected?.name ?? '选择项目'}
+    disabled={disabled}
+    value={value ? `project:${value}` : 'none'}
+    options={options}
+    onChange={next => {
+      if (next === 'create') onCreate?.()
+      else onChange(next === 'none' ? null : next.slice('project:'.length))
+    }}
+    search={{
+      reset: () => setQuery(''),
+      field: <FormInput search aria-label="搜索项目" placeholder="搜索项目" value={query} onChange={event => setQuery(event.target.value)} />,
+      empty: !matches.length && <p role="status" className={styles.empty}>{projects.length ? '未找到匹配的项目' : '暂无项目'}</p>,
+    }}
+    renderValue={() => <span className={styles.row}><AppIcon name="folder" size={16} /><span>{selected?.name ?? '选择项目'}</span></span>}
+    renderOption={(option, checked) => (
+      <span className={styles.row}>
+        <AppIcon name={option.value === 'create' ? 'plus' : option.value === 'none' ? 'close' : 'folder'} size={16} />
+        <span>{option.label}</span>
+        {checked && <AppIcon name="check" size={16} />}
+      </span>
+    )}
+  />
 }

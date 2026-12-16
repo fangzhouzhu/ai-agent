@@ -89,68 +89,78 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   }
   if (!runs.length && (!streaming || !model)) return null
 
+  const failedCount = runs.filter(run => run.result?.status === 'failed').length
   const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
   return (
-    <section className={styles.panel} aria-label="命令执行记录">
-      {!streaming && message.durationMs !== undefined && <p className={styles.total}>用时 {elapsedLabel(message.durationMs)}</p>}
-      <div className={styles.timeline}>
-        {groups.map(({ phase, runs: steps }) => {
-          const stage = phases[phase]
-          const pending = streaming && steps.some(step => !step.result)
-          const failed = steps.some(step => step.result?.status === 'failed')
-          const cancelled = steps.some(step => step.result?.status === 'cancelled')
-          const terminal = phase === 'terminal'
-          const title = terminal && !pending && !cancelled ? `运行了 ${steps.length} 条命令` : pending ? stage.active : stage.past
-          const summary = failed ? '有失败记录' : cancelled ? '已取消' : terminal ? '' : pending ? '进行中' : `${steps.length} 项`
-          const note = steps[0].input?.note
-          return (
-            <div className={styles.stage} key={steps[0].index}>
-              {note && <p className={styles.note}>{note}</p>}
-              <details className={styles.group}>
-                <summary className={styles.summary}>
-                  <AppIcon name={stage.icon} size={15} />
-                  <span>{title}</span>
-                  {summary && <span className={failed ? styles.failure : styles.meta}>{summary}</span>}
-                  <span className={styles.arrow} aria-hidden="true" />
-                </summary>
-                <ol className={styles.runs}>
-                  {steps.map(({ index, input, command, operation, label, result }, stepIndex) => (
-                    <li key={index}>
-                      {stepIndex > 0 && input?.note && input.note !== note && <p className={styles.note}>{input.note}</p>}
-                      <details className={styles.run}>
-                        <summary className={styles.summary}>
-                          <AppIcon name={operation.icon} size={14} />
-                          <span>{terminal && result?.status === 'completed' ? `已在 ${elapsedLabel(result.durationMs)} 内运行` : operation.title}</span>
-                          {label && <code className={styles.command} title={command}>{terminal ? command : label}</code>}
-                          <span className={result?.status === 'failed' ? styles.failure : styles.meta}>
-                            {result && result.status !== 'completed' && statusLabels[result.status] + ' · '}
-                            {result ? terminal && result.status === 'completed' ? '' : elapsedLabel(result.durationMs)
-                              : streaming ? '执行中' : message.isStopped ? '已停止' : '未记录结果'}
-                          </span>
-                          <span className={styles.arrow} aria-hidden="true" />
-                        </summary>
-                        {command && <pre className={styles.preview}>{command}</pre>}
-                        {result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
-                        <pre className={styles.preview} data-failed={result?.status === 'failed'}>
-                          {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出'}
-                        </pre>
-                      </details>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            </div>
-          )
-        })}
-        {streaming && model && <ModelWait key={model.startedAt} {...model} />}
-      </div>
-      {!streaming && files.map(filePath => (
-        <div key={filePath} className={styles.fileActions}>
-          <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>
-          <button type="button" onClick={() => void openResult(filePath, true)}>打开所在目录</button>
+    <>
+      <details className={styles.panel} aria-label="项目执行过程" open={streaming}>
+        <summary className={styles.summary}>
+          <AppIcon name="activity" size={15} />
+          <span>{streaming ? '正在执行' : '项目执行过程'}</span>
+          {!!runs.length && <span className={styles.meta}>{runs.length} 步</span>}
+          {!streaming && message.durationMs !== undefined && <span className={styles.meta}>用时 {elapsedLabel(message.durationMs)}</span>}
+          {failedCount > 0 && <span className={styles.failure}>{failedCount} 步失败</span>}
+          <span className={styles.arrow} aria-hidden="true" />
+        </summary>
+        <div className={styles.timeline}>
+          {groups.map(({ phase, runs: steps }) => {
+            const stage = phases[phase]
+            const pending = streaming && steps.some(step => !step.result)
+            const failed = steps.some(step => step.result?.status === 'failed')
+            const cancelled = steps.some(step => step.result?.status === 'cancelled')
+            const terminal = phase === 'terminal'
+            const title = terminal && !pending && !cancelled ? `运行了 ${steps.length} 条命令` : pending ? stage.active : stage.past
+            const summary = failed ? '有失败记录' : cancelled ? '已取消' : terminal ? '' : pending ? '进行中' : `${steps.length} 项`
+            const note = steps[0].input?.note
+            return (
+              <div className={styles.stage} key={steps[0].index}>
+                {note && <p className={styles.note}>{note}</p>}
+                <details className={styles.group}>
+                  <summary className={styles.summary}>
+                    <AppIcon name={stage.icon} size={15} />
+                    <span>{title}</span>
+                    {summary && <span className={failed ? styles.failure : styles.meta}>{summary}</span>}
+                    <span className={styles.arrow} aria-hidden="true" />
+                  </summary>
+                  <ol className={styles.runs}>
+                    {steps.map(({ index, input, command, operation, label, result }, stepIndex) => (
+                      <li key={index}>
+                        {stepIndex > 0 && input?.note && input.note !== note && <p className={styles.note}>{input.note}</p>}
+                        <details className={styles.run}>
+                          <summary className={styles.summary}>
+                            <AppIcon name={operation.icon} size={14} />
+                            <span>{terminal && result?.status === 'completed' ? `已在 ${elapsedLabel(result.durationMs)} 内运行` : operation.title}</span>
+                            {label && <code className={styles.command} title={command}>{terminal ? command : label}</code>}
+                            <span className={result?.status === 'failed' ? styles.failure : styles.meta}>
+                              {result && result.status !== 'completed' && statusLabels[result.status] + ' · '}
+                              {result ? terminal && result.status === 'completed' ? '' : elapsedLabel(result.durationMs)
+                                : streaming ? '执行中' : message.isStopped ? '已停止' : '未记录结果'}
+                            </span>
+                            <span className={styles.arrow} aria-hidden="true" />
+                          </summary>
+                          {command && <pre className={styles.preview}>{command}</pre>}
+                          {result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
+                          <pre className={styles.preview} data-failed={result?.status === 'failed'}>
+                            {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出'}
+                          </pre>
+                        </details>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              </div>
+            )
+          })}
+          {streaming && model && <ModelWait key={model.startedAt} {...model} />}
         </div>
-      ))}
-    </section>
+      </details>
+      {!streaming && files.map(filePath => (
+          <div key={filePath} className={styles.fileActions}>
+            <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>
+            <button type="button" onClick={() => void openResult(filePath, true)}>打开所在目录</button>
+          </div>
+        ))}
+    </>
   )
 }
 

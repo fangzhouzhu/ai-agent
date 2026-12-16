@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FormInput } from './FormField'
 import styles from './AppDialogProvider.module.css'
 
@@ -44,6 +44,19 @@ export function useAppDialog(): DialogContextValue {
   return context
 }
 
+function showDialog(dialog: HTMLDialogElement) {
+  const previous = document.activeElement
+  dialog.showModal()
+  return () => {
+    dialog.close()
+    queueMicrotask(() => {
+      if (document.activeElement === document.body && previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus({ preventScroll: true })
+      }
+    })
+  }
+}
+
 const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [confirmQueue, setConfirmQueue] = useState<ConfirmState[]>([])
   const confirmState = confirmQueue[0] ?? null
@@ -51,12 +64,25 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [promptValue, setPromptValue] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
 
-  useEffect(() => {
-    if (promptState) {
-      setPromptValue(promptState.initialValue ?? '')
-      queueMicrotask(() => inputRef.current?.focus())
-    }
+  const promptRef = useRef<HTMLDialogElement>(null)
+  const confirmRef = useRef<HTMLDialogElement>(null)
+
+  useLayoutEffect(() => {
+    const dialog = promptRef.current
+    if (!promptState || !dialog) return
+    setPromptValue(promptState.initialValue ?? '')
+    const close = showDialog(dialog)
+    inputRef.current?.focus()
+    return close
   }, [promptState])
+
+  useLayoutEffect(() => {
+    const dialog = confirmRef.current
+    if (!confirmState || !dialog) return
+    const close = showDialog(dialog)
+    dialog.querySelector<HTMLButtonElement>('footer button')?.focus()
+    return close
+  }, [confirmState])
 
   const value = useMemo<DialogContextValue>(() => ({
     confirm: (options) =>
@@ -95,119 +121,102 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
     <DialogContext.Provider value={value}>
       {children}
       {confirmState && (
-        <div className={styles.overlay}>
-          <div className={styles.dialog} role="dialog" aria-modal="true">
-            <button
-              type="button"
-              className={styles.closeBtn}
-              onClick={() => {
-                confirmState.resolve(false)
-              }}
-              aria-label="关闭"
-            >
-              ×
-            </button>
-            <div className={styles.body}>
-              <div className={styles.titleRow}>
-                {confirmState.tone === 'danger' ? (
-                  <div className={styles.warnIcon}>!</div>
-                ) : (
-                  <div className={styles.titleSpacer} />
-                )}
-                <div className={styles.dialogTitle}>
-                  {confirmState.title ?? confirmState.message}
-                </div>
+        <dialog role="dialog" aria-modal="true" ref={confirmRef} className={styles.dialog} aria-labelledby="confirm-title" aria-describedby="confirm-description"
+          onCancel={() => confirmState.resolve(false)}>
+          <button
+            type="button"
+            className={styles.closeBtn}
+            onClick={() => confirmState.resolve(false)}
+            aria-label="关闭"
+          >
+            ×
+          </button>
+          <div className={styles.body}>
+            <div className={styles.titleRow}>
+              {confirmState.tone === 'danger' && <div aria-hidden="true" className={styles.warnIcon}>!</div>}
+              <div id="confirm-title" className={styles.dialogTitle}>
+                {confirmState.title ?? confirmState.message}
               </div>
-              {(confirmState.description || !confirmState.title) && (
-                <div className={styles.dialogDescription}>
-                  {confirmState.title ? confirmState.description : ''}
-                </div>
-              )}
             </div>
-            <div className={styles.footer}>
-              <button
-                type="button"
-                className={styles.btn}
-                onClick={() => {
-                  confirmState.resolve(false)
-                  }}
-              >
-                {confirmState.cancelText ?? '取消'}
-              </button>
-              <button
-                type="button"
-                className={`${styles.btn} ${confirmState.tone === 'danger' ? styles.btnDanger : styles.btnPrimary}`}
-                onClick={() => {
-                  confirmState.resolve(true)
-                  }}
-              >
-                {confirmState.confirmText ?? '确定'}
-              </button>
+            <div id="confirm-description" className={styles.dialogDescription}>
+              {[confirmState.title && confirmState.message, confirmState.description].filter(Boolean).join('\n')}
             </div>
           </div>
-        </div>
-      )}
-      {promptState && (
-        <div className={styles.overlay}>
-          <div className={styles.dialog} role="dialog" aria-modal="true">
+          <footer className={styles.footer}>
             <button
               type="button"
-              className={styles.closeBtn}
+              className={styles.btn}
+              onClick={() => confirmState.resolve(false)}
+            >
+              {confirmState.cancelText ?? '取消'}
+            </button>
+            <button
+              type="button"
+              className={`${styles.btn} ${confirmState.tone === 'danger' ? styles.btnDanger : styles.btnPrimary}`}
+              onClick={() => confirmState.resolve(true)}
+            >
+              {confirmState.confirmText ?? '确定'}
+            </button>
+          </footer>
+        </dialog>
+      )}
+      {promptState && (
+        <dialog role="dialog" aria-modal="true" ref={promptRef} className={styles.dialog} aria-labelledby="prompt-title"
+          onCancel={() => { promptState.resolve(null); setPromptState(null) }}>
+          <button
+            type="button"
+            className={styles.closeBtn}
+            onClick={() => {
+              promptState.resolve(null)
+              setPromptState(null)
+            }}
+            aria-label="关闭"
+          >
+            ×
+          </button>
+          <div className={styles.body}>
+            <div id="prompt-title" className={styles.dialogTitle}>{promptState.title ?? '请输入内容'}</div>
+            {promptState.message && (
+              <div className={styles.dialogDescription}>{promptState.message}</div>
+            )}
+            <FormInput
+              ref={inputRef}
+              aria-label={promptState.title}
+              className={styles.input}
+              value={promptValue}
+              onChange={(e) => setPromptValue(e.target.value)}
+              placeholder={promptState.placeholder}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  promptState.resolve(promptValue)
+                  setPromptState(null)
+                }
+              }}
+            />
+          </div>
+          <footer className={styles.footer}>
+            <button
+              type="button"
+              className={styles.btn}
               onClick={() => {
                 promptState.resolve(null)
                 setPromptState(null)
               }}
-              aria-label="关闭"
             >
-              ×
+              {promptState.cancelText ?? '取消'}
             </button>
-            <div className={styles.body}>
-              <div className={styles.dialogTitle}>{promptState.title ?? '请输入内容'}</div>
-              {promptState.message && (
-                <div className={styles.dialogDescription}>{promptState.message}</div>
-              )}
-              <FormInput
-                ref={inputRef}
-                className={styles.input}
-                value={promptValue}
-                onChange={(e) => setPromptValue(e.target.value)}
-                placeholder={promptState.placeholder}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    promptState.resolve(promptValue)
-                    setPromptState(null)
-                  }
-                  if (e.key === 'Escape') {
-                    promptState.resolve(null)
-                    setPromptState(null)
-                  }
-                }}
-              />
-            </div>
-            <div className={styles.footer}>
-              <button
-                type="button"
-                className={styles.btn}
-                onClick={() => {
-                  promptState.resolve(null)
-                  setPromptState(null)
-                }}
-              >
-                {promptState.cancelText ?? '取消'}
-              </button>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.btnPrimary}`}
-                onClick={() => {
-                  promptState.resolve(promptValue)
-                  setPromptState(null)
-                }}
-              >
-                {promptState.confirmText ?? '确定'}
-              </button>
-            </div>
-          </div>
-        </div>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnPrimary}`}
+              onClick={() => {
+                promptState.resolve(promptValue)
+                setPromptState(null)
+              }}
+            >
+              {promptState.confirmText ?? '确定'}
+            </button>
+          </footer>
+        </dialog>
       )}
     </DialogContext.Provider>
   )

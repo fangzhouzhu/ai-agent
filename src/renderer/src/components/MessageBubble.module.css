@@ -1042,34 +1042,8 @@
   height: 16px;
 }
 
-.editBarInner {
-  flex: 1;
-  background: var(--ui-surface-card);
-  border: 1px solid var(--ui-color-accent);
-  border-radius: var(--ui-radius-lg);
-  box-shadow: var(--ui-shadow-md);
-  padding: 10px 14px;
-}
-
-.editBarInput {
-  width: 100%;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--ui-color-body);
-  font-size: var(--chat-font-size);
-  font-family: inherit;
-  line-height: 1.6;
-  resize: none;
-  min-height: 24px;
-  max-height: 200px;
-  overflow-y: auto;
-  display: block;
-}
-
-.editBarInput::placeholder {
-  color: var(--ui-color-body);
-}
+.editBarInner { flex: 1; min-width: 0; }
+textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; font-size: var(--chat-font-size); resize: none; }
 
 .editBarSubmit {
   width: 40px;

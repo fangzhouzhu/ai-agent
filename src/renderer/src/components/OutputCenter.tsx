@@ -1,3 +1,4 @@
+import { FormInput } from './FormField'
 import React, { useEffect, useState } from 'react'
 import type { Output, OutputPreview } from '../../../shared/automation'
 import CustomSelect from './CustomSelect'
@@ -45,7 +46,7 @@ export default function OutputCenter({ openSource }: { openSource: (item: Output
   return <main className={styles.page}>
     <h1>成果中心</h1>
     <div className={styles.row}>
-      <input type="search" aria-label="搜索成果" className={styles.field} style={{ flex: '1 1 200px' }} placeholder="搜索文件、路径或来源" value={query} onChange={e => { setCount(40); setQuery(e.target.value) }} />
+      <FormInput type="search" aria-label="搜索成果" style={{ flex: '1 1 200px' }} placeholder="搜索文件、路径或来源" value={query} onChange={e => { setCount(40); setQuery(e.target.value) }} />
       <CustomSelect ariaLabel="成果类型" value={kind} onChange={value => { setKind(value); setCount(40) }}
         options={[{ value: 'all', label: '全部成果' }, ...Object.entries(kinds).map(([value,label]) => ({ value,label }))]} />
       <Action icon="refresh" label="刷新成果" disabled={busy} onClick={() => refresh(n => n + 1)} />

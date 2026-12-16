@@ -41,7 +41,7 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
     return () => { live = false; clearInterval(timer); off() }
   }, [api])
   async function apply(request: ScheduleChange) {
-    if (request.action === 'delete' && !await confirm({ title: '删除计划', message: '将停止后续调度。已创建的任务和成果会保留。', confirmText: '删除' })) return
+    if (request.action === 'delete' && !await confirm({ title: '删除计划', message: '将停止后续调度。已创建的任务和成果会保留。', confirmText: '删除', tone: 'danger' })) return
     setBusy(true); setError('')
     try {
       setItems(await api.automation.change(request))
@@ -52,21 +52,25 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
     <div className={styles.header}>
       <div>
         <h1 className={styles.title}>定时任务</h1>
-        <p className={styles.headerNote}>按本机时间执行，客户端需保持运行，可最小化到托盘。离线超过 90 秒错过的计划不补跑，上次未结束时跳过。</p>
+        <p className={styles.headerNote}>按本机时间执行。请保持 Sage 运行，可最小化到托盘。上次任务未结束时跳过本次，离线错过超过 90 秒的计划不补跑。</p>
       </div>
       <button className={panelStyles.primary + ' ' + styles.createBtn} disabled={!!draft} onClick={() => setDraft(blank)}>新建计划</button>
     </div>
     {error && <p role="alert" className={panelStyles.error}>{error}</p>}
-    {draft && <form className={panelStyles.card} onSubmit={e => { e.preventDefault(); void apply({ action: 'save', id: draft.id, plan: draft }) }}>
+    {draft && <form className={styles.editor} onSubmit={e => { e.preventDefault(); void apply({ action: 'save', id: draft.id, plan: draft }) }}>
       <h3>{draft.id ? '编辑计划' : '新建计划'}</h3>
-      <div className={panelStyles.row}>
-        <FormInput required maxLength={80} value={draft.name} placeholder="计划名称" aria-label="计划名称" onChange={e => setDraft({ ...draft, name: e.target.value })} />
+      <label className={styles.field}>计划名称
+        <FormInput autoFocus required maxLength={80} value={draft.name} placeholder="例如，每周工作简报" aria-label="计划名称" onChange={e => setDraft({ ...draft, name: e.target.value })} />
+      </label>
+      <div className={styles.timing}>
         <FormSelect ariaLabel="执行频率" value={draft.frequency} options={Object.entries(labels).map(([value,label]) => ({ value,label }))} onChange={value => setDraft({ ...draft, frequency: value as Frequency })} />
         {draft.frequency === 'weekly' && <FormSelect ariaLabel="每周执行日" value={String(draft.weekday)} options={weekdays} onChange={value => setDraft({ ...draft, weekday: Number(value) })} />}
-        {draft.frequency === 'hourly' ? <label className={styles.timeLabel}>第 <FormNumberInput min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
+        {draft.frequency === 'hourly' ? <label className={styles.timeLabel}>第 <FormNumberInput aria-label="每小时执行分钟" min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
           : <FormTimeInput required value={draft.time} aria-label="执行时间" onChange={e => setDraft({ ...draft, time: e.target.value })} />}
       </div>
-      <FormTextarea required maxLength={12000} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
+      <label className={styles.field}>任务要求
+        <FormTextarea required maxLength={12000} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
+      </label>
       <p className={panelStyles.muted}>使用执行时的 Agent 模型和任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
       <div className={panelStyles.row}>
         <button className={panelStyles.primary} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</button>
@@ -83,9 +87,10 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
         <div className={styles.cardHead}>
           <h3 className={styles.cardTitle}>{item.name}</h3>
           <span className={styles.badge + ' ' + (item.enabled ? styles.badgeEnabled : styles.badgePaused)}>
-            {item.enabled ? '运行中' : '已暂停'}
+            {item.enabled ? '已启用' : '已暂停'}
           </span>
-          <span className={styles.nextRun}>{item.enabled ? '下次 ' + new Date(item.next).toLocaleString() : '已暂停'}</span>
+          <span className={styles.schedule}>{describe(item)}</span>
+          {item.enabled && <span className={styles.nextRun}>下次 {new Date(item.next).toLocaleString()}</span>}
         </div>
         <p className={styles.prompt}>{item.prompt}</p>
         {item.issue && <p className={styles.issue}>{item.issue}</p>}

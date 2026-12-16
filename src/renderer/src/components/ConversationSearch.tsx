@@ -1,3 +1,4 @@
+import { FormInput } from './FormField'
 import React, { useEffect, useRef, useState } from 'react'
 import type { ConversationSearchHit, Project } from '../../../preload'
 import AppIcon from './AppIcon'
@@ -48,13 +49,13 @@ export default function ConversationSearch({ projects, onClose, onSelect }: {
   return <dialog ref={dialog} className={styles.dialog} aria-label="搜索聊天记录" onCancel={onClose}
     onClick={event => { if (event.target === dialog.current) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose() } }}
     onKeyDown={event => {
-      if (!results.length || searching) return
+      if (event.nativeEvent.isComposing || !results.length || searching) return
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); move(event.key === 'ArrowDown' ? 1 : -1) }
       if (event.key === 'Enter' && event.target === input.current) { event.preventDefault(); onSelect(results[selected]) }
     }}>
     <header className={styles.header}>
       <AppIcon name="search" size={20} />
-      <input ref={input} value={query} maxLength={256} onChange={event => setQuery(event.target.value)} placeholder="搜索对话标题或聊天内容…" aria-label="搜索聊天内容" role="combobox" aria-controls="chat-search-results" aria-expanded={results.length > 0} aria-activedescendant={results.length ? `chat-search-result-${selected}` : undefined} autoComplete="off" />
+      <FormInput search ref={input} value={query} maxLength={256} onChange={event => setQuery(event.target.value)} placeholder="搜索对话标题或聊天内容…" aria-label="搜索聊天内容" role="combobox" aria-controls="chat-search-results" aria-expanded={results.length > 0} aria-activedescendant={results.length ? `chat-search-result-${selected}` : undefined} autoComplete="off" />
       <button onClick={onClose} title="关闭搜索" aria-label="关闭搜索"><AppIcon name="close" size={18} /></button>
     </header>
     <div className={styles.results} id="chat-search-results" role="listbox" aria-label="聊天搜索结果" aria-busy={searching}>

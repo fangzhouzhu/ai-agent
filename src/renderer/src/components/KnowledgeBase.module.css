@@ -61,31 +61,7 @@
   gap: 8px;
 }
 
-.newKbInput {
-  background: color-mix(in srgb, var(--ui-color-body) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent);
-  border-radius: 10px;
-  color: var(--ui-control-ink);
-  font-size: 13px;
-  padding: 0 11px;
-  height: var(--ui-control-height);
-  outline: none;
-  width: 100%;
-  transition: border-color .15s ease, background-color .15s ease;
-}
 
-.newKbInput::placeholder {
-  color: var(--ui-control-placeholder);
-  opacity: 1;
-}
-
-.newKbInput:hover:not(:focus) { background: color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
-
-.newKbInput:focus,
-.newKbInput:focus-visible {
-  background: var(--ui-surface-card);
-  border-color: var(--ui-color-accent);
-}
 
 .newKbActions {
   display: flex;
@@ -170,22 +146,7 @@
   font-weight: 650;
 }
 
-.kbNameInput {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--ui-control-ink);
-  background: color-mix(in srgb, var(--ui-color-body) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent);
-  border-radius: 10px;
-  padding: 0 10px;
-  height: 30px;
-  outline: none;
-  transition: border-color .15s ease, background-color .15s ease;
-}
-
-.kbNameInput:hover:not(:focus) { background: color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
-.kbNameInput:focus, .kbNameInput:focus-visible { background: var(--ui-surface-card); border-color: var(--ui-color-accent); }
+.kbNameInput { flex: 1; height: 30px; }
 
 .kbItemActions {
   display: flex;

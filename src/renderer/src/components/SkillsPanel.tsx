@@ -439,7 +439,7 @@ const SkillsPanel: React.FC = () => {
                     {draft.keywords.map((keyword, index) => (
                       <span key={`${keyword}-${index}`} className={styles.keywordTag}>
                         {editingKeywordIndex === index ? (
-                          <input
+                          <FormInput
                             value={editingKeywordValue}
                             onChange={(e) => setEditingKeywordValue(e.target.value)}
                             onBlur={commitKeywordEdit}

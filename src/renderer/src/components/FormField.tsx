@@ -7,8 +7,6 @@ import CustomSelect, { type CustomSelectOption } from './CustomSelect'
  * These wrap the unified `.ui-field` / `.ui-btn` styles defined in global.css
  * so every page renders inputs, textareas, selects and buttons with one
  * consistent height (36px), radius (10px), padding and focus treatment.
- * Components that own their bespoke chrome (InputBar, ConversationSearch,
- * ProjectSelect, CreateProjectDialog) intentionally do NOT use these.
  */
 
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {

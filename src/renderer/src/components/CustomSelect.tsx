@@ -23,6 +23,11 @@ interface Props {
   triggerClassName?: string
   menuClassName?: string
   optionClassName?: string
+  search?: {
+    field: React.ReactNode
+    empty?: React.ReactNode
+    reset: () => void
+  }
   renderValue?: (option: CustomSelectOption) => React.ReactNode
   renderOption?: (option: CustomSelectOption, selected: boolean) => React.ReactNode
 }
@@ -40,10 +45,16 @@ const CustomSelect: React.FC<Props> = ({
   triggerClassName,
   menuClassName,
   optionClassName,
+  search,
   renderValue,
   renderOption,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
+  const open = () => {
+    if (disabled || isOpen) return
+    search?.reset()
+    setIsOpen(true)
+  }
   const [menuPlacement, setMenuPlacement] = useState<'below' | 'above'>('below')
   const [menuMaxHeight, setMenuMaxHeight] = useState<number>()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -67,14 +78,17 @@ const CustomSelect: React.FC<Props> = ({
     const top = option.offsetTop
     const bottom = top + option.offsetHeight
     const heading = option.closest('[role="group"]')?.querySelector<HTMLElement>('[data-select-group-heading]')
-    const inset = heading?.offsetHeight ?? 0
+    const inset = (heading?.offsetHeight ?? 0) + (menu.querySelector<HTMLElement>('[data-select-search]')?.offsetHeight ?? 0)
     if (top < menu.scrollTop + inset) menu.scrollTop = Math.max(0, top - inset)
     else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight
   }
 
   useEffect(() => {
+    if (disabled) setIsOpen(false)
     if (!isOpen || disabled) return
     const menu = menuRef.current
+    const input = menu?.querySelector('input')
+    if (input) { input.focus({ preventScroll: true }); return }
     const option = menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)')
       ?? menu?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
     focusOption(option)
@@ -112,7 +126,7 @@ const CustomSelect: React.FC<Props> = ({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && isEventInsideRoot(event.target, event)) {
+      if (event.key === 'Escape' && !event.isComposing && isEventInsideRoot(event.target, event)) {
         event.preventDefault()
         event.stopPropagation()
         setIsOpen(false)
@@ -188,19 +202,20 @@ const CustomSelect: React.FC<Props> = ({
         className={`${styles.trigger} ${triggerClassName ?? ''}`.trim()}
         onClick={() => {
           if (!disabled) {
-            setIsOpen((prev) => !prev)
+            if (isOpen) setIsOpen(false)
+            else open()
           }
         }}
         disabled={disabled}
         title={title ?? selectedOption?.label}
-        aria-haspopup="listbox"
+        aria-haspopup={search ? 'dialog' : 'listbox'}
         aria-label={ariaLabel}
         aria-controls={isOpen ? menuId : undefined}
         aria-expanded={isOpen}
         onKeyDown={event => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
-            setIsOpen(true)
+            open()
           }
         }}
       >
@@ -214,51 +229,71 @@ const CustomSelect: React.FC<Props> = ({
         <div
           ref={menuRef}
           className={`${styles.menu} ${menuPlacement === 'above' ? styles.menuAbove : ''} ${menuClassName ?? ''}`.trim()}
-          role="listbox"
+          role={search ? 'dialog' : 'listbox'}
           id={menuId}
           aria-label={ariaLabel ?? title}
           style={{ maxHeight: menuMaxHeight }}
           onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            const inSearch = event.target instanceof HTMLInputElement
+            if (inSearch && event.key === 'Enter') {
+              event.preventDefault()
+              if (!search?.empty) menuRef.current?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')?.click()
+              return
+            }
+            if (inSearch && !['ArrowDown', 'ArrowUp'].includes(event.key)) return
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
             event.preventDefault()
             const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? [])
             const index = items.indexOf(document.activeElement as HTMLButtonElement)
+            if (inSearch) {
+              focusOption(event.key === 'ArrowDown' ? items[0] : items.at(-1))
+              return
+            }
+            if (search && event.key === 'ArrowUp' && index === 0) {
+              menuRef.current?.querySelector('input')?.focus()
+              return
+            }
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
             focusOption(items[next])
           }}
         >
-          {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
-            {section.group && <div className={styles.groupHeading} data-select-group-heading aria-hidden="true">
-              {section.group.icon && <span className={styles.groupIcon}>{section.group.icon}</span>}
-              <span className={styles.groupCopy}><span>{section.group.label}</span>{section.group.description && <small>{section.group.description}</small>}</span>
-              <span className={styles.groupCount}>{section.options.length}</span>
-            </div>}
-          {section.options.map((option) => {
-            const isSelected = option.value === value
-            return (
-              <button
-                key={`${option.value}-${option.label}`}
-                type="button"
-                role="option"
-                tabIndex={-1}
-                aria-selected={isSelected}
-                title={option.label}
-                disabled={option.disabled}
-                className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? styles.optionSelected : ''}`.trim()}
-                onMouseDown={(event) => event.preventDefault()}
-                onKeyDown={event => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    handleSelect(option.value)
-                  }
-                }}
-                onClick={() => handleSelect(option.value)}
-              >
-                {renderOption ? renderOption(option, isSelected) : <span className={styles.optionLabel}>{option.label}</span>}
-              </button>
-            )
-          })}
-          </div>)}
+          {search && <div className={styles.search} data-select-search>{search.field}</div>}
+          {search?.empty}
+          <div role={search ? 'listbox' : undefined} aria-label={search ? ariaLabel : undefined}>
+            {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
+              {section.group && <div className={styles.groupHeading} data-select-group-heading aria-hidden="true">
+                {section.group.icon && <span className={styles.groupIcon}>{section.group.icon}</span>}
+                <span className={styles.groupCopy}><span>{section.group.label}</span>{section.group.description && <small>{section.group.description}</small>}</span>
+                <span className={styles.groupCount}>{section.options.length}</span>
+              </div>}
+            {section.options.map((option) => {
+              const isSelected = option.value === value
+              return (
+                <button
+                  key={`${option.value}-${option.label}`}
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={isSelected}
+                  title={option.label}
+                  disabled={option.disabled}
+                  className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? styles.optionSelected : ''}`.trim()}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      handleSelect(option.value)
+                    }
+                  }}
+                  onClick={() => handleSelect(option.value)}
+                >
+                  {renderOption ? renderOption(option, isSelected) : <span className={styles.optionLabel}>{option.label}</span>}
+                </button>
+              )
+            })}
+            </div>)}
+          </div>
         </div>
       )}
     </div>

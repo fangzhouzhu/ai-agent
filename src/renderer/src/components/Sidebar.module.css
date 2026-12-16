@@ -44,14 +44,32 @@
 .sectionBody { min-height: 0; }
 .sectionContent { padding: 0; }
 .list { display: flex; flex-direction: column; gap: 2px; }
-.listItem { position: relative; }
-:global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 2px; }
+.listItem { position: relative; padding: 0 6px 0 0; gap: 2px; }
+.openChat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 6px 10px;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+}
+.primaryNav .navItem { min-height: 36px; }
+.sectionTitle { margin-top: 4px; }
+:global(html[data-compact='true']) .openChat { padding-block: 2px; }
+:global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 0; }
 .itemTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .itemMenuWrap { position: relative; flex-shrink: 0; }
 .itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
 .listItem:hover .itemMenuBtn, .listItem:focus-within .itemMenuBtn, .itemMenuBtnVisible { opacity: 1; pointer-events: auto; }
 .itemMenuBtn:hover { background: light-dark(#dfdfdf, var(--dark-surface-hover)); }
-.itemMenuDropdown { position: absolute; top: calc(100% + 6px); right: 0; min-width: 110px; padding: 5px; border-radius: 10px; border: 1px solid var(--ui-border); background: light-dark(white, var(--dark-surface)); box-shadow: var(--ui-shadow-lg); z-index: 20; }
+.itemMenuDropdown { position: absolute; top: calc(100% + 6px); right: 0; min-width: 110px; padding: 5px; border-radius: 10px; border: 1px solid var(--ui-border); background: var(--ui-surface-card); box-shadow: var(--ui-shadow-lg); z-index: 20; }
 .itemMenuAction { width: 100%; border: 0; background: none; color: var(--ui-color-body); border-radius: 6px; padding: 8px 10px; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
 .itemMenuAction:hover { background: light-dark(#f2f2f2, var(--dark-surface-hover)); }
 .itemMenuActionDanger { color: light-dark(#ce4e60, var(--dark-text-danger)); }
@@ -105,13 +123,16 @@
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
 .projectRow { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0; border-radius: 9px; transition: background .16s; }
-.projectRow:hover { background: var(--ui-hover); }
-.projectRowActive, .projectRowActive:hover { background: light-dark(#e8f1f8, var(--dark-surface-accent)); }
+.projectRow:hover, .projectRow:focus-within { background: var(--ui-hover); }
+.projectRowActive, .projectRowActive:hover { background: var(--ui-surface-accent); }
 .projectRowActive > .navItemActive { background: transparent; }
-.projectRow > .navItem { flex: 1; min-width: 0; padding-right: 4px; }
+.projectRow > .navItem { flex: 1; min-width: 0; padding-inline: 2px 4px; background: transparent; }
 .collapsed .projectRow, .collapsed .projectRow > .navItem { padding-inline: 0; }
-.projectToggle { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 26px; padding: 0; border: 0; border-radius: 5px; color: var(--ui-color-body); background: transparent; cursor: pointer; }
-.projectToggle:hover { background: light-dark(#dfdfdf, var(--dark-surface-hover)); }
+.projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 7px; width: 29px; height: 29px; padding: 0; border: 0; border-radius: 5px; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
+.projectToggle:hover { background: var(--ui-surface-accent); color: var(--ui-color-accent); }
+.projectToggle .chevron { display: none; }
+.projectRow:is(:hover, :focus-within) .projectToggle > svg { display: none; }
+.projectRow:is(:hover, :focus-within) .projectToggle .chevron { display: inline-flex; }
 .projectChats { margin: 2px 0 4px 22px; padding-left: 10px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
 .projectChat { font-size: 13px; min-height: 28px; }
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: var(--ui-color-muted); }

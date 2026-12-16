@@ -1,3 +1,4 @@
+import { FormTextarea } from './FormField'
 import React, { useEffect, useState } from 'react'
 import type { MemorySettings } from '../../../shared/memory'
 import type { KnowledgeBase, Project } from '../../../preload'
@@ -25,7 +26,7 @@ export default function MemoryEditor({ project }: { project: Project | null }) {
       const name = key === 'personal' ? '个人偏好 · 所有对话' : '项目约定 · ' + project?.name
       return <section className={styles.card} key={key}>
         <label className={styles.row}><input type="checkbox" checked={value.enabled} onChange={e => update({ [key]: { ...value, enabled: e.target.checked } })} />{name}</label>
-        <textarea className={styles.field} aria-label={name} maxLength={4000} value={value.text}
+        <FormTextarea aria-label={name} maxLength={4000} value={value.text}
           placeholder={key === 'personal' ? '例如，使用中文，先给结论。' : '记录构建命令、项目规范和已验证的解决方法。'}
           onChange={e => update({ [key]: { ...value, text: e.target.value } })} />
         <span className={styles.muted}>{value.text.length} / 4000</span>

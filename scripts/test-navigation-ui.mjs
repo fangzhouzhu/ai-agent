@@ -1,0 +1,151 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { spawn } from 'node:child_process'
+import { createServer } from 'vite'
+import react from '@vitejs/plugin-react'
+
+const require = createRequire(import.meta.url)
+const root = process.cwd()
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-navigation-'))
+const fixture = path.join(root, 'scripts', '.navigation-' + process.pid + '.tsx')
+const html = path.join(root, '.navigation-' + process.pid + '.html')
+const electronFile = path.join(output, 'check.cjs')
+
+async function check(url, output) {
+  const { app, BrowserWindow } = require('electron')
+  const assert = require('node:assert/strict')
+  const fs = require('node:fs')
+  const path = require('node:path')
+  app.disableHardwareAcceleration()
+  app.setPath('userData', path.join(output, 'profile'))
+  await app.whenReady()
+  const win = new BrowserWindow({ show: false, frame: false, width: 1280, height: 800, webPreferences: { sandbox: true, backgroundThrottling: false } })
+  const errors = []
+  win.webContents.on('console-message', (_, level, message) => { if (level >= 3) errors.push(message) })
+  const js = async code => {
+    try { return await win.webContents.executeJavaScript(code) }
+    catch (error) { throw new Error(`Renderer check failed: ${code}\n${errors.join('\n')}`, { cause: error }) }
+  }
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const settle = async () => { await win.webContents.capturePage(); await wait(90) }
+  const click = async text => {
+    const found = await js(`(() => {
+      const target = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === ${JSON.stringify(text)} || el.getAttribute('aria-label') === ${JSON.stringify(text)})
+      target?.click()
+      return !!target
+    })()`)
+    assert.ok(found, 'Missing ' + text + ': ' + await js('document.body.innerText'))
+    await settle()
+  }
+  const capture = async file => {
+    await settle()
+    fs.writeFileSync(path.join(output, file + '.png'), (await win.webContents.capturePage()).toPNG())
+    assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'))
+  }
+  await win.loadURL(url)
+  for (let i = 0; i < 120 && !await js('!!document.querySelector("aside")'); i++) await wait(50)
+  await settle()
+  win.webContents.debugger.attach('1.3')
+  const key = async (key, code) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, text: key === 'Enter' && type === 'keyDown' ? '\r' : undefined })
+    }
+    await settle()
+  }
+  const active = () => js('document.activeElement.getAttribute("aria-label") || document.activeElement.textContent.trim()')
+  for (const theme of ['light', 'dark']) {
+    win.setContentSize(...(theme === 'light' ? [1280, 800] : [1000, 600]))
+    await js(`document.documentElement.dataset.theme = '${theme}'`)
+    await js('document.activeElement.blur()')
+    await settle()
+    await wait(200)
+    await capture('home-' + theme)
+    await click('展开项目对话 ai-agent')
+    assert.ok(await js('document.body.innerText.includes("暂无项目对话")'))
+    assert.equal(await js('Boolean(window.projectOpened)'), false)
+    await click('收起项目对话 ai-agent')
+    await js('document.querySelector("button[aria-haspopup=dialog]").focus()')
+    await key('Tab', 9)
+    assert.equal(await active(), '消息输入框')
+    await capture('focus-' + theme)
+    assert.ok(await js(`(() => {
+      const field = document.activeElement
+      const style = getComputedStyle(field)
+      return style.borderWidth === '0px' && style.outlineStyle === 'none' && style.boxShadow.includes('inset')
+        && getComputedStyle(field.parentElement).boxShadow === 'none'
+    })()`))
+    await click('整理想法')
+    assert.equal(await active(), '消息输入框')
+    assert.ok(await js('document.activeElement.value.includes("下一步行动")'))
+    await js('window.store.update(prev => ({...prev, input:""}))')
+    await click('选择项目')
+    assert.equal(await active(), '搜索项目')
+    await key('ArrowDown', 40)
+    assert.equal(await active(), 'ai-agent')
+    await key('Escape', 27)
+    assert.ok((await active()).startsWith('选择项目'))
+    await js('document.querySelector("button[aria-label^=更多操作]").focus()')
+    await key('Enter', 13)
+    assert.equal(await active(), '重命名')
+    assert.equal(await js('Boolean(window.selected)'), false)
+    await key('Tab', 9)
+    assert.equal(await active(), '删除')
+    await key('Enter', 13)
+    assert.equal(await active(), '取消')
+    assert.ok(await js('document.querySelector("dialog[open]").innerText.includes("不可恢复")'))
+    await capture('confirm-' + theme)
+    await key('Escape', 27)
+    assert.ok((await active()).startsWith('更多操作'), await js('document.activeElement.outerHTML.slice(0,200)'))
+    await key('Enter', 13)
+    await key('Enter', 13)
+    assert.equal(await active(), '编辑对话名称')
+    await key('Escape', 27)
+    assert.equal(await js('Boolean(document.querySelector("dialog[open]"))'), false)
+  }
+  assert.deepEqual(errors, [])
+  console.log('Navigation, keyboard and theme checks passed', output)
+  app.exit(0)
+}
+
+const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+try {
+  fs.writeFileSync(html, `<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`)
+  fs.writeFileSync(fixture, `
+    import React from 'react'
+    import { createRoot } from 'react-dom/client'
+    import Sidebar from '../src/renderer/src/components/Sidebar'
+    import Dialog from '../src/renderer/src/components/AppDialogProvider'
+    import { ChatComposer, createComposerDraft } from '../src/renderer/src/components/InputBar'
+    import styles from '../src/renderer/src/App.module.css'
+    import '../src/renderer/src/styles/global.css'
+    const projects = ['ai-agent', 'yinghe-desktop', 'moneyBoom', 'test'].map(name => ({ id:name, name }))
+    const conversations = ['调整项目首页布局', '分析本周的测试报告', '整理文档', '导出会议纪要'].map((title, id) => ({ title, id:String(id), updatedAt:-id }))
+    window.store = createComposerDraft()
+    window.electronAPI = { approvalMode: { getSettings: async () => ({ regular: 'full', task: 'ask' }) } }
+    createRoot(document.getElementById('root')).render(<Dialog><div className={styles.app}>
+      <Sidebar projects={projects} conversations={conversations} currentView="chat" onSelect={() => window.selected=true} onSelectProject={() => window.projectOpened=true} />
+      <div className={styles.main}>
+        <div className={styles.topbar}><span className={styles.convTitle}>新对话</span></div>
+        <ChatComposer welcome store={window.store} projects={projects} onSelectProject={() => {}} onNewProject={() => {}}
+          ragFiles={[]} skills={[]} localModels={['glm-4.5-air']} onlineModelCandidates={[]}
+          modelConfig={{ chat:{provider:'ollama', model:'glm-4.5-air'}, onlineProfiles:[] }} />
+      </div>
+    </div></Dialog>)
+  `)
+  await server.listen()
+  const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)
+  fs.writeFileSync(electronFile, `(${check.toString()})(${JSON.stringify(url)},${JSON.stringify(output)}).catch(e=>{ console.error(e); require('electron').app.exit(1) })`)
+  const env = { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  const code = await new Promise((resolve, reject) => {
+    const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' })
+    child.on('error', reject)
+    child.on('exit', resolve)
+  })
+  if (code !== 0) throw new Error('Navigation UI checks failed: ' + code)
+} finally {
+  await server.close()
+  for (const file of [fixture, html]) if (fs.existsSync(file)) fs.unlinkSync(file)
+}
