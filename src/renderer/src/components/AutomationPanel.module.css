@@ -1,0 +1,78 @@
+.page { display:flex; flex-direction:column; gap:14px; }
+
+/* 头部 */
+.header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.title { font-size:21px; color:var(--ui-color-primary); }
+.headerNote { margin:-4px 0 0; color:var(--ui-color-muted); font-size:12.5px; line-height:1.6; }
+.createBtn { flex:none; }
+
+/* 卡片 */
+.card {
+  border:1px solid var(--ui-border);
+  border-radius:14px;
+  padding:16px 18px;
+  background:var(--ui-surface-card);
+  box-shadow:var(--ui-shadow-sm);
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+.card:hover { border-color:var(--ui-border-strong); box-shadow:var(--ui-shadow-md); }
+.card[data-paused='true'] { opacity:.82; }
+
+/* 卡片头部：名称 + 状态徽标 + 下次执行 */
+.cardHead { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.cardTitle { font-size:15px; font-weight:600; color:var(--ui-color-primary); margin:0; }
+
+.badge {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:2px 9px; border-radius:999px; font-size:11.5px; line-height:1.7;
+  border:1px solid var(--ui-border); color:var(--ui-color-muted);
+  background:var(--ui-surface-card-soft);
+}
+.badge::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.8; }
+.badgeEnabled { color:var(--ui-color-success); border-color:color-mix(in srgb,var(--ui-color-success) 35%,transparent); background:color-mix(in srgb,var(--ui-color-success) 8%,transparent); }
+.badgePaused { color:var(--ui-color-muted); }
+.nextRun { margin-left:auto; color:var(--ui-color-muted); font-size:12px; }
+
+/* prompt 摘要 */
+.prompt {
+  margin:10px 0 0; font-size:13px; line-height:1.65; color:var(--ui-color-body);
+  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+}
+
+.issue { margin:8px 0 0; color:var(--ui-color-danger); font-size:12.5px; }
+
+/* 操作按钮行 */
+.actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px dashed var(--ui-border); }
+.action {
+  display:inline-flex; align-items:center; gap:6px; cursor:pointer;
+  padding:5px 12px; border:1px solid var(--ui-border); border-radius:8px;
+  background:var(--ui-surface-card); color:var(--ui-color-body); font:inherit; font-size:12.5px;
+  min-height:30px; transition:background .12s ease, color .12s ease, border-color .12s ease;
+}
+.action:hover:not(:disabled) { background:var(--ui-surface-card-soft); border-color:var(--ui-border-strong); color:var(--ui-color-primary); }
+.action:disabled { opacity:.45; cursor:default; }
+.actionDanger:hover:not(:disabled) { color:var(--ui-color-danger); border-color:color-mix(in srgb,var(--ui-color-danger) 40%,transparent); background:color-mix(in srgb,var(--ui-color-danger) 7%,transparent); }
+.actionRun { color:var(--ui-color-accent); border-color:color-mix(in srgb,var(--ui-color-accent) 35%,transparent); }
+.actionRun:hover:not(:disabled) { background:color-mix(in srgb,var(--ui-color-accent) 8%,transparent); color:var(--ui-color-accent); border-color:var(--ui-color-accent); }
+
+/* 执行记录 */
+.history { margin-top:12px; }
+.history summary { cursor:pointer; color:var(--ui-color-muted); font-size:12px; user-select:none; }
+.history summary:hover { color:var(--ui-color-primary); }
+.historyList { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.historyItem {
+  display:flex; align-items:center; gap:8px; width:100%; text-align:left;
+  padding:7px 11px; border:1px solid var(--ui-border); border-radius:8px;
+  background:var(--ui-surface-card); color:var(--ui-color-body); font:inherit; font-size:12.5px; cursor:pointer;
+  transition:background .12s ease, border-color .12s ease;
+}
+.historyItem:hover { background:var(--ui-surface-card-soft); border-color:var(--ui-border-strong); }
+.historyStatus { flex:none; font-size:11.5px; padding:1px 7px; border-radius:999px; border:1px solid var(--ui-border); color:var(--ui-color-muted); }
+.historyStatusCompleted { color:var(--ui-color-success); border-color:color-mix(in srgb,var(--ui-color-success) 35%,transparent); background:color-mix(in srgb,var(--ui-color-success) 8%,transparent); }
+.historyStatusRunning { color:var(--ui-color-accent); border-color:color-mix(in srgb,var(--ui-color-accent) 35%,transparent); background:color-mix(in srgb,var(--ui-color-accent) 8%,transparent); }
+.historyTime { color:var(--ui-color-muted); font-size:12px; }
+.historyArrow { margin-left:auto; color:var(--ui-color-muted); }
+
+/* 空状态 */
+.empty { text-align:center; padding:36px 20px; color:var(--ui-color-muted); }
+.empty h3 { color:var(--ui-color-primary); font-size:14.5px; margin:0 0 6px; }

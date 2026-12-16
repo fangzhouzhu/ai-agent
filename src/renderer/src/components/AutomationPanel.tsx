@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react'
 import type { Task } from '../../../preload'
 import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/automation'
 import CustomSelect from './CustomSelect'
-import { Action } from './Workbench'
 import { useAppDialog } from './AppDialogProvider'
-import styles from './Workbench.module.css'
+import panelStyles from './Workbench.module.css'
+import styles from './AutomationPanel.module.css'
 
 const labels = { hourly: '每小时', daily: '每天', weekly: '每周' }
 const weekdays = Array.from('日一二三四五六', (day,i) => ({ value: String(i), label: '周' + day }))
@@ -13,6 +13,12 @@ function describe(plan: Plan) {
   if (plan.frequency === 'weekly') return '每' + weekdays[plan.weekday].label + ' ' + plan.time
   if (plan.frequency === 'hourly') return '每小时 ' + plan.time.slice(3) + ' 分'
   return '每天 ' + plan.time
+}
+function statusLabel(status: Task['status']) {
+  return status === 'completed' ? '已完成' : status === 'running' ? '运行中' : status === 'pending' ? '排队中' : '查看状态'
+}
+function statusClass(status: Task['status']) {
+  return status === 'completed' ? styles.historyStatusCompleted : status === 'running' ? styles.historyStatusRunning : ''
 }
 
 export default function AutomationPanel({ openTask }: { openTask: (id: string) => void }) {
@@ -42,43 +48,65 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
       if (request.action === 'save') setDraft(null)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
-  return <main className={styles.page}>
-    <h1 className={styles.row}>定时任务<button className={styles.primary + ' ' + styles.toggle} disabled={!!draft} onClick={() => setDraft(blank)}>新建计划</button></h1>
-    <p className={styles.muted}>按本机时间执行，客户端需保持运行，可最小化到托盘。离线超过 90 秒错过的计划不补跑，上次未结束时跳过。</p>
-    {error && <p role="alert" className={styles.error}>{error}</p>}
-    {draft && <form className={styles.card} onSubmit={e => { e.preventDefault(); void apply({ action: 'save', id: draft.id, plan: draft }) }}>
+  return <main className={panelStyles.page + ' ' + styles.page}>
+    <div className={styles.header}>
+      <div>
+        <h1 className={styles.title}>定时任务</h1>
+        <p className={styles.headerNote}>按本机时间执行，客户端需保持运行，可最小化到托盘。离线超过 90 秒错过的计划不补跑，上次未结束时跳过。</p>
+      </div>
+      <button className={panelStyles.primary + ' ' + styles.createBtn} disabled={!!draft} onClick={() => setDraft(blank)}>新建计划</button>
+    </div>
+    {error && <p role="alert" className={panelStyles.error}>{error}</p>}
+    {draft && <form className={panelStyles.card} onSubmit={e => { e.preventDefault(); void apply({ action: 'save', id: draft.id, plan: draft }) }}>
       <h3>{draft.id ? '编辑计划' : '新建计划'}</h3>
-      <div className={styles.row}>
-        <input required maxLength={80} className={styles.field} value={draft.name} placeholder="计划名称" aria-label="计划名称" onChange={e => setDraft({ ...draft, name: e.target.value })} />
+      <div className={panelStyles.row}>
+        <input required maxLength={80} className={panelStyles.field} value={draft.name} placeholder="计划名称" aria-label="计划名称" onChange={e => setDraft({ ...draft, name: e.target.value })} />
         <CustomSelect ariaLabel="执行频率" value={draft.frequency} options={Object.entries(labels).map(([value,label]) => ({ value,label }))} onChange={value => setDraft({ ...draft, frequency: value as Frequency })} />
         {draft.frequency === 'weekly' && <CustomSelect ariaLabel="每周执行日" value={String(draft.weekday)} options={weekdays} onChange={value => setDraft({ ...draft, weekday: Number(value) })} />}
-        {draft.frequency === 'hourly' ? <label>第 <input className={styles.field} type="number" min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
-          : <input className={styles.field} type="time" required value={draft.time} aria-label="执行时间" onChange={e => setDraft({ ...draft, time: e.target.value })} />}
+        {draft.frequency === 'hourly' ? <label>第 <input className={panelStyles.field} type="number" min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
+          : <input className={panelStyles.field} type="time" required value={draft.time} aria-label="执行时间" onChange={e => setDraft({ ...draft, time: e.target.value })} />}
       </div>
-      <textarea required maxLength={12000} className={styles.field} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
-      <p className={styles.muted}>使用执行时的 Agent 模型和任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
-      <div className={styles.row}>
-        <button className={styles.primary} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</button>
-        <Action label="取消" onClick={() => setDraft(null)} />
+      <textarea required maxLength={12000} className={panelStyles.field} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
+      <p className={panelStyles.muted}>使用执行时的 Agent 模型和任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
+      <div className={panelStyles.row}>
+        <button className={panelStyles.primary} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</button>
+        <button className={styles.action} onClick={() => setDraft(null)} type="button">取消</button>
       </div>
     </form>}
-    {!items.length && !draft && <section className={styles.card}><h3>还没有计划</h3>可以从每天整理资料或每周生成工作简报开始。</section>}
+    {!items.length && !draft && <section className={styles.card + ' ' + styles.empty}>
+      <h3>还没有计划</h3>
+      <p>可以从每天整理资料或每周生成工作简报开始。</p>
+    </section>}
     {items.map(item => {
       const runs = tasks.filter(t => t.scheduleId === item.id).sort((a,b) => b.createdAt - a.createdAt)
-      return <section className={styles.card} key={item.id}>
-        <div className={styles.row}><h3>{item.name}</h3><span>{describe(item)}</span>
-          <span className={styles.muted}>{item.enabled ? '下次 ' + new Date(item.next).toLocaleString() : '已暂停'}</span>
+      return <section className={styles.card} key={item.id} data-paused={!item.enabled}>
+        <div className={styles.cardHead}>
+          <h3 className={styles.cardTitle}>{item.name}</h3>
+          <span className={styles.badge + ' ' + (item.enabled ? styles.badgeEnabled : styles.badgePaused)}>
+            {item.enabled ? '运行中' : '已暂停'}
+          </span>
+          <span className={styles.nextRun}>{item.enabled ? '下次 ' + new Date(item.next).toLocaleString() : '已暂停'}</span>
         </div>
-        <p>{item.prompt}</p>
-        {item.issue && <p className={styles.error}>{item.issue}</p>}
-        <div className={styles.row}>
-          <Action disabled={busy} label="立即运行" onClick={() => apply({ action: 'run', id: item.id })} />
-          <Action disabled={busy} label={item.enabled ? '暂停' : '启用'} onClick={() => apply({ action: 'toggle', id: item.id })} />
-          <Action disabled={busy || !!draft} label="编辑" onClick={() => setDraft(item)} />
-          <Action disabled={busy || !!draft} label="删除" onClick={() => apply({ action: 'delete', id: item.id })} />
+        <p className={styles.prompt}>{item.prompt}</p>
+        {item.issue && <p className={styles.issue}>{item.issue}</p>}
+        <div className={styles.actions}>
+          <button className={styles.action + ' ' + styles.actionRun} disabled={busy} onClick={() => apply({ action: 'run', id: item.id })} type="button">立即运行</button>
+          <button className={styles.action} disabled={busy} onClick={() => apply({ action: 'toggle', id: item.id })} type="button">{item.enabled ? '暂停' : '启用'}</button>
+          <button className={styles.action} disabled={busy || !!draft} onClick={() => setDraft(item)} type="button">编辑</button>
+          <button className={styles.action + ' ' + styles.actionDanger} disabled={busy || !!draft} onClick={() => apply({ action: 'delete', id: item.id })} type="button">删除</button>
         </div>
-        {runs.length > 0 && <details><summary>执行记录 · {runs.length}</summary>{runs.map(task =>
-          <button className={styles.file} key={task.id} onClick={() => openTask(task.id)}>{new Date(task.createdAt).toLocaleString()} · {task.status === 'completed' ? '已完成' : task.status === 'running' ? '运行中' : task.status === 'pending' ? '排队中' : '查看状态'} →</button>)}</details>}
+        {runs.length > 0 && <details className={styles.history}>
+          <summary>执行记录 · {runs.length}</summary>
+          <div className={styles.historyList}>
+            {runs.map(task =>
+              <button className={styles.historyItem} key={task.id} onClick={() => openTask(task.id)} type="button">
+                <span className={styles.historyStatus + ' ' + statusClass(task.status)}>{statusLabel(task.status)}</span>
+                <span className={styles.historyTime}>{new Date(task.createdAt).toLocaleString()}</span>
+                <span className={styles.historyArrow}>→</span>
+              </button>
+            )}
+          </div>
+        </details>}
       </section>
     })}
   </main>
