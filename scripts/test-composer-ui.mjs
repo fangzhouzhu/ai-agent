@@ -46,14 +46,14 @@ const click=async text=>{await js('Array.from(document.querySelectorAll("button"
 await click('自动审批');
 await js('document.querySelector("[role=option][title=手动审批]").click()');await wait();
 assert.deepEqual(await js('window.modes'),{regular:'ask',task:'full'});
-await click('任务');assert.equal(await js('document.querySelector("[aria-label=任务审批模式]").textContent.trim()'),'完全访问');
-await click('对话');
+const noModeSwitch = async () => assert.equal(await js('Array.from(document.querySelectorAll("button")).some(b=>["任务","对话","项目"].includes(b.textContent.trim()))'),false);
+await noModeSwitch();
 await click('选择项目');assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索项目');
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"money");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();
 assert.equal(await js('document.querySelectorAll("[role=option]").length'),3);
 await click('moneyBoom');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
 assert.equal(await js('document.querySelector("[aria-label=常规审批模式]").textContent.trim()'),'手动审批');
-assert.ok(await js('Array.from(document.querySelectorAll("button")).some(button => button.textContent.trim() === "项目")'));
+await noModeSwitch();
 await click('moneyBoom');await js('document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("[role=dialog]"))'),false);
 await click('moneyBoom');await click('不在项目中工作');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
 await click('选择项目');
@@ -65,6 +65,19 @@ await click('新建项目');assert.equal(await js('window.created'),true);
 await click('选择项目');await click('ai-agent');await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();assert.equal((await js('window.sent')).project,'a');
 await js('window.beforeComposer=document.querySelector("textarea").getBoundingClientRect().toJSON();window.beforeScroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)window.beforeScroll.push(el.scrollTop)');await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();assert.equal(await js('document.querySelector("textarea").getBoundingClientRect().top'),await js('window.beforeComposer.top'));assert.equal(await js('(()=>{const scroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)scroll.push(el.scrollTop);return JSON.stringify(scroll)===JSON.stringify(window.beforeScroll)})()'),true);assert.equal(await js('(()=>{const menu=document.querySelector("[role=listbox]").getBoundingClientRect();return menu.top>=0&&menu.bottom<=document.querySelector("button[aria-label=聊天模型]").getBoundingClientRect().top})()'),true);assert.ok(await js('document.querySelector("[role=listbox]").scrollTop>0'));await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'model-menu.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await js('Array.from(document.querySelectorAll("[role=option]")).some(el=>/blocked|hidden|停用 API/.test(el.textContent))'),false);assert.equal(await js('document.querySelectorAll("[role=group]").length'),3);assert.equal(await js('document.querySelector("[role=listbox]").textContent.includes("在线预设")'),false);assert.equal(await js('document.querySelectorAll("[role=listbox] [aria-selected=true]").length'),1);await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}))');await wait();await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'model-groups.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await js('Array.from(document.querySelectorAll("[role=group] img")).every(img=>img.complete&&img.naturalWidth>0)'),true);await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title==="DeepSeek 工作 · allowed").click()');await wait();assert.deepEqual(await js('window.applied'),{id:'api',model:'allowed'});assert.equal(await js('Boolean(window.routeUpdated)'),false);
 win.setSize(560,760);await wait();assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
+win.webContents.debugger.attach();
+await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+for (const theme of ['light','dark']) {
+  await js('document.documentElement.dataset.theme="'+theme+'";document.querySelector("textarea").focus()');
+  for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
+  await wait();
+  assert.equal(await js('document.activeElement.tagName'),'BUTTON');
+  for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab',modifiers:['shift']});
+  await wait();
+  assert.equal(await js('document.activeElement.tagName'),'TEXTAREA');
+  assert.ok(await js('(()=>{const s=getComputedStyle(document.activeElement);return s.borderTopWidth==="0px"&&s.outlineStyle==="none"&&s.boxShadow.includes("inset")})()'));
+  assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
+}
 assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project search, selection, no project, create, Escape, remount draft preservation, send context, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });

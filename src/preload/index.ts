@@ -802,8 +802,8 @@ const api = {
   task: {
     submitInput: (id: string, input: string): Promise<boolean> => ipcRenderer.invoke("task:submit-input", id, input),
     retrySave: (): Promise<void> => ipcRenderer.invoke('task:retry-save'),
-    create: (prompt: string, agentProfileId?: string | null): Promise<string> =>
-      ipcRenderer.invoke("task:create", prompt, agentProfileId),
+    create: (prompt: string, agentProfileId?: string | null, source?: 'chat'): Promise<string> =>
+      ipcRenderer.invoke("task:create", prompt, agentProfileId, source),
     list: (): Promise<Task[]> => ipcRenderer.invoke("task:list"),
     get: (id: string): Promise<Task | null> =>
       ipcRenderer.invoke("task:get", id),

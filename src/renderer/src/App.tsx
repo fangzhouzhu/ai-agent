@@ -1,3 +1,4 @@
+import { shouldStartBackgroundTask } from './backgroundTaskRouting'
 import { FormInput, FormNumberInput, FormTextarea } from './components/FormField'
 import { createModelSettingsAutoSave, type ModelSaveState } from './modelSettingsAutoSave'
 import ApprovalSettings from './components/ApprovalSettings'
@@ -2028,7 +2029,6 @@ const App: React.FC = () => {
   const handleSend = useCallback(
     async (
       text: string,
-      mode: 'chat' | 'task',
       attachments: ImageAttachment[] = [],
       documentAttachments: RagFileMeta[] = []
     ) => {
@@ -2050,16 +2050,21 @@ const App: React.FC = () => {
 
       if (!convId || !targetConv?.loaded) return
 
-      if (mode === 'task' && !targetConv.projectId) {
+      const knowledge = buildKnowledgeOptions(agents.find(agent => agent.id === targetConv.agentProfileId))
+      if (shouldStartBackgroundTask(text, {
+        projectId: targetConv.projectId,
+        hasAttachments: Boolean(attachments.length || documentAttachments.length || ragFilesRef.current.length),
+        hasKnowledge: Boolean(knowledge.ragOnly || knowledge.kbIds?.length),
+      })) {
+        markConversationLoading(convId)
         const userMsg = createMessage('user', text, attachments, documentAttachments)
         const isFirstMsg = targetConv.messages.length === 0
         const newTitle = isFirstMsg ? generateTitle(text) : targetConv.title
 
         try {
-          const taskId = await window.electronAPI.task.create(text, targetConv.agentProfileId)
+          const taskId = await window.electronAPI.task.create(text, targetConv.agentProfileId, 'chat')
           const task = (await window.electronAPI.task.get(taskId)) ?? createPendingTaskSnapshot(taskId, text)
           setActiveTaskId(taskId)
-          setCurrentView('task')
           const taskMessage: Message = {
             id: uuidv4(),
             role: 'assistant',
@@ -2098,6 +2103,8 @@ const App: React.FC = () => {
             conversation.id === convId ? updatedConversation : conversation
           ))
           persistConversation(updatedConversation)
+        } finally {
+          clearConversationLoading(convId)
         }
 
         return
@@ -2310,11 +2317,7 @@ const App: React.FC = () => {
           ),
           documentAttachments.map((file) => file.id),
           userMsg.attachments ?? [],
-          buildKnowledgeOptions(
-            (targetConv?.agentProfileId
-              ? agents.find((agent) => agent.id === targetConv?.agentProfileId)
-              : null) ?? null
-          ),
+          knowledge,
         )
       } catch (error) {
         finalize({

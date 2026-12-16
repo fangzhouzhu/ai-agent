@@ -74,12 +74,11 @@ export type InputBarDraft = {
   input: string
   imageAttachments: ImageAttachment[]
   selectedSkills: SkillConfig[]
-  sendMode: 'chat' | 'task'
 }
 
 // The draft survives project/view switches, but only the composer subscribes to typing.
 export function createComposerDraft() {
-  let draft: InputBarDraft = { input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' }
+  let draft: InputBarDraft = { input: '', imageAttachments: [], selectedSkills: [] }
   const listeners = new Set<() => void>()
   return {
     getSnapshot: () => draft,
@@ -131,7 +130,6 @@ interface Props {
   projectMode?: boolean
   onSend: (
     message: string,
-    mode: 'chat' | 'task',
     attachments: ImageAttachment[],
     documentAttachments: RagFileMeta[]
   ) => void
@@ -298,14 +296,12 @@ const InputBar: React.FC<Props> = ({
   onUpdateRoute,
   onApplyOnlineProfile,
 }) => {
-  const [localDraft, setLocalDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [], sendMode: 'chat' })
-  const { input, imageAttachments, selectedSkills, sendMode } = externalDraft ?? localDraft
+  const [localDraft, setLocalDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [] })
+  const { input, imageAttachments, selectedSkills } = externalDraft ?? localDraft
   const updateDraft = onDraftChange ?? setLocalDraft
   const setInput = (input: string) => updateDraft(current => ({ ...current, input }))
   const setImageAttachments: React.Dispatch<React.SetStateAction<ImageAttachment[]>> = value => updateDraft(current => ({ ...current, imageAttachments: typeof value === 'function' ? value(current.imageAttachments) : value }))
   const setSelectedSkills: React.Dispatch<React.SetStateAction<SkillConfig[]>> = value => updateDraft(current => ({ ...current, selectedSkills: typeof value === 'function' ? value(current.selectedSkills) : value }))
-  const setSendMode = (sendMode: 'chat' | 'task') => updateDraft(current => ({ ...current, sendMode }))
-  useEffect(() => { if (projectMode) setSendMode('chat') }, [projectMode])
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0)
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
@@ -514,7 +510,7 @@ const InputBar: React.FC<Props> = ({
     setImageAttachments([])
     setSelectedSkills([])
     setActiveSuggestionIndex(0)
-    onSend(message, sendMode, imageAttachments, ragFiles)
+    onSend(message, imageAttachments, ragFiles)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -645,20 +641,17 @@ const InputBar: React.FC<Props> = ({
         }
       : undefined
 
-  const placeholder =
-    sendMode === 'task'
-      ? '描述一个要在后台持续执行的任务，例如：整理竞品信息并生成 PDF 报告...'
-      : isRagProcessing
-      ? '文档正在分析中，请稍候，完成后即可提问...'
-      : ragFiles.length > 0
-        ? '基于已上传文档提问，例如：总结重点、提取结论、解释某一段...'
-        : projectMode ? '描述要在当前项目中编写或修改的代码...' : '输入消息，Shift + Enter 换行'
+  const placeholder = isRagProcessing
+    ? '文档正在分析中，请稍候，完成后即可提问...'
+    : ragFiles.length > 0
+      ? '基于已上传文档提问，例如：总结重点、提取结论、解释某一段...'
+      : projectMode ? '描述要在当前项目中编写或修改的代码...' : '输入消息，Shift + Enter 换行'
 
   return (
     <div className={`${styles.container} ${welcome ? styles.welcome : ''}`}>
       {welcome && <h1 className={styles.heading}>
         <AppIcon name="brand" size={50} />
-        {projectMode ? '想在项目里做些什么？' : sendMode === 'task' ? '想交给 Sage 什么任务？' : '今天想做些什么？'}
+        {projectMode ? '想在项目里做些什么？' : '今天想做些什么？'}
       </h1>}
       <div className={styles.inner}>
         {isAddMenuOpen && (
@@ -708,30 +701,7 @@ const InputBar: React.FC<Props> = ({
         <div className={styles.composer}>
           <div className={styles.inputStage} ref={inputStageRef}>
             <div className={styles.inputShell}>
-              <div className={styles.inputTopRow}>
-                <div className={styles.modeSwitch}>
-                  <button
-                    type="button"
-                    className={`${styles.modeBtn} ${sendMode === 'chat' ? styles.modeBtnActive : ''}`}
-                    aria-pressed={sendMode === 'chat'}
-                    onClick={() => { setSendMode('chat'); textareaRef.current?.focus() }}
-                    disabled={isBusy}
-                  >
-                    {projectMode ? '项目' : '对话'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.modeBtn} ${sendMode === 'task' ? styles.modeBtnActive : ''}`}
-                    aria-pressed={sendMode === 'task'}
-                    onClick={() => { setSendMode('task'); textareaRef.current?.focus() }}
-                    disabled={isBusy || projectMode}
-                    title={projectMode ? '项目编程在当前对话中执行，可实时查看代码修改' : undefined}
-                  >
-                    任务
-                  </button>
-                </div>
-                {onSelectProject && <ProjectSelect projects={projects} value={selectedProjectId} onChange={onSelectProject} onCreate={onNewProject} disabled={isBusy} />}
-              </div>
+              {onSelectProject && <ProjectSelect projects={projects} value={selectedProjectId} onChange={onSelectProject} onCreate={onNewProject} disabled={isBusy} />}
 
               {selectedSkills.length > 0 && (
                 <div className={styles.selectedSkillRow}>
@@ -870,7 +840,7 @@ const InputBar: React.FC<Props> = ({
               >
                 <AppIcon name="plus" size={19} />
               </button>
-              <ApprovalSettings compactScope={!projectMode && sendMode === 'task' ? 'task' : 'regular'} disabled={isBusy} />
+              <ApprovalSettings compactScope="regular" disabled={isBusy} />
             </div>
 
             <div className={styles.footerActions}>

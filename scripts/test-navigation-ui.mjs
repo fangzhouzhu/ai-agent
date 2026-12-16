@@ -58,13 +58,15 @@ async function check(url, output) {
   const checkBorders = async () => {
     const fields = await js(`Array.from(document.querySelectorAll('.ui-field, button[aria-haspopup=dialog], button[aria-haspopup=listbox]'), field => {
       const style = getComputedStyle(field)
-      return [field.getAttribute('aria-label'), style.borderWidth, style.outlineStyle, style.boxShadow]
+      return [field.getAttribute('aria-label'), style.borderWidth, style.outlineStyle, style.boxShadow, field.matches(':focus-visible')]
     })`)
     const borderless = ['消息输入框', '常规审批模式', '聊天模型']
     for (const label of borderless) assert.ok(fields.some(([name]) => name === label))
     assert.ok(fields.some(([name]) => name.startsWith('选择项目')))
-    for (const [name, width, outline, shadow] of fields) {
-      assert.deepEqual([width, outline, shadow], [borderless.includes(name) ? '0px' : '1px', 'none', 'none'], name)
+    for (const [name, width, outline, shadow, focused] of fields) {
+      assert.deepEqual([width, outline], [borderless.includes(name) ? '0px' : '1px', 'none'], name)
+      if (name === '消息输入框' && focused) assert.match(shadow, /^[^,]* 2px inset$/)
+      else assert.equal(shadow, 'none', name)
     }
   }
   for (const theme of ['light', 'dark']) {

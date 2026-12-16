@@ -188,10 +188,10 @@ export function registerAppIpcHandlers(): void {
     await setActiveId(id);
   });
 
-  ipcMain.handle("task:create", (_event, prompt: string, agentProfileId?: string | null) => {
+  ipcMain.handle("task:create", (_event, prompt: string, agentProfileId?: string | null, source?: "chat") => {
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100_000) throw new Error('任务描述不能为空且不能超过 100000 字符。');
     if (agentProfileId != null && typeof agentProfileId !== 'string') throw new Error('智能体 ID 无效。');
-    return createAndRunTask(prompt, agentProfileId);
+    return createAndRunTask(prompt, agentProfileId, undefined, source === 'chat' ? 'regular' : 'task');
   });
 
   ipcMain.handle("task:list", () => {

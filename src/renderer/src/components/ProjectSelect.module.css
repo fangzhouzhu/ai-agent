@@ -1,4 +1,4 @@
-.root { max-width: min(50%, 260px); }
+.root { align-self: flex-end; max-width: min(50%, 260px); }
 .root .menu { left: auto; right: 0; width: min(280px, 94cqi); }
 .row { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
 .row svg { flex-shrink: 0; }

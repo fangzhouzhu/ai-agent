@@ -632,7 +632,7 @@ test('cancellation while verifying an artifact cannot change the task to complet
   await runner.flushTaskWrites()
 })
 
-test('task tools await approval, verify response owner, and execute only after approval', async () => {
+for (const scope of ['task', 'regular']) test('task tools await approval and verify response owner for ' + scope, async () => {
   let calls = 0, responses = 0
   const { load, events, webContents } = environment({
     '../tools': { allTools: [{ name: 'write_file', invoke: async () => { calls++; return 'ok' } }] },
@@ -642,9 +642,9 @@ test('task tools await approval, verify response owner, and execute only after a
       return { content: responses === 1 ? 'plan' : 'done', toolCalls: [] }
     } },
   })
-  load('src/main/runtime/approvalMode.ts').setApprovalMode('ask', 'task')
+  load('src/main/runtime/approvalMode.ts').setApprovalMode('ask', scope)
   const runner = load('src/main/taskRunner.ts')
-  const id = runner.createAndRunTask('执行测试任务')
+  const id = runner.createAndRunTask('执行测试任务', null, undefined, scope)
   await until(() => events.some(e => e.channel === 'chat:tool-approval-request'))
   assert.equal(runner.getTask(id).status, 'waiting_for_approval')
   assert.equal(calls, 0)
