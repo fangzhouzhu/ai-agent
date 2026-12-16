@@ -56,13 +56,16 @@ async function check(url, output) {
   }
   const active = () => js('document.activeElement.getAttribute("aria-label") || document.activeElement.textContent.trim()')
   const checkBorders = async () => {
-    const colors = await js(`Array.from(document.querySelectorAll('.ui-field, button[aria-haspopup=dialog], button[aria-haspopup=listbox]'), field => {
+    const fields = await js(`Array.from(document.querySelectorAll('.ui-field, button[aria-haspopup=dialog], button[aria-haspopup=listbox]'), field => {
       const style = getComputedStyle(field)
-      return style.borderWidth === '1px' && style.borderStyle === 'solid' && style.outlineStyle === 'none'
-        && style.boxShadow === 'none' && getComputedStyle(field.parentElement).boxShadow === 'none'
-        && style.borderColor
+      return [field.getAttribute('aria-label'), style.borderWidth, style.outlineStyle, style.boxShadow]
     })`)
-    assert.ok(colors.length >= 3 && colors.every(color => color && color !== 'rgba(0, 0, 0, 0)'))
+    const borderless = ['消息输入框', '常规审批模式', '聊天模型']
+    for (const label of borderless) assert.ok(fields.some(([name]) => name === label))
+    assert.ok(fields.some(([name]) => name.startsWith('选择项目')))
+    for (const [name, width, outline, shadow] of fields) {
+      assert.deepEqual([width, outline, shadow], [borderless.includes(name) ? '0px' : '1px', 'none', 'none'], name)
+    }
   }
   for (const theme of ['light', 'dark']) {
     win.setContentSize(...(theme === 'light' ? [1280, 800] : [1000, 600]))
@@ -72,7 +75,7 @@ async function check(url, output) {
     await wait(200)
     await capture('home-' + theme)
     await checkBorders()
-    const idleBorder = await js('getComputedStyle(document.querySelector("textarea")).borderColor')
+    const idleBackground = await js('getComputedStyle(document.querySelector("textarea")).backgroundColor')
     await click('展开项目对话 ai-agent')
     assert.ok(await js('document.body.innerText.includes("暂无项目对话")'))
     assert.equal(await js('Boolean(window.projectOpened)'), false)
@@ -82,7 +85,16 @@ async function check(url, output) {
     assert.equal(await active(), '消息输入框')
     await capture('focus-' + theme)
     await checkBorders()
-    assert.notEqual(await js('getComputedStyle(document.activeElement).borderColor'), idleBorder)
+    assert.notEqual(await js('getComputedStyle(document.activeElement).backgroundColor'), idleBackground)
+    for (const label of ['常规审批模式', '聊天模型']) {
+      await js(`document.querySelector('button[aria-label="${label}"]').focus()`)
+      await checkBorders()
+      await key('ArrowDown', 40)
+      assert.ok(await js('Boolean(document.querySelector("[role=listbox]"))'))
+      await checkBorders()
+      await key('Escape', 27)
+      assert.equal(await active(), label)
+    }
     await click('整理想法')
     assert.equal(await active(), '消息输入框')
     assert.ok(await js('document.activeElement.value.includes("下一步行动")'))

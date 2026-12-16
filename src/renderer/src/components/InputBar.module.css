@@ -229,6 +229,11 @@
   background: rgba(211, 58, 72, 0.9);
 }
 
+.textarea,
+.composerFooter {
+  --ui-field-border: none;
+}
+
 textarea.textarea {
   field-sizing: content;
   padding: 9px 10px;
