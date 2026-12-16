@@ -1,5 +1,5 @@
 import React from 'react'
-import brandLogo from '../assets/brand/quillora.svg'
+import brandLogo from '../assets/brand/sage.svg'
 
 export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe'
 

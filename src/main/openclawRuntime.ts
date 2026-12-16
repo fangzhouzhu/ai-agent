@@ -296,7 +296,7 @@ function buildOpenClawConfig(): OpenClawConfig {
           models: [
             {
               id: "centibot-current",
-              name: "Quillora Current",
+              name: "Sage Current",
               reasoning: false,
               input: ["text"],
               cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

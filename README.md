@@ -1,4 +1,4 @@
-﻿# Quillora
+﻿# Sage
 
 基于 **Electron + React + LangChain + Ollama** 构建的本地桌面 AI 助手，支持本地模型与在线模型混用、智能工具调用、持久化知识库 RAG（向量引擎由 **LanceDB** 驱动）、自定义 Skills 等功能。业务数据保存在本机；使用本地模型可在满足本地依赖后离线运行，在线模型与联网工具需要访问对应外部服务。
 
@@ -227,4 +227,4 @@ src/
 
 ### 品牌图标
 
-Logo 的 SVG 原稿位于 `src/renderer/src/assets/brand/quillora.svg`。修改后运行 `npm run icons:generate`，统一生成 `build/logo.svg`、PNG、Windows 多尺寸 ICO 和 macOS ICNS。侧栏、消息头像、欢迎页与应用图标使用同一标志。
+Logo 的 SVG 原稿位于 `src/renderer/src/assets/brand/sage.svg`。修改后运行 `npm run icons:generate`，统一生成 `build/logo.svg`、PNG、Windows 多尺寸 ICO 和 macOS ICNS。侧栏、消息头像、欢迎页与应用图标使用同一标志。

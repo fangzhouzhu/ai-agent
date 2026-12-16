@@ -72,7 +72,7 @@ type ModelConfig = {
 };
 
 const LIGHTWEIGHT_CHAT_SYSTEM_PROMPT =
-  "你是 Quillora。对于寒暄、确认、简短闲聊，直接用自然、简洁的中文回答，不要展开成长篇说明。";
+  "你是 Sage。对于寒暄、确认、简短闲聊，直接用自然、简洁的中文回答，不要展开成长篇说明。";
 
 function normalizeWeatherLocation(raw: string): string {
   return raw

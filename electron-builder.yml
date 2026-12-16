@@ -1,5 +1,5 @@
 appId: com.example.centibot
-productName: Quillora
+productName: Sage
 directories:
   buildResources: build
   output: dist
@@ -35,8 +35,8 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
-  shortcutName: Quillora
-  uninstallDisplayName: Quillora
+  shortcutName: Sage
+  uninstallDisplayName: Sage
   createDesktopShortcut: always
 mac:
   target:

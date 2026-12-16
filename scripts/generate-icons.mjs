@@ -32,7 +32,7 @@ if (!process.versions.electron) {
     })
     let failed = false
     try {
-      const svg = fs.readFileSync(path.join(root, 'src/renderer/src/assets/brand/quillora.svg'), 'utf8')
+      const svg = fs.readFileSync(path.join(root, 'src/renderer/src/assets/brand/sage.svg'), 'utf8')
       const html = `<html><body style="margin:0;background:transparent;overflow:hidden">${svg.replace('width="512" height="512"', 'width="1024" height="1024"')}</body></html>`
       await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
       await window.webContents.executeJavaScript('new Promise(resolve => setTimeout(resolve, 100))')
@@ -75,7 +75,7 @@ if (!process.versions.electron) {
       icnsHeader.write('icns', 0, 'ascii')
       icnsHeader.writeUInt32BE(8 + chunks.reduce((sum, chunk) => sum + chunk.length, 0), 4)
       fs.writeFileSync(path.join(output, 'icon.icns'), Buffer.concat([icnsHeader, ...chunks]))
-      console.log('Generated Quillora SVG, 1024px PNG, 7-size Windows ICO and macOS ICNS.')
+      console.log('Generated Sage SVG, 1024px PNG, 7-size Windows ICO and macOS ICNS.')
     } catch (error) {
       failed = true
       console.error(error)

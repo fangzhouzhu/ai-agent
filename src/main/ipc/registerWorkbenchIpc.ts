@@ -140,12 +140,12 @@ export function registerWorkbenchIpcHandlers(
       .replace(/[-:]/g, "")
       .replace(/\.\d{3}Z$/, "Z");
     const result = await dialog.showSaveDialog({
-      title: "导出 Quillora 备份",
+      title: "导出 Sage 备份",
       defaultPath: join(
         app.getPath("documents"),
-        `quillora-backup-${timestamp}.json`,
+        `sage-backup-${timestamp}.json`,
       ),
-      filters: [{ name: "Quillora Backup", extensions: ["json"] }],
+      filters: [{ name: "Sage Backup", extensions: ["json"] }],
     });
 
     if (result.canceled || !result.filePath) {
@@ -167,9 +167,9 @@ export function registerWorkbenchIpcHandlers(
 
   ipcMain.handle("diagnostics:import-backup", async () => {
     const result = await dialog.showOpenDialog({
-      title: "导入 Quillora 备份",
+      title: "导入 Sage 备份",
       properties: ["openFile"],
-      filters: [{ name: "Quillora Backup", extensions: ["json"] }],
+      filters: [{ name: "Sage Backup", extensions: ["json"] }],
     });
 
     if (result.canceled || result.filePaths.length === 0) {

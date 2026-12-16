@@ -244,7 +244,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
           </div>
         </div>
         <p className={styles.headerDesc}>
-          这里会同步展示微信 ClawBot 的消息，以及 Quillora 按同一套聊天界面呈现的处理结果。
+          这里会同步展示微信 ClawBot 的消息，以及 Sage 按同一套聊天界面呈现的处理结果。
         </p>
       </header>
 

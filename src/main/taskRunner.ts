@@ -611,7 +611,7 @@ async function runTask(task: Task): Promise<void> {
     pushUpdate(task);
     if (task.scheduleId && !isShutdownPending() && Notification?.isSupported()) {
       const body = task.status === 'completed' ? '任务已完成，可在成果中心查看。' : '任务未完成，请在任务中心查看。';
-      try { new Notification({ title: 'Quillora 定时任务', body }).show(); }
+      try { new Notification({ title: 'Sage 定时任务', body }).show(); }
       catch (error) { writeAppLog('warn', 'schedules', '无法显示任务通知', String(error)); }
     }
   }
