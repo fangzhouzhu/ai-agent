@@ -1076,8 +1076,9 @@
   height: 40px;
   border-radius: 50%;
   border: none;
-  background: linear-gradient(135deg, #6f6f6f, light-dark(#989898, var(--dark-surface-hover)));
-  color: #fff;
+  background: var(--ui-color-accent);
+  color: var(--ui-accent-on);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-color-accent) 35%, transparent);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1093,14 +1094,16 @@
 }
 
 .editBarSubmit:hover:not(:disabled) {
-  box-shadow: 0 12px 26px rgba(100, 100, 100, 0.26);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-color-accent) 45%, transparent);
   transform: translateY(-1px);
+  background: var(--ui-action-hover);
 }
 
 .editBarSubmit:disabled {
   background: light-dark(#e7e7e7, var(--dark-surface-raised));
   cursor: not-allowed;
   color: var(--ui-color-body);
+  box-shadow: none;
 }
 
 .cursor {
