@@ -701,8 +701,9 @@
 
 .field input:focus,
 .field textarea:focus {
-  border-color: var(--ui-border-strong);
-  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
+  background: var(--ui-surface-card);
+  border-color: var(--ui-color-accent);
+  box-shadow: none;
 }
 
 .modalActions {

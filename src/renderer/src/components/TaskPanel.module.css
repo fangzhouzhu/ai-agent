@@ -211,23 +211,23 @@
   width:100%;
   resize:vertical;
   min-height:80px;
-  border:1px solid var(--ui-control-border);
-  background:var(--ui-control-bg);
-  border-radius:var(--ui-control-radius);
+  border:1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent);
+  background:color-mix(in srgb, var(--ui-color-body) 3%, transparent);
+  border-radius:10px;
   padding:10px 12px;
   line-height:1.7;
   font-size:13px;
   color:var(--ui-control-ink);
   outline:none;
-  transition:border-color .15s ease, box-shadow .15s ease;
+  transition:border-color .15s ease, background-color .15s ease;
 }
 
-.workspace textarea:hover:not(:focus) { border-color:var(--ui-border-strong); }
+.workspace textarea:hover:not(:focus) { background:color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color:color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
 
 .workspace textarea:focus,
 .workspace textarea:focus-visible {
-  border-color:var(--ui-border-strong);
-  box-shadow:0 0 0 3px var(--ui-control-focus-ring);
+  background:var(--ui-surface-card);
+  border-color:var(--ui-color-accent);
 }
 
 .workspace textarea::placeholder {

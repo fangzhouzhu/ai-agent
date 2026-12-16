@@ -92,26 +92,26 @@
 .input {
   width: 100%;
   margin-top: 12px;
-  border: 1px solid var(--ui-control-border);
-  border-radius: var(--ui-control-radius);
+  border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent);
+  border-radius: 10px;
   padding: 0 11px;
   height: var(--ui-control-height);
   outline: none;
   font: inherit;
   font-size: 13px;
   color: var(--ui-control-ink);
-  background: var(--ui-control-bg);
-  transition: border-color .15s ease, box-shadow .15s ease;
+  background: color-mix(in srgb, var(--ui-color-body) 3%, transparent);
+  transition: border-color .15s ease, background-color .15s ease;
 }
 
 .input::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
 
-.input:hover:not(:focus) { border-color: var(--ui-border-strong); }
+.input:hover:not(:focus) { background: color-mix(in srgb, var(--ui-color-body) 6%, transparent); border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent); }
 
 .input:focus,
 .input:focus-visible {
-  border-color: var(--ui-border-strong);
-  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
+  background: var(--ui-surface-card);
+  border-color: var(--ui-color-accent);
 }
 
 .footer {
