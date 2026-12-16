@@ -24,7 +24,17 @@ const terminal: CompatibleToolDefinition = {
 
 export function projectTools(editing: boolean, allowTerminal: boolean) {
   const tools = OPENAI_COMPATIBLE_TOOLS.filter(({ function: { name } }) =>
-    isToolAllowed(name) && (reads.has(name) || (editing && edits.has(name))));
+    isToolAllowed(name) && (reads.has(name) || (editing && edits.has(name)))).map(tool => {
+    if (tool.function.name !== 'read_file') return tool;
+    const { parameters } = tool.function;
+    return { ...tool, function: { ...tool.function, description: '按行读取文件，offset 从 1 开始，limit 为行数。长文件会提示下一行。', parameters: {
+      ...parameters, properties: {
+        ...parameters.properties,
+        offset: { type: 'integer', minimum: 1 },
+        limit: { type: 'integer', minimum: 1, maximum: 1000 },
+      },
+    } } };
+  });
   const write = tools.find(tool => tool.function.name === 'write_file');
   if (write && isToolAllowed('read_file')) tools.push({ ...write, function: { ...write.function, name: 'rewrite_file', description: '整份重写已有文本文件，保留修改前后的快照。仅在确实需要重写且已了解现有内容时使用。' } });
   if (allowTerminal && isToolAllowed(terminal.function.name)) tools.push(terminal);
@@ -33,6 +43,7 @@ export function projectTools(editing: boolean, allowTerminal: boolean) {
 
 export function describeProjectCall(name: string, args: Record<string, unknown>) {
   if (name === 'run_project_command') return String(args.command ?? '');
+  if (name === 'read_file' && (args.offset || args.limit)) return `read_file ${args.filePath} offset=${args.offset ?? 1} limit=${args.limit ?? 400}`;
   return [name, args.filePath ?? args.dirPath, args.keyword].filter(Boolean).join(' ');
 }
 
@@ -41,6 +52,7 @@ export async function executeProjectCall(name: string, args: Record<string, unkn
     if (typeof args.command !== 'string') throw new Error('缺少终端命令。');
     return runProjectCommand(args.command, options);
   }
+  if (name === 'read_file') args = { offset: 1, ...args };
   const rewriting = name === 'rewrite_file';
   if (!rewriting && !reads.has(name) && !edits.has(name)) throw new Error('当前项目不支持此工具。');
   const writing = name === 'write_file' || rewriting;

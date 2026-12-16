@@ -19,13 +19,27 @@ function toToolError(action: string, error: unknown): string {
 }
 
 export const readFileTool = tool(
-  async ({ filePath }) => {
+  async ({ filePath, offset, limit }) => {
     try {
       const resolvedPath = resolveToolPath(filePath);
       assertReadableFile(resolvedPath);
       const content = fs.readFileSync(resolvedPath, "utf-8");
-      const lines = content.split("\n").length;
-      return `文件读取成功（${lines} 行）：\n\`\`\`\n${content}\n\`\`\``;
+      const lines = content.split("\n");
+      if (offset !== undefined || limit !== undefined) {
+        const start = (offset ?? 1) - 1;
+        if (start >= lines.length) throw new Error(`文件共 ${lines.length} 行，起始行超出范围。`);
+        let end = start;
+        let length = 0;
+        while (end < lines.length && end - start < (limit ?? 400)) {
+          const next = lines[end].length + 1;
+          if (end > start && length + next > 11500) break;
+          length += next;
+          end++;
+        }
+        const more = end < lines.length ? `，下一段 offset=${end + 1}` : '';
+        return `文件读取成功（共 ${lines.length} 行，第 ${start + 1}–${end} 行${more}）：\n\`\`\`\n${lines.slice(start, end).join('\n')}\n\`\`\``;
+      }
+      return `文件读取成功（${lines.length} 行）：\n\`\`\`\n${content}\n\`\`\``;
     } catch (error) {
       return toToolError("读取文件", error);
     }
@@ -36,6 +50,8 @@ export const readFileTool = tool(
       "Read a local text file and return its full content with line count. Protected system paths and files larger than 1 MB are refused.",
     schema: z.object({
       filePath: z.string().describe("Absolute or relative path of the file to read."),
+      offset: z.number().int().positive().optional(),
+      limit: z.number().int().positive().max(1000).optional(),
     }),
   },
 );

@@ -75,6 +75,38 @@ test('native project tools execute ordered operations and send matched results b
   assert.equal(env.events.filter(([kind]) => kind === 'call').length, 4)
 })
 
+test('a visual follow-up can read separate parts of a long page and edit the middle', async () => {
+  const filePath = 'underwater.html'
+  const readRange = (offset, limit) => call('read-' + offset, 'read_file', { filePath, offset, limit })
+  const env = environment([
+    { content: '', toolCalls: [readRange(1, 400), readRange(401, 400)] },
+    { content: '', toolCalls: [readRange(234, 62), readRange(624, 45)] },
+    { content: '', toolCalls: [readRange(414, 10)] },
+    { content: '', toolCalls: [call('edit', 'replace_in_file', { filePath, searchText: 'line 414:', replaceText: 'sea grass:' })] },
+    '已丰富海草细节。',
+  ])
+  const file = path.join(env.project, filePath)
+  fs.writeFileSync(file, Array.from({ length: 773 }, (_, i) => 'line ' + (i + 1) + ': ' + 'x'.repeat(35)).join('\n'))
+  const message = '我希望细节更丰富一些'
+  const history = [{ role: 'user', content: '创建一个海底页面' }, { role: 'assistant', content: '已写入 underwater.html。' }]
+  const { changes } = await env.run({ message, history })
+  const { isProjectEditRequest } = env.load('src/main/projectAgent.ts')
+  assert.ok(isProjectEditRequest('继续', [...history, { role: 'user', content: message }]))
+  for (const question of ['只读分析，细节更丰富一些', '怎么让细节更丰富一些', '我希望细节更丰富一些，但不要修改']) {
+    assert.equal(isProjectEditRequest(question, history), false)
+  }
+  assert.ok(env.requests[0].tools.some(tool => tool.function.name === 'replace_in_file'))
+  assert.ok(env.requests[0].tools.find(tool => tool.function.name === 'read_file').function.parameters.properties.offset)
+  const messages = env.requests[3].messages
+  definitions.assertCompatibleToolHistory(messages)
+  const outputs = messages.filter(m => m.role === 'tool').map(m => m.content)
+  assert.match(outputs[0], /下一段 offset=/)
+  assert.ok(outputs.every(output => !output.includes('中段省略')))
+  for (const [i, line] of [1, 401, 234, 624, 414].entries()) assert.ok(outputs[i].includes('line ' + line + ':'))
+  assert.equal(changes.length, 1)
+  assert.match(fs.readFileSync(file, 'utf8'), /sea grass:/)
+})
+
 test('repeated reads across model rounds do not block later project edits', async () => {
   const fileArgs = { filePath: 'input.css' }
   const env = environment([
@@ -86,6 +118,8 @@ test('repeated reads across model rounds do not block later project edits', asyn
   ])
   const { answer, changes } = await env.run({ message: '请将样式调整为80px' })
   assert.match(answer, /已完成样式调整/)
+  assert.ok(!env.requests[3].tools.some(tool => tool.function.name === 'read_file'))
+  assert.ok(env.requests[4].tools.some(tool => tool.function.name === 'read_file'))
   assert.equal(changes.length, 1)
   assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
   const reads = env.events.filter(([kind, , input]) => kind === 'call' && input.operation === 'read_file')
