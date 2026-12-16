@@ -1,13 +1,14 @@
 import React from 'react'
+import CustomSelect, { type CustomSelectOption } from './CustomSelect'
 
 /**
  * Shared form controls.
  *
  * These wrap the unified `.ui-field` / `.ui-btn` styles defined in global.css
- * so every page renders inputs, textareas and buttons with one consistent
- * height (36px), radius (10px), padding and focus ring. Components that own
- * their bespoke chrome (InputBar, ConversationSearch, ProjectSelect,
- * CreateProjectDialog) intentionally do NOT use these.
+ * so every page renders inputs, textareas, selects and buttons with one
+ * consistent height (36px), radius (10px), padding and focus treatment.
+ * Components that own their bespoke chrome (InputBar, ConversationSearch,
+ * ProjectSelect, CreateProjectDialog) intentionally do NOT use these.
  */
 
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
@@ -29,6 +30,20 @@ export const FormInput = React.forwardRef<HTMLInputElement, InputProps>(
   }
 )
 
+/** Convenience: numeric input with min / max / step. */
+export const FormNumberInput = React.forwardRef<HTMLInputElement, InputProps>(
+  function FormNumberInput({ className, ...rest }, ref) {
+    return <FormInput ref={ref} type="number" className={className} {...rest} />
+  }
+)
+
+/** Convenience: time picker (native). */
+export const FormTimeInput = React.forwardRef<HTMLInputElement, InputProps>(
+  function FormTimeInput({ className, ...rest }, ref) {
+    return <FormInput ref={ref} type="time" className={className} {...rest} />
+  }
+)
+
 type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>
 
 /** Unified multi-line input. */
@@ -37,6 +52,26 @@ export const FormTextarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>
     return <textarea ref={ref} className={`ui-field ${className ?? ''}`.trim()} {...rest} />
   }
 )
+
+type SelectProps = {
+  value: string
+  options: CustomSelectOption[]
+  onChange: (value: string) => void | Promise<void>
+  disabled?: boolean
+  title?: string
+  id?: string
+  ariaLabel?: string
+  size?: 'default' | 'compact'
+  className?: string
+  placeholder?: string
+  renderValue?: (option: CustomSelectOption) => React.ReactNode
+  renderOption?: (option: CustomSelectOption, selected: boolean) => React.ReactNode
+}
+
+/** Unified dropdown select (wraps CustomSelect with shared sizing). */
+export function FormSelect({ className, ...rest }: SelectProps) {
+  return <CustomSelect rootClassName={className} {...rest} />
+}
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'default' | 'primary' | 'outline' | 'danger'

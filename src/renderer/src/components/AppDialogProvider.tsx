@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { FormInput } from './FormField'
 import styles from './AppDialogProvider.module.css'
 
 type ConfirmOptions = {
@@ -165,7 +166,7 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
               {promptState.message && (
                 <div className={styles.dialogDescription}>{promptState.message}</div>
               )}
-              <input
+              <FormInput
                 ref={inputRef}
                 className={styles.input}
                 value={promptValue}

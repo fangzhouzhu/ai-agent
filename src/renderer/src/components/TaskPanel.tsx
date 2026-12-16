@@ -1,5 +1,5 @@
 import AppIcon from './AppIcon'
-import CustomSelect from './CustomSelect'
+import { FormSelect, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -139,14 +139,14 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         <h1>新建任务</h1>
         <form onSubmit={event => { event.preventDefault(); void create(); }}>
           <label htmlFor="task-goal">需要完成什么？</label>
-          <textarea id="task-goal" spellCheck={false} value={goal} maxLength={24000} onChange={event => setGoal(event.target.value)} placeholder="例如：比较两种方案，列出依据、差异与适用条件……" rows={5} required onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          <FormTextarea id="task-goal" spellCheck={false} value={goal} maxLength={24000} onChange={event => setGoal(event.target.value)} placeholder="例如：比较两种方案，列出依据、差异与适用条件……" rows={5} required onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
             void create();
         } }}/>
           <details className={styles.extra}><summary>补充要求（选填）</summary>
-          <textarea id="task-scope" aria-label="范围与要求" spellCheck={false} value={requirements} maxLength={24000} onChange={event => setRequirements(event.target.value)} placeholder="时间、地区、已有资料、重点问题，或希望避开的内容" rows={3}/>
+          <FormTextarea id="task-scope" aria-label="范围与要求" spellCheck={false} value={requirements} maxLength={24000} onChange={event => setRequirements(event.target.value)} placeholder="时间、地区、已有资料、重点问题，或希望避开的内容" rows={3}/>
           </details>
-          <div className={styles.composeBottom}><div><label htmlFor="task-delivery-format">交付方式</label><CustomSelect id="task-delivery-format" ariaLabel="交付方式" rootClassName={styles.formatSelect} value={format} onChange={setFormat} options={[{value:"text",label:"按目标交付"},{value:"PDF",label:"PDF 报告"},{value:"Markdown",label:"Markdown 文档"},{value:"PPTX",label:"PPT 演示文稿"}]} /></div><button className={styles.primary} disabled={busy || !goal.trim()} type="submit">{busy ? '正在创建…' : '开始任务 →'}</button></div>
+          <div className={styles.composeBottom}><div><label htmlFor="task-delivery-format">交付方式</label><FormSelect id="task-delivery-format" ariaLabel="交付方式" className={styles.formatSelect} value={format} onChange={setFormat} options={[{value:"text",label:"按目标交付"},{value:"PDF",label:"PDF 报告"},{value:"Markdown",label:"Markdown 文档"},{value:"PPTX",label:"PPT 演示文稿"}]} /></div><button className={styles.primary} disabled={busy || !goal.trim()} type="submit">{busy ? '正在创建…' : '开始任务 →'}</button></div>
         </form>
       </div> : <React.Fragment key={selected.id}>
         <header className={styles.header}>

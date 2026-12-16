@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import type { Task } from '../../../preload'
 import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/automation'
-import CustomSelect from './CustomSelect'
+import { FormInput, FormNumberInput, FormSelect, FormTextarea, FormTimeInput } from './FormField'
 import { useAppDialog } from './AppDialogProvider'
 import panelStyles from './Workbench.module.css'
 import styles from './AutomationPanel.module.css'
@@ -60,13 +60,13 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
     {draft && <form className={panelStyles.card} onSubmit={e => { e.preventDefault(); void apply({ action: 'save', id: draft.id, plan: draft }) }}>
       <h3>{draft.id ? '编辑计划' : '新建计划'}</h3>
       <div className={panelStyles.row}>
-        <input required maxLength={80} className={panelStyles.field} value={draft.name} placeholder="计划名称" aria-label="计划名称" onChange={e => setDraft({ ...draft, name: e.target.value })} />
-        <CustomSelect ariaLabel="执行频率" value={draft.frequency} options={Object.entries(labels).map(([value,label]) => ({ value,label }))} onChange={value => setDraft({ ...draft, frequency: value as Frequency })} />
-        {draft.frequency === 'weekly' && <CustomSelect ariaLabel="每周执行日" value={String(draft.weekday)} options={weekdays} onChange={value => setDraft({ ...draft, weekday: Number(value) })} />}
-        {draft.frequency === 'hourly' ? <label className={styles.timeLabel}>第 <input className={panelStyles.field} type="number" min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
-          : <input className={panelStyles.field} type="time" required value={draft.time} aria-label="执行时间" onChange={e => setDraft({ ...draft, time: e.target.value })} />}
+        <FormInput required maxLength={80} value={draft.name} placeholder="计划名称" aria-label="计划名称" onChange={e => setDraft({ ...draft, name: e.target.value })} />
+        <FormSelect ariaLabel="执行频率" value={draft.frequency} options={Object.entries(labels).map(([value,label]) => ({ value,label }))} onChange={value => setDraft({ ...draft, frequency: value as Frequency })} />
+        {draft.frequency === 'weekly' && <FormSelect ariaLabel="每周执行日" value={String(draft.weekday)} options={weekdays} onChange={value => setDraft({ ...draft, weekday: Number(value) })} />}
+        {draft.frequency === 'hourly' ? <label className={styles.timeLabel}>第 <FormNumberInput min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
+          : <FormTimeInput required value={draft.time} aria-label="执行时间" onChange={e => setDraft({ ...draft, time: e.target.value })} />}
       </div>
-      <textarea required maxLength={12000} className={panelStyles.field} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
+      <FormTextarea required maxLength={12000} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
       <p className={panelStyles.muted}>使用执行时的 Agent 模型和任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
       <div className={panelStyles.row}>
         <button className={panelStyles.primary} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</button>
