@@ -1,4 +1,6 @@
 .page { display:flex; flex-direction:column; gap:14px; }
+/* 覆盖通用 .page > * 的居中限宽，内容左侧对齐并占满宽度 */
+.page > * { max-width:none; margin-inline:0; }
 
 /* 头部 */
 .header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -74,5 +76,5 @@
 .historyArrow { margin-left:auto; color:var(--ui-color-muted); }
 
 /* 空状态 */
-.empty { text-align:center; padding:36px 20px; color:var(--ui-color-muted); }
+.empty { padding:36px 20px; color:var(--ui-color-muted); }
 .empty h3 { color:var(--ui-color-primary); font-size:14.5px; margin:0 0 6px; }
