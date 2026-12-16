@@ -55,6 +55,15 @@ async function check(url, output) {
     await settle()
   }
   const active = () => js('document.activeElement.getAttribute("aria-label") || document.activeElement.textContent.trim()')
+  const checkBorders = async () => {
+    const colors = await js(`Array.from(document.querySelectorAll('.ui-field, button[aria-haspopup=dialog], button[aria-haspopup=listbox]'), field => {
+      const style = getComputedStyle(field)
+      return style.borderWidth === '1px' && style.borderStyle === 'solid' && style.outlineStyle === 'none'
+        && style.boxShadow === 'none' && getComputedStyle(field.parentElement).boxShadow === 'none'
+        && style.borderColor
+    })`)
+    assert.ok(colors.length >= 3 && colors.every(color => color && color !== 'rgba(0, 0, 0, 0)'))
+  }
   for (const theme of ['light', 'dark']) {
     win.setContentSize(...(theme === 'light' ? [1280, 800] : [1000, 600]))
     await js(`document.documentElement.dataset.theme = '${theme}'`)
@@ -62,6 +71,8 @@ async function check(url, output) {
     await settle()
     await wait(200)
     await capture('home-' + theme)
+    await checkBorders()
+    const idleBorder = await js('getComputedStyle(document.querySelector("textarea")).borderColor')
     await click('展开项目对话 ai-agent')
     assert.ok(await js('document.body.innerText.includes("暂无项目对话")'))
     assert.equal(await js('Boolean(window.projectOpened)'), false)
@@ -70,18 +81,15 @@ async function check(url, output) {
     await key('Tab', 9)
     assert.equal(await active(), '消息输入框')
     await capture('focus-' + theme)
-    assert.ok(await js(`(() => {
-      const field = document.activeElement
-      const style = getComputedStyle(field)
-      return style.borderWidth === '0px' && style.outlineStyle === 'none' && style.boxShadow.includes('inset')
-        && getComputedStyle(field.parentElement).boxShadow === 'none'
-    })()`))
+    await checkBorders()
+    assert.notEqual(await js('getComputedStyle(document.activeElement).borderColor'), idleBorder)
     await click('整理想法')
     assert.equal(await active(), '消息输入框')
     assert.ok(await js('document.activeElement.value.includes("下一步行动")'))
     await js('window.store.update(prev => ({...prev, input:""}))')
     await click('选择项目')
     assert.equal(await active(), '搜索项目')
+    await checkBorders()
     await key('ArrowDown', 40)
     assert.equal(await active(), 'ai-agent')
     await key('Escape', 27)
