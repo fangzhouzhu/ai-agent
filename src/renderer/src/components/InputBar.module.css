@@ -10,7 +10,6 @@
 }
 .inner:has(.textarea:focus) {
   border-color: var(--ui-color-accent);
-  box-shadow: var(--ui-shadow-md), 0 0 0 3px var(--ui-surface-accent);
 }
 .uploadBtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; border: none; border-radius: 50%; background: light-dark(#f2f2f2, var(--dark-surface-raised)); color: var(--ui-color-body); padding: 0; cursor: pointer; }
 .inner { position: relative; }
