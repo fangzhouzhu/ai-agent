@@ -1580,30 +1580,205 @@ const App: React.FC = () => {
   }, [activeId, persistConversation])
 
   const handleEditUserMessage = useCallback(
-    (messageId: string, content: string) => {
+    async (messageId: string, content: string) => {
       if (!activeId) return
-      setConversations((prev) => {
-        const updated = prev.map((c) => {
-          if (c.id !== activeId) return c
-          const nextTitle =
-            !c.historyBefore && c.messages.find((m) => m.role === 'user')?.id === messageId
-              ? generateTitle(content)
-              : c.title
-          return {
-            ...c,
-            title: nextTitle,
-            messages: c.messages.map((m) =>
-              m.id === messageId ? { ...m, content } : m
-            ),
-            updatedAt: Date.now(),
-          }
-        })
-        const updatedConv = updated.find((c) => c.id === activeId)
-        if (updatedConv) persistConversation(updatedConv)
-        return updated
+      const convId = activeId
+      const targetConv = conversations.find((c) => c.id === convId)
+      if (!targetConv) return
+
+      // 找到被编辑的 user 消息位置
+      const userIndex = targetConv.messages.findIndex((m) => m.id === messageId)
+      if (userIndex < 0) return
+
+      // 更新消息内容
+      const nextTitle =
+        !targetConv.historyBefore && targetConv.messages.find((m) => m.role === 'user')?.id === messageId
+          ? generateTitle(content)
+          : targetConv.title
+
+      // 截断到这条 user 消息（保留之前的上下文），删掉之后的所有回复
+      const baseMessages = targetConv.messages.slice(0, userIndex)
+      const editedUserMsg: Message = {
+        ...targetConv.messages[userIndex],
+        content,
+      }
+
+      // 如果编辑后内容和原来一样，不重新生成
+      if (editedUserMsg.content === targetConv.messages[userIndex].content) {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? { ...c, title: nextTitle, messages: c.messages.map((m) => (m.id === messageId ? { ...m, content } : m)), updatedAt: Date.now() }
+              : c
+          )
+        )
+        return
+      }
+
+      // 创建新的流式 AI 回复
+      const aiMsgId = uuidv4()
+      const responseStartedAt = Date.now()
+      const targetRagContextId = editedUserMsg.ragContextId
+      const nextAiMsg: Message = {
+        id: aiMsgId,
+        role: 'assistant',
+        content: '',
+        isStreaming: true,
+        toolCalls: [],
+        toolResults: [],
+        ragContextId: targetRagContextId,
+      }
+
+      resetTokenBuffer(convId)
+      streamingMsgIdRef.current[convId] = aiMsgId
+
+      const updatedMessages = [...baseMessages, editedUserMsg, nextAiMsg]
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? { ...c, title: nextTitle, messages: updatedMessages, updatedAt: Date.now() }
+            : c
+        )
+      )
+
+      markConversationLoading(convId)
+
+      // 构建历史（截断到 user 消息之前）
+      const history = baseMessages
+        .filter((m) => (!targetRagContextId ? true : m.ragContextId === targetRagContextId))
+        .map((m) => ({
+          role: m.role as 'user' | 'assistant',
+          content: m.content,
+          attachments: m.attachments,
+        }))
+
+      const removeToken = window.electronAPI.onToken(({ conversationId, token, isFirstToken, elapsedMs }) => {
+        if (conversationId !== convId) return
+        if (streamingMsgIdRef.current[convId] !== aiMsgId) return
+        enqueueToken(convId, aiMsgId, token)
+        if (isFirstToken && elapsedMs !== undefined) {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === convId
+                ? { ...c, messages: c.messages.map((m) => (m.id === aiMsgId ? { ...m, firstTokenMs: elapsedMs } : m)) }
+                : c
+            )
+          )
+        }
       })
+
+      const removeToolCall = window.electronAPI.onToolCall(({ conversationId, toolName, input }) => {
+        if (conversationId !== convId) return
+        if (streamingMsgIdRef.current[convId] !== aiMsgId) return
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? { ...c, messages: c.messages.map((m) => (m.id === aiMsgId ? recordToolCall(m, toolName, input) : m)) }
+              : c
+          )
+        )
+      })
+
+      const removeToolResult = window.electronAPI.onToolResult(({ conversationId, toolName, result, fileChanges }) => {
+        if (conversationId !== convId) return
+        if (streamingMsgIdRef.current[convId] !== aiMsgId) return
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? { ...c, messages: c.messages.map((m) => (m.id === aiMsgId ? { ...m, toolResults: [...(m.toolResults ?? []), { toolName, result }], fileChanges: fileChanges ?? m.fileChanges } : m)) }
+              : c
+          )
+        )
+      })
+
+      const removeModelInfo = window.electronAPI.onModelInfo(({ conversationId, modelInfo }) => {
+        if (conversationId !== convId) return
+        if (streamingMsgIdRef.current[convId] !== aiMsgId) return
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? { ...c, messages: c.messages.map((m) => (m.id === aiMsgId ? { ...m, modelInfo } : m)) }
+              : c
+          )
+        )
+      })
+
+      const removeAttachments = window.electronAPI.onAttachments(({ conversationId, attachments, stage }) => {
+        if (conversationId !== convId) return
+        const targetMsgId = stage === 'user-message' ? editedUserMsg.id : aiMsgId
+        if (stage !== 'user-message' && streamingMsgIdRef.current[convId] !== aiMsgId) return
+        setConversations((prev) => {
+          const next = prev.map((c) =>
+            c.id === convId ? { ...c, messages: c.messages.map((m) => (m.id === targetMsgId ? { ...m, attachments } : m)) } : c
+          )
+          if (stage === 'user-message') {
+            const updated = next.find((c) => c.id === convId)
+            if (updated) void persistConversation(updated)
+          }
+          return next
+        })
+      })
+
+      let finalized = false
+      const finalize = (errorUpdate?: Partial<Message>) => {
+        if (finalized) return
+        finalized = true
+        flushAllQueuedTokens(convId, aiMsgId)
+        const durationMs = Math.max(0, Date.now() - responseStartedAt)
+        setConversations((prev) => {
+          const updated = prev.map((c) =>
+            c.id === convId
+              ? { ...c, messages: c.messages.map((m) => (m.id === aiMsgId ? { ...m, isStreaming: false, durationMs, ...errorUpdate } : m)), updatedAt: Date.now() }
+              : c
+          )
+          const updatedConv = updated.find((c) => c.id === convId)
+          if (updatedConv) persistConversation(updatedConv)
+          return updated
+        })
+        clearConversationLoading(convId)
+        cleanup()
+      }
+
+      const removeDone = window.electronAPI.onDone(({ conversationId }) => {
+        if (conversationId !== convId) return
+        finalize()
+      })
+
+      const removeError = window.electronAPI.onError(({ conversationId, error }) =>
+        conversationId === convId ? finalize({ content: `错误：${error}`, isError: true }) : undefined
+      )
+
+      const cleanup = () => {
+        removeToken()
+        removeToolCall()
+        removeToolResult()
+        removeModelInfo()
+        removeAttachments()
+        removeDone()
+        removeError()
+        resetTokenBuffer(convId)
+        streamingMsgIdRef.current[convId] = null
+      }
+
+      try {
+        const earlier = targetConv.historyBefore ? await readEarlierMessages(targetConv) : []
+        history.unshift(...earlier.filter((m) => !targetRagContextId || m.ragContextId === targetRagContextId).map((m) => ({ role: m.role, content: m.content, attachments: m.attachments })))
+        await persistConversation({ ...targetConv, title: nextTitle, messages: [...baseMessages, editedUserMsg] })
+        const activeAgent = targetConv.agentProfileId ? agents.find((a) => a.id === targetConv.agentProfileId) : null
+        await window.electronAPI.sendMessage(
+          history,
+          content,
+          convId,
+          Boolean(activeAgent?.models.forceAgent),
+          [],
+          editedUserMsg.attachments ?? [],
+          buildKnowledgeOptions(activeAgent ?? null),
+        )
+      } catch (error) {
+        finalize({ content: `错误：${error instanceof Error ? error.message : '发送失败'}`, isError: true })
+      }
     },
-    [activeId, persistConversation]
+    [activeId, conversations, agents, persistConversation, markConversationLoading, clearConversationLoading, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, readEarlierMessages, buildKnowledgeOptions]
   )
 
   const handleRegenerateMessage = useCallback(
