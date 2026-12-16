@@ -30,6 +30,8 @@
 .navItem, .listItem, .emptyAction { font: inherit; width: 100%; min-height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--ui-color-body); cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 5px 10px; text-align: left; font-size: 14px; transition: background .16s, color .16s; }
 .navItem:hover, .listItem:hover, .emptyAction:hover { background: var(--ui-hover); color: var(--ui-color-body); }
 .navItemActive, .active { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
+/* 对话列表选中态不加粗 */
+.listItem.active, .projectChat.navItemActive { font-weight: 400; }
 .navItemActive:hover, .active:hover { background: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-bg-page)); color: var(--ui-color-accent); }
 .navIcon { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--ui-color-muted); }
 .navIcon svg, .searchButton svg { stroke-width: 1.8; }

@@ -238,10 +238,16 @@ textarea.textarea {
   line-height: 1.7;
   resize: none;
   overflow-y: auto;
+  border: none;
 }
 
 textarea.textarea:focus-visible {
+  border: none;
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ui-color-accent) 30%, transparent);
+}
+
+textarea.textarea:hover {
+  border: none;
 }
 
 .textarea:disabled {
