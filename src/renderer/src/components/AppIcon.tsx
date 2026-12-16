@@ -1,7 +1,7 @@
 import React from 'react'
 import brandLogo from '../assets/brand/sage.svg'
 
-export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe'
+export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'newChat' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe'
 
 const paths: Record<IconName, React.ReactNode> = {
   check: <path d="m5 12 4.5 4.5L19 7" />,
@@ -9,15 +9,20 @@ const paths: Record<IconName, React.ReactNode> = {
   pin: <><path d="m16 3 5 5-4 2-3 5-2 1-4-4 1-2 5-3 2-4ZM8 16l-5 5" /></>,
   brand: null,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="m14.5 4.5 3 3M10 15l1-4L18 4a2.1 2.1 0 0 1 3 3l-7 7-4 1Z" /></>,
-  tasks: <><rect x="5" y="4.5" width="15" height="16" rx="3" /><path d="M9 3v3m7-3v3M9 11l1.5 1.5L13 10m-4 6h6" /></>,
+  newChat: <><path d="M12 3H8a5 5 0 0 0-5 5v8a5 5 0 0 0 5 5h8a5 5 0 0 0 5-5v-4" /><path d="m10 14 1-4 7-7a2.12 2.12 0 0 1 3 3l-7 7Z" /></>,
+  tasks: <><rect x="4" y="4" width="16" height="17" rx="4" /><path d="M9 2.5v3m6-3v3M8.5 13l2.5 2.5 4.5-5" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 6.5V12l3.5 2" /></>,
+  apps: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>,
+  extensions: <path d="M5.5 5H9a2.5 2.5 0 1 1 5 0h2.5A2.5 2.5 0 0 1 19 7.5V10a2.5 2.5 0 1 1 0 5v3.5a2.5 2.5 0 0 1-2.5 2.5H14a2.5 2.5 0 1 0-5 0H5.5A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5Z" />,
+  chevronRight: <path d="m9 6 6 6-6 6" />,
   agent: <><rect x="4" y="7" width="16" height="13" rx="4" /><path d="M12 3v4M2 12v4m20-4v4m-13 0h6" /><circle cx="9" cy="12" r=".8" fill="currentColor" stroke="none" /><circle cx="15" cy="12" r=".8" fill="currentColor" stroke="none" /></>,
-  wechat: <><path d="M14.5 15.5c-1.1.6-2.3.9-3.5.9H7l-3.5 2 .8-3.9A6 6 0 0 1 2 10C2 6.7 5.6 4 10 4s8 2.7 8 6" /><path d="M14.5 10c3.6 0 6.5 2.3 6.5 5.2 0 1.2-.5 2.3-1.4 3.2l.6 2.6-3-1.2h-2.7c-3.6 0-6.5-2-6.5-4.6S10.9 10 14.5 10Z" /><path d="M7 9h.01M12 9h.01m.5 6h.01M17 15h.01" strokeWidth="2.6" /></>,
-  knowledge: <><path d="M12 5v15M3 5c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0v14c-3-1.5-6-1.5-9 0-3-1.5-6-1.5-9 0V5Z" /><path d="m6 9 3 .5M15 9.5l3-.5" /></>,
+  wechat: <><path d="M7 16H6l-3 1 .8-3A6 6 0 0 1 2 10c0-3.6 3.4-6.5 7.5-6.5 3.4 0 6.3 2 7.2 4.5" /><path d="M22 15a6.5 5.5 0 1 0-6.5 5.5q1.4 0 2.6-.5l3.4 1-.8-2.8Q22 17 22 15Z" /><path d="M6.5 9h.01M11 9h.01M14 15h.01M18 15h.01" strokeWidth="2.2" /></>,
+  knowledge: <path d="M12 6C9 4 6 3.5 2.5 4.5v14C6 17.5 9 18 12 20c3-2 6-2.5 9.5-1.5v-14C18 3.5 15 4 12 6v14" />,
   skills: <><path d="m13 2-2 7H4l7 5-2 8 11-13h-7l2-7Z" /></>,
   folder: <path d="M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 2h18" />,
-  chat: <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H8l-4 2 1-4a7.5 7.5 0 1 1 15-5.5Z" />,
+  chat: <path d="M21 11.5c0 4.7-4 8.5-9 8.5a10 10 0 0 1-3.8-.75L3 21l1.5-4.8A8.1 8.1 0 0 1 3 11.5C3 6.8 7 3 12 3s9 3.8 9 8.5Z" />,
   plus: <path d="M12 5v14M5 12h14" />,
-  settings: <><path d="m9 3-1 3-3 .5-1.5 3L5.5 12l-2 2.5 1.5 3 3 .5 1 3h6l1-3 3-.5 1.5-3-2-2.5 2-2.5-1.5-3L16 6l-1-3H9Z" /><circle cx="12" cy="12" r="3" /></>,
+  settings: <><path d="m10 3 4 0 .7 2.1 2 .9 2.1-.6 2 3.5-1.6 1.6v3l1.6 1.6-2 3.5-2.1-.6-2 .9L14 21h-4l-.7-2.1-2-.9-2.1.6-2-3.5 1.6-1.6v-3L3.2 8.9l2-3.5 2.1.6 2-.9Z" /><circle cx="12" cy="12" r="3" /></>,
   more: <><circle cx="5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="19" cy="12" r="1" fill="currentColor" /></>,
   code: <><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 20" /></>,
   document: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" /><path d="M14 3v6h6M8 13h8m-8 4h5" /></>,

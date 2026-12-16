@@ -109,7 +109,7 @@ const Sidebar: React.FC<Props> = ({
     keepMoreOpen()
     const rect = moreTriggerRef.current?.getBoundingClientRect()
     if (!rect) return
-    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 166)), left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)) })
+    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 166)), left: Math.max(8, Math.min(collapsed ? rect.left + 3 : rect.left, window.innerWidth - 220)) })
     setMoreOpen(true)
   }
   const focusMoreItem = (last = false) => requestAnimationFrame(() => {
@@ -166,13 +166,13 @@ const Sidebar: React.FC<Props> = ({
           <span className={styles.logo}>Sage</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
-        <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" size={19} /></button>
+        <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" /></button>
       </div>
 
       <nav className={styles.primaryNav}>
-        <button className={`${styles.navItem} ${styles.newChatBtn}`} onClick={handleNewChat} aria-label="新对话" title="新对话">
+        <button className={styles.navItem} onClick={handleNewChat} aria-label="新对话" title="新对话">
           <span className={styles.navIcon}>
-            <AppIcon name="compose" />
+            <AppIcon name="newChat" />
           </span>
           <span>新对话</span>
         </button>
@@ -188,7 +188,7 @@ const Sidebar: React.FC<Props> = ({
         <button type="button" aria-label="定时任务" title="定时任务"
           className={`${styles.navItem} ${currentView === 'automation' ? styles.navItemActive : ''}`}
           onClick={() => onViewChange('automation')}>
-          <span className={styles.navIcon}><AppIcon name="history" /></span><span>定时任务</span>
+          <span className={styles.navIcon}><AppIcon name="clock" /></span><span>定时任务</span>
         </button>
         <button
           ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
@@ -199,7 +199,7 @@ const Sidebar: React.FC<Props> = ({
             if (event.key === 'Escape') { keepMoreOpen(); setMoreOpen(false) }
           }}
         >
-          <span className={styles.navIcon}><AppIcon name="more" /></span><span>更多</span>
+          <span className={styles.navIcon}><AppIcon name="apps" /></span><span>更多</span>
         </button>
         {moreOpen && createPortal(
           <div ref={moreMenuRef} id="sidebar-more-menu" role="menu" aria-label="更多功能" className={styles.moreMenu} style={morePosition}
@@ -214,9 +214,9 @@ const Sidebar: React.FC<Props> = ({
                 items[next]?.focus()
               }
             }}>
-            {([{ view: 'outputs', icon: 'document', label: '成果中心' }, { view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'skills', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
+            {([{ view: 'outputs', icon: 'document', label: '成果中心' }, { view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'extensions', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
               <button key={item.view} type="button" role="menuitem" aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
-                <AppIcon name={item.icon} size={18} /><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true"><AppIcon name="check" size={16} /></span>}
+                <span className={styles.navIcon}><AppIcon name={item.icon} /></span><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true"><AppIcon name="check" size={16} /></span>}
               </button>
             ))}
           </div>, document.body
@@ -227,14 +227,14 @@ const Sidebar: React.FC<Props> = ({
         <section className={styles.section}>
           <div className={styles.sectionTitle}>
             {!collapsed && <button type="button" className={styles.groupToggle} aria-label={projectsExpanded ? '收起项目列表' : '展开项目列表'} aria-expanded={projectsExpanded} aria-controls="project-list" onClick={() => setProjectsExpanded(value => !value)}>
-              <span className={styles.chevron} data-expanded={projectsExpanded}>›</span><span>项目</span>
+              <span className={styles.chevron} data-expanded={projectsExpanded}><AppIcon name="chevronRight" size={14} /></span><span>项目</span>
             </button>}
             <button type="button" className={styles.projectAdd} onClick={onOpenProject} title="打开本地项目（允许读写）" aria-label="打开本地项目"><AppIcon name="plus" size={16} /></button>
           </div>
           {projectError && <div className={styles.emptyText} role="alert">{projectError}</div>}
           {projectActionError && <div className={styles.emptyText} role="alert">{projectActionError}</div>}
           {(collapsed || projectsExpanded) && <div id="project-list" className={styles.sectionBody}>
-            {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}><span className={styles.navIcon}><AppIcon name="folder" size={18} /></span>打开本地项目</button>}
+            {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}><span className={styles.navIcon}><AppIcon name="folder" /></span>打开本地项目</button>}
             {[...projects].sort((a, b) => Number(pinnedProjects.includes(b.id)) - Number(pinnedProjects.includes(a.id))).map(project => {
               const expanded = projectExpanded[project.id] ?? false
               const chats = sortedConversations.filter(conv => conv.projectId === project.id)
@@ -287,12 +287,7 @@ const Sidebar: React.FC<Props> = ({
                         tabIndex={0}
                         title={conv.title}
                       >
-                        <span
-                          className={`${styles.itemBadge} ${styles.itemBadgeDefault}`}
-                          aria-hidden="true"
-                        >
-                          <AppIcon name="chat" size={17} />
-                        </span>
+                        <span className={styles.navIcon}><AppIcon name="chat" /></span>
                         <span className={styles.itemTitle}>{conv.title}</span>
                         <div className={styles.itemMenuWrap} ref={menuOpenId === conv.id ? menuRef : null}>
                           <button
@@ -366,7 +361,7 @@ const Sidebar: React.FC<Props> = ({
           title="打开设置"
           aria-label="打开设置"
         >
-          <span className={styles.navIcon}><AppIcon name="settings" size={19} /></span>
+          <span className={styles.navIcon}><AppIcon name="settings" /></span>
           <span>设置</span>
         </button>
       </div>
