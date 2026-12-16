@@ -31,6 +31,7 @@ interface Props {
   onViewChange: (view: MainView) => void
   runningTaskCount: number
   streamingConversationIds: string[]
+  unreadConversationIds: string[]
 }
 
 const Sidebar: React.FC<Props> = ({
@@ -48,6 +49,7 @@ const Sidebar: React.FC<Props> = ({
   onViewChange,
   runningTaskCount,
   streamingConversationIds,
+  unreadConversationIds,
 }) => {
   const { confirm, prompt } = useAppDialog()
   const [pinnedProjects, setPinnedProjects] = useState<string[]>(() => {
@@ -148,11 +150,15 @@ const Sidebar: React.FC<Props> = ({
   const isNew = currentView === 'chat' && !activeId && !activeProjectId
   const sortedConversations = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
   const streamingSet = new Set(streamingConversationIds)
+  const unreadSet = new Set(unreadConversationIds)
   const renderConvStatus = (id: string) => {
     if (streamingSet.has(id)) {
       return <span className={styles.convStatus} data-state="streaming" title="生成中"><AppIcon name="refresh" size={13} /></span>
     }
-    return <span className={styles.convStatus} data-state="done" title="已完成" />
+    if (unreadSet.has(id)) {
+      return <span className={styles.convStatus} data-state="done" title="有新回复未读" />
+    }
+    return null
   }
 
   useEffect(() => {

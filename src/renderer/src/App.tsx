@@ -545,6 +545,8 @@ const App: React.FC = () => {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [loadingConversationIds, setLoadingConversationIds] = useState<string[]>([])
   const loadingConversationIdsRef = useRef<Set<string>>(new Set())
+  const [unreadConversationIds, setUnreadConversationIds] = useState<string[]>([])
+  const unreadConversationIdsRef = useRef<Set<string>>(new Set())
   const [ragFiles, setRagFiles] = useState<RagFileMeta[]>([])
   const [hideQueuedRagFiles, setHideQueuedRagFiles] = useState(false)
   const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([])
@@ -1008,7 +1010,12 @@ const App: React.FC = () => {
   const clearConversationLoading = useCallback((conversationId: string) => {
     loadingConversationIdsRef.current.delete(conversationId)
     setLoadingConversationIds((prev) => prev.filter((id) => id !== conversationId))
-  }, [])
+    // 生成完成：若用户当前没在看这个会话，则标记为未读（侧边栏显示圆点）
+    if (conversationId !== activeId && !unreadConversationIdsRef.current.has(conversationId)) {
+      unreadConversationIdsRef.current.add(conversationId)
+      setUnreadConversationIds((prev) => [...prev, conversationId])
+    }
+  }, [activeId])
 
   // 保存单条对话到磁盘
   const persistConversation = useCallback((conv: Conversation) => {
@@ -1053,6 +1060,11 @@ const App: React.FC = () => {
   // 切换对话
   const handleSelect = useCallback((id: string) => {
     setSearchJump(null)
+    // 进入会话即视为已读，清除未读圆点
+    if (unreadConversationIdsRef.current.has(id)) {
+      unreadConversationIdsRef.current.delete(id)
+      setUnreadConversationIds((prev) => prev.filter((v) => v !== id))
+    }
     setActiveId(id)
     setCurrentView('chat')
   }, [])
@@ -1067,6 +1079,8 @@ const App: React.FC = () => {
       }
       pendingConversationSaves.current.delete(id)
       setConversationSaveErrors(prev => { const next = { ...prev }; delete next[id]; return next })
+      unreadConversationIdsRef.current.delete(id)
+      setUnreadConversationIds((prev) => prev.filter((v) => v !== id))
       setConversations((prev) => prev.filter((c) => c.id !== id))
       if (activeId === id) {
         const remaining = conversations.filter((c) => c.id !== id)
@@ -2464,6 +2478,7 @@ const App: React.FC = () => {
         onViewChange={setCurrentView}
         runningTaskCount={runningTaskCount}
         streamingConversationIds={loadingConversationIds}
+        unreadConversationIds={unreadConversationIds}
       />}
       <div className={styles.main}>
         {currentView === 'automation' ? (
