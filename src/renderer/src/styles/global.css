@@ -124,7 +124,7 @@ samp {
 }
 
 /* Unified base for text / number / search / url / time inputs & textareas.
-   默认无背景、无边框，仅在 hover / focus 时显示淡底色作为位置提示。
+   柔和微底：默认极淡底 + 极淡边框，hover 加深，focus 仅高亮品牌色边框（无光晕）。
    Components that own their own chrome (InputBar, ConversationSearch,
    ProjectSelect, CreateProjectDialog) should NOT use this class. */
 .ui-field {
@@ -134,13 +134,13 @@ samp {
   font: inherit;
   font-size: 13px;
   color: var(--ui-control-ink);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--ui-control-radius);
+  background: color-mix(in srgb, var(--ui-color-body) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-color-body) 8%, transparent);
+  border-radius: 10px;
   padding: 0 11px;
   height: var(--ui-control-height);
   outline: none;
-  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+  transition: background-color .15s ease, border-color .15s ease;
 }
 
 textarea.ui-field {
@@ -154,14 +154,14 @@ textarea.ui-field {
 .ui-field::placeholder { color: var(--ui-control-placeholder); opacity: 1; }
 
 .ui-field:hover:not(:disabled):not(:focus) {
-  background: var(--ui-surface-card-soft);
+  background: color-mix(in srgb, var(--ui-color-body) 6%, transparent);
+  border-color: color-mix(in srgb, var(--ui-color-body) 15%, transparent);
 }
 
 .ui-field:focus,
 .ui-field:focus-visible {
-  background: var(--ui-surface-card-soft);
-  border-color: var(--ui-border-strong);
-  box-shadow: 0 0 0 3px var(--ui-control-focus-ring);
+  background: var(--ui-surface-card);
+  border-color: var(--ui-color-accent);
 }
 
 .ui-field:disabled {
