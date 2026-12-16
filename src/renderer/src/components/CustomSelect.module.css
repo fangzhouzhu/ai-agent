@@ -6,9 +6,9 @@
 }
 
 .trigger {
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--ui-radius-sm);
-  background: color-mix(in srgb, var(--ui-color-body) 6%, var(--ui-surface-card-soft));
+  background: transparent;
   color: var(--ui-color-body);
   min-height: 36px;
   padding: 6px 10px;
@@ -20,10 +20,11 @@
   justify-content: space-between;
   gap: 10px;
   text-align: left;
+  transition: background-color .15s ease, border-color .15s ease;
 }
 
 .root[data-size="compact"] .trigger { min-height: 30px; padding-block: 3px; font-size: 12px; }
-.trigger:hover:not(:disabled), .rootOpen .trigger { background: var(--ui-surface-accent); }
+.trigger:hover:not(:disabled), .rootOpen .trigger { background: var(--ui-surface-card-soft); border-color: var(--ui-border-strong); }
 .trigger:focus:not(:focus-visible) { outline: none; }
 .trigger:focus-visible, .option:focus-visible {
   outline: 2px solid transparent;
