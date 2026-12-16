@@ -323,7 +323,7 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
   project: Project | null; messages: Message[]; busy: boolean; onClose: () => void
   preview?: { filePath: string; requestId: number } | null
 }) {
-  const changes = useMemo(() => messages.filter(m => m.fileChanges?.length).reverse(), [messages])
+  const changes = useMemo(() => messages.filter(m => !m.isStreaming && m.fileChanges?.length).reverse(), [messages])
   const [tab, setTab] = useState(changes.length ? 'changes' : project ? 'files' : 'changes')
   const [file, setFile] = useState('')
   const [previewPath, setPreviewPath] = useState('')
@@ -349,7 +349,7 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
       {tab === 'changes' && <div>
         {!changes.length && <p className={styles.muted}>本次对话还没有文件变更。</p>}
         {changes.map(m => <section key={m.id}>
-          <CodeChangesCard changes={m.fileChanges!} disabled={busy} onPreview={change => { setPreviewPath(change.filePath); setTab('preview') }} />
+          <CodeChangesCard changes={m.fileChanges!} disabled={busy} />
           {project && m.fileChanges!.map(change => <Action key={change.id} label="查看当前文件" icon="document" onClick={() => {
             setFile(change.relativePath.replaceAll('\\', '/')); setTab('files')
           }}>{change.relativePath}</Action>)}

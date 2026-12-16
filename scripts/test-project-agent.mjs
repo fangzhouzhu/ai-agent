@@ -465,6 +465,36 @@ test('project mode sends real command results back and preserves the edit card',
   assert.equal(env.approvals.length, 2)
 })
 
+test('Windows runs literal Git queries directly and leaves PowerShell expressions to the shell', { skip: !windows }, async () => {
+  const env = environment()
+  const { projectShell } = env.load('src/main/runtime/projectCommandRunner.ts')
+  const direct = projectShell("git log -1 -- 'file name.txt'")
+  assert.match(direct.executable, /git\.exe$/i)
+  assert.deepEqual([...direct.args], ['log', '-1', '--', 'file name.txt'])
+  for (const command of ['git status | Select-Object -First 1', 'git log $branch', 'git status; Write-Output done']) {
+    assert.match(projectShell(command).executable, /powershell\.exe$/i)
+  }
+  const result = await env.execute('git status -sb')
+  assert.equal(env.approvals.length, 1)
+  assert.equal(result.status, 'failed')
+  assert.match(result.output, /not a git repository/i)
+})
+
+test('HTML edits check module syntax before saving and can recover without shell commands', async () => {
+  const filePath = 'underwater.html'
+  const write = source => call('write', 'write_file', { filePath, content: '<script type="importmap">{"imports":{}}</script><script type="module">' + source + '</script>' })
+  const env = environment([
+    { content: '', toolCalls: [write('const fish = ;')] },
+    { content: '', toolCalls: [write("import * as THREE from 'three'; const fish = [];")] },
+    '已完成。',
+  ])
+  const { changes } = await env.run({ message: '创建 underwater.html' })
+  assert.match(env.requests[1].messages.at(-1).content, /语法校验失败/)
+  assert.equal(env.approvals.length, 0)
+  assert.equal(changes.length, 1)
+  assert.match(fs.readFileSync(path.join(env.project, filePath), 'utf8'), /const fish = \[\]/)
+})
+
 test('parser hides private reasoning and rejects incomplete or multiple commands and script blocks', () => {
   const { parseProjectCommand } = environment()
   const result = parseProjectCommand(`<think>${terminal('hidden')}</think>\n检查项目。\n${terminal(read)}`)

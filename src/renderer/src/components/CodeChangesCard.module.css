@@ -11,8 +11,6 @@
 .files { padding: 3px 6px; }
 .fileRow { display: flex; align-items: center; gap: 4px; }
 .fileRow .file { flex: 1; min-width: 0; width: auto; }
-.filePreview { flex-shrink: 0; border: 0; background: transparent; color: var(--ui-color-muted); border-radius: var(--ui-radius-xs); padding: 4px 7px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
-.filePreview:hover { background: var(--ui-surface-card-soft); color: var(--ui-color-primary); }
 .file { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 7px 7px; border: 0; border-radius: var(--ui-radius-sm); background: transparent; text-align: left; color: var(--ui-color-body); font: inherit; font-size: 13px; cursor: pointer; }
 .file:hover { background: var(--ui-surface-card-soft); }
 .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -18,14 +18,14 @@ const operations = {
   create_directory: { phase: 'edit', title: '创建目录', icon: 'folder' },
   run_project_command: { phase: 'terminal', title: '运行', icon: 'code' },
   run_project_script: { phase: 'terminal', title: '运行脚本', icon: 'code' },
-  verify_command: { phase: 'verify', title: '验证', icon: 'code' },
+  verify_command: { phase: 'terminal', title: '验证', icon: 'code' },
   verify_changes: { phase: 'verify', title: '回读变更文件', icon: 'check' },
 } as const
 
 const phases = {
   inspect: { active: '查看项目', past: '已查看项目', icon: 'search' },
   edit: { active: '编辑文件', past: '文件编辑', icon: 'compose' },
-  terminal: { active: '运行命令', past: '终端命令', icon: 'code' },
+  terminal: { active: '正在运行命令', past: '终端命令', icon: 'code' },
   verify: { active: '检查变更', past: '变更检查', icon: 'check' },
 } as const
 
@@ -69,8 +69,10 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
     const name = input?.operation ?? legacyOperation ?? run.toolName
     const operation = Object.hasOwn(operations, name) ? operations[name as keyof typeof operations] : operations.run_project_command
     const target = input?.target ?? (legacyOperation ? command?.slice(legacyOperation.length + 1) : undefined)
-    const label = target?.split(/[\\/]/).filter(Boolean).at(-1) ?? command
     const result = run.result === undefined ? undefined : readCommandResult(run.result)
+    const range = name === 'read_file' && result?.output?.match(/^文件读取成功[^\n]*?(第 \d+–\d+ 行)/)?.[1]
+    const filename = target?.split(/[\\/]/).filter(Boolean).at(-1)
+    const label = filename ? [filename, range].filter(Boolean).join(' · ') : command
     return [{ index, input, command, operation, label, result }]
   })
   const groups: { phase: keyof typeof phases; runs: typeof runs }[] = []
@@ -97,6 +99,9 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
           const pending = streaming && steps.some(step => !step.result)
           const failed = steps.some(step => step.result?.status === 'failed')
           const cancelled = steps.some(step => step.result?.status === 'cancelled')
+          const terminal = phase === 'terminal'
+          const title = terminal && !pending && !cancelled ? `运行了 ${steps.length} 条命令` : pending ? stage.active : stage.past
+          const summary = failed ? '有失败记录' : cancelled ? '已取消' : terminal ? '' : pending ? '进行中' : `${steps.length} 项`
           const note = steps[0].input?.note
           return (
             <div className={styles.stage} key={steps[0].index}>
@@ -104,8 +109,8 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
               <details className={styles.group} open={streaming && phase !== 'verify' && index === groups.length - 1}>
                 <summary className={styles.summary}>
                   <AppIcon name={stage.icon} size={15} />
-                  <span>{pending || failed || cancelled ? stage.active : stage.past}</span>
-                  <span className={failed ? styles.failure : styles.meta}>{failed ? '需查看' : cancelled ? '已取消' : pending ? '进行中' : `${steps.length} 项`}</span>
+                  <span>{title}</span>
+                  {summary && <span className={failed ? styles.failure : styles.meta}>{summary}</span>}
                   <span className={styles.arrow} aria-hidden="true" />
                 </summary>
                 <ol className={styles.runs}>
@@ -115,10 +120,11 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
                       <details className={styles.run}>
                         <summary className={styles.summary}>
                           <AppIcon name={operation.icon} size={14} />
-                          <span>{operation.title}</span>
+                          <span>{terminal && result?.status === 'completed' ? '已运行' : operation.title}</span>
                           {label && <code className={styles.command} title={command}>{label}</code>}
                           <span className={result?.status === 'failed' ? styles.failure : styles.meta}>
-                            {result ? result.status === 'completed' ? elapsedLabel(result.durationMs) : statusLabels[result.status] : streaming ? '执行中' : '未记录结果'}
+                            {result && result.status !== 'completed' && statusLabels[result.status] + ' · '}
+                            {result ? elapsedLabel(result.durationMs) : streaming ? '执行中' : '未记录结果'}
                           </span>
                           <span className={styles.arrow} aria-hidden="true" />
                         </summary>

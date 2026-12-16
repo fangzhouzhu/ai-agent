@@ -232,13 +232,21 @@ async function check(url, output) {
   const projectPanel = 'details[aria-label="项目执行过程"]'
   assert.ok(await js(`document.querySelector('${projectPanel}').open`))
   assert.ok(await js('document.body.innerText.includes("正在理解需求")'))
+  assert.ok(await js('!document.querySelector("[aria-label=文件改动], a[href=\\"#preview\\"]")'))
   await click('完成项目执行')
+  assert.ok(await js(`(() => {
+    const link = document.querySelector('a[href="#preview"]')
+    const card = document.querySelector('[aria-label=文件改动]')
+    link.click()
+    return link.nextElementSibling === card && !card.textContent.includes('预览') && window.previewed === 'underwater.html'
+  })()`))
   assert.equal(await js(`document.querySelector('${projectPanel}').open`), false)
   assert.ok(await js('document.body.innerText.includes("已更新海底页面") && !document.body.innerText.includes("DSML")'))
   win.setContentSize(600, 500)
   win.webContents.debugger.attach('1.3')
   for (const theme of ['light', 'dark']) {
     await js(`document.documentElement.dataset.theme = '${theme}'; document.querySelector('${projectPanel} > summary').focus()`)
+    await capture('project-answer-' + theme)
     const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
     await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r' })
     await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' })
@@ -250,8 +258,11 @@ async function check(url, output) {
       return {open:panel.open, focus:summary.matches(':focus-visible'), outline:getComputedStyle(summary).outlineStyle,
         stages:groups.map(group => group.querySelector('summary').textContent), hidden:groups.every(group => !group.open)}
     })()`)
-    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['已查看项目1 项', '文件编辑1 项', '变更检查1 项'], hidden: true })
+    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['已查看项目1 项', '文件编辑1 项', '运行了 2 条命令', '变更检查1 项'], hidden: true })
+    await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
+    assert.ok(await js('document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
     await capture('project-execution-' + theme)
+    await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
     await js(`document.querySelector('${projectPanel} > summary').click()`)
     await settle()
   }
@@ -332,15 +343,16 @@ try {
       const run = (operation, command, note, target) => ({toolName:'run_project_command',input:{operation,command,note,target}})
       const result = output => ({toolName:'run_project_command',result:JSON.stringify({status:'completed',durationMs:12,output})})
       const calls = [run('read_file','read_file underwater.html','我先看一下现有页面。','underwater.html'),
-        run('replace_in_file','replace_in_file underwater.html','已定位场景代码，接下来调整光线。','underwater.html'),run('verify_changes')]
+        run('replace_in_file','replace_in_file underwater.html','已定位场景代码，接下来调整光线。','underwater.html'),
+        run('run_project_command','git status -sb'),run('verify_command','git diff --check'),run('verify_changes')]
       const assistant = { id:'project-answer',role:'assistant',isStreaming:running,durationMs:2400,
         content:running ? '' : '已更新海底页面。\\n<||DSML||calls><||DSML||invoke name="run_project_command">内部命令</||DSML||invoke></||DSML||calls>',
         toolCalls:[{toolName:'project_model_round',input:{phase:'正在理解需求',startedAt:Date.now()}},...(!running ? calls : [])],
-        toolResults:running ? [] : [result('原文件内容'),result('已保存'),result('输出仅在展开后可见')],
-        fileChanges:running ? [] : [projectChange]
+        toolResults:running ? [] : [result('原文件内容'),result('已保存'),result('命令详细结果'),result(''),result('输出仅在展开后可见')],
+        fileChanges:[projectChange]
       }
       return <><button onClick={()=>setRunning(false)}>完成项目执行</button>
-        <ChatArea messages={[{id:'project-request',role:'user',content:'调整海底页面的光线'},assistant]} isLoading={running}/></>
+        <ChatArea onPreviewFile={change=>window.previewed=change.filePath} messages={[{id:'project-request',role:'user',content:'调整海底页面的光线'},assistant]} isLoading={running}/></>
     }
     function Demo(){
       const [tab,set]=React.useState('工作区')

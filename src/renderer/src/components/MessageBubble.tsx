@@ -9,6 +9,7 @@ import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
+import { previewKindOf } from '../../../shared/preview'
 import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel from './EvidencePanel'
@@ -1301,7 +1302,16 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         {!isUser && <EvidencePanel evidence={message.modelInfo?.evidence} />}
-        {!isUser && (message.fileChanges?.length ?? 0) > 0 && <CodeChangesCard changes={message.fileChanges!} disabled={Boolean(message.isStreaming || readOnly)} onPreview={onPreviewFile} />}
+        {!isUser && !message.isStreaming && !!message.fileChanges?.length && (
+          <CodeChangesCard changes={message.fileChanges} disabled={readOnly} beforeCard={active =>
+            onPreviewFile && active.filter(change => previewKindOf(change.relativePath)).map(change => (
+              <a key={change.id} className={styles.answerPreview} href="#preview" onClick={event => {
+                event.preventDefault()
+                onPreviewFile(change)
+              }}>预览 {change.relativePath}</a>
+            ))
+          } />
+        )}
 
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>
@@ -1310,7 +1320,7 @@ const MessageBubble: React.FC<Props> = ({
         <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
         {!isUser && !message.isStreaming && <ResponseDetails message={message} />}
 
-        {!isEditing && !readOnly && (
+        {!isEditing && !readOnly && !message.isStreaming && (
           <div className={styles.actions}>
             <button className={styles.actionBtn} onClick={() => onCopy(isUser ? message : { ...message, content: stripProjectToolMarkup(message.content) })} title="复制消息" aria-label="复制消息">
               <CopyIcon />

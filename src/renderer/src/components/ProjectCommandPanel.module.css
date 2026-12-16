@@ -57,7 +57,8 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 .wait .meta { margin-inline-start: 5px; }
 .runs { margin: 1px 0 3px 12px; padding-left: 8px; border-left: 1px solid var(--ui-border); list-style: none; }
 .run[open] { background: var(--ui-surface-card-soft); border-radius: 8px; }
-.run .summary { font-size: 12px; }
+.run .summary { font-size: 13px; color: var(--ui-color-muted); }
+.run .summary:hover, .run[open] > .summary { color: var(--ui-color-primary); }
 .run .summary > span { flex-shrink: 0; }
 .command { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Consolas, monospace; }
 

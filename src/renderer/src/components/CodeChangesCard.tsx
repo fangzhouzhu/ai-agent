@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { CodeChange, CodeDiff } from '../../../preload'
-import { previewKindOf } from '../../../shared/preview'
 import AppIcon from './AppIcon'
 import styles from './CodeChangesCard.module.css'
 
 const Counts: React.FC<{ change: CodeChange }> = ({ change }) => <span className={styles.counts}><span>+{change.added}</span><span>−{change.removed}</span></span>
 
-const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; onPreview?: (change: CodeChange) => void }> = ({ changes: initial, disabled, onPreview }) => {
+const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; beforeCard?: (active: CodeChange[]) => React.ReactNode }> = ({ changes: initial, disabled, beforeCard }) => {
   const [changes, setChanges] = useState(initial)
   const [expanded, setExpanded] = useState(false)
   const [viewing, setViewing] = useState(false)
@@ -58,7 +57,8 @@ const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; onP
   }
   if (!first) return null
 
-  return <section className={styles.card} aria-label="文件改动">
+  return <>{beforeCard?.(active)}
+  <section className={styles.card} aria-label="文件改动">
     <header className={styles.header}>
       <span className={styles.icon}><AppIcon name="code" size={18} /></span>
       <div className={styles.heading}>
@@ -68,12 +68,10 @@ const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; onP
         {changes.length === 1 && !first.reverted && <Counts change={first} />}
       </div>
       <button type="button" className={styles.undo} disabled={disabled || busy || !active.length} onClick={() => void undo(active.map(change => change.id))}>{busy ? '处理中…' : '撤销 ↶'}</button>
-      {onPreview && changes.length === 1 && previewKindOf(first.relativePath) && <button type="button" className={styles.view} onClick={() => onPreview(first)}>预览</button>}
       <button type="button" className={styles.view} onClick={() => void open(first.id)}>查看变更</button>
     </header>
     {changes.length > 1 && <div className={styles.files}>{shown.map(change => <div key={change.id} className={styles.fileRow}>
       <button type="button" className={styles.file} title={change.filePath} onClick={() => void open(change.id)}><span className={styles.path}>{change.relativePath}</span>{change.reverted ? <span className={styles.reverted}>已撤销</span> : <Counts change={change} />}</button>
-      {onPreview && previewKindOf(change.relativePath) && <button type="button" className={styles.filePreview} onClick={() => onPreview(change)}>预览</button>}
     </div>)}</div>}
     {changes.length > 3 && <button type="button" className={styles.more} onClick={() => setExpanded(value => !value)}>{expanded ? '收起文件列表' : `再显示 ${changes.length - 3} 个文件`}<span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button>}
     {error && !viewing && <p className={styles.error} role="alert">{error}</p>}
@@ -91,6 +89,6 @@ const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; onP
         </div>
       </div>
     </dialog>
-  </section>
+  </section></>
 }
 export default CodeChangesCard

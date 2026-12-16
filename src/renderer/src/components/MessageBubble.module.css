@@ -1173,3 +1173,15 @@
 :global(html[data-compact='true']) .wrapper { padding-block: 5px; }
 :global(html[data-compact='true']) .userBubble { padding-block: 5px; }
 :global(html[data-compact='true']) .imageOnlyBubble { padding: 0; }
+.answerPreview {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px 0 8px;
+  color: var(--ui-color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.answerPreview:hover { color: var(--ui-action-hover); }
+.answerPreview:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

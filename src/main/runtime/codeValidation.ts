@@ -3,7 +3,26 @@ import ts from 'typescript';
 
 export const isCodeFile = (file: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(file);
 
+function inlineScripts(html: string) {
+  const scripts: string[] = [];
+  for (const match of html.matchAll(/<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    const [, attributes, source] = match;
+    if (!source?.trim() || /\bsrc\s*=/i.test(attributes)) continue;
+    const type = attributes.match(/(?:^|\s)type\s*=\s*["']?([^\s"']*)/i)?.[1];
+    if (type && !/^(?:module|(?:text|application)\/(?:java|ecma)script)$/i.test(type)) continue;
+    scripts.push(source);
+  }
+  return scripts;
+}
+
 export function validateCodeEdit(file: string, before: string, after: string): void {
+  if (/\.html?$/i.test(file) && before !== after) {
+    const previous = inlineScripts(before);
+    inlineScripts(after).forEach((source, index) => {
+      validateCodeEdit(`${file}#script-${index + 1}.js`, previous[index] ?? '', source);
+    });
+    return;
+  }
   if (!isCodeFile(file) || before === after) return;
   if (Buffer.byteLength(after) > 1_000_000) throw new Error('代码文件超过 1 MiB，无法完成编辑前语法校验。');
   const kind = /\.tsx$/i.test(file) ? ts.ScriptKind.TSX : /\.jsx$/i.test(file) ? ts.ScriptKind.JSX : /\.[cm]?js$/i.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;

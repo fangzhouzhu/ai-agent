@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { currentProjectRoot } from './projectContext';
 import { assertWorkspaceAccess } from './workspaces';
 import { assertToolAllowed } from './toolPermissions';
@@ -8,8 +10,31 @@ import { runWithSignal } from './async';
 import type { ToolApprovalRequest } from './ToolExecutor';
 import type { ProjectCommandResult } from '../../shared/projectCommands';
 
+// Resolve only installed executables. A bare spawn on Windows also searches cwd.
+function installedProgram(name: string) {
+  for (const directory of (process.env.PATH ?? '').split(';')) {
+    if (!isAbsolute(directory)) continue;
+    const file = join(directory, name + '.exe');
+    try {
+      if (statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
+    } catch {
+      // An inaccessible PATH entry should not block the remaining candidates.
+    }
+  }
+}
+
+function directWindowsCommand(command: string) {
+  // Only literal arguments. Pipelines, expansion and compound commands need PowerShell.
+  if (!/^(?:git +(?:status|diff|log|show|rev-parse)|rg)(?: +(?:[\w./:\\=-]+|'[^'\r\n"]+'))*$/.test(command)) return;
+  const [name, ...args] = command.match(/'[^']+'|[^ ]+/g)!.map(arg => arg.replace(/^'|'$/g, ''));
+  const executable = installedProgram(name);
+  if (executable) return { executable, args };
+}
+
 export function projectShell(command: string) {
   if (process.platform !== 'win32') return { executable: '/bin/sh', args: ['-c', command] };
+  const direct = directWindowsCommand(command);
+  if (direct) return direct;
   const root = process.env.SystemRoot;
   return {
     executable: root ? `${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe` : 'powershell.exe',
@@ -17,8 +42,7 @@ export function projectShell(command: string) {
   };
 }
 
-// The model supplies one human-readable shell command per turn. It is executed
-// by the platform shell with no interpolated JavaScript runner or file bridge.
+// Both direct and shell commands use the same approval and cancellation path.
 export async function runProjectCommand(command: string, options: { signal?: AbortSignal; confirm?: (request: ToolApprovalRequest) => Promise<boolean>; timeoutMs?: number }): Promise<ProjectCommandResult> {
   const started = Date.now();
   const root = currentProjectRoot();
