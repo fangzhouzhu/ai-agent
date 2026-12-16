@@ -344,7 +344,7 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
       <Action icon="sidebar" label="收起工作区" className={styles.workspaceToggle} aria-expanded={true} onClick={onClose} />
     </header>}
     <div className={styles.body + (browserPreview ? ` ${styles.bodyBrowser}` : '')}>
-      {tab === 'files' && project && <ProjectFiles project={project} initial={file} />}
+      {tab === 'files' && project && <ProjectFiles key={project.root} project={project} initial={file} />}
       {tab === 'preview' && previewPath && <FilePreview path={previewPath} onClose={onClose} />}
       {tab === 'changes' && <div>
         {!changes.length && <p className={styles.muted}>本次对话还没有文件变更。</p>}

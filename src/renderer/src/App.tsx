@@ -2845,7 +2845,7 @@ const App: React.FC = () => {
             <div className={desk.chat}>
               {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
             </div>
-            {workbenchOpen && <Workbench key={JSON.stringify([activeId, activeProject?.root])} project={activeProject} messages={activeConversation?.messages ?? []} busy={activeIsLoading} onClose={() => setWorkbenchOpen(false)} preview={previewTarget} />}
+            {workbenchOpen && <Workbench key={activeProject?.root ?? 'none'} project={activeProject} messages={activeConversation?.messages ?? []} busy={activeIsLoading} onClose={() => setWorkbenchOpen(false)} preview={previewTarget} />}
           </div>
         )}
       </div>
