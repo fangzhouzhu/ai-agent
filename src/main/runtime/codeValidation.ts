@@ -15,6 +15,14 @@ function inlineScripts(html: string) {
   return scripts;
 }
 
+export function checkHtmlScripts(file: string, html: string): string {
+  const scripts = inlineScripts(html);
+  scripts.forEach((source, index) => validateCodeEdit(`${file}#script-${index + 1}.js`, '', source));
+  return scripts.length
+    ? `${file} 的 ${scripts.length} 段内嵌 JavaScript 已通过静态语法检查。未运行页面。`
+    : `${file} 中未找到可检查的内嵌 JavaScript。未运行页面。`;
+}
+
 export function validateCodeEdit(file: string, before: string, after: string): void {
   if (/\.html?$/i.test(file) && before !== after) {
     const previous = inlineScripts(before);

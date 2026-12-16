@@ -480,6 +480,47 @@ test('Windows runs literal Git queries directly and leaves PowerShell expression
   assert.match(result.output, /not a git repository/i)
 })
 
+test('HTML checks from the snowmountain conversation use the built-in parser across both protocols', async () => {
+  const filePath = 'snowmountain.html'
+  const content = '<script type="importmap">{"imports":{"three":"./three.js"}}</script><script type="module">import * as THREE from "three"; throw Error("must never run")</script>'
+  const commands = [
+    `node -e "const s=require('fs').readFileSync('snowmountain.html','utf8');new Function(s)"`,
+    'node --check snowmountain.html',
+    `node -e "const s=fs.readFileSync('snowmountain.html','utf8');new Function(s.slice(0))"`,
+  ]
+  const env = environment([
+    { content: '', toolCalls: [call('write', 'write_file', { filePath, content })] },
+    ...commands.map((command, i) => ({ content: '', toolCalls: [call('check' + i, 'run_project_command', { command, purpose: 'verify' })] })),
+    terminal('node.exe -c "snowmountain.html"'),
+    '已完成。',
+  ])
+  const { answer } = await env.run({ message: '新建一个 HTML 模拟雪山' })
+  assert.equal(answer, '已完成。')
+  assert.equal(env.approvals.length, 0)
+  const calls = env.events.filter(([kind]) => kind === 'call')
+  assert.deepEqual(calls.map(event => event[2].operation), ['write_file', ...Array(4).fill('check_html'), 'verify_changes'])
+  const checks = env.events.filter(([kind]) => kind === 'result').slice(1, 5)
+  for (const [, , result] of checks) {
+    assert.equal(result.status, 'completed')
+    assert.match(result.output, /1 段内嵌 JavaScript 已通过/)
+  }
+  definitions.assertCompatibleToolHistory(env.requests.at(-1).messages)
+})
+
+test('HTML verification reports syntax errors and honors project boundaries', async () => {
+  const env = environment([
+    { content: '', toolCalls: [call('bad', 'check_html', { filePath: 'broken.html' })] },
+    { content: '', toolCalls: [call('outside', 'run_project_command', { command: 'node --check ../outside.html' })] },
+    '检查失败。',
+  ])
+  fs.writeFileSync(path.join(env.project, 'broken.html'), '<script>const x = ;</script>')
+  await env.run({ message: '运行检查' })
+  const results = env.events.filter(([kind]) => kind === 'result')
+  assert.match(results[0][2].error, /语法校验失败/)
+  assert.match(results[1][2].error, /超出当前项目/)
+  assert.equal(env.approvals.length, 0)
+})
+
 test('HTML edits check module syntax before saving and can recover without shell commands', async () => {
   const filePath = 'underwater.html'
   const write = source => call('write', 'write_file', { filePath, content: '<script type="importmap">{"imports":{}}</script><script type="module">' + source + '</script>' })

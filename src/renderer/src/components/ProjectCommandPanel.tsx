@@ -20,6 +20,7 @@ const operations = {
   run_project_script: { phase: 'terminal', title: '运行脚本', icon: 'code' },
   verify_command: { phase: 'terminal', title: '验证', icon: 'code' },
   verify_changes: { phase: 'verify', title: '回读变更文件', icon: 'check' },
+  check_html: { phase: 'verify', title: '检查内嵌脚本', icon: 'check' },
 } as const
 
 const phases = {

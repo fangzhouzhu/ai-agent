@@ -8,7 +8,7 @@ import { assertWorkspaceAccess, hasTrustedProjectAccess } from './runtime/worksp
 import { prepareHistory } from '../shared/chatContext';
 import { createToolGuard } from './runtime/toolGuard';
 import { isToolAllowed } from './runtime/toolPermissions';
-import { projectTools, executeProjectCall, describeProjectCall, compactProjectOutput } from './runtime/projectTools';
+import { projectTools, executeProjectCall, describeProjectCall, compactProjectOutput, htmlCheckTarget } from './runtime/projectTools';
 import { buildCompatibleUserContent, invokeOpenAICompatibleChat, type CompatibleMessage, type CompatibleToolCall, type ImageAttachment } from './openaiCompatible';
 import { type ToolApprovalRequest } from './runtime/ToolExecutor';
 import { runWithSignal } from './runtime/async';
@@ -228,6 +228,14 @@ export async function chatWithProjectAgent(options: {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
     } catch { /* Return an argument error to the model below. */ }
+    const requestedArgs = args;
+    if (name === 'run_project_command' && typeof args?.command === 'string' && allowed.has(name)) {
+      const filePath = htmlCheckTarget(args.command);
+      if (filePath) {
+        name = 'check_html';
+        args = { filePath };
+      }
+    }
     const command = args ? describeProjectCall(name, args) : name;
     const target = args?.filePath ?? args?.dirPath;
     const operation = name === 'run_project_command' && args?.purpose === 'verify' ? 'verify_command' : name;
@@ -235,7 +243,7 @@ export async function chatWithProjectAgent(options: {
     try {
       if (!args) throw new Error('工具参数必须是完整的 JSON 对象。');
       if (!allowed.has(name)) throw new Error(restriction);
-      guard(name, args);
+      guard(name, requestedArgs);
       result = await executeProjectCall(name, args, { signal: options.signal, confirm: options.confirmTool });
     } catch (error) {
       result = { status: options.signal?.aborted ? 'cancelled' : 'failed', output: '', error: (error as Error).message, durationMs: Date.now() - started };
