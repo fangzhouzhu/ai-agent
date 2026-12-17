@@ -243,7 +243,7 @@ textarea.textarea {
 
 textarea.textarea:focus-visible {
   border: none;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ui-color-accent) 30%, transparent);
+  box-shadow: none;
 }
 
 textarea.textarea:hover {
