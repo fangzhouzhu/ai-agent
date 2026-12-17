@@ -23,10 +23,7 @@
   border-radius: var(--ui-radius-shell);
   background: var(--ui-surface-card);
   border: 1px solid var(--ui-border);
-  box-shadow: var(--ui-shadow-md);
-}
-.inner:has(.textarea:focus-visible) {
-  border-color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-md), var(--ui-shadow-sm);
 }
 .welcome .inner { max-width: 740px; }
 .starters {
