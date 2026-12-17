@@ -1029,13 +1029,13 @@ const MessageBubble: React.FC<Props> = ({
 
   const reply = splitTruncatedReply(message.content)
   const displayContent = isUser ? message.content : linkifyLocalFilePaths(stripToolMarkup(stripPrivateReasoning(reply.text)))
+  const hasTextContent = Boolean(displayContent?.trim())
   const promotedToolResult =
-    !message.task && !isUser && !message.isStreaming
+    !hasTextContent && !message.task && !isUser && !message.isStreaming
       ? getPromotedToolResult(message.toolResults)
       : null
   const attachments = message.attachments ?? []
   const documentAttachments = message.documentAttachments ?? []
-  const hasTextContent = Boolean(displayContent?.trim())
   const isImageOnlyBubble =
     attachments.length > 0 && documentAttachments.length === 0 && !hasTextContent
 
@@ -1134,10 +1134,7 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         {promotedToolResult && (
-          hasTextContent ? <details className={styles.weatherDisclosure}>
-            <summary><AppIcon name="weather" size={16} /><span>实时天气数据</span><span className={styles.weatherSummary}>{parseDetailLines(promotedToolResult.result).find(item => item.label === '位置')?.value}</span><span className={styles.disclosureArrow}>›</span></summary>
-            <div className={styles.weatherDisclosureBody}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
-          </details> : <div className={styles.promotedToolCard}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
+          <div className={styles.promotedToolCard}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
         )}
 
         {!isUser && <EvidencePanel evidence={message.modelInfo?.evidence} />}

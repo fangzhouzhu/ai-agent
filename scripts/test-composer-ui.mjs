@@ -21,6 +21,10 @@ const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat
 const longSource='~~~js\\n'+'const example = 1;\\n'.repeat(1500)+'~~~';
 return <div style={{height:'100vh',display:'flex',flexDirection:'column',justifyContent:'flex-end'}}><div style={{overflow:'auto',minHeight:0}}><React.Profiler id="history" onRender={()=>window.historyRenders=(window.historyRenders||0)+1}>
 {[source,mediumSource,longSource].map((content,i)=><MessageBubble key={i} message={{id:String(i),role:'assistant',content}} isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />)}
+<div hidden>{['明天有雨',''].map((content,i)=><div key={i} id={'weather'+i}>
+  <MessageBubble message={{id:'weather'+i,role:'assistant',content,toolResults:[{toolName:'get_weather_current',result:'位置: 上海\\n天气: 阴\\n温度: 4°C'}]}}
+    isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />
+</div>)}</div>
 </React.Profiler></div>
 <ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={setProject} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project}}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
@@ -30,6 +34,9 @@ try {
   fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'))break;await new Promise(r=>setTimeout(r,50));}
 const js=code=>win.webContents.executeJavaScript(code); const wait=()=>new Promise(r=>setTimeout(r,100));
 await wait();
+assert.match(await js('document.querySelector("#weather0").textContent'),/明天有雨/);
+assert.doesNotMatch(await js('document.querySelector("#weather0").textContent'),/实时天气数据|4°C/);
+assert.match(await js('document.querySelector("#weather1").textContent'),/4°C/);
 assert.equal(await js('getComputedStyle(document.querySelector("pre > code")).color'),'rgb(220, 227, 238)');
 assert.ok(await js('document.querySelector("pre > code").childElementCount > 0'));
 assert.equal(await js('document.querySelectorAll("pre > code")[1].childElementCount'),0);

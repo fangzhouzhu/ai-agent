@@ -933,13 +933,6 @@
 .weatherMetrics span { font-size: 12px; color: var(--ui-color-body); }
 .weatherMetrics strong { font-size: 12px; font-weight: 500; color: var(--ui-color-body); }
 .promotedToolCard { width: min(100%, 680px); background: light-dark(#f8f8f8, var(--dark-surface)); border: 1px solid light-dark(#e6e6e6, var(--dark-border)); border-radius: 12px; padding: 16px 18px; }
-.weatherDisclosure { width: min(100%, 680px); border: 1px solid light-dark(#eaeaea, var(--dark-border)); border-radius: 10px; background: light-dark(#fcfcfc, var(--dark-surface)); }
-.weatherDisclosure > summary { padding: 10px 13px; display: flex; align-items: center; gap: 8px; list-style: none; font-size: 12px; color: var(--ui-color-body); cursor: pointer; }
-.weatherDisclosure > summary::-webkit-details-marker { display: none; }
-.weatherSummary { margin-left: auto; color: var(--ui-color-body); font-size: 12px; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.disclosureArrow { color: var(--ui-color-body); font-size: 17px; transition: transform .16s; }
-.weatherDisclosure[open] .disclosureArrow { transform: rotate(90deg); }
-.weatherDisclosureBody { padding: 4px 16px 16px; }
 
 .stoppedNotice {
   display: inline-flex;
