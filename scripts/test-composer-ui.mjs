@@ -72,10 +72,17 @@ for (const theme of ['light','dark']) {
   for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
   await wait();
   assert.equal(await js('document.activeElement.tagName'),'BUTTON');
+  const idleBorder = await js('getComputedStyle(document.querySelector("textarea").closest("[class*=inner]")).borderTopColor');
   for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab',modifiers:['shift']});
   await wait();
   assert.equal(await js('document.activeElement.tagName'),'TEXTAREA');
-  assert.ok(await js('(()=>{const s=getComputedStyle(document.activeElement);return s.borderTopWidth==="0px"&&s.outlineStyle==="none"&&s.boxShadow.includes("inset")})()'));
+  const field = await js('(()=>{const s=getComputedStyle(document.activeElement);return [s.backgroundColor,s.borderTopWidth,s.outlineStyle,s.boxShadow]})()');
+  assert.deepEqual(field,['rgba(0, 0, 0, 0)','0px','none','none']);
+  const shell = await js('(()=>{const s=getComputedStyle(document.activeElement.closest("[class*=inner]"));return {border:s.borderTopColor,width:s.borderTopWidth,shadow:s.boxShadow,bg:s.backgroundColor}})()');
+  assert.notEqual(shell.border,idleBorder);
+  assert.equal(shell.width,'1px');
+  assert.notEqual(shell.shadow,'none');
+  if(theme==='light')assert.equal(shell.bg,'rgb(255, 255, 255)');
   assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
 }
 assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project search, selection, no project, create, Escape, remount draft preservation, send context, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);

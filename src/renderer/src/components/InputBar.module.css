@@ -21,7 +21,12 @@
   max-width: 860px;
   margin: 0 auto;
   border-radius: var(--ui-radius-shell);
-  background: var(--ui-surface-card-soft);
+  background: var(--ui-surface-card);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
+}
+.inner:has(.textarea:focus-visible) {
+  border-color: var(--ui-color-accent);
 }
 .welcome .inner { max-width: 740px; }
 .starters {
@@ -241,14 +246,9 @@ textarea.textarea {
   border: none;
 }
 
-textarea.textarea:focus-visible {
-  border: none;
-  box-shadow: none;
+textarea.textarea:enabled:is(:hover, :focus) {
   background: transparent;
-}
-
-textarea.textarea:hover {
-  border: none;
+  box-shadow: none;
 }
 
 .textarea:disabled {
