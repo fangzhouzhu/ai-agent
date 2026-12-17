@@ -244,6 +244,7 @@ textarea.textarea {
 textarea.textarea:focus-visible {
   border: none;
   box-shadow: none;
+  background: transparent;
 }
 
 textarea.textarea:hover {
