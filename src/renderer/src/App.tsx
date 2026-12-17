@@ -2355,11 +2355,11 @@ const App: React.FC = () => {
     setWorkbenchOpenState(open)
     if (activeId) workbenchOpenByConv.current[activeId] = open
   }, [activeId])
-  const [previewTarget, setPreviewTarget] = useState<{ filePath: string; requestId: number } | null>(null)
+  const [previewTarget, setPreviewTarget] = useState<{ conversationId: typeof activeId; filePath: string; requestId: number } | null>(null)
   useEffect(() => setPreviewTarget(null), [activeId])
   const handlePreviewFile = (change: CodeChange) => {
     setWorkbenchOpen(true)
-    setPreviewTarget({ filePath: change.filePath, requestId: Date.now() })
+    setPreviewTarget({ conversationId: activeId, filePath: change.filePath, requestId: Date.now() })
   }
   const workspaceToggle = !workbenchOpen && (
     <Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle}
@@ -3041,7 +3041,14 @@ const App: React.FC = () => {
             <div className={desk.chat}>
               {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
             </div>
-            {workbenchOpen && <Workbench key={activeProject?.root ?? 'none'} project={activeProject} messages={activeConversation?.messages ?? []} busy={activeIsLoading} onClose={() => setWorkbenchOpen(false)} preview={previewTarget} />}
+            {workbenchOpen && <Workbench
+              key={JSON.stringify([activeId, activeProject?.root])}
+              project={activeProject}
+              messages={activeConversation?.messages ?? []}
+              busy={activeIsLoading}
+              onClose={() => { setPreviewTarget(null); setWorkbenchOpen(false) }}
+              preview={previewTarget?.conversationId === activeId ? previewTarget : null}
+            />}
           </div>
         )}
       </div>

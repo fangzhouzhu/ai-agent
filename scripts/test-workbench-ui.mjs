@@ -60,6 +60,8 @@ async function check(url, output) {
   await js('document.querySelector("[role=separator]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}))')
   await settle()
   assert.equal(await js('document.querySelector("[role=separator]").getAttribute("aria-valuenow")'), '736')
+  await capture('start')
+  await click('项目文件')
   await click('underwater.html')
   const localUrl = 'file:///' + output.replace(/\\/g, '/').replace(/^\/+/, '') + '/underwater.html'
   const localPath = output.replace(/\\/g, '/') + '/underwater.html'
@@ -80,8 +82,13 @@ async function check(url, output) {
   for (let i = 0; i < 80 && !await js(`document.querySelector("webview")?.getURL() === ${JSON.stringify(localUrl)} && !document.querySelector("webview").isLoading()`); i++) await wait(50)
   assert.equal(await js('document.querySelector("webview").getURL()'), localUrl)
   await capture('files')
-  await click('工作区内容')
-  assert.deepEqual(await js(`Array.from(document.querySelectorAll('[role="option"]'), item => item.textContent.trim())`), ['项目文件', '文件变更'])
+  await click('新建标签页')
+  await click('文件变更')
+  assert.equal(await js('document.querySelectorAll("aside [role=tab]").length'), 2)
+  await js('document.querySelector("aside [aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}))')
+  await settle()
+  assert.equal(await js('document.querySelector("webview").getURL()'), localUrl)
+  assert.ok(await js('document.querySelector("webview").getBoundingClientRect().height > 0'))
   await click('文件变更')
   assert.ok(await js('document.body.innerText.includes("本次对话还没有文件变更")'))
   assert.ok(await js(`(() => {
@@ -97,8 +104,33 @@ async function check(url, output) {
   await capture('file-preview')
   await click('收起工作区')
   await click('无项目工作区')
-  assert.ok(await js('document.querySelector("aside header strong")?.textContent === "文件变更"'))
-  assert.ok(await js('!document.querySelector("aside [aria-label=工作区内容]")'))
+  assert.ok(await js('document.querySelector("aside [aria-selected=true]").textContent === "新标签页"'))
+  assert.ok(await js('!document.querySelector("aside").innerText.includes("项目文件")'))
+  win.setSize(640,700)
+  await js("document.documentElement.dataset.theme='dark'")
+  await wait(250)
+  await capture('start-dark')
+  assert.ok(await js('document.querySelector("aside").clientWidth >= 320'))
+  win.webContents.debugger.attach()
+  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true})
+  await js('document.querySelector("[aria-label=收起工作区]").focus()')
+  for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:'Tab'})
+  await settle()
+  assert.ok(await js('document.activeElement.getAttribute("aria-label")==="打开地址" && getComputedStyle(document.activeElement).boxShadow.includes("inset")'))
+  win.webContents.debugger.detach()
+  await input('打开地址',httpUrl)
+  await js('document.querySelector("[aria-label=打开地址]").form.requestSubmit()')
+  await settle()
+  assert.ok(await js('!!document.querySelector("webview")'))
+  await click('新建标签页')
+  await click('文件变更')
+  await click('关闭标签页 文件变更')
+  assert.equal(await js('document.querySelectorAll("aside [role=tab]").length'), 1)
+  await js('document.querySelector("aside [aria-label^=关闭标签页]").click()')
+  await settle()
+  assert.ok(await js('!!document.querySelector("[aria-label=打开地址]")'))
+  await js("document.documentElement.dataset.theme='light'")
+  win.setSize(1090,780)
   await click('插件')
   const checkSkillDialog = async title => {
     assert.equal(await js('document.querySelector("dialog:modal h3")?.textContent'), title)
@@ -289,6 +321,7 @@ try {
     import Dialog from '../src/renderer/src/components/AppDialogProvider'
     import Sidebar from '../src/renderer/src/components/Sidebar'
     import ChatArea from '../src/renderer/src/components/ChatArea'
+    import desk from '../src/renderer/src/components/Workbench.module.css'
     import Workbench from '../src/renderer/src/components/Workbench'
     import ExtensionCenter from '../src/renderer/src/components/ExtensionCenter'
     import AutomationPanel from '../src/renderer/src/components/AutomationPanel'
@@ -363,7 +396,7 @@ try {
         <div>{['工作区','无项目工作区','文件预览测试','插件','成果','侧栏测试',...chatTabs,'项目执行测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
         {tab==='项目执行测试' && <ProjectRun/>}
-        {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div style={{display:'flex',justifyContent:'end',flex:1,minHeight:0}}><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
+        {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat}/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
