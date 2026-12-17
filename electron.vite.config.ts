@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
         rollupOptions: {
           input: {
             index: resolve(__dirname, "src/main/index.ts"),
+            migrate: resolve(__dirname, "src/main/database/migrate.ts"),
           },
         },
       },

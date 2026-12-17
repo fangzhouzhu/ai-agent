@@ -1,3 +1,4 @@
+import type { MessagePatch } from '../shared/messagePatch'
 import { contextBridge, ipcRenderer } from "electron";
 import type { CodeChange, CodeDiff } from '../shared/codeChanges';
 export type { CodeChange, CodeDiff } from '../shared/codeChanges';
@@ -787,8 +788,8 @@ const api = {
       ipcRenderer.invoke("storage:load", id),
     page: (id: string, before?: string, target?: string): Promise<{ messages: StoredMessage[]; hasOlder: boolean }> =>
       ipcRenderer.invoke("storage:page", id, before, target),
-    save: (meta: ConvMeta, messages: StoredMessage[], historyBefore?: string): Promise<void> =>
-      ipcRenderer.invoke("storage:save", meta, messages, historyBefore),
+    save: (meta: ConvMeta, messages: StoredMessage[], historyBefore?: string, patch?: MessagePatch): Promise<void> =>
+      ipcRenderer.invoke("storage:save", meta, messages, historyBefore, patch),
     updateMeta: (meta: ConvMeta): Promise<void> =>
       ipcRenderer.invoke("storage:update-meta", meta),
     delete: (id: string): Promise<void> =>

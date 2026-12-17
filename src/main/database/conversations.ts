@@ -1,0 +1,188 @@
+import type { MessagePatch } from '../../shared/messagePatch'
+import Database from 'better-sqlite3'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ConvMeta, StoredMessage } from '../storage'
+
+export const DATABASE_NAME = 'conversations.sqlite'
+const BATCH = 8
+
+function checkId(id: string) {
+  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('对话 ID 无效。')
+}
+
+function readLegacy<T>(file: string): T[] {
+  for (const path of [file, file + '.bak']) {
+    try {
+      const data = JSON.parse(readFileSync(path, 'utf8'))
+      if (Array.isArray(data)) return data
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  }
+  throw new Error('无法读取旧版对话，请检查原文件和 .bak 备份：' + file)
+}
+
+function normalize(meta: ConvMeta): ConvMeta {
+  checkId(meta.id)
+  if (typeof meta.title !== 'string' || !Number.isFinite(meta.createdAt) || !Number.isFinite(meta.updatedAt)) {
+    throw new Error('对话信息不完整：' + meta.id)
+  }
+  return { ...meta, projectId: typeof meta.projectId === 'string' ? meta.projectId : null,
+    agentProfileId: meta.agentProfileId && meta.agentProfileId !== 'general-assistant' ? meta.agentProfileId : null }
+}
+
+type Row = { payload: string }
+const decode = <T>(row: unknown): T => JSON.parse((row as Row).payload)
+
+export class ConversationStore {
+  private readonly db: Database.Database
+
+  constructor(root: string) {
+    this.db = new Database(join(root, DATABASE_NAME))
+    try {
+      this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
+      const { user_version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
+      if (user_version === 0) this.transaction(() => this.migrate(root))
+      else if (user_version !== 1) throw new Error('请使用新版应用打开此对话数据库。')
+    } catch (error) {
+      this.close()
+      throw error
+    }
+  }
+
+  close() { this.db.close() }
+
+  private transaction<T>(work: () => T) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = work()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      try { this.db.exec('ROLLBACK') } catch { /* SQLite may already have rolled back on I/O failure. */ }
+      throw error
+    }
+  }
+
+  private migrate(root: string) {
+    this.db.exec('CREATE TABLE conversations (id TEXT PRIMARY KEY, updated INTEGER NOT NULL, payload TEXT NOT NULL);' +
+      'CREATE INDEX recent ON conversations(updated DESC);' +
+      'CREATE TABLE messages (chat TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,' +
+      ' seq INTEGER NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(chat, seq), UNIQUE(chat, id));')
+    const index = join(root, 'index.json')
+    if (existsSync(index) || existsSync(index + '.bak')) {
+      const insert = this.db.prepare('INSERT INTO conversations VALUES(?,?,?)')
+      const append = this.db.prepare('INSERT INTO messages VALUES(?,?,?,?)')
+      for (const item of readLegacy<ConvMeta>(index)) {
+        const meta = normalize(item)
+        insert.run(meta.id, meta.updatedAt, JSON.stringify(meta))
+        const messages = readLegacy<StoredMessage>(join(root, 'conversations', meta.id + '.json'))
+        messages.forEach((msg, i) => append.run(meta.id, i, msg.id, this.encode(msg)))
+        if (JSON.stringify(this.load(meta.id)) !== JSON.stringify(messages)) {
+          throw new Error('历史消息校验失败：' + meta.id)
+        }
+      }
+    } else {
+      const dir = join(root, 'conversations')
+      if (existsSync(dir) && readdirSync(dir).some(file => /\.json(\.bak)?$/i.test(file))) {
+        throw new Error('发现历史消息但缺少对话索引，请恢复 index.json 后重试。')
+      }
+    }
+    this.db.exec('PRAGMA user_version=1')
+  }
+
+  private encode(msg: StoredMessage) {
+    if (typeof msg.id !== 'string' || !msg.id || typeof msg.content !== 'string' ||
+        typeof msg.role !== 'string') throw new Error('无效的对话消息。')
+    return JSON.stringify(msg)
+  }
+
+  list() {
+    return this.db.prepare('SELECT payload FROM conversations ORDER BY updated DESC, rowid DESC').all().map(decode<ConvMeta>)
+  }
+
+  meta(id: string) {
+    const row = this.db.prepare('SELECT payload FROM conversations WHERE id=?').get(id)
+    return row ? decode<ConvMeta>(row) : null
+  }
+
+  load(id: string) {
+    checkId(id)
+    return this.db.prepare('SELECT payload FROM messages WHERE chat=? ORDER BY seq').all(id).map(decode<StoredMessage>)
+  }
+
+  private position(id: string, message: string) {
+    const row = this.db.prepare('SELECT seq FROM messages WHERE chat=? AND id=?').get(id, message) as { seq: number } | undefined
+    if (!row) throw new Error('无法确认历史记录边界，请重新打开对话。')
+    return row.seq
+  }
+
+  page(id: string, before?: string, target?: string) {
+    checkId(id)
+    const end = before ? this.position(id, before) :
+      (this.db.prepare('SELECT COALESCE(MAX(seq)+1,0) AS n FROM messages WHERE chat=?').get(id) as { n: number }).n
+    const start = target ? Math.floor(this.position(id, target) / BATCH) * BATCH : Math.max(0, end - BATCH)
+    const rows = this.db.prepare('SELECT payload FROM messages WHERE chat=? AND seq>=? AND seq<? ORDER BY seq').all(id, start, end)
+    return { messages: rows.map(decode<StoredMessage>), hasOlder: start > 0 }
+  }
+
+  // A page owns only the suffix beginning at "before". Never truncate the unseen prefix.
+  save(item: ConvMeta, changes: StoredMessage[], before?: string, patch?: MessagePatch) {
+    const meta = normalize(item)
+    this.transaction(() => {
+      const start = before ? this.position(meta.id, before) : 0
+      this.db.prepare('INSERT INTO conversations VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, payload=excluded.payload WHERE payload<>excluded.payload')
+        .run(meta.id, meta.updatedAt, JSON.stringify(meta))
+      if (new Set(changes.map(m => m.id)).size !== changes.length) throw new Error('消息 ID 重复。')
+      if (patch) {
+        const { retained, anchor, editCount } = patch
+        if (!Number.isSafeInteger(retained) || retained < 1 || !Number.isSafeInteger(editCount) ||
+            editCount < 0 || editCount > changes.length || this.position(meta.id, anchor) !== start + retained - 1) {
+          throw new Error('消息顺序已变化，请重试保存。')
+        }
+        const end = start + retained
+        const edit = this.db.prepare('UPDATE messages SET payload=? WHERE chat=? AND id=? AND seq>=? AND seq<?')
+        for (const msg of changes.slice(0, editCount)) {
+          if (!edit.run(this.encode(msg), meta.id, msg.id, start, end).changes) throw new Error('找不到待更新的消息。')
+        }
+        this.replaceTail(meta.id, end, changes.slice(editCount))
+        return
+      }
+
+      // Full snapshots are used on first save, page changes and retry after failure.
+      const current = this.db.prepare('SELECT id FROM messages WHERE chat=? AND seq>=? ORDER BY seq').all(meta.id, start) as { id: string }[]
+      const edit = this.db.prepare('UPDATE messages SET payload=? WHERE chat=? AND seq=? AND payload<>?')
+      let common = 0
+      while (common < changes.length && current[common]?.id === changes[common].id) {
+        const body = this.encode(changes[common])
+        edit.run(body, meta.id, start + common, body)
+        common++
+      }
+      this.replaceTail(meta.id, start + common, changes.slice(common))
+    })
+  }
+
+  private replaceTail(id: string, from: number, messages: StoredMessage[]) {
+    this.db.prepare('DELETE FROM messages WHERE chat=? AND seq>=?').run(id, from)
+    const append = this.db.prepare('INSERT INTO messages VALUES(?,?,?,?)')
+    messages.forEach((msg, i) => append.run(id, from + i, msg.id, this.encode(msg)))
+  }
+
+  update(item: ConvMeta) {
+    const meta = normalize(item)
+    this.db.prepare('UPDATE conversations SET updated=?, payload=? WHERE id=?').run(meta.updatedAt, JSON.stringify(meta), meta.id)
+  }
+
+  detachAgent(id: string) {
+    this.transaction(() => {
+      for (const meta of this.list()) {
+        if (meta.agentProfileId === id) this.update({ ...meta, agentProfileId: null, updatedAt: Date.now() })
+      }
+    })
+  }
+
+  delete(id: string) {
+    this.db.prepare('DELETE FROM conversations WHERE id=?').run(id)
+  }
+}

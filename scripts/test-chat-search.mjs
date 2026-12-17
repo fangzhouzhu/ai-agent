@@ -7,14 +7,18 @@ import { createTsLoader } from './lib/load-typescript.mjs'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-chat-search-'))
 let sequence = 0
+const stores = []
 after(() => {
+  for (const store of stores) store.closeConversationStore()
   assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep))
   fs.rmSync(root, { recursive: true, force: true })
 })
 function environment() {
   const directory = path.join(root, String(sequence++))
   const load = createTsLoader({ electron: { app: { getPath: () => directory } } }, { setImmediate })
-  return { storage: load('src/main/storage.ts'), search: load('src/main/conversationSearch.ts').searchConversations }
+  const storage = load('src/main/storage.ts')
+  stores.push(storage)
+  return { storage, search: load('src/main/conversationSearch.ts').searchConversations }
 }
 const meta = (id, title, updatedAt = 1) => ({ id, title, agentProfileId: null, projectId: 'project-test', createdAt: 1, updatedAt })
 

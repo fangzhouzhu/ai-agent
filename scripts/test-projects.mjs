@@ -38,6 +38,7 @@ test('opening, renaming and removing projects persist without deleting source or
   projects.updateProject(project.id, null)
   assert.equal(projects.listProjects().length, 0)
   assert.equal(storage.listConversations()[0].projectId, project.id)
+  storage.closeConversationStore()
   assert.equal(fs.readFileSync(path.join(folder, 'main.ts'), 'utf8'), 'export const value = 1\n')
 })
 

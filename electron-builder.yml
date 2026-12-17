@@ -18,8 +18,11 @@ files:
   - "!**/.github/**"
   - "!**/.yarn/**"
   - "!node_modules/@types/**"
+# postinstall selects the binary for the installed Electron ABI.
+npmRebuild: false
 asar: true
 asarUnpack:
+  - node_modules/better-sqlite3/**/*.node
   - node_modules/@lancedb/**/*.node
 extraResources:
   - from: build/skills

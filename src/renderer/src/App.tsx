@@ -26,7 +26,7 @@ import WechatBotPanel from './components/WechatBotPanel'
 import CustomSelect from './components/CustomSelect'
 import ModelSettings from './components/ModelSettings'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
-import { trackConversationSave } from './conversationPersistence'
+import { messageDelta, trackConversationSave } from './conversationPersistence'
 import { reconcileModelSelection, selectProfileModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
 import { useAppDialog } from './components/AppDialogProvider'
@@ -883,6 +883,43 @@ const App: React.FC = () => {
     return () => { remove(); removeCancelled(); controllers.forEach(controller => controller.abort()) }
   }, [confirm])
 
+  const savedSnapshots = useRef(new Map<string, Conversation>())
+  const persistConversation = useCallback((conv: Conversation) => {
+    const meta: ConvMeta = {
+      id: conv.id,
+      title: conv.title,
+      agentProfileId: conv.agentProfileId,
+      projectId: conv.projectId,
+      createdAt: conv.createdAt,
+      updatedAt: conv.updatedAt,
+    }
+    const previous = pendingConversationSaves.current.has(conv.id) ? undefined : savedSnapshots.current.get(conv.id)
+    const { changes, patch } = messageDelta(conv.messages,
+      previous?.historyBefore === conv.historyBefore ? previous?.messages : undefined)
+    // A checkpoint is a stopped answer on disk. Only the live renderer keeps streaming.
+    const messages = changes.map(m => toStoredMessage(m.isStreaming ? { ...m, isStopped: true } : m))
+    const save = window.electronAPI.storage.save(meta, messages, conv.historyBefore, patch)
+    // Attach a rejection handler even for completion callbacks that cannot await.
+    // Keep returning the original promise so awaited callers still see failure.
+    return trackConversationSave(pendingConversationSaves.current, conv, save, () => {
+      savedSnapshots.current.set(conv.id, conv)
+      setConversationSaveErrors(prev => { const next = { ...prev }; delete next[conv.id]; return next })
+    }, (_id, error) => {
+      setConversationSaveErrors(prev => ({ ...prev, [conv.id]: error instanceof Error ? error.message : '磁盘写入失败' }))
+    })
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      for (const conv of currentConversations.current) {
+        if (!streamingMsgIdRef.current[conv.id] || pendingConversationSaves.current.has(conv.id) ||
+            savedSnapshots.current.get(conv.id)?.messages === conv.messages) continue
+        if (conv.messages.some(m => m.isStreaming && m.content)) void persistConversation(conv)
+      }
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [persistConversation])
+
   useEffect(() => {
     const remove = window.electronAPI.task.onUpdate((task) => {
       window.electronAPI.task.list().then((list) => {
@@ -915,25 +952,12 @@ const App: React.FC = () => {
           return nextConversation
         })
 
-        changedConversations.forEach((conversation) => {
-          const meta: ConvMeta = {
-            id: conversation.id,
-            title: conversation.title,
-            agentProfileId: conversation.agentProfileId,
-            projectId: conversation.projectId,
-            createdAt: conversation.createdAt,
-            updatedAt: conversation.updatedAt,
-          }
-          const messages = conversation.messages
-            .filter((message) => !message.isStreaming)
-            .map(toStoredMessage)
-          window.electronAPI.storage.save(meta, messages, conversation.historyBefore)
-        })
+        changedConversations.forEach(conversation => void persistConversation(conversation))
         return updated
       })
     })
     return remove
-  }, [])
+  }, [persistConversation])
 
   useEffect(() => {
     const removeRagStatus = window.electronAPI.rag.onStatus((data) => {
@@ -1018,29 +1042,6 @@ const App: React.FC = () => {
     }
   }, [activeId])
 
-  // 保存单条对话到磁盘
-  const persistConversation = useCallback((conv: Conversation) => {
-    const meta: ConvMeta = {
-      id: conv.id,
-      title: conv.title,
-      agentProfileId: conv.agentProfileId,
-      projectId: conv.projectId,
-      createdAt: conv.createdAt,
-      updatedAt: conv.updatedAt,
-    }
-    const messages = conv.messages
-      .filter((m) => !m.isStreaming)
-      .map(toStoredMessage)
-    const save = window.electronAPI.storage.save(meta, messages, conv.historyBefore)
-    // Attach a rejection handler even for completion callbacks that cannot await.
-    // Keep returning the original promise so awaited callers still see failure.
-    return trackConversationSave(pendingConversationSaves.current, conv, save, () => {
-      setConversationSaveErrors(prev => { const next = { ...prev }; delete next[conv.id]; return next })
-    }, (_id, error) => {
-      setConversationSaveErrors(prev => ({ ...prev, [conv.id]: error instanceof Error ? error.message : '磁盘写入失败' }))
-    })
-  }, [])
-
   useEffect(() => window.electronAPI.onPrepareQuit(async () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     for (const conversation of currentConversations.current.filter(item => item.loaded)) {
@@ -1078,6 +1079,7 @@ const App: React.FC = () => {
         window.alert(`删除对话失败，记录已保留：${error instanceof Error ? error.message : '请重试'}`)
         return
       }
+      savedSnapshots.current.delete(id)
       pendingConversationSaves.current.delete(id)
       setConversationSaveErrors(prev => { const next = { ...prev }; delete next[id]; return next })
       unreadConversationIdsRef.current.delete(id)

@@ -1,3 +1,5 @@
+import type { MessagePatch } from '../shared/messagePatch'
+import { ConversationStore, DATABASE_NAME } from './database/conversations';
 import type { CodeChange } from '../shared/codeChanges';
 import type { EvidenceSnapshot } from '../shared/evidence';
 import { FRONTEND_DESIGN_SKILL_ID } from '../shared/builtinSkills';
@@ -11,12 +13,6 @@ import { protectSettings, unlockSettings } from './runtime/credentials';
 
 export function getDataDir(): string {
   const dir = join(app.getPath("userData"), "ai-agent");
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-function getConvDir(): string {
-  const dir = join(getDataDir(), "conversations");
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -71,7 +67,6 @@ export async function resolveAttachmentDataUrl(
   return attachment.dataUrl ?? "";
 }
 
-const INDEX_FILE = () => join(getDataDir(), "index.json");
 const ACTIVE_FILE = () => join(getDataDir(), "active.json");
 const SETTINGS_FILE = () => join(getDataDir(), "settings.json");
 const AGENTS_FILE = () => join(getDataDir(), "agents.json");
@@ -368,21 +363,14 @@ function writeJSON(filePath: string, data: unknown, admittedBeforeMaintenance = 
   });
 }
 
-function deleteFile(filePath: string): Promise<void> {
-  if (storageMaintenance) return Promise.reject(new Error('数据恢复期间不可写入，请稍后重试。'));
-  pendingJsonCache.delete(filePath);
-  return enqueueFileOperation(filePath, async () => {
-    await fs.promises.rm(filePath, { force: true });
-    await fs.promises.rm(`${filePath}.bak`, { force: true });
-    failedWrites.delete(filePath);
-  });
-}
-
 function walkFilesRecursively(rootDir: string, currentDir: string): BackupFileEntry[] {
   const entries = fs.readdirSync(currentDir, { withFileTypes: true });
   const files: BackupFileEntry[] = [];
 
   for (const entry of entries) {
+    // Export the committed database as portable v1 JSON, never stale originals or WAL sidecars.
+    if (currentDir === rootDir && (entry.name === 'conversations' || /^index\.json(\.bak)?$/i.test(entry.name) ||
+      entry.name.startsWith(DATABASE_NAME))) continue;
     const absolutePath = join(currentDir, entry.name);
     if (entry.isDirectory()) {
       files.push(...walkFilesRecursively(rootDir, absolutePath));
@@ -423,7 +411,14 @@ function walkFilesRecursively(rootDir: string, currentDir: string): BackupFileEn
 export async function createBackupSnapshot(): Promise<BackupSnapshot> {
   await flushStorageWrites();
   const dataDir = getDataDir();
-  const files = walkFilesRecursively(dataDir, dataDir).sort((a, b) =>
+  const files = walkFilesRecursively(dataDir, dataDir);
+  const append = (relativePath: string, data: unknown) => files.push({
+    relativePath, dataBase64: Buffer.from(JSON.stringify(data)).toString('base64'),
+  });
+  const metas = listConversations();
+  append('index.json', metas);
+  for (const meta of metas) append('conversations/' + meta.id + '.json', loadConversation(meta.id));
+  files.sort((a, b) =>
     a.relativePath.localeCompare(b.relativePath),
   );
 
@@ -469,6 +464,7 @@ export async function restoreBackupSnapshot(snapshot: unknown): Promise<{ fileCo
       if (isAbsolute(normalized) || segments.some(p => !p || p === '.' || p === '..' || /[:\x00-\x1f<>"|?*]/.test(p) || /[. ]$/.test(p))) {
         throw new Error(`备份包含无效路径：${file.relativePath}`);
       }
+      if (segments[0].toLowerCase().startsWith(DATABASE_NAME)) throw new Error('备份包含保留的数据库文件名。');
       const target = resolve(staging, ...segments);
       const inside = relative(staging, target);
       const key = process.platform === 'win32' ? inside.toLowerCase() : inside;
@@ -480,6 +476,9 @@ export async function restoreBackupSnapshot(snapshot: unknown): Promise<{ fileCo
       fs.mkdirSync(dirname(target), { recursive: true });
       fs.writeFileSync(target, bytes);
     }
+    // Validate and migrate in isolation before replacing the live directory.
+    new ConversationStore(staging).close();
+    closeConversationStore();
     // These absolute sibling paths are fixed above; no backup entry can select them.
     fs.renameSync(dataDir, previousDataPath);
     try {
@@ -499,147 +498,55 @@ export async function restoreBackupSnapshot(snapshot: unknown): Promise<{ fileCo
   }
 }
 
-export function listConversations(): ConvMeta[] {
-  return readJSON<Array<Partial<ConvMeta> & Pick<ConvMeta, "id" | "title" | "createdAt" | "updatedAt">>>(INDEX_FILE(), [])
-    .map((meta) => ({
-      id: meta.id,
-      title: meta.title,
-      projectId: typeof meta.projectId === 'string' ? meta.projectId : null,
-      agentProfileId:
-        meta.agentProfileId && meta.agentProfileId !== GENERAL_AGENT_ID
-          ? meta.agentProfileId
-          : null,
-      createdAt: meta.createdAt,
-      updatedAt: meta.updatedAt,
-    }))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+let database: ConversationStore | undefined;
+function conversations() {
+  return database ??= new ConversationStore(getDataDir());
 }
 
-export function getConversationMeta(id: string): ConvMeta | null {
-  return listConversations().find((meta) => meta.id === id) ?? null;
+export function closeConversationStore() {
+  database?.close();
+  database = undefined;
+  conversationReads.clear();
 }
 
-function saveIndex(metas: ConvMeta[]): Promise<void> {
-  return writeJSON(INDEX_FILE(), metas);
-}
+export function listConversations() { return conversations().list(); }
+export function getConversationMeta(id: string) { return conversations().meta(id); }
+export function loadConversation(id: string) { return conversations().load(id); }
 
-export function loadConversation(id: string): StoredMessage[] {
-  const file = join(getConvDir(), `${id}.json`);
-  return readJSON<StoredMessage[]>(file, []);
-}
-
-// The desktop UI loads one conversation on demand. Share overlapping reads
-// during rapid switches and prefer any in-flight save over the disk snapshot.
 const conversationReads = new Map<string, Promise<StoredMessage[]>>();
-
 export function loadConversationAsync(id: string): Promise<StoredMessage[]> {
-  const file = join(getConvDir(), `${id}.json`);
-  if (pendingJsonCache.has(file)) return Promise.resolve(readJSON<StoredMessage[]>(file, []));
-  const existing = conversationReads.get(file);
+  const existing = conversationReads.get(id);
   if (existing) return existing;
-  const read = async () => {
-    for (const candidate of [file, `${file}.bak`]) {
-      try {
-        const text = await fs.promises.readFile(candidate, 'utf8');
-        return JSON.parse(pendingJsonCache.get(file) ?? text) as StoredMessage[];
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`读取 ${candidate} 失败，尝试恢复上一版本`);
-      }
-    }
-    return [];
-  };
-  const result = read().finally(() => conversationReads.delete(file));
-  conversationReads.set(file, result);
-  return result;
+  const read = Promise.resolve().then(() => loadConversation(id)).finally(() => {
+    if (conversationReads.get(id) === read) conversationReads.delete(id);
+  });
+  conversationReads.set(id, read);
+  return read;
 }
-
-const HISTORY_BATCH = 8;
 
 export async function loadConversationPage(id: string, before?: string, target?: string) {
-  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('对话 ID 无效。');
-  const file = join(getConvDir(), `${id}.json`);
-  // Our JSON writer indents top-level messages by two spaces. Read the tail
-  // directly on open. Other JSON layouts and recoveries use the normal reader.
-  if (!before && !target && !pendingJsonCache.has(file)) {
-    try {
-      const handle = await fs.promises.open(file, 'r');
-      try {
-        const { size } = await handle.stat();
-        const chunks: Buffer[] = [];
-        for (let end = size; end > 0 && size - end < 1048576;) {
-          const start = Math.max(0, end - 65536);
-          const chunk = Buffer.alloc(end - start);
-          const { bytesRead } = await handle.read(chunk, 0, chunk.length, start);
-          if (bytesRead !== chunk.length) break;
-          chunks.unshift(chunk);
-          const tail = Buffer.concat(chunks).toString('utf8');
-          let boundary = tail.length;
-          let found = 0;
-          while (found <= HISTORY_BATCH) {
-            boundary = tail.lastIndexOf('\n  {', boundary - 1);
-            if (boundary < 0) break;
-            found++;
-            if (boundary === 0) break;
-          }
-          if (pendingJsonCache.has(file)) break;
-          if (found > HISTORY_BATCH && tail.trimEnd().endsWith(']')) {
-            const next = tail.indexOf('\n  {', boundary + 1);
-            return { messages: JSON.parse('[' + tail.slice(next)) as StoredMessage[], hasOlder: true };
-          }
-          if (!start) return { messages: JSON.parse(tail) as StoredMessage[], hasOlder: false };
-          end = start;
-        }
-      } finally {
-        await handle.close();
-      }
-    } catch { /* Fall back to the existing JSON reader and backup recovery. */ }
-  }
-  const messages = await loadConversationAsync(id);
-  const end = before ? messages.findIndex(message => message.id === before) : messages.length;
-  if (end < 0) throw new Error('历史记录已更新，请重新打开对话。');
-  const targetIndex = target ? messages.findIndex(message => message.id === target) : -1;
-  if (before && target && targetIndex < 0) throw new Error('找不到指定的历史消息。');
-  const start = targetIndex >= 0
-    ? Math.max(0, Math.floor(targetIndex / HISTORY_BATCH) * HISTORY_BATCH)
-    : Math.max(0, end - HISTORY_BATCH);
-  return { messages: messages.slice(Math.min(start, end), end), hasOlder: start > 0 };
+  return conversations().page(id, before, target);
 }
 
-export function saveConversation(meta: ConvMeta, messages: StoredMessage[], historyBefore?: string): Promise<void> {
-  if (historyBefore) {
-    const history = loadConversation(meta.id);
-    const start = history.findIndex(message => message.id === historyBefore);
-    if (start < 0) return Promise.reject(new Error('无法确认历史记录边界，对话未覆盖。'));
-    messages = [...history.slice(0, start), ...messages];
-  }
-  const metas = readJSON<ConvMeta[]>(INDEX_FILE(), []);
-  const idx = metas.findIndex((m) => m.id === meta.id);
-  if (idx >= 0) {
-    metas[idx] = meta;
-  } else {
-    metas.unshift(meta);
-  }
-  const saveIndexPromise = saveIndex(metas);
-
-  const file = join(getConvDir(), `${meta.id}.json`);
-  return Promise.all([saveIndexPromise, writeJSON(file, messages)]).then(() => undefined);
+function assertWritable() {
+  if (storageMaintenance) throw new Error('数据恢复期间不可写入，请稍后重试。');
 }
 
-export function deleteConversation(id: string): Promise<void> {
-  const metas = readJSON<ConvMeta[]>(INDEX_FILE(), []);
-  const saveIndexPromise = saveIndex(metas.filter((m) => m.id !== id));
-  const file = join(getConvDir(), `${id}.json`);
-  return Promise.all([saveIndexPromise, deleteFile(file)]).then(() => undefined);
+export async function saveConversation(meta: ConvMeta, messages: StoredMessage[], historyBefore?: string, patch?: MessagePatch) {
+  assertWritable();
+  conversations().save(meta, messages, historyBefore, patch);
+  conversationReads.delete(meta.id);
 }
 
-export function updateConversationMeta(meta: ConvMeta): Promise<void> {
-  const metas = readJSON<ConvMeta[]>(INDEX_FILE(), []);
-  const idx = metas.findIndex((m) => m.id === meta.id);
-  if (idx >= 0) {
-    metas[idx] = meta;
-    return saveIndex(metas);
-  }
-  return Promise.resolve();
+export async function deleteConversation(id: string) {
+  assertWritable();
+  conversations().delete(id);
+  conversationReads.delete(id);
+}
+
+export async function updateConversationMeta(meta: ConvMeta) {
+  assertWritable();
+  conversations().update(meta);
 }
 
 export function getActiveId(): string | null {
@@ -893,12 +800,8 @@ export async function deleteAgentProfile(id: string): Promise<boolean> {
   if (filtered.length === customAgents.length) return false;
   await writeJSON(AGENTS_FILE(), filtered);
 
-  const metas = listConversations().map((meta) =>
-    meta.agentProfileId === id
-      ? { ...meta, agentProfileId: null, updatedAt: Date.now() }
-      : meta,
-  );
-  await saveIndex(metas);
+  assertWritable();
+  conversations().detachAgent(id);
   return true;
 }
 

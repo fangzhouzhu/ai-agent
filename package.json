@@ -4,6 +4,8 @@
   "description": "Sage - Local AI Agent with Electron + React + LangChain + Ollama",
   "main": "./out/main/index.js",
   "scripts": {
+    "postinstall": "node scripts/install-sqlite.mjs",
+    "test:storage": "node --test scripts/test-sqlite.mjs scripts/test-evidence.mjs scripts/test-conversation-persistence.mjs",
     "dev": "electron-vite dev",
     "dev:inspect": "electron-vite dev --inspect",
     "build": "electron-vite build",
@@ -41,6 +43,7 @@
     "@types/pdfkit": "^0.17.5",
     "@xmldom/xmldom": "0.8.15",
     "apache-arrow": "^18.1.0",
+    "better-sqlite3": "11.10.0",
     "jszip": "3.10.1",
     "langchain": "^0.3.0",
     "mammoth": "^1.12.0",
@@ -60,6 +63,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.0.0",
     "@types/plist": "^3.0.5",

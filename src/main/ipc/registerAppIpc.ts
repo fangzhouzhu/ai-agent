@@ -1,3 +1,4 @@
+import type { MessagePatch } from '../../shared/messagePatch'
 import { assertModelAvailable } from '../../shared/modelAvailability';
 import { ipcMain, shell, dialog, app, clipboard, nativeImage } from "electron";
 import { searchConversations } from '../conversationSearch';
@@ -167,8 +168,8 @@ export function registerAppIpcHandlers(): void {
 
   ipcMain.handle(
     "storage:save",
-    async (_event, meta: ConvMeta, messages: StoredMessage[], historyBefore?: string) => {
-      await saveConversation(meta, messages, historyBefore);
+    async (_event, meta: ConvMeta, messages: StoredMessage[], historyBefore?: string, patch?: MessagePatch) => {
+      await saveConversation(meta, messages, historyBefore, patch);
     },
   );
 

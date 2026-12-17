@@ -27,6 +27,9 @@ export function createTsLoader(mocks = {}, globals = {}) {
     }).outputText
     const localRequire = name => {
       if (Object.hasOwn(mocks, name)) return mocks[name]
+      // The installed native binding targets Electron's ABI. Node tests use
+      // the same SQLite SQL and transaction code with Node's built-in driver.
+      if (name === 'better-sqlite3' && !process.versions.electron) return require('node:sqlite').DatabaseSync
       if (name.startsWith('.')) {
         let target = path.resolve(path.dirname(absolute), name)
         if (fs.existsSync(`${target}.ts`)) target += '.ts'

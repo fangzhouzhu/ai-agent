@@ -59,6 +59,7 @@ test('encrypted settings round-trip through a fresh process loader; exported bac
   const fresh = createTsLoader({ electron: { app: { getPath: () => root } } })('src/main/storage.ts');
   assert.equal(fresh.getModelSettings().online.apiKey, 'roundtrip-test-key');
   const snapshot = await fresh.createBackupSnapshot();
+  fresh.closeConversationStore();
   const exported = JSON.parse(Buffer.from(snapshot.files.find(item => item.relativePath === 'settings.json').dataBase64, 'base64'));
   assert.equal(exported.online.apiKey, undefined);
   assert.ok(!JSON.stringify(exported).includes('encryptedData'));

@@ -7,7 +7,7 @@ import { createTsLoader } from './lib/load-typescript.mjs';
 
 test('evidence is a persisted snapshot, independent of later retrieval and source deletion', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-evidence-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => { store.closeConversationStore(); fs.rmSync(root, { recursive: true, force: true }) });
   const load = createTsLoader({ electron: { app: { getPath: () => root } } });
   const { captureEvidence } = load('src/shared/evidence.ts');
   const store = load('src/main/storage.ts');
@@ -23,9 +23,9 @@ test('evidence is a persisted snapshot, independent of later retrieval and sourc
   assert.equal(store.loadConversation('missing').length, 0);
 });
 
-test('conversation switching shares reads and honours pending saves and backup recovery', async t => {
+test('conversation switching shares reads and honours pending saves and SQLite reopen', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-switch-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => { store.closeConversationStore(); fs.rmSync(root, { recursive: true, force: true }) })
   const load = createTsLoader({ electron: { app: { getPath: () => root } } })
   const store = load('src/main/storage.ts')
   const meta = { id: 'long-chat', title: 'test', createdAt: 1, updatedAt: 1 }
@@ -39,14 +39,14 @@ test('conversation switching shares reads and honours pending saves and backup r
   assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'second')
   await saving
   assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'second')
-  fs.unlinkSync(path.join(store.getDataDir(), 'conversations', meta.id + '.json'))
-  assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'first')
+  store.closeConversationStore()
+  assert.equal((await store.loadConversationAsync(meta.id))[0].content, 'second')
   assert.equal((await store.loadConversationAsync('missing')).length, 0)
 })
 
 test('history pages start at the tail and saving a suffix preserves its earlier messages', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-page-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => { store.closeConversationStore(); fs.rmSync(root, { recursive: true, force: true }) })
   const store = createTsLoader({ electron: { app: { getPath: () => root } } })('src/main/storage.ts')
   const meta = { id: 'paged', title: 'test', createdAt: 1, updatedAt: 1 }
   const messages = Array.from({ length: 23 }, (_, i) => ({

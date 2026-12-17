@@ -2,7 +2,8 @@ import { getVisibleSkillName } from './skills';
 import { stripOpenClawConversationMetadata, wechatReplyText, createWechatReplyStream } from '../shared/openclawMessages';
 import { ShutdownCoordinator, trackShutdownWork, drainShutdownWork, withShutdownTimeout } from './runtime/shutdown';
 import { saveRenderersBeforeQuit } from './runtime/rendererShutdown';
-import { isRestorePending } from './storage';
+import { Worker } from 'node:worker_threads';
+import { getDataDir, closeConversationStore, isRestorePending } from './storage';
 import { WINDOW_PALETTES, isAppearancePalette, type AppearancePalette, type ColorMode } from '../shared/appearance';
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
@@ -2337,7 +2338,20 @@ process.on("unhandledRejection", (reason) => {
   });
 });
 
+app.on('will-quit', closeConversationStore);
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const worker = new Worker(join(__dirname, 'migrate.js'), { workerData: getDataDir() });
+      worker.once('error', reject);
+      worker.once('exit', code => code === 0 ? resolve() : reject(new Error('数据库初始化失败 ' + code)));
+    });
+  } catch (error) {
+    dialog.showErrorBox('无法打开对话数据库', '原始记录已保留。请检查磁盘空间和数据文件后重试。\n' + String(error));
+    app.exit(1);
+    return;
+  }
   try { await migrateSettingsCredentials(); }
   catch (error) {
     writeAppLog('error', 'credentials', '凭据保护迁移未完成', String(error));

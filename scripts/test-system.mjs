@@ -7,7 +7,9 @@ import { EventEmitter } from 'node:events'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-system-check-'))
+const stores = []
 after(() => {
+  for (const store of stores) store.closeConversationStore()
   assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep))
   fs.rmSync(root, { recursive: true, force: true })
 })
@@ -35,7 +37,9 @@ function environment(overrides = {}) {
     './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'mock' }) },
     ...overrides,
   }
-  return { dir, events, webContents, load: createTsLoader(mocks) }
+  const load = createTsLoader(mocks)
+  stores.push(load('src/main/storage.ts'))
+  return { dir, events, webContents, load }
 }
 
 test('failed disk write keeps committed configuration and clears speculative cache', async () => {

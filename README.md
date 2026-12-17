@@ -99,7 +99,7 @@
 
 - Logo 右侧的搜索按钮可搜索本地对话标题与消息正文，支持中文、多个关键词和命中高亮；点击结果定位到对应消息。快捷键为 `Ctrl+K`（macOS 为 `⌘K`）。
 
-- 新建、切换、删除会话，自动持久化到本地 JSON 文件
+- 新建、切换、删除会话，自动保存到本地 SQLite 数据库
 - 支持编辑、删除、重新生成单条消息
 
 ---
@@ -204,12 +204,14 @@ src/
 
 | 数据         | 路径                                          |
 | ------------ | --------------------------------------------- |
-| 会话记录     | `%APPDATA%/ai-agent/conversations/`           |
+| 会话记录     | `%APPDATA%/ai-agent/conversations.sqlite`           |
 | 模型配置     | `%APPDATA%/ai-agent/settings.json`            |
 | 知识库元数据 | `%APPDATA%/ai-agent/rag/knowledge-bases.json` |
 | 文档元数据   | `%APPDATA%/ai-agent/rag/documents.json`       |
 | 原始文档副本 | `%APPDATA%/ai-agent/rag/files/`               |
 | 向量索引     | `%APPDATA%/ai-agent/rag/vectors/`（LanceDB）  |
+
+首次启动会自动导入旧版会话，原 JSON 文件保留在本地，之后不再更新。旧版应用无法读取新增记录。换机或回退版本前，请用应用内备份导出最新数据，避免直接复制运行中的数据库文件。
 
 > macOS 下 `%APPDATA%` 对应 `~/Library/Application Support`，Linux 对应 `~/.config`。
 

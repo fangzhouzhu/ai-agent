@@ -13,3 +13,15 @@ export function trackConversationSave<T extends { id: string }>(
   })
   return save
 }
+
+// Reordering requires all rows after the first changed ID, including moved messages.
+export function messageDelta<T extends { id: string }>(messages: T[], previous: T[] = []) {
+  let retained = 0
+  const changes: T[] = []
+  while (retained < messages.length && messages[retained].id === previous[retained]?.id) {
+    if (messages[retained] !== previous[retained]) changes.push(messages[retained])
+    retained++
+  }
+  const patch = retained ? { retained, anchor: messages[retained - 1].id, editCount: changes.length } : undefined
+  return { changes: changes.concat(messages.slice(retained)), patch }
+}
