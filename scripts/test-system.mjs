@@ -557,6 +557,48 @@ for (const scenario of ['same location', 'different location', 'failed pre-call'
   })
 }
 
+test('a model rejecting function calls can answer with the existing weather result', async () => {
+  const requests = [], calls = [], tokens = []
+  let toolRuns = 0
+  const { load } = environment({
+    '@langchain/ollama': {}, '@langchain/core/messages': {},
+    './tools': { allTools: [{ name: 'get_weather_current' }] },
+    './tools/policy': { summarizeToolPolicies: () => '' },
+    './rag': {},
+    './runtime/ToolExecutor': { executeTool: async () => {
+      toolRuns++
+      return { result: '位置: 北京\n天气: 晴' }
+    } },
+  })
+  const original = globalThis.fetch
+  try {
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(init.body)
+      requests.push(body)
+      if (requests.length === 1) {
+        return Response.json({ error: { message: 'Function call is not supported for this model.' } }, { status: 400 })
+      }
+      return Response.json({ choices: [{ message: { content: '北京天气晴。' } }] })
+    }
+    const agent = load('src/main/agent.ts')
+    agent.applyModelSettings({
+      agentProvider: 'openai-compatible', agentModel: 'fixture-model',
+      online: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture' },
+    })
+    assert.equal(await agent.chatWithAgent([], '北京天气', text => tokens.push(text), name => calls.push(name), () => {}), '北京天气晴。')
+  } finally {
+    globalThis.fetch = original
+  }
+  assert.equal(toolRuns, 1)
+  assert.deepEqual(calls, ['get_weather_current', 'model_without_tools'])
+  assert.equal(tokens.join(''), '北京天气晴。')
+  assert.deepEqual(requests.map(request => request.model), ['fixture-model', 'fixture-model'])
+  assert.ok(requests[0].tools.length)
+  assert.equal(requests[1].tools, undefined)
+  assert.ok(requests[1].messages.every(message => message.role !== 'tool' && !message.tool_calls))
+  assert.match(JSON.stringify(requests[1].messages), /位置: 北京/)
+})
+
 test('cancelling a network tool aborts its real fetch signal and prevents fallback requests', async () => {
   let networkSignal, requests = 0
   let load

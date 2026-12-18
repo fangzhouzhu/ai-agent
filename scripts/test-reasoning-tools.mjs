@@ -34,3 +34,28 @@ test('thinking tool requests retain reasoning and tolerate synthetic tool histor
   await invoke({ settings: { ...settings, provider: 'other', baseUrl: 'https://mock.invalid/v1' }, model: 'other', messages: messages.slice(0, 3), tools });
   assert.equal('reasoning_content' in requests[2].messages[1], false);
 });
+
+test('chat streaming retries a transient response on the same model before emitting text', async () => {
+  const requests = [], retries = [], tokens = []
+  const load = createTsLoader({}, {
+    fetch: async (_url, init) => {
+      requests.push(JSON.parse(init.body))
+      return requests.length === 1
+        ? new Response('temporarily unavailable', { status: 503 })
+        : Response.json({ choices: [{ message: { content: '连接已恢复。' } }] })
+    },
+  })
+  const { streamOpenAICompatibleChat } = load('src/main/openaiCompatible.ts')
+  const reply = await streamOpenAICompatibleChat({
+    settings: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture' },
+    model: 'fixture-model',
+    messages: [{ role: 'user', content: '你好' }],
+    onToken: token => tokens.push(token),
+    onRetry: notice => retries.push(notice),
+  })
+  assert.equal(reply, '连接已恢复。')
+  assert.equal(tokens.join(''), reply)
+  assert.equal(retries.length, 1)
+  assert.equal(retries[0].reason, 'HTTP 503')
+  assert.deepEqual(requests.map(request => request.model), ['fixture-model', 'fixture-model'])
+})

@@ -16,7 +16,7 @@ import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
-import { cleanScene, readResultContent } from '../messagePresentation'
+import { cleanScene, pairToolRuns, readResultContent, toolRunState, toolTarget } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -662,46 +662,88 @@ function getPromotedToolResult(
   return result ? { toolName: result.toolName, result: result.result } : null
 }
 
+function responseOperations(message: Message) {
+  return pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
+    .filter(run => run.toolName !== 'project_model_progress')
+    .map(run => {
+      const input = run.input as { command?: string; script?: string; attempt?: number; limit?: number } | undefined
+      if (run.toolName === 'model_retry') {
+        return { label: `重试模型请求（${input?.attempt}/${input?.limit}）`, target: '', status: 'note' }
+      }
+      if (run.toolName === 'model_without_tools') {
+        return { label: '模型不支持工具调用，改用普通请求', target: '', status: 'note' }
+      }
+      const labels: Record<string, string> = {
+        project_model_round: '请求项目模型',
+        run_project_command: '运行命令',
+        run_project_script: '运行脚本',
+      }
+      const target = toolTarget(run.input) || input?.command || input?.script || ''
+      let status = toolRunState(run.result, Boolean(message.isStreaming))
+      if (run.result && /^(run_project_command|run_project_script|project_model_round)$/.test(run.toolName)) {
+        try {
+          const result = JSON.parse(run.result)
+          if (result?.status === 'failed' || result?.status === 'cancelled') status = result.status
+        } catch {
+          // Older responses store plain tool output.
+        }
+      }
+      return { label: labels[run.toolName] ?? TOOL_META[run.toolName]?.label ?? run.toolName, target, status }
+    })
+}
+
+function ReplyProgress({ message, hasText }: { message: Message; hasText: boolean }) {
+  const operations = responseOperations(message)
+  const pending = operations.filter(operation => operation.status === 'pending').at(-1)
+  const latest = operations.at(-1)
+  const active = pending ?? (latest?.status === 'note' && !hasText ? latest : undefined)
+  const status = pending ? `正在执行 · ${pending.label}`
+    : active?.label ?? (hasText ? '正在生成回复' : latest ? '正在整理工具结果' : '正在等待模型响应')
+  return <p className={styles.replyProgress} role="status">
+    <AppIcon name="activity" size={15} />
+    <span>{status}{active?.target && <> · <bdi>{active.target}</bdi></>}</span>
+  </p>
+}
+
 const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
   const [expanded, setExpanded] = React.useState(false)
-  const tooltipId = React.useId()
+  const detailsId = React.useId()
   const model = message.modelInfo
   const timing = model?.diagnostics
-  const detailsRef = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    if (!expanded) return
-    const closeOnOutsidePress = (event: MouseEvent) => {
-      if (!detailsRef.current?.contains(event.target as Node)) setExpanded(false)
-    }
-    document.addEventListener('mousedown', closeOnOutsidePress)
-    return () => document.removeEventListener('mousedown', closeOnOutsidePress)
-  }, [expanded])
-  if (!model) return null
+  const duration = message.durationMs ?? timing?.totalMs
+  const operations = expanded ? responseOperations(message) : []
+  const statusLabels: Record<string, string> = {
+    returned: '已完成', failed: '失败', cancelled: '已取消',
+    missing: message.isStopped ? '已停止' : '无结果',
+  }
+  if (!model && duration === undefined && !message.toolCalls?.length) return null
   const metrics = [
-    ['总耗时', message.durationMs ?? timing?.totalMs],
+    ['总耗时', duration],
     ['首字响应', message.firstTokenMs ?? timing?.firstTokenMs],
-    ['路由', model.routeMs ?? timing?.routeMs],
+    ['路由', model?.routeMs ?? timing?.routeMs],
     ['工具耗时', timing?.toolTotalMs],
   ] as const
-  return <div className={styles.responseDetails}
-    ref={detailsRef}
-    onBlur={event => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false)
-    }}
-    onKeyDown={event => {
-      if (event.key === 'Escape') setExpanded(false)
-    }}
-  >
-    <button type="button" className={styles.detailsTrigger} aria-label="回复详情" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-      <span>{model.model}</span>
-      {message.durationMs !== undefined && <><span className={styles.metaSeparator}>·</span><span>{formatLatency(message.durationMs)}</span></>}
-      <span className={styles.detailIndicator}>ⓘ</span>
+  return <div className={styles.responseDetails} onKeyDown={event => {
+    if (event.key === 'Escape' && expanded) {
+      event.stopPropagation()
+      setExpanded(false)
+    }
+  }}>
+    <button type="button" className={styles.detailsTrigger} aria-label={duration === undefined ? '回复详情' : `回复用时 ${formatLatency(duration)}，查看执行过程`} aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined} onClick={() => setExpanded(value => !value)}>
+      {model && <span>{model.model}</span>}
+      {model && duration !== undefined && <span className={styles.metaSeparator}>·</span>}
+      {duration !== undefined && <span>用时 {formatLatency(duration)}</span>}
+      <span className={styles.detailIndicator} aria-hidden="true">ⓘ</span>
     </button>
-    {expanded && <div id={tooltipId} role="tooltip" className={styles.diagnostics}>
-      <div><span>模型</span><strong>{model.model}</strong></div>
-      <div><span>处理方式</span><strong>{cleanScene(model.scene)}</strong></div>
-      {model.skill && <div><span>技能</span><strong>{model.skill}</strong></div>}
+    {expanded && <div id={detailsId} className={styles.diagnostics}>
+      {model && <div><span>处理方式</span><strong>{cleanScene(model.scene)}</strong></div>}
+      {model?.skill && <div><span>技能</span><strong>{model.skill}</strong></div>}
       {metrics.map(([label, value]) => value !== undefined && <div key={label}><span>{label}</span><strong>{formatLatency(value)}</strong></div>)}
+      {operations.length ? <ol className={styles.replyOperations} aria-label="执行过程">
+        {operations.map(({ label, target, status }, index) => <li key={index}>
+          {label}{target && <> · <bdi>{target}</bdi></>}{statusLabels[status] && <> · {statusLabels[status]}</>}
+        </li>)}
+      </ol> : <p className={styles.replyOperations}>没有记录到工具调用</p>}
     </div>}
   </div>
 }
@@ -1062,6 +1104,8 @@ const MessageBubble: React.FC<Props> = ({
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper}`}>
       <div className={styles.content}>
         {!isUser && !message.task && <ProjectCommandPanel message={message} />}
+        {!isUser && !message.task && message.isStreaming && !hasProjectActivity(message) &&
+          <ReplyProgress message={message} hasText={hasTextContent} />}
 
         {message.task && (
           <TaskMessagePanel task={message.task} />
@@ -1083,7 +1127,7 @@ const MessageBubble: React.FC<Props> = ({
             )}
           </>
         )}
-        {!isUser && (hasTextContent || (message.isStreaming && !hasProjectActivity(message)) || attachments.length > 0 || message.isError) && (
+        {!isUser && (hasTextContent || attachments.length > 0 || message.isError) && (
         <div
           className={`${styles.bubble} ${styles.aiBubble} ${
             message.isError ? styles.errorBubble : ''
@@ -1199,7 +1243,7 @@ const MessageBubble: React.FC<Props> = ({
             ) : (
               <>
                 {!message.task && isLast && (
-                  <button className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading} title="重新生成" aria-label="重新生成">
+                  <button className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading} title="使用当前模型配置重新生成" aria-label="重新生成">
                     <RegenerateIcon />
                   </button>
                 )}

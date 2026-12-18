@@ -26,6 +26,7 @@ import {
   type ImageAttachment,
 } from "./openaiCompatible";
 import { buildSkillPrompt } from "./skills";
+import { ModelTransportError, type ModelRetryNotice } from './runtime/modelTransport';
 import { toAppError } from "./runtime/errors";
 import {
   executeTool,
@@ -1328,8 +1329,38 @@ export async function chatWithAgent(
         messages,
         tools: filterAllowedTools(OPENAI_COMPATIBLE_TOOLS, tool => tool.function.name),
         thinkingLevel: onlineThinkingLevel(route.model),
+        onRetry: notice => onToolCall('model_retry', { attempt: notice.attempt + 1, limit: notice.limit }),
         signal,
+      }).catch((error: unknown) => {
+        if (!(error instanceof ModelTransportError) ||
+          !/^HTTP_(400|422)$/.test(error.code) ||
+          !/(?:function|tool)[ _-]*call(?:ing)?s? (?:is |are )?not supported|does not support (?:function|tool)[ _-]*call/i.test(error.message)) throw error;
+        return null;
       });
+      if (!response) {
+        signal?.throwIfAborted();
+        onToolCall('model_without_tools', {});
+        const toolResults = messages.filter(message => message.role === 'tool');
+        const fallbackMessages: CompatibleMessage[] = [
+          ...messages.filter(message => message.role !== 'tool' && !message.tool_calls?.length),
+          {
+            role: 'user',
+            content: [
+              '本轮无法继续调用工具。根据已有结果回答，缺少数据时说明限制。实时信息和操作结果只能依据实际的工具结果，禁止推测或声称已完成未执行的操作。',
+              ...toolResults.map(result => String(result.content ?? '').slice(0, 3000)),
+            ].join('\n\n'),
+          },
+        ];
+        return streamOpenAICompatibleChat({
+          settings: modelConfig.online,
+          model: route.model,
+          messages: fallbackMessages,
+          thinkingLevel: onlineThinkingLevel(route.model),
+          onRetry: notice => onToolCall('model_retry', { attempt: notice.attempt + 1, limit: notice.limit }),
+          onToken,
+          signal,
+        });
+      }
       signal?.throwIfAborted();
 
       if (response.finishReason === 'length' || response.finishReason === 'max_tokens') {
@@ -1614,6 +1645,7 @@ export async function chatStream(
   provider: ModelProvider = modelConfig.chat.provider,
   skill?: SkillConfig | null,
   attachments: ImageAttachment[] = [],
+  onRetry?: (notice: ModelRetryNotice) => void,
 ): Promise<string> {
   if (shouldPreCallWebSearch(userMessage)) {
     return chatWithAgent(
@@ -1663,6 +1695,7 @@ export async function chatStream(
         },
       ],
       thinkingLevel: onlineThinkingLevel(route.model),
+      onRetry,
       onToken,
       signal,
     });

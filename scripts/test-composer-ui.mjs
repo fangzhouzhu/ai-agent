@@ -15,7 +15,7 @@ fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root">
 fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import MessageBubble from '../src/renderer/src/components/MessageBubble'; import {ChatComposer,createComposerDraft} from '../src/renderer/src/components/InputBar'; import Dialog from '../src/renderer/src/components/AppDialogProvider'; import '../src/renderer/src/styles/global.css';
 window.modes={regular:'auto',task:'full'};
 window.electronAPI={approvalMode:{getSettings:async()=>({...window.modes}),set:async(mode,scope)=>window.modes[scope]=mode}};
-function Fixture(){const [project,setProject]=useState(null);const [kb,setKb]=useState(null);const [sent,setSent]=useState(false);window.resetSent=()=>setSent(false);const [kbState,setKbState]=useState('loading');window.setKbState=setKbState;const [store]=useState(()=>{const draft=createComposerDraft();draft.update(prev=>({...prev,input:'第一行\\n第二行'}));return draft});
+function Fixture(){const [activity,setActivity]=useState(null);window.setActivity=setActivity;const [project,setProject]=useState(null);const [kb,setKb]=useState(null);const [sent,setSent]=useState(false);window.resetSent=()=>setSent(false);const [kbState,setKbState]=useState('loading');window.setKbState=setKbState;const [store]=useState(()=>{const draft=createComposerDraft();draft.update(prev=>({...prev,input:'第一行\\n第二行'}));return draft});
 const source='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(120)+'~~~';
 const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(300)+'~~~';
 const longSource='~~~js\\n'+'const example = 1;\\n'.repeat(1500)+'~~~';
@@ -25,6 +25,11 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
   <MessageBubble message={{id:'weather'+i,role:'assistant',content,toolResults:[{toolName:'get_weather_current',result:'位置: 上海\\n天气: 阴\\n温度: 4°C'}]}}
     isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />
 </div>)}</div>
+{activity && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',
+  content:activity==='done'?'天气已查询。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
+  toolCalls:activity==='waiting'?[]:[{toolName:'get_weather_current',input:{location:'北京'}}],
+  toolResults:activity==='done'?[{toolName:'get_weather_current',result:'位置: 北京'}]:[]}}
+  isLoading={activity!=='done'} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 </React.Profiler></div>
 <ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
@@ -91,6 +96,18 @@ for (const [width, height] of [[1000,600],[560,600]]) {
   for (const theme of ['light','dark']) {
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
     win.webContents.focus();
+    await js('window.setActivity("waiting")');await wait();
+    assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/等待模型响应/);
+    await js('window.setActivity("tool")');await wait();
+    assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/天气查询.*北京/);
+    await js('window.setActivity("done")');await wait();
+    assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
+    await js('(()=>{const button=document.querySelector("#reply-activity [aria-expanded=false]");button.focus();button.click()})()');await wait();
+    assert.match(await js('document.activeElement.textContent'),/用时 7 s/);
+    assert.match(await js('document.querySelector("#reply-activity ol").textContent'),/天气查询.*北京.*已完成/);
+    await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();
+    assert.equal(await js('document.activeElement.getAttribute("aria-expanded")'),'false');
+    await js('window.setActivity(null)');await wait();
     await js('window.thinking=null;document.querySelector("[aria-label=聊天模型]").click()');await wait();
     await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title.endsWith("glm-5.3-flash")).focus()');await wait();
     await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))');

@@ -948,11 +948,18 @@
 
 .responseFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(100%, 680px); min-height: 26px; }
 .userFooter { align-self: flex-end; justify-content: flex-end; }
-.responseDetails { position: relative; margin-right: auto; }
+.responseDetails { margin-right: auto; min-width: 0; max-width: 100%; }
 .detailsTrigger { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 0; background: transparent; border: 0; color: var(--ui-color-body); cursor: pointer; font-size: 12px; }
 .detailsTrigger:hover { color: var(--ui-color-body); }
+.detailsTrigger > span { overflow-wrap: anywhere; }
+.detailsTrigger:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: 2px; }
+.replyProgress { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; color: var(--ui-color-body); font-size: 12px; overflow-wrap: anywhere; }
+.replyProgress svg { flex: none; }
+.replyOperations { margin: 8px 0 0; color: var(--ui-color-body); font-size: 12px; overflow-wrap: anywhere; }
+ol.replyOperations { padding-left: 20px; }
+.replyOperations li + li { margin-top: 4px; }
 .metaSeparator, .detailIndicator { color: var(--ui-color-body); }
-.diagnostics { position: absolute; z-index: 10; left: 0; bottom: 100%; padding: 10px 12px; box-sizing: border-box; border-radius: 9px; border: 1px solid var(--ui-border); background: var(--ui-surface-card); box-shadow: var(--ui-shadow-md); width: min(320px, calc(100vw - 80px)); }
+.diagnostics { margin-top: 6px; padding: 10px 12px; box-sizing: border-box; border-radius: 9px; border: 1px solid var(--ui-border); background: var(--ui-surface-card); box-shadow: var(--ui-shadow-md); width: min(360px, 100%); }
 .diagnostics > div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 3px 0; font-size: 12px; color: var(--ui-color-body); }
 .diagnostics strong { font-weight: 500; color: var(--ui-color-body); overflow-wrap: anywhere; }
 

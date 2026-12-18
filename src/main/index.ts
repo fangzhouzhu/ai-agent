@@ -1002,7 +1002,7 @@ ipcMain.handle(
       });
     };
     const emitToolCall = (toolName: string, input: unknown) => {
-      if (toolName === 'project_model_progress' || toolName === 'project_model_round') {
+      if (toolName === 'project_model_progress' || toolName === 'project_model_round' || toolName === 'model_retry' || toolName === 'model_without_tools') {
         webContents.send('chat:tool-call', { conversationId: requestConversationId, toolName, input });
         return;
       }
@@ -1025,6 +1025,8 @@ ipcMain.handle(
         input,
       });
     };
+    const onModelRetry = (notice: import('./runtime/modelTransport').ModelRetryNotice) =>
+      emitToolCall('model_retry', { attempt: notice.attempt + 1, limit: notice.limit });
     const emitToolResult = (toolName: string, result: string) => {
       if (toolName === 'project_model_round') {
         webContents.send('chat:tool-result', { conversationId: requestConversationId, toolName, result, fileChanges: [...(currentProjectChanges()?.values() ?? [])] });
@@ -1216,6 +1218,7 @@ ipcMain.handle(
           fallbackUseAdvanced ? getAgentProvider() : getChatProvider(),
           matchedSkill?.skill,
           activeAttachments,
+          onModelRetry,
         );
       };
 
@@ -1395,6 +1398,7 @@ ${context}
                 routeProvider,
                 matchedSkill?.skill,
                 activeAttachments,
+                onModelRetry,
               );
             } catch (ragErr) {
               if (!effectiveRagOnly || effectiveFallbackToChat) {
@@ -1460,6 +1464,7 @@ ${context}
               getRagProvider(),
               matchedSkill?.skill,
               activeAttachments,
+              onModelRetry,
             );
           } else if (useTools) {
             await chatWithAgent(
@@ -1492,6 +1497,7 @@ ${context}
               useAdvancedModel ? getAgentProvider() : getChatProvider(),
               matchedSkill?.skill,
               activeAttachments,
+              onModelRetry,
             );
           }
         } catch {
@@ -1526,6 +1532,7 @@ ${context}
               useAdvancedModel ? getAgentProvider() : getChatProvider(),
               matchedSkill?.skill,
               activeAttachments,
+              onModelRetry,
             );
           }
         }
@@ -1560,6 +1567,7 @@ ${context}
           useAdvancedModel ? getAgentProvider() : getChatProvider(),
           matchedSkill?.skill,
           activeAttachments,
+          onModelRetry,
         );
       }
       publishDiagnostics({

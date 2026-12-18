@@ -1076,6 +1076,7 @@ export async function streamOpenAICompatibleChat(options: {
   onToken: (token: string) => void;
   thinkingLevel?: ThinkingLevel;
   signal?: AbortSignal;
+  onRetry?: (notice: ModelRetryNotice) => void;
 }): Promise<string> {
   const { settings, model, messages, onToken, signal } = options;
   const resolved = ensureOnlineSettings(settings, model);
@@ -1086,7 +1087,7 @@ export async function streamOpenAICompatibleChat(options: {
   const isReasoningModel = /^(?:o[134]|gpt-5)(?:-|$)/i.test(resolved.model);
   const maxTokens = isZhipu ? 4096 : 8192;
 
-  const response = await fetch(`${resolved.baseUrl}/chat/completions`, {
+  const response = await fetchModelResponse(`${resolved.baseUrl}/chat/completions`, {
     method: "POST",
     headers: buildHeaders(resolved.apiKey),
     body: JSON.stringify({
@@ -1101,7 +1102,7 @@ export async function streamOpenAICompatibleChat(options: {
         : { max_tokens: maxTokens, temperature: 0.3 }),
     }),
     signal,
-  });
+  }, options.onRetry, true);
   if (!response.ok) {
     throw new Error(withProviderErrorHint(await extractErrorMessage(response), settings, resolved.model));
   }
