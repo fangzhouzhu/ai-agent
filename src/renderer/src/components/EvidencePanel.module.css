@@ -1,5 +1,18 @@
-.panel { margin: 12px 0; padding: 12px; border: 1px solid var(--ui-border); border-radius: 8px; overflow-wrap: anywhere; }
-.panel summary { cursor: pointer; }
-.note { margin: 8px 0; font-size: 12px; line-height: 1.6; }
-.source { margin-top: 10px; }
-.source blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid var(--ui-border-strong); white-space: pre-wrap; }
+.panel { margin: 10px 0 2px; overflow-wrap: anywhere; }
+.note { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--ui-color-subtle); }
+
+.sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.label { flex: none; font-size: 12px; color: var(--ui-color-subtle); }
+.link { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 6px; margin: -2px 0; border: 0; border-radius: var(--ui-radius-xs); background: transparent; color: var(--ui-color-accent); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: background .14s ease, text-decoration-color .14s ease, color .14s ease; }
+.link:hover { text-decoration-color: currentColor; background: var(--ui-hover); }
+.link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.linkActive, .linkActive:hover { background: var(--ui-surface-accent); text-decoration-color: transparent; }
+.index { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: var(--ui-radius-pill); background: var(--ui-surface-accent); color: var(--ui-color-accent); font-size: 10px; font-weight: 600; line-height: 1; }
+.linkActive .index { background: var(--ui-color-accent); color: var(--ui-accent-on); }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb { flex: none; font-size: 12px; color: var(--ui-color-subtle); }
+.linkActive .kb { color: var(--ui-color-accent); }
+
+.snapshot { margin: 8px 0 0; padding: 8px 12px 8px 14px; border-left: 2px solid var(--ui-color-accent); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; background: var(--ui-surface-card-soft); }
+.snapshotMeta { margin-bottom: 4px; font-size: 12px; color: var(--ui-color-subtle); }
+.snapshot blockquote { margin: 0; font-size: 13px; line-height: 1.7; white-space: pre-wrap; color: var(--ui-color-body); }

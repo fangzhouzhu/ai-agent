@@ -665,8 +665,17 @@ const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
   const [expanded, setExpanded] = React.useState(false)
   const tooltipId = React.useId()
   const model = message.modelInfo
+  const timing = model?.diagnostics
+  const detailsRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!expanded) return
+    const closeOnOutsidePress = (event: MouseEvent) => {
+      if (!detailsRef.current?.contains(event.target as Node)) setExpanded(false)
+    }
+    document.addEventListener('mousedown', closeOnOutsidePress)
+    return () => document.removeEventListener('mousedown', closeOnOutsidePress)
+  }, [expanded])
   if (!model) return null
-  const timing = model.diagnostics
   const metrics = [
     ['总耗时', message.durationMs ?? timing?.totalMs],
     ['首字响应', message.firstTokenMs ?? timing?.firstTokenMs],
@@ -674,9 +683,7 @@ const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
     ['工具耗时', timing?.toolTotalMs],
   ] as const
   return <div className={styles.responseDetails}
-    onMouseEnter={() => setExpanded(true)}
-    onMouseLeave={() => setExpanded(false)}
-    onFocus={() => setExpanded(true)}
+    ref={detailsRef}
     onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false)
     }}
@@ -684,7 +691,7 @@ const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
       if (event.key === 'Escape') setExpanded(false)
     }}
   >
-    <button type="button" className={styles.detailsTrigger} aria-label="回复详情" aria-describedby={expanded ? tooltipId : undefined}>
+    <button type="button" className={styles.detailsTrigger} aria-label="回复详情" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       <span>{model.model}</span>
       {message.durationMs !== undefined && <><span className={styles.metaSeparator}>·</span><span>{formatLatency(message.durationMs)}</span></>}
       <span className={styles.detailIndicator}>ⓘ</span>
