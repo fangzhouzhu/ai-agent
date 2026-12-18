@@ -32,7 +32,7 @@ const commandTool: CompatibleToolDefinition = {
       properties: {
         command: { type: 'string', description: '当前平台的完整 Shell 命令。' },
         stdin: { type: 'string', description: '可选的原始 UTF-8 标准输入。写较长文件时将内容放在这里。' },
-        filePath: { type: 'string', description: '写入或编辑的主要文本文件的相对路径，用于记录改动。' },
+        filePath: { type: 'string', description: '写入或编辑的主要文本文件的相对路径，用于记录改动。只读命令省略此字段。' },
         purpose: { type: 'string', enum: ['verify'] },
       },
       required: ['command'],
@@ -107,7 +107,7 @@ export async function chatWithProjectAgent(options: {
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
     } catch { /* Return the invalid arguments as a tool result. */ }
     const command = typeof args?.command === 'string' ? args.command : undefined;
-    const target = typeof args?.filePath === 'string' ? args.filePath : undefined;
+    const target = typeof args?.filePath === 'string' && args.filePath.trim() ? args.filePath : undefined;
     const operation = args?.purpose === 'verify' ? 'verify_command' : commandName;
     options.onToolCall(commandName, {
       operation, command: command?.slice(0, 16_384), note, target: target?.slice(0, 512),
@@ -115,7 +115,8 @@ export async function chatWithProjectAgent(options: {
     let result: ProjectCommandResult;
     try {
       if (call.function.name !== commandName || !command || (args?.stdin !== undefined && typeof args.stdin !== 'string')
-        || (args?.filePath !== undefined && !target) || (args?.purpose !== undefined && args.purpose !== 'verify')) {
+        || (args?.filePath !== undefined && typeof args.filePath !== 'string')
+        || (args?.purpose !== undefined && args.purpose !== 'verify')) {
         throw new Error('命令工具或参数无效。');
       }
       if (target && path.isAbsolute(target)) throw new Error('filePath 必须是工作目录内的相对路径。');
@@ -146,7 +147,9 @@ export async function chatWithProjectAgent(options: {
   };
 
   const failed = new Set<string>();
+  const expectsCommands = wantsConversationCommands(options.message, options.history, { inProject: true });
   let completedCommands = 0;
+  let retriedWithoutCommand = false;
   for (let round = 0; round < 16; round++) {
     options.signal?.throwIfAborted();
     const startedAt = Date.now();
@@ -194,8 +197,14 @@ export async function chatWithProjectAgent(options: {
       id: randomUUID(), type: 'function' as const, function: { name, arguments: JSON.stringify(args) },
     })) ?? [];
     if (!calls.length) {
-      if (!completedCommands && wantsConversationCommands(options.message, options.history)) {
-        return finish(answer ? '本轮未成功执行命令。\n\n' + answer : '本轮未成功执行命令。');
+      if (!completedCommands && expectsCommands) {
+        if (!retriedWithoutCommand && round < 15) {
+          retriedWithoutCommand = true;
+          if (answer) messages.push({ role: 'assistant', content: answer, reasoning_content: response.reasoningContent });
+          messages.push({ role: 'user', content: '请根据刚才的用户要求继续处理，包括用户补充的约束。当前还没有成功执行命令。下一步请通过 run_project_command 发出有效的工具调用，收到工具结果后再汇报。' });
+          continue;
+        }
+        return finish('本轮未成功执行命令。模型未返回可继续执行的工具调用，可以重试或切换支持工具调用的模型。');
       }
       return finish(answer || '模型未返回可显示的结果。');
     }

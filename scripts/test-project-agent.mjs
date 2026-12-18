@@ -187,6 +187,52 @@ test('real shell commands create, read, edit and verify HTML with an execution r
   assert.equal(results[0].filePath, artifact)
 })
 
+const createPageRequest = '帮我在这个项目下创建一个 HTML，用 Three.js 做一个海边场景'
+const useOnlineLibrary = '使用在线的threejs库就行'
+
+test('read-only project commands tolerate an empty optional file path', async () => {
+  const env = environment([
+    commandReply('read', { command: read, filePath: '' }),
+    '已读取样式。',
+  ])
+  const { answer, changes } = await env.run({ message: '读取 input.css' })
+  assert.equal(answer, '已读取样式。')
+  assert.equal(env.approvals.length, 1)
+  assert.equal(changes.length, 0)
+  const result = env.events.find(([kind]) => kind === 'result')[2]
+  assert.equal(result.status, 'completed')
+  assert.match(result.output, /width: 50px/)
+})
+
+test('a project dependency follow-up retries once when the model only describes the operation', async () => {
+  const html = '<!doctype html><html><script type="module" src="https://cdn.example/three.module.js"></script></html>'
+  const env = environment([
+    '我将创建 index.html 并使用在线库。\n}',
+    commandReply('write', { command: setupFile, stdin: html, filePath: 'index.html' }),
+    '已创建网页。',
+  ])
+  const { answer, changes } = await env.run({
+    message: useOnlineLibrary,
+    history: [{ role: 'user', content: createPageRequest }, { role: 'assistant', content: '本轮未成功执行命令。' }],
+  })
+  assert.equal(answer, '已创建网页。')
+  assert.equal(env.requests.length, 3)
+  assert.match(env.requests[1].messages.at(-1).content, /run_project_command/)
+  assert.equal(env.approvals.length, 1)
+  assert.equal(changes.length, 1)
+  assert.ok(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8').endsWith(html))
+})
+
+test('a missing project call after the retry reports failure while ordinary chat can answer directly', async () => {
+  const env = environment(['我将创建文件。', '接下来会写入。', '你好！'])
+  const { answer } = await env.run({ message: createPageRequest })
+  assert.match(answer, /本轮未成功执行命令/)
+  assert.equal(env.requests.length, 2)
+  assert.equal(env.approvals.length, 0)
+  assert.equal((await env.run({ message: '你好', history: [{ role: 'user', content: createPageRequest }] })).answer, '你好！')
+  assert.equal(env.requests.length, 3)
+})
+
 test('older file tool calls and paths outside the workspace are rejected before execution', async () => {
   const env = environment([
     { content: '', toolCalls: [call('legacy', 'write_file', { filePath: 'legacy.html', content: 'old' })] },
@@ -258,6 +304,8 @@ test('ordinary file requests reuse an isolated conversation workspace while norm
   const request = '新建一个html，使用three.js 模拟雪山'
   assert.equal(wantsConversationCommands(request, []), true)
   assert.equal(wantsConversationCommands('再加一点雾', [{ role: 'user', content: request }]), true)
+  assert.equal(wantsConversationCommands(useOnlineLibrary, [{ role: 'user', content: request }]), false)
+  assert.equal(wantsConversationCommands(useOnlineLibrary, [{ role: 'user', content: '如何创建 HTML？' }], { inProject: true }), false)
   assert.equal(wantsConversationCommands('读取 index.html', []), true)
   assert.equal(wantsConversationCommands('如何创建 HTML 文件？', []), false)
   assert.equal(wantsConversationCommands('你好', []), false)

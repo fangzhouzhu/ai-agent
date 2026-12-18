@@ -14,13 +14,15 @@ function explicitCommandRequest(text: string): boolean {
       && (shellCommand.test(clause) || (operation.test(clause) && localTarget.test(clause))));
 }
 
-export function wantsConversationCommands(message: string, history: ChatMessage[]): boolean {
+export function wantsConversationCommands(message: string, history: ChatMessage[], { inProject = false } = {}): boolean {
   const text = message.trim();
   if (explicitCommandRequest(text)) return true;
   if (explanation.test(text) || prohibitedAction.test(text)) return false;
   const followUp = /^(?:继续|接着|重试|再试|重新(?:来|生成|检查|运行)|再(?:加|改|把|做)|把它|还(?:要|想)|(?:换成|改成)|continue\b|retry\b)/i;
-  if (!followUp.test(text)) return false;
+  const dependencyFollowUp = /^(?:直接)?(?:使用|用)\s*(?:在线(?:的)?|CDN\b)[^。！？?!\r\n]*(?:就行|即可|就好)[。！!]?$/i;
+  const isFollowUp = (value: string) => followUp.test(value) || (inProject && dependencyFollowUp.test(value));
+  if (!isFollowUp(text)) return false;
   const previous = history.filter(entry => entry.role === 'user');
-  while (previous.length && followUp.test(previous.at(-1)!.content.trim()) && !explicitCommandRequest(previous.at(-1)!.content.trim())) previous.pop();
+  while (previous.length && isFollowUp(previous.at(-1)!.content.trim()) && !explicitCommandRequest(previous.at(-1)!.content.trim())) previous.pop();
   return explicitCommandRequest(previous.at(-1)?.content.trim() ?? '');
 }
