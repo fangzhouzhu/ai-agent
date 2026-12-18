@@ -1669,8 +1669,9 @@ const App: React.FC = () => {
         content,
       }
 
-      // 如果编辑后内容和原来一样，不重新生成
-      if (editedUserMsg.content === targetConv.messages[userIndex].content) {
+      // 较早的消息内容未改时不重新生成，最后一条用户消息允许直接重发
+      if (editedUserMsg.content === targetConv.messages[userIndex].content &&
+          targetConv.messages.slice(userIndex + 1).some((m) => m.role === 'user')) {
         setConversations((prev) =>
           prev.map((c) =>
             c.id === convId
