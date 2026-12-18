@@ -158,6 +158,9 @@ samp {
   border-color: var(--ui-border-active);
 }
 
+.ui-field[data-quiet] { border: 0; background: transparent; }
+.ui-field[data-quiet]:enabled:focus { box-shadow: inset 0 0 0 2px var(--ui-border-active); }
+
 .ui-field:disabled {
   opacity: .55;
   cursor: not-allowed;

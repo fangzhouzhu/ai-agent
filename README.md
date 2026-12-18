@@ -93,7 +93,7 @@
 - 兼容 **OpenAI Chat Completions API** 协议的第三方服务
 - 内置预设：OpenAI、DeepSeek、Moonshot、SiliconFlow、智谱 AI、OpenRouter
 - 支持保存多个预设，一键切换；API Test 可自动获取模型列表、测量延迟
-- Chat / Agent / RAG 场景可独立选择本地或在线模型
+在「设置 → 模型设置 → 免费模型测试」选择智谱 GLM-4.7-Flash、GLM-4.6V-Flash 或 OpenRouter 免费路由。使用个人 [智谱模型标准 API Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) 或 [OpenRouter API Key](https://openrouter.ai/settings/keys)。测试只发一条固定文本，不发送聊天历史。测试成功后，点击「保存并使用」会将聊天、任务和知识库问答切换到该服务。免费规则和限额以[智谱定价](https://docs.bigmodel.cn/cn/guide/start/pricing)和 [OpenRouter 免费模型说明](https://openrouter.ai/collections/free-models)为准。
 
 ### 多会话管理
 

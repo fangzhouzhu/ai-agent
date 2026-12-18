@@ -81,3 +81,16 @@
 
 .savedKey { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
 .savedKey > span { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: light-dark(#87919c, var(--dark-text-accent)); }
+
+.freeActions, .keyLabel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.heading .freeActions { flex-shrink: 0; max-width: 100%; }
+.keyLabel { justify-content: space-between; }
+.freeSetup { padding-block: 4px 18px; color: var(--ui-color-body); }
+.freeSetup p { font-size: 12px; line-height: 1.7; margin: 8px 0; color: var(--ui-color-secondary); }
+.freeSetup a { font-size: 12px; color: var(--ui-color-accent); text-underline-offset: 3px; }
+.freeSetup [role="alert"] { color: var(--ui-color-danger); }
+.freeSetup [role="status"] { color: var(--ui-color-success); }
+.freeSetup .freeActions { margin-top: 14px; }
+@container (max-width: 540px) {
+  .freeSetup .grid { grid-template-columns: 1fr; }
+}
