@@ -1,7 +1,7 @@
 import { createAssistantTextStream, stripPrivateReasoning } from "../shared/assistantText";
 import { fetchModelResponse, ModelTransportError, type ModelRetryNotice } from './runtime/modelTransport';
 import type { OnlineProviderSettings } from "./storage";
-import type { ThinkingLevel } from "../shared/modelAvailability";
+import { requiresThinking, type ThinkingLevel } from "../shared/modelAvailability";
 
 export type CompatibleContentPart =
   | {
@@ -697,6 +697,10 @@ function resolveZhipuThinking(
   model: string,
   thinkingLevel: ThinkingLevel | undefined,
 ): { type: string } | undefined {
+  // GLM-5.3 requires a valid effort even for automatic or legacy disabled settings.
+  if (requiresThinking(model) && (!thinkingLevel || thinkingLevel === 'auto' || thinkingLevel === 'disabled')) {
+    return { type: 'low' };
+  }
   if (thinkingLevel === 'disabled') return { type: 'disabled' };
   if (thinkingLevel === 'low') return { type: 'low' };
   if (thinkingLevel === 'high') return { type: 'high' };

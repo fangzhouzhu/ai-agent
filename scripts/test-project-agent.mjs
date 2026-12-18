@@ -73,6 +73,25 @@ test('only supported official DeepSeek project models opt out of default thinkin
   assert.deepEqual(requests.map(request => request.thinking?.type), ['disabled', 'disabled', 'disabled', undefined, undefined, undefined])
 })
 
+test('GLM-5.3 requests always send a supported thinking effort', async () => {
+  const requests = []
+  const load = createTsLoader({}, { fetch: async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    return Response.json({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] })
+  } })
+  const { invokeOpenAICompatibleChat, streamOpenAICompatibleChat } = load('src/main/openaiCompatible.ts')
+  const settings = { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', apiKey: 'fixture' }
+  for (const send of [invokeOpenAICompatibleChat, streamOpenAICompatibleChat]) {
+    for (const model of ['glm-5.3', 'glm-5.3-flash', 'glm-4.7']) {
+      for (const thinkingLevel of [undefined, 'auto', 'disabled', 'low', 'high', 'max']) {
+        await send({ settings, model, thinkingLevel, messages: [{ role: 'user', content: 'hi' }], onToken: () => {} })
+      }
+      const fallback = model === 'glm-4.7' ? 'disabled' : 'low'
+      assert.deepEqual(requests.splice(0).map(r => r.thinking.type), [fallback, fallback, fallback, 'low', 'high', 'max'])
+    }
+  }
+})
+
 test('streamed tool arguments are merged by index across interleaved fragments', async () => {
   const chunks = [
     { tool_calls: [{ index: 0, id: 'a', function: { name: 'read_file', arguments: '{"file' } }] },

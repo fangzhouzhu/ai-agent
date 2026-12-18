@@ -1,7 +1,7 @@
 import { FormTextarea } from './FormField'
 import ProviderIcon from './ProviderIcon'
 import type { CustomSelectGroup } from './CustomSelect'
-import { enabledProfileModels, isModelAvailable, modelThinkingLevel, THINKING_LEVEL_OPTIONS, type ThinkingLevel } from '../../../shared/modelAvailability'
+import { enabledProfileModels, isModelAvailable, modelThinkingLevel, requiresThinking, THINKING_LEVEL_OPTIONS, type ThinkingLevel } from '../../../shared/modelAvailability'
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
@@ -876,31 +876,35 @@ const InputBar: React.FC<Props> = ({
                 }}
                 renderOption={option => <span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span>}
                 detailLabel="模型配置"
-                renderDetail={detailOption => {
+                renderDetail={(detailOption, close) => {
                   const detailModel = modelOptionByValue.get(detailOption.value)
                   if (!detailModel || detailModel.provider !== 'openai-compatible' || !detailModel.model) return null
                   const detailProfile = modelConfig.onlineProfiles.find(p => p.id === detailModel.profileId)
                   if (!detailProfile) return null
+                  const alwaysThinking = requiresThinking(detailModel.model)
                   const detailLevel = modelThinkingLevel(detailProfile, detailModel.model) ?? 'auto'
                   return (
                     <div className={styles.thinkingDetail}>
                       <div className={styles.thinkingDetailTitle}>思考级别</div>
                       <div className={styles.thinkingDetailModel}>{detailModel.model}</div>
                       <div className={styles.thinkingDetailOptions}>
-                        {THINKING_LEVEL_OPTIONS.map(option => (
+                        {THINKING_LEVEL_OPTIONS.filter(option => !alwaysThinking || option.value !== 'disabled').map(option => (
                           <button
                             key={option.value}
                             type="button"
                             aria-pressed={detailLevel === option.value}
                             className={`${styles.thinkingDetailItem} ${detailLevel === option.value ? styles.thinkingDetailItemActive : ''}`}
-                            onClick={() => onUpdateModelThinking?.(detailProfile.id!, detailModel.model!, option.value)}
+                            onClick={() => {
+                              close()
+                              void onUpdateModelThinking?.(detailProfile.id!, detailModel.model!, option.value)
+                            }}
                           >
                             <span>{option.label}</span>
                             {detailLevel === option.value && <AppIcon name="check" size={12} />}
                           </button>
                         ))}
                       </div>
-                      {/flash/i.test(detailModel.model) && <p className={styles.thinkingDetailHint}>该模型始终思考，不支持关闭</p>}
+                      {alwaysThinking && <p className={styles.thinkingDetailHint}>该模型始终思考，自动时使用低级别</p>}
                     </div>
                   )
                 }}

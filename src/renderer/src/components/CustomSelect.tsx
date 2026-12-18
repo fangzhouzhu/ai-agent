@@ -41,7 +41,7 @@ interface Props {
    * Optional settings panel for the highlighted option. It is rendered as a flyout
    * anchored beside the highlighted row (hover or keyboard focus). Returning null hides it.
    */
-  renderDetail?: (option: CustomSelectOption) => React.ReactNode
+  renderDetail?: (option: CustomSelectOption, close: () => void) => React.ReactNode
   detailLabel?: string
 }
 
@@ -137,7 +137,12 @@ const CustomSelect: React.FC<Props> = ({
   const menuShiftRef = useRef(0)
   const [menuShift, setMenuShift] = useState(0)
   const [detailStyle, setDetailStyle] = useState<{ left: number; top: number }>()
-  const detailContent = isOpen && renderDetail && highlightedOption ? renderDetail(highlightedOption) : null
+  const closeAndFocus = () => {
+    window.clearTimeout(detailLeaveTimer.current)
+    setIsOpen(false)
+    triggerRef.current?.focus({ preventScroll: true })
+  }
+  const detailContent = isOpen && renderDetail && highlightedOption ? renderDetail(highlightedOption, closeAndFocus) : null
   const showDetail = Boolean(detailContent)
   const detailLeaveTimer = useRef<number | undefined>(undefined)
   const keepDetail = () => { window.clearTimeout(detailLeaveTimer.current) }
@@ -268,8 +273,7 @@ const CustomSelect: React.FC<Props> = ({
   }, [isOpen, options.length, tabs?.value, Boolean(search?.empty)])
 
   const handleSelect = (nextValue: string) => {
-    setIsOpen(false)
-    triggerRef.current?.focus({ preventScroll: true })
+    closeAndFocus()
     void onChange(nextValue)
   }
 

@@ -29,9 +29,14 @@ export function profileModelConfigs(profile: AvailabilityProfile | undefined): R
   return profile?.modelConfigs && typeof profile.modelConfigs === 'object' ? profile.modelConfigs : {}
 }
 
+export function requiresThinking(model: string): boolean {
+  return /^glm-5\.3(?:-flash)?$/i.test(model.trim())
+}
+
 export function modelThinkingLevel(profile: AvailabilityProfile | undefined, model: string): ThinkingLevel | undefined {
   const entry = profileModelConfigs(profile)[model.trim()]
   const level = entry?.thinking
+  if (level === 'disabled' && requiresThinking(model)) return undefined
   return level && THINKING_LEVEL_OPTIONS.some(option => option.value === level) ? level : undefined
 }
 export type AvailabilitySettings = {
