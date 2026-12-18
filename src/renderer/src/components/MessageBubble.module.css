@@ -956,6 +956,11 @@
 .diagnostics > div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 3px 0; font-size: 12px; color: var(--ui-color-body); }
 .diagnostics strong { font-weight: 500; color: var(--ui-color-body); overflow-wrap: anywhere; }
 
+.citation { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; margin: 0 1px; padding: 0 4px; box-sizing: border-box; border: 0; border-radius: var(--ui-radius-pill); background: var(--ui-surface-accent); color: var(--ui-color-accent); font: inherit; font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; cursor: pointer; transition: background .14s ease, color .14s ease; }
+.citation:hover { background: color-mix(in srgb, var(--ui-color-accent) 24%, var(--ui-bg-page)); }
+.citation:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.citationActive, .citationActive:hover { background: var(--ui-color-accent); color: var(--ui-accent-on); }
+
 .actions { display: flex; gap: 3px; align-items: center; opacity: 0; pointer-events: none; transition: opacity .14s ease; }
 .wrapper:hover .actions, .wrapper:focus-within .actions { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .actions { opacity: 1; pointer-events: auto; } }

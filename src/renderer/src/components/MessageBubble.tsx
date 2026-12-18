@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import type { CodeChange, DocumentAttachment, ImageAttachment } from '../../../preload'
+import type { EvidenceSource } from '../../../shared/evidence'
 import type { Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
@@ -14,7 +15,7 @@ import { previewKindOf } from '../../../shared/preview'
 import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
-import EvidencePanel from './EvidencePanel'
+import EvidencePanel, { CitationContext, CitationPopover, renderWithCitations, sourceKey, type CitationAnchor } from './EvidencePanel'
 import { cleanScene, readResultContent } from '../messagePresentation'
 
 interface Props {
@@ -962,6 +963,18 @@ const MessageBubble: React.FC<Props> = ({
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState('')
   const [activeMarkdownImage, setActiveMarkdownImage] = React.useState<{ src: string; alt: string } | null>(null)
+  const evidence = isUser ? undefined : message.modelInfo?.evidence
+  const citationSources = evidence?.mode === 'retrieved' ? evidence.sources : []
+  const [citationAnchor, setCitationAnchor] = React.useState<CitationAnchor | null>(null)
+  const citationContext = React.useMemo(() => ({
+    sources: citationSources,
+    activeKey: citationAnchor?.key ?? null,
+    toggle: (source: EvidenceSource, rect: DOMRect) => {
+      const key = sourceKey(source)
+      setCitationAnchor(prev => prev?.key === key ? null : { key, rect })
+    },
+  }), [citationSources, citationAnchor])
+  const decorate = citationSources.length ? renderWithCitations : (node: ReactNode) => node
 
   useEffect(() => {
     if (!message.isStreaming && cursorRef.current) {
@@ -1088,6 +1101,7 @@ const MessageBubble: React.FC<Props> = ({
           ) : (
             <div className="markdown-body">
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
+              <CitationContext.Provider value={citationContext}>
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 urlTransform={(href) => preserveMarkdownHref(href)}
@@ -1131,10 +1145,15 @@ const MessageBubble: React.FC<Props> = ({
                     )
                   },
                   pre: MarkdownPre,
+                  p: ({ node: _node, children, ...props }) => <p {...props}>{decorate(children)}</p>,
+                  li: ({ node: _node, children, ...props }) => <li {...props}>{decorate(children)}</li>,
+                  td: ({ node: _node, children, ...props }) => <td {...props}>{decorate(children)}</td>,
+                  th: ({ node: _node, children, ...props }) => <th {...props}>{decorate(children)}</th>,
                 }}
               >
                 {displayContent || ' '}
               </ReactMarkdown>
+              </CitationContext.Provider>
             </div>
           )}
         </div>
@@ -1144,7 +1163,10 @@ const MessageBubble: React.FC<Props> = ({
           <div className={styles.promotedToolCard}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
         )}
 
-        {!isUser && <EvidencePanel evidence={message.modelInfo?.evidence} />}
+        {!isUser && <EvidencePanel evidence={evidence} />}
+        {!isUser && citationAnchor && evidence && (
+          <CitationPopover anchor={citationAnchor} evidence={evidence} onClose={() => setCitationAnchor(null)} />
+        )}
         {!isUser && !message.isStreaming && !!message.fileChanges?.length && (
           <CodeChangesCard changes={message.fileChanges} disabled={readOnly} beforeCard={active =>
             onPreviewFile && active.filter(change => previewKindOf(change.relativePath)).map(change => (
