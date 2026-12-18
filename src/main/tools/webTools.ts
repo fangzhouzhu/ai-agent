@@ -1,7 +1,8 @@
 import { tool, type DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
-import { fetchWithToolSignal as fetch } from '../runtime/toolContext';
+import { currentToolSignal, fetchWithToolSignal as fetch } from '../runtime/toolContext';
 import { extractReportImages } from '../runtime/reportImages';
+import { requestReportImage } from '../runtime/reportImageRequest';
 
 function normalizeText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -54,13 +55,15 @@ function enhanceSearchQuery(query: string): string {
 export function filterRelevantSearchResults(result: string, query: string): string {
   const terms = new Set<string>();
   for (const word of query.toLowerCase().match(/[a-z]{3,}/g) ?? []) if (!['the', 'and', 'for', 'site', 'com', 'www', 'http', 'https'].includes(word)) terms.add(word);
-  for (const word of query.match(/[\u4e00-\u9fff]{2,}/g) ?? []) for (let index = 0; index < word.length - 1; index++) {
+  const topic = query.replace(/\d{4}年?|\d{1,2}[月日号]|近[一二两三四五六七八九十\d]+个?月|中国|国内|全国|最近|近期|最新|目前|当前|现在|今年|信息|查询|情况|相关|什么|怎么|发布|新品|整理|收集|参数和图片/g, ' ');
+  for (const word of topic.match(/[\u4e00-\u9fff]{2,}/g) ?? []) for (let index = 0; index < word.length - 1; index++) {
     const term = word.slice(index, index + 2);
-    if (!['最新', '最近', '信息', '查询', '情况', '相关', '什么', '怎么'].includes(term)) terms.add(term);
+    terms.add(term);
   }
   const blocks = result.split(/\n\n(?=\d+\.)/);
   const entries = blocks.slice(1).filter(block => {
-    const lower = block.toLowerCase();
+    const [title, , ...snippet] = block.split('\n');
+    const lower = [title, ...snippet].join(' ').toLowerCase();
     return !terms.size || [...terms].some(term => lower.includes(term));
   });
   if (!entries.length) throw new Error('搜索结果与关键词不符，未作为事实依据返回');
@@ -87,7 +90,7 @@ async function searchWithDuckDuckGo(
   const html = await res.text();
   const matches = [
     ...html.matchAll(
-      /<a[^>]*class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>([\s\S]*?)<\/a>/g,
+      /<a\b(?=[^>]*\sclass=["'][^"']*\bresult__a\b)[^>]*\shref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
     ),
   ];
 
@@ -96,12 +99,12 @@ async function searchWithDuckDuckGo(
   }
 
   const results = matches.slice(0, limit).map((match, index) => {
-    const rawUrl = match[1];
+    const rawUrl = decodeHtmlEntities(match[1]);
     const title = stripHtml(match[2]);
     const decodedUrl = (() => {
       try {
         const parsed = new URL(rawUrl, "https://html.duckduckgo.com");
-        return parsed.searchParams.get("uddg") || rawUrl;
+        return parsed.searchParams.get("uddg") || parsed.href;
       } catch {
         return rawUrl;
       }
@@ -167,6 +170,28 @@ async function searchWithBing(query: string, limit: number): Promise<string> {
   return `搜索关键词: ${query}\n\n${items.join("\n\n")}`;
 }
 
+async function searchWith360(query: string, limit: number): Promise<string> {
+  const response = await fetch(`https://www.so.com/s?q=${encodeURIComponent(query)}`, {
+    headers: { 'user-agent': 'Mozilla/5.0', 'accept-language': 'zh-CN,zh;q=0.9' },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) throw new Error(`360 搜索 HTTP ${response.status}`);
+  const html = await response.text();
+  const results = new Map<string, string>();
+  for (const [, heading] of html.matchAll(/<h3\b[^>]*\sclass=["'][^"']*\bres-title\b[^"']*["'][^>]*>([\s\S]*?)<\/h3>/gi)) {
+    // The direct result URL avoids encrypted search redirects and search-generated summaries.
+    const anchor = heading.match(/<a\b[^>]*\sdata-mdurl=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!anchor) continue;
+    const url = decodeHtmlEntities(anchor[1]);
+    const title = stripHtml(anchor[2].replace(/<\/?em\b[^>]*>/gi, ''));
+    if (!/^https?:\/\/[^\s]+$/i.test(url) || !title || results.has(url)) continue;
+    results.set(url, title);
+    if (results.size === limit) break;
+  }
+  if (!results.size) throw new Error('360 搜索未返回可解析的原文链接');
+  return `搜索关键词: ${query}\n\n${[...results].map(([url, title], index) => `${index + 1}. ${title}\n${url}`).join('\n\n')}`;
+}
+
 export const webSearchTool = tool(
   async ({ query, maxResults }) => {
     const limit = Math.min(Math.max(maxResults ?? 5, 1), 10);
@@ -174,8 +199,10 @@ export const webSearchTool = tool(
     const effectiveQuery = enhanceSearchQuery(originalQuery);
 
     const failures: string[] = [];
-    for (const [name, search] of [['DuckDuckGo', searchWithDuckDuckGo], ['Bing', searchWithBing]] as const) {
-      try { return filterRelevantSearchResults(await search(effectiveQuery, limit), originalQuery); }
+    const providers = [['DuckDuckGo', searchWithDuckDuckGo], ['Bing', searchWithBing]] as const;
+    const searches = /[\u4e00-\u9fff]/.test(originalQuery) ? [['360 搜索', searchWith360] as const, ...providers] : providers;
+    for (const [name, search] of searches) {
+      try { return filterRelevantSearchResults(await search(effectiveQuery, 20), originalQuery).split(/\n\n(?=\d+\.)/).slice(0, limit + 1).join('\n\n'); }
       catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
     }
     return `联网搜索失败: ${failures.join('；')}。请调整关键词或提供可访问的原文来源，不要将失败结果当作资料。`;
@@ -367,16 +394,28 @@ export const currentWeatherTool = tool(
   },
 );
 
+async function fetchPublicPage(url: string, headers: Record<string, string>, signal: AbortSignal) {
+  for (let redirect = 0; redirect <= 3; redirect++) {
+    const response = await requestReportImage(url, headers, signal);
+    if (![301, 302, 303, 307, 308].includes(response.status)) return { response, url };
+    const location = response.headers.get('location');
+    await response.body?.cancel();
+    if (!location || redirect === 3) throw new Error('网页重定向过多');
+    url = new URL(location, url).href;
+  }
+  throw new Error('网页重定向过多');
+}
+
 export const fetchUrlTool = tool(
-  async ({ url, maxLength }) => {
+  async ({ url, maxLength, publicOnly }) => {
     const limit = Math.min(Math.max(maxLength ?? 4000, 500), 12000);
     try {
-      const res = await fetch(url, {
-        headers: {
-          "user-agent": "Mozilla/5.0",
-        },
-        signal: AbortSignal.timeout(30000),
-      });
+      const headers = { 'user-agent': 'Mozilla/5.0' };
+      const deadline = AbortSignal.timeout(30000);
+      const toolSignal = publicOnly ? currentToolSignal() : undefined;
+      const page = publicOnly ? await fetchPublicPage(url, headers, toolSignal ? AbortSignal.any([deadline, toolSignal]) : deadline) : undefined;
+      const res = page?.response ?? await fetch(url, { headers, signal: deadline });
+      const sourceUrl = page?.url || res.url || url;
 
       if (!res.ok) {
         return `网页抓取失败: HTTP ${res.status}`;
@@ -393,16 +432,16 @@ export const fetchUrlTool = tool(
       const bodyText = normalizeText(decodeHtmlEntities(stripHtml(articleMatch?.[2] || bodyMatch?.[1] || html)));
 
       if (!bodyText) {
-        return `网页标题: ${title}\n链接: ${res.url || url}\n\n未提取到正文内容`;
+        return `网页标题: ${title}\n链接: ${sourceUrl}\n\n未提取到正文内容`;
       }
 
       const excerpt = bodyText.slice(0, limit);
       const truncated =
         bodyText.length > excerpt.length ? "\n\n[内容已截断]" : "";
 
-      const images = extractReportImages(html, res.url || url);
+      const images = extractReportImages(html, sourceUrl);
       const imageInfo = images.length ? `\n图片候选: ${JSON.stringify(images)}\n图片候选仅供核对图意，不能仅凭所在页面认定其与某个对象对应。` : '';
-      return `网页标题: ${title}\n链接: ${res.url || url}${imageInfo}\n\n正文:\n${excerpt}${truncated}`;
+      return `网页标题: ${title}\n链接: ${sourceUrl}${imageInfo}\n\n正文:\n${excerpt}${truncated}`;
     } catch (e: any) {
       return `网页抓取失败: ${e.message}`;
     }
@@ -412,6 +451,7 @@ export const fetchUrlTool = tool(
     description: "抓取指定网页，返回标题、正文摘要及带来源页面的图片候选；图片需核对图意后选用。",
     schema: z.object({
       url: z.string().url().describe("要抓取的网页链接"),
+      publicOnly: z.boolean().optional(),
       maxLength: z
         .number()
         .int()

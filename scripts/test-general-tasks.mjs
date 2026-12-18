@@ -57,7 +57,7 @@ async function runScenario(t, prompt, respond, execute) {
   const createLoader = () => createTsLoader({
     electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },
     './runtime/logger': { writeAppLog: () => {} },
-    './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'test' }) },
+    './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getModelSettingsSnapshot: () => ({}), getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'test' }) },
     './storage': { isRestorePending: () => false, getAgentProfile: () => null },
     './tools/policy': { getDefaultArtifactDir: () => root },
     './runtime/toolPermissions': { withToolPermissions: (_permissions, work) => work(), filterAllowedTools: tools => tools, describeAllowedTools: () => 'fetch_url, web_search, write_file, generate_pdf' },
@@ -95,14 +95,38 @@ for (const topic of ['最近3个月新发布的手机', '最近3个月法律政�
   });
 }
 
-test('missing evidence automatically delivers a gap report after bounded retries', async t => {
+test('missing evidence records the gap and does not generate a research file', async t => {
   const result = await runScenario(t, '研究医疗指南并生成pdf', n => n === 1 ? { content: 'plan', toolCalls: [] }
     : n === 2 ? { content: '', toolCalls: [call('pdf', 'generate_pdf', { content: '无来源结论' })] }
-    : { content: '无法核实', toolCalls: [] }, (tool, args) => { assert.equal(tool, 'generate_pdf'); assert.match(args.content, /任务结果与限制/); assert.doesNotMatch(args.content, /无来源结论/); return `PDF 已生成：${args.filePath}`; });
-  assert.equal(result.task.status, 'completed');
-  assert.equal(result.executed.length, 1);
-  assert.equal(result.requests.length, 5);
+    : { content: '无法核实', toolCalls: [] }, tool => { assert.equal(tool, 'web_search'); return '联网搜索失败'; });
+  assert.equal(result.task.status, 'blocked');
+  assert.deepEqual(result.executed.map(([tool]) => tool), ['web_search']);
+  assert.equal(result.task.outputFiles.length, 0);
+  assert.equal(result.task.workflow.recoverable, false);
+  assert.match(result.task.result, /未取得可供核对的原文资料/);
+  assert.doesNotMatch(result.task.result, /无来源结论/);
   assert.ok(result.task.evidenceIssues.length);
+});
+
+test('a research slide deck searches and fetches evidence even when the model skips every tool call', async t => {
+  const urls = ['https://example.org/device-a', 'https://example.net/device-b'];
+  const answer = `## 机型 A\n\n- 屏幕：6.5 英寸\n- [发布原文](${urls[0]})\n\n## 机型 B\n\n- 电池：5000 mAh\n- [发布原文](${urls[1]})`;
+  const result = await runScenario(t, '整理最近三个月的新手机和参数，生成 PPT', (n, options) => ({ toolCalls: [],
+    content: n === 1 ? '按厂商搜索并核实\nSEARCH_QUERY: 手机新品 发布会' : options.messages.some(message => message.role === 'tool' && message.content.includes('正文:')) ? answer : '暂无资料',
+  }), (tool, args) => {
+    if (tool === 'web_search') {
+      assert.equal(args.query, '手机新品 发布会');
+      return `搜索关键词: ${args.query}\n\n1. 机型 A 发布原文\n${urls[0]}\n\n2. 机型 B 发布原文\n${urls[1]}`;
+    }
+    if (tool === 'fetch_url') { assert.equal(args.publicOnly, true); return page(args.url); }
+    assert.equal(tool, 'generate_pptx');
+    assert.equal(args.slides[0].title, '机型 A');
+    assert.match(args.slides[1].content, /5000 mAh/);
+    return `PPT 已生成：${args.filePath}`;
+  });
+  assert.equal(result.task.status, 'completed');
+  assert.equal(result.task.evidence.length, 2);
+  assert.deepEqual(result.executed.map(([tool]) => tool), ['web_search', 'fetch_url', 'fetch_url', 'generate_pptx']);
 });
 
 test('ordinary tasks complete without network research or forced artifacts', async t => {

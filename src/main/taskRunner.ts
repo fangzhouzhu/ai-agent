@@ -27,6 +27,7 @@ import { getDefaultArtifactDir } from "./tools/policy";
 import {
   invokeOpenAICompatibleChat,
   type CompatibleMessage,
+  type CompatibleToolCall,
   OPENAI_COMPATIBLE_TOOLS,
 } from "./openaiCompatible";
 import { getAgentProvider, getAgentModel } from "./agent";
@@ -484,6 +485,7 @@ ${describeAllowedTools()}
 ${taskNeedsFileOutput(prompt) ? '仅生成用户明确要求的文件格式，正文必须来自本次任务结果，不使用行业固定模板。' : '直接输出文本，不调用文档生成工具，不制造用户未要求的文件。'}
 法律适用地区、医疗个体条件、金融市场等关键事实不明时，可以先完成不依赖这些信息的部分。创建后自主完成，不要求用户补充输入。可合理选择的范围需明确说明假设；无法推断的个人事实不得编造，完成可执行部分并列出限制。不得假设所有用户都在同一地区。
 研究步骤：拆解问题 -> 搜索线索 -> 抓取原文 -> 核对时间/范围/冲突 -> 形成带引用的结论。
+研究时把宽泛查询拆成具体对象、事件或机构，找不到原文就换关键词或站点继续。需要 PPT 时，使用简洁的二级标题组织内容，每个对象一节，写清日期、关键参数和可点击的原文链接。尽量使用短要点，必要时用表格比较。
 文档交付时主动判断视觉材料是否帮助理解。介绍外观、作品、地点或解释图表时，优先从 fetch_url 返回的图片候选中选取相关图片；纯文字分析不强行配图。仅在图片 alt、图注及页面上下文可确认对应关系时采用；无法确认则说明未取得合适配图，不声称已进行视觉核验。图片候选不是图意证明，不把站点标志、分享封面或无关图片标成特定对象。用 ![准确的图注](图片URL "来源页面URL") 将已选图片放在相应段落，来源必须是已抓取页面。不要臆造图片地址，最多选取 8 张。用户要求不配图时遵守。
 工具失败时可以更换查询或来源，不重复同一失败操作；证据不足时说明限制，不能编造成功或输出虚假的完整报告。
 所有工具调用通过标准 tool_calls 发出，等待对应工具结果后继续。文件操作遵守任务审批模式与项目访问范围。`;
@@ -494,12 +496,42 @@ function buildTaskPlanPrompt(prompt: string): string {
 按用户目标确定信息维度、必要条件、时间和地区。只有需要外部事实时才搜索取证；分析现有材料、计算、编写内容不强制联网。
 创建后不再请求用户输入。条件不明时，规划自动查找已有资料、采用明确标注的合理范围；无法取得的原始材料或个人事实作为限制，交付可完成部分及缺口，不输出 INPUT_REQUIRED。
 研究应规划原文取证、交叉核对和引用；缺少关键条件时自行查找，仍无法取得则说明结果限制。仅在明确要求时生成文件。
+需要联网时，在计划末尾另起行给出最多四条不同的检索词，每行以 SEARCH_QUERY: 开头，不包含生成文件等交付指令。广泛覆盖多个对象时，按对象或来源分别检索。
 生成报告时，规划是否需要图片或图表；视觉材料有助理解且用户未禁止配图时，安排相关图片的采集、图意核对与图注来源，不局限于某个行业。
 任务：${prompt}`;
 }
-function getTaskToolDefinitions(prompt: string): typeof OPENAI_COMPATIBLE_TOOLS {
+function getTaskToolDefinitions(): typeof OPENAI_COMPATIBLE_TOOLS {
   const tools = filterAllowedTools(OPENAI_COMPATIBLE_TOOLS, tool => tool.function.name);
-  return taskNeedsFileOutput(prompt) ? tools : tools.filter(tool => !['generate_pdf', 'generate_pptx'].includes(tool.function.name));
+  return tools.filter(tool => !['generate_pdf', 'generate_pptx'].includes(tool.function.name));
+}
+function fallbackResearchCalls(state: WorkflowState, prompt: string): CompatibleToolCall[] {
+  const searches = new Set<string>();
+  const fetched = new Set<string>();
+  const results = new Map(state.messages.filter(message => message.role === 'tool').map(message => [message.tool_call_id, message.content]));
+  const candidates = new Set<string>();
+  for (const message of state.messages) for (const call of message.tool_calls ?? []) {
+    try {
+      const args = JSON.parse(call.function.arguments);
+      if (call.function.name === 'fetch_url' && typeof args?.url === 'string') fetched.add(args.url);
+      if (call.function.name !== 'web_search' || typeof args?.query !== 'string') continue;
+      searches.add(args.query.trim());
+      const result = results.get(call.id);
+      if (typeof result !== 'string' || !/^搜索关键词[：:]/.test(result)) continue;
+      for (const match of result.matchAll(/^\d+\. [^\n]+\n(https?:\/\/[^\s]+)$/gm)) candidates.add(match[1]);
+    } catch { /* Ignore malformed model tool arguments. */ }
+  }
+  const call = (name: string, args: Record<string, unknown>): CompatibleToolCall => ({
+    id: `research-${uuidv4()}`, type: 'function', function: { name, arguments: JSON.stringify(args) },
+  });
+  // Try alternative queries as well as individual result pages when coverage is still insufficient.
+  const queries = [...state.plan.matchAll(/^SEARCH_QUERY:[ \t]*(\S[^\r\n]*)/gm)].slice(0, 4).map(match => match[1].trim().slice(0, 160));
+  const topic = prompt.split(/[，,。；;\n]/).map(clause => resolveArtifactRequirements(clause).requireFile
+    ? clause.split(/(?:并)?(?:生成|制作|导出|交付|保存|给我|输出|整理成)/)[0] : clause).join(' ');
+  queries.push(topic.replace(/^(?:请|帮我|整理|收集|研究|调查|调研)+/, '').trim().slice(0, 160));
+  const query = queries.find(value => value && !searches.has(value));
+  const pages = [...candidates].filter(url => !fetched.has(url)).slice(0, 3).map(url => call('fetch_url', { url, publicOnly: true }));
+  if (pages.length) return pages;
+  return query ? [call('web_search', { query, maxResults: 5 })] : [];
 }
 function sanitizeArtifactBaseName(input: string): string {
   return input.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || '任务报告';
@@ -518,15 +550,15 @@ async function ensureTaskArtifacts(task: Task, evidence: TaskEvidence[]): Promis
     else if (format === 'pdf') { tool = 'generate_pdf'; args = { filePath: `${base}.pdf`, title, content }; }
     else if (format === 'pptx') {
       tool = 'generate_pptx';
-      const sections = content.split(/\n(?=## )/).filter(Boolean);
+      // Preserve all result text instead of truncating it to a fixed number of slides.
+      const sections = `${task.result}${sources}`.split(/\n(?=#{1,2}\s)/).filter(Boolean);
       const slides = sections.flatMap(section => {
         const lines = section.split('\n');
-        const heading = lines.shift()?.replace(/^#+\s*/, '') || title;
+        const heading = /^#{1,2}\s/.test(lines[0]) ? lines.shift()!.replace(/^#+\s*/, '') : '概览';
         const body = lines.join('\n').trim();
-        // Preserve all result text instead of truncating it to a fixed number of slides.
-        return Array.from({ length: Math.max(1, Math.ceil(body.length / 1600)) }, (_, index) => ({ title: heading, content: body.slice(index * 1600, (index + 1) * 1600) }));
+        return body ? [{ title: heading, content: body }] : [];
       });
-      args = { filePath: `${base}.pptx`, title, slides };
+      args = { filePath: `${base}.pptx`, title, slides: slides.length ? slides : [{ title: '概览', content: task.result }] };
     } else continue; // Other formats must be produced by an applicable tool, then verified.
     await waitIfPaused(task);
     taskSignal(task);
@@ -599,10 +631,10 @@ async function runTask(task: Task): Promise<void> {
     if (!isTaskCancelled(task)) {
       task.status = err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? 'blocked' : 'failed';
       if (task._workflow) {
-        const budgetExhausted = err instanceof WorkflowBlockedError && err.code === 'EVIDENCE_INSUFFICIENT' && task._workflow.calls >= (task.strategy?.budget.calls ?? 24);
+        const budgetExhausted = err instanceof WorkflowBlockedError && err.code === 'EVIDENCE_INSUFFICIENT';
         const recoverable = !task._workflow.pending?.mutating && !budgetExhausted;
         task.workflow = { ...workflowView(task._workflow), recoverable, failure: { phase: task._workflow.phase, code: err?.code || 'TASK_STAGE_FAILED', message: err?.message || String(err), recoverable } };
-        if (!task.result.trim() && task._workflow.draft.trim()) task.result = task._workflow.draft;
+        if ((budgetExhausted || !task.result.trim()) && task._workflow.draft.trim()) task.result = task._workflow.draft;
       }
       updateCheckpoint(task, { node: task.status, canResume: !!task.workflow?.recoverable });
       addStep(task, { type: 'error', label: err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
@@ -649,7 +681,7 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
     planPrompt: buildTaskPlanPrompt(task.prompt),
     model: (messages, tools, maxTokens) => invokeTaskModel(task, { settings, model, messages, maxTokens, preserveMessages: true,
       thinkingLevel,
-      tools: tools ? getTaskToolDefinitions(task.prompt) : undefined,
+      tools: tools ? getTaskToolDefinitions() : undefined,
       onRetry: notice => {
         addStep(task, { type: 'thinking', label: '连接恢复中', content: `${state.phase}：${notice.reason}；${notice.delayMs}ms 后重试（${notice.attempt}/${notice.limit}），服务：${notice.endpoint}` });
         writeAppLog('warn', 'task-model', '模型请求准备重试', { taskId: task.id, phase: state.phase, ...notice });
@@ -690,6 +722,10 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
       task.evidenceIssues = issues;
       return issues;
     },
+    collect: workflow => task.artifactRequirements?.requireFile && evaluateTaskEvidence(task.strategy!, evidence).length
+      ? fallbackResearchCalls(workflow, task.prompt) : [],
+    canDeliver: answer => task.artifactRequirements?.requireFile && task.strategy?.evidenceRequired
+      ? task.evidenceIssues?.length ? task.evidenceIssues : evaluateTaskEvidence(task.strategy, evidence, answer) : [],
     limitedResult: issues => `## 任务结果与限制\n\n自动补查与核对已结束，本次仅交付可确认的资料和缺口，不提供未经核实的结论。\n\n### 未解决事项\n${issues.map(issue => `- ${issue}`).join('\n')}\n\n### 已取得的原文资料\n${evidence.length ? evidence.map(item => `- [${item.title}](${item.url})（已抓取正文，发布日期及适用条件仍需核对）`).join('\n') : '未取得可供核对的原文资料。'}\n\n未核实草稿未纳入结论。本次结果覆盖范围有限，无需补充输入。`,
     deliver: async answer => { task.result = answer; await ensureTaskArtifacts(task, evidence); },
     save: state => saveWorkflow(task, state),

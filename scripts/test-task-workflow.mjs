@@ -130,10 +130,25 @@ test('web extraction strips scripts before tags and search results remain topic-
   const result = await fetchUrlTool.invoke({ url: 'https://example.org/policy' });
   assert.match(result, /政策原文/); assert.doesNotMatch(result, /secretNoise|broken|color:red|navigation/);
   assert.throws(() => filterRelevantSearchResults('搜索关键词: 新能源汽车政策\n\n1. 哔哩哔哩\nhttps://www.bilibili.com/\n动漫视频', '新能源汽车政策'), /不符/);
+  const mixed = filterRelevantSearchResults('搜索关键词: 中国手机\n\n1. 2026 年节假日安排\nhttps://example.org/calendar\n中国国务院官方发布\n\n2. 新款手机亮相\nhttps://example.org/device', '2026年3月-2026年6月 中国 手机厂商 发布 新手机');
+  assert.match(mixed, /example\.org\/device/);
+  assert.doesNotMatch(mixed, /calendar/);
   assert.match(filterRelevantSearchResults('搜索关键词: 合同法规\n\n1. 合同法规原文\nhttps://www.gov.cn/law', '合同法规'), /gov.cn/);
   const { resolveTaskStrategy, collectTaskEvidence } = load('src/main/runtime/taskStrategy.ts');
   assert.equal(collectTaskEvidence('网页标题: 文件发布\n链接: https://example.org/index.html\n正文:\n' + '目录条目与导航'.repeat(30), resolveTaskStrategy('法律研究')), null);
   assert.equal(collectTaskEvidence('网页标题: 检索结果\n链接: https://sousuo.www.gov.cn/search-gov/data?q=test\n正文:\n' + '检索记录'.repeat(30), resolveTaskStrategy('法律研究')), null);
+});
+
+test('Chinese web search extracts direct sources before considering fallback providers', async () => {
+  const html = `<h3 class="res-title"><a href="https://www.so.com/link?m=opaque" data-mdurl="https://example.org/device?a=1&amp;b=2">新款<em>手机</em>发布</a></h3>
+    <h3 class="res-title"><a href="https://ai.so.com/search/summary">手机搜索摘要</a></h3>`;
+  const { webSearchTool } = createTsLoader({ '../runtime/toolContext': { fetchWithToolSignal: async url => {
+    assert.equal(new URL(url).hostname, 'www.so.com');
+    return new Response(html);
+  } } })('src/main/tools/webTools.ts');
+  const result = await webSearchTool.invoke({ query: '手机发布' });
+  assert.match(result, /新款手机发布\nhttps:\/\/example\.org\/device\?a=1&b=2/);
+  assert.doesNotMatch(result, /so\.com/);
 });
 
 

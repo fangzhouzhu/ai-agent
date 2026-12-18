@@ -4,7 +4,7 @@ import { currentToolSignal, throwIfToolAborted } from './toolContext';
 import { requestReportImage } from './reportImageRequest';
 
 export type ReportImageCandidate = { url: string; alt: string; sourceUrl: string };
-export type ReportImageAsset = { dataUrl?: string; sourceUrl: string; error?: string };
+export type ReportImageAsset = { dataUrl?: string; width?: number; height?: number; sourceUrl: string; error?: string };
 const markdown = new MarkdownIt({ html: false });
 const MAX_IMAGES = 8;
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -50,7 +50,7 @@ export function extractReportImages(html: string, sourceUrl: string): ReportImag
   return candidates;
 }
 
-async function downloadImage(url: string, sourceUrl: string, signal: AbortSignal): Promise<string> {
+async function downloadImage(url: string, sourceUrl: string, signal: AbortSignal): Promise<{ dataUrl: string; width: number; height: number }> {
   let target = url;
   let response: Response | undefined;
   for (let redirects = 0; redirects <= 3; redirects++) {
@@ -89,7 +89,7 @@ async function downloadImage(url: string, sourceUrl: string, signal: AbortSignal
     if (dimensions.width * dimensions.height > 24_000_000) throw new Error('图片分辨率过大');
     const ratio = Math.min(1, 1400 / dimensions.width, 1400 / dimensions.height);
     const normalized = ratio < 1 ? image.resize({ width: Math.round(dimensions.width * ratio), height: Math.round(dimensions.height * ratio) }) : image;
-    return normalized.toDataURL();
+    return { ...dimensions, dataUrl: normalized.toDataURL() };
   } finally { await response.body?.cancel().catch(() => {}); }
 }
 
@@ -114,7 +114,7 @@ export async function prepareReportImages(content: string): Promise<Map<string, 
       // Reserve the slot before awaiting concurrent downloads.
       assets.set(url, { sourceUrl });
       const taskSignal = currentToolSignal();
-      try { assets.set(url, { sourceUrl, dataUrl: await downloadImage(url, sourceUrl, AbortSignal.any([deadline, AbortSignal.timeout(7000), ...(taskSignal ? [taskSignal] : [])])) }); }
+      try { assets.set(url, { sourceUrl, ...await downloadImage(url, sourceUrl, AbortSignal.any([deadline, AbortSignal.timeout(7000), ...(taskSignal ? [taskSignal] : [])])) }); }
       catch (error) {
         throwIfToolAborted();
         assets.set(url, { sourceUrl, error: error instanceof Error && !/fetch|lookup|ENOTFOUND|timeout|abort/i.test(error.message) ? error.message : '图片不可访问或下载超时' });

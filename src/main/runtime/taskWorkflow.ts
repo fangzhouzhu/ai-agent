@@ -20,6 +20,8 @@ export interface WorkflowHost {
   acceptPlan(raw: string): string;
   limits(): { calls: number; searches: number; rounds: number; qualityRetries: number };
   check(answer: string): string[];
+  collect?(state: WorkflowState): CompatibleToolCall[];
+  canDeliver?(answer: string): string[];
   limitedResult?(issues: string[]): string;
   deliver(answer: string): Promise<void>;
   save(state: WorkflowState): Promise<void>;
@@ -70,19 +72,20 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
       state.round++;
       const response = await host.model(state.messages, true, 6144);
       // Persist the response before executing any external effect.
-      if (!response.toolCalls.length) {
+      const toolCalls = response.toolCalls.length ? response.toolCalls : host.collect?.(state) ?? [];
+      if (!toolCalls.length) {
         state.draft = response.content.trim();
         await enter(response.finishReason === 'length' || !state.draft ? 'synthesizing' : 'checking');
         break;
       }
       const ids = new Set<string>();
-      for (const call of response.toolCalls) {
+      for (const call of toolCalls) {
         if (typeof call.id !== 'string' || !call.id || ids.has(call.id) || typeof call.function?.name !== 'string' || typeof call.function?.arguments !== 'string') throw new WorkflowBlockedError('模型返回了无效或重复的工具调用，未执行任何新操作。可继续重试。', 'INVALID_TOOL_RESPONSE');
         ids.add(call.id);
       }
-      state.messages.push({ role: 'assistant', content: response.content || '', reasoning_content: response.reasoningContent, tool_calls: response.toolCalls });
+      state.messages.push({ role: 'assistant', content: response.toolCalls.length ? response.content || '' : '', reasoning_content: response.toolCalls.length ? response.reasoningContent : undefined, tool_calls: toolCalls });
       await host.save(state);
-      calls = response.toolCalls;
+      calls = toolCalls;
     }
     for (const call of calls) {
       await host.ready();
@@ -147,7 +150,7 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
       }
       // Never promote the unchecked draft to a verified report. Deliver a conservative gap report.
       state.draft = host.limitedResult?.(issues) || `## 任务结果与限制\n\n自动核对已达到重试上限，本次未形成可核实的完整结论。\n\n${issues.map(issue => `- ${issue}`).join('\n')}\n\n未核实的草稿不作为结论，无需补充输入。`;
-      host.event('thinking', '按已核实范围交付', issues.join('；'));
+      host.event('thinking', host.canDeliver?.(state.draft).length ? '资料核对未通过' : '按已核实范围交付', issues.join('；'));
     }
     await enter('delivering');
   }
@@ -155,6 +158,12 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
   // The host skips formats already on record and verifies the output afterward.
   if (state.phase === 'delivering' || state.phase === 'verifying') {
     await host.ready();
+    const issues = host.canDeliver?.(state.draft) ?? [];
+    if (issues.length) {
+      state.draft = host.limitedResult?.(issues) || issues.join('\n');
+      await host.save(state);
+      throw new WorkflowBlockedError(`资料不足，无法交付请求的文件。${issues.join('；')}`);
+    }
     await host.deliver(state.draft);
     // Real file verification belongs to the host, prior to marking the workflow done.
   }

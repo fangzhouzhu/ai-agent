@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
+import JSZip from 'jszip';
 import { createTsLoader } from './lib/load-typescript.mjs';
 
 const globals = { Headers, Response, ReadableStream };
@@ -53,6 +54,30 @@ test('selected images are downloaded once, decoded and embedded with captions an
   assert.ok(html.includes('<img src="data:image/png;base64,fixture"'));
   assert.ok(html.includes('href="https://example.org/report"'));
   assert.ok(!html.includes('<img src="https:'));
+});
+
+test('PPT embeds selected images, preserves clickable citations and paginates long sections', async () => {
+  const sourceUrl = 'https://example.org/device';
+  const url = 'https://cdn.example.org/front.png';
+  const { createPptxReport } = createTsLoader({ './reportImages': {
+    httpImageUrl: value => /^https?:\/\//.test(value) ? value : null,
+    prepareReportImages: async () => new Map([[url, { sourceUrl, width: 400, height: 800,
+      dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWisAAAAASUVORK5CYII=' }]]),
+  } })('src/main/runtime/pptxReport.ts');
+  const lines = Array.from({ length: 30 }, (_, index) => `- 参数 ${index + 1}：测试内容`);
+  const pptx = await createPptxReport('新品对照', [{ title: '机型 A',
+    content: `![正面外观](${url} "${sourceUrl}")\n\n${lines.join('\n')}\n\n[发布原文](${sourceUrl})` }]);
+  const zip = await JSZip.loadAsync(await pptx.write({ outputType: 'nodebuffer' }));
+  const slides = await Promise.all(zip.file(/^ppt\/slides\/slide\d+\.xml$/).map(entry => entry.async('string')));
+  const relations = await Promise.all(zip.file(/^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/).map(entry => entry.async('string')));
+  assert.ok(slides.length > 2);
+  assert.equal(zip.file(/^ppt\/media\/.+\.png$/).length, 1);
+  assert.match(slides[1], /<p:pic>/);
+  assert.match(slides[1], /正面外观/);
+  assert.match(slides.join(''), /参数 30：测试内容/);
+  assert.match(slides.join(''), /发布原文/);
+  assert.doesNotMatch(slides.join(''), /cdn\.example\.org/);
+  assert.ok(relations.some(xml => xml.includes(`Target="${sourceUrl}"`)));
 });
 
 test('failed, oversized, undecodable and private redirect images degrade to explicit notes', async () => {
