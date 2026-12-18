@@ -78,12 +78,12 @@
 }
 
 .search {
-  display:flex;
-  align-items:center;
-  gap:4px;
+  position:relative;
   color:var(--ui-color-muted);
   margin:0 12px 10px 16px;
 }
+.search > svg { position:absolute; left:11px; top:50%; transform:translateY(-50%); display:flex; pointer-events:none; }
+.search input { padding-left:35px; }
 
 .filters {
   display:flex;

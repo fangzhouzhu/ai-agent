@@ -56,8 +56,10 @@ export default function ConversationSearch({ projects, onClose, onSelect }: {
       if (event.key === 'Enter' && event.target === input.current) { event.preventDefault(); onSelect(results[selected]) }
     }}>
     <header className={styles.header}>
-      <AppIcon name="search" size={20} />
-      <FormInput search ref={input} value={query} maxLength={256} onChange={event => setQuery(event.target.value)} placeholder="搜索对话标题或聊天内容…" aria-label="搜索聊天内容" role="combobox" aria-controls="chat-search-results" aria-expanded={results.length > 0} aria-activedescendant={results.length ? `chat-search-result-${selected}` : undefined} autoComplete="off" />
+      <div className={styles.field}>
+        <AppIcon name="search" size={16} aria-hidden="true" />
+        <FormInput search ref={input} value={query} maxLength={256} onChange={event => setQuery(event.target.value)} placeholder="搜索对话标题或聊天内容…" aria-label="搜索聊天内容" role="combobox" aria-controls="chat-search-results" aria-expanded={results.length > 0} aria-activedescendant={results.length ? `chat-search-result-${selected}` : undefined} autoComplete="off" />
+      </div>
       <button onClick={onClose} title="关闭搜索" aria-label="关闭搜索"><AppIcon name="close" size={18} /></button>
     </header>
     <div className={styles.results} id="chat-search-results" role="listbox" aria-label="聊天搜索结果" aria-busy={searching}>

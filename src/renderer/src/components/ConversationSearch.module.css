@@ -2,8 +2,9 @@
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog::backdrop { background: rgba(34, 34, 34, 0.18); backdrop-filter: blur(8px); }
 .header { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--ui-border); flex-shrink: 0; }
-.header > svg { color: var(--ui-color-muted); flex-shrink: 0; }
-.header input { flex: 1; }
+.field { position: relative; flex: 1; min-width: 0; color: var(--ui-color-muted); }
+.field > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
+.field input { padding-left: 35px; }
 .header button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-color-muted); cursor: pointer; }
 .header button:hover { background: var(--ui-surface-accent); color: var(--ui-color-body); }
 .results { overflow-y: auto; padding: 8px; min-height: 180px; }

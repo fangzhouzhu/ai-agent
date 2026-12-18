@@ -135,7 +135,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         </button>
       </div>
       {!!tasks.length && <div className={styles.search}>
-        <AppIcon name="search" size={16} />
+        <AppIcon name="search" size={16} aria-hidden="true" />
         <FormInput search aria-label="搜索任务" placeholder="搜索任务标题" value={query}
           onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
