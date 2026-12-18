@@ -218,7 +218,7 @@ const Sidebar: React.FC<Props> = ({
       >
         <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''} ${inProject && currentView === 'chat' && conv.id === activeId ? styles.navItemActive : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
           aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
-          {!inProject && <span className={styles.navIcon}><AppIcon name="chat" size={17} /></span>}
+          {!inProject && <span className={styles.navIcon}><AppIcon name="chat" size={15} /></span>}
           <span className={styles.itemTitle}>{conv.title}</span>
           {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
           {renderConvStatus(conv.id)}
@@ -255,7 +255,7 @@ const Sidebar: React.FC<Props> = ({
       <nav className={styles.primaryNav} aria-label="功能">
         <button className={`${styles.navItem} ${isNew ? styles.navItemActive : ''}`} aria-current={isNew ? 'page' : undefined} onClick={handleNewChat} aria-label="新对话" title="新对话">
           <span className={styles.navIcon}>
-            <AppIcon name="newChat" />
+            <AppIcon name="newChat" size={17} />
           </span>
           <span>新对话</span>
         </button>
@@ -265,7 +265,7 @@ const Sidebar: React.FC<Props> = ({
           className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
           onClick={() => onViewChange('task')}
         >
-          <span className={styles.navIcon}><AppIcon name="tasks" /></span>
+          <span className={styles.navIcon}><AppIcon name="tasks" size={17} /></span>
           <span>任务中心</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
@@ -273,7 +273,7 @@ const Sidebar: React.FC<Props> = ({
           aria-current={currentView === 'automation' ? 'page' : undefined}
           className={`${styles.navItem} ${currentView === 'automation' ? styles.navItemActive : ''}`}
           onClick={() => onViewChange('automation')}>
-          <span className={styles.navIcon}><AppIcon name="clock" /></span><span>定时任务</span>
+          <span className={styles.navIcon}><AppIcon name="clock" size={17} /></span><span>定时任务</span>
         </button>
         <button
           ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
@@ -289,7 +289,7 @@ const Sidebar: React.FC<Props> = ({
             if (event.key === 'Escape') { keepMoreOpen(); setMoreOpen(false) }
           }}
         >
-          <span className={styles.navIcon}><AppIcon name="apps" /></span><span>更多</span>
+          <span className={styles.navIcon}><AppIcon name="apps" size={17} /></span><span>更多</span>
         </button>
         {moreOpen && createPortal(
           <div ref={moreMenuRef} id="sidebar-more-menu" role="menu" aria-label="更多功能" className={styles.moreMenu} style={morePosition}
@@ -307,7 +307,7 @@ const Sidebar: React.FC<Props> = ({
             }}>
             {([{ view: 'outputs', icon: 'document', label: '成果中心' }, { view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'extensions', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
               <button key={item.view} type="button" role="menuitem" tabIndex={-1} aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
-                <span className={styles.navIcon}><AppIcon name={item.icon} /></span><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true"><AppIcon name="check" size={16} /></span>}
+                <span className={styles.navIcon}><AppIcon name={item.icon} size={17} /></span><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true"><AppIcon name="check" size={16} /></span>}
               </button>
             ))}
           </div>, document.body
@@ -325,7 +325,7 @@ const Sidebar: React.FC<Props> = ({
           {projectError && <div className={styles.emptyText} role="alert">{projectError}</div>}
           {projectActionError && <div className={styles.emptyText} role="alert">{projectActionError}</div>}
           {(collapsed || projectsExpanded) && <div id="project-list" className={styles.sectionBody}>
-            {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}><span className={styles.navIcon}><AppIcon name="folder" /></span>打开本地项目</button>}
+            {projects.length === 0 && !collapsed && <button className={styles.navItem} onClick={onOpenProject}><span className={styles.navIcon}><AppIcon name="folder" size={17} /></span>打开本地项目</button>}
             {[...projects].sort((a, b) => Number(pinnedProjects.includes(b.id)) - Number(pinnedProjects.includes(a.id))).map(project => {
               const expanded = projectExpanded[project.id] ?? false
               const chats = sortedConversations.filter(conv => conv.projectId === project.id)
@@ -336,7 +336,7 @@ const Sidebar: React.FC<Props> = ({
                     aria-label={`${expanded ? '收起' : '展开'}项目对话 ${project.name}`}
                     aria-expanded={expanded} aria-controls={expanded ? `project-chats-${project.id}` : undefined}
                     onClick={() => setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded }))}>
-                    <AppIcon name="folder" size={19} />
+                    <AppIcon name="folder" size={17} />
                   </button>}
                   <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`}
                     aria-label={`打开项目 ${project.name}`} title={project.name} onClick={() => {
@@ -347,13 +347,13 @@ const Sidebar: React.FC<Props> = ({
                       event.preventDefault()
                       projectMenus.current.get(project.id)?.openAt(event.clientY, event.clientX, event.currentTarget)
                     }}>
-                    {collapsed && <span className={styles.navIcon}><AppIcon name="folder" /></span>}
+                    {collapsed && <span className={styles.navIcon}><AppIcon name="folder" size={17} /></span>}
                     <span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
                   {!collapsed && <>
                     <button type="button" className={`${styles.projectToggle} ${styles.projectRowAction}`} title="新建对话" aria-label={`在 ${project.name} 中新建对话`}
                       onClick={() => onNewInProject(project.id)}>
-                      <AppIcon name="compose" size={16} />
+                      <AppIcon name="chatPlus" size={16} />
                     </button>
                     <ProjectMenu
                       ref={element => { if (element) projectMenus.current.set(project.id, element); else projectMenus.current.delete(project.id) }}
@@ -401,7 +401,7 @@ const Sidebar: React.FC<Props> = ({
           title="打开设置"
           aria-label="打开设置"
         >
-          <span className={styles.navIcon}><AppIcon name="settings" /></span>
+          <span className={styles.navIcon}><AppIcon name="settings" size={17} /></span>
           <span>设置</span>
         </button>
       </div>

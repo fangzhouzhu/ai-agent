@@ -84,7 +84,7 @@ export default function AppMenu({ label, position, returnFocusTo, onClose, items
         <button key={item.label} type="button" role="menuitem"
           className={`${styles.moreMenuItem} ${item.danger ? styles.moreMenuItemDanger : ''}`}
           onClick={() => { close(true); item.onSelect() }}>
-          {item.icon && <AppIcon name={item.icon} size={17} />}<span>{item.label}</span>
+          {item.icon && <AppIcon name={item.icon} size={16} />}<span>{item.label}</span>
         </button>
       ))}
     </div>, document.body

@@ -95,20 +95,20 @@ async function check(url, output) {
       const newChat = document.querySelector('button[aria-label="在 ai-agent 中新建对话"]')
       return [folder.getBoundingClientRect().width, Number(getComputedStyle(menu).opacity), dots.getBoundingClientRect().width, Number(getComputedStyle(newChat).opacity)]
     })()`)
-    assert.deepEqual(await projectIcons(), [19, 0, 16, 0])
+    assert.deepEqual(await projectIcons(), [17, 0, 16, 0])
     const projectPoint = await js(`(() => {
       const { x, y, width, height } = document.querySelector('button[aria-label="打开项目 ai-agent"]').getBoundingClientRect()
       return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
     })()`)
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...projectPoint })
     await wait(220)
-    assert.deepEqual(await projectIcons(), [19, 1, 16, 1])
+    assert.deepEqual(await projectIcons(), [17, 1, 16, 1])
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
     await js(`document.querySelector(${JSON.stringify(projectToggle)}).focus()`)
     await key('Tab', 9)
     assert.equal(await active(), '打开项目 ai-agent')
     await wait(160)
-    assert.deepEqual(await projectIcons(), [19, 1, 16, 1])
+    assert.deepEqual(await projectIcons(), [17, 1, 16, 1])
     await key('Tab', 9)
     assert.equal(await active(), '在 ai-agent 中新建对话')
     await key('Tab', 9)
