@@ -86,6 +86,34 @@ async function check(url, output) {
     await js('document.activeElement.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))')
     await settle()
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '248')
+    const projectToggle = 'button[aria-label="展开项目对话 ai-agent"]'
+    const projectMenu = 'button[aria-label="项目 ai-agent 的选项"]'
+    const projectIcons = () => js(`(() => {
+      const folder = document.querySelector(${JSON.stringify(projectToggle)}).querySelector('svg')
+      const menu = document.querySelector(${JSON.stringify(projectMenu)})
+      const dots = menu.querySelector('svg')
+      return [folder.getBoundingClientRect().width, Number(getComputedStyle(menu).opacity), dots.getBoundingClientRect().width]
+    })()`)
+    assert.deepEqual(await projectIcons(), [19, 0, 16])
+    const projectPoint = await js(`(() => {
+      const { x, y, width, height } = document.querySelector('button[aria-label="打开项目 ai-agent"]').getBoundingClientRect()
+      return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
+    })()`)
+    await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...projectPoint })
+    await wait(220)
+    assert.deepEqual(await projectIcons(), [19, 1, 16])
+    await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
+    await js(`document.querySelector(${JSON.stringify(projectToggle)}).focus()`)
+    await key('Tab', 9)
+    assert.equal(await active(), '打开项目 ai-agent')
+    await wait(160)
+    assert.deepEqual(await projectIcons(), [19, 1, 16])
+    await key('Tab', 9)
+    assert.equal(await active(), '项目 ai-agent 的选项')
+    await key('ArrowDown', 40)
+    assert.equal(await active(), '置顶')
+    await key('Escape', 27)
+    assert.equal(await active(), '项目 ai-agent 的选项')
     const composerBorder = () => js('getComputedStyle(document.querySelector("textarea").closest("[class*=inner]")).borderTopColor')
     const idleBorder = await composerBorder()
     await click('展开项目对话 ai-agent')

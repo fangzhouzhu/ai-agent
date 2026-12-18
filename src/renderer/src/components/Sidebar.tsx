@@ -275,7 +275,6 @@ const Sidebar: React.FC<Props> = ({
                     aria-expanded={expanded} aria-controls={expanded ? `project-chats-${project.id}` : undefined}
                     onClick={() => setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded }))}>
                     <AppIcon name="folder" size={19} />
-                    <span className={styles.chevron} data-expanded={expanded}><AppIcon name="chevronRight" size={15} /></span>
                   </button>}
                   <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`}
                     aria-label={`打开项目 ${project.name}`} title={project.name} onClick={() => {
