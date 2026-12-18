@@ -99,12 +99,25 @@
   text-align: left;
 }
 
-.option:hover, .option:focus-visible { background: var(--ui-hover); }
-.optionSelected {
-  color: var(--ui-color-accent);
-  background: var(--ui-surface-accent);
-}
+.option:hover { background: var(--ui-hover); }
 .optionSelected { font-weight: 600; }
+
+.optionContent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.optionCheck {
+  display: inline-flex;
+  justify-content: flex-end;
+  width: 14px;
+  margin-inline-start: 8px;
+  flex-shrink: 0;
+  color: var(--ui-color-success);
+}
 
 .option:disabled,
 .trigger:disabled {

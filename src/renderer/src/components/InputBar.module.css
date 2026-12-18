@@ -459,4 +459,3 @@ textarea.textarea:enabled:is(:hover, :focus) {
 .modelValue { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .modelValue > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modelOptionName { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: left; }
-.modelCheck { display: flex; align-items: center; width: 14px; flex-shrink: 0; color: light-dark(#527d94, var(--dark-text-accent)); }

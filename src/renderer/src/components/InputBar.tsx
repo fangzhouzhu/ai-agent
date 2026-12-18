@@ -853,7 +853,7 @@ const InputBar: React.FC<Props> = ({
                   const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
                   return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
                 }}
-                renderOption={(option, selected) => <><span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span><span className={styles.modelCheck}>{selected && <AppIcon name="check" size={14} />}</span></>}
+                renderOption={option => <span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span>}
                 value={currentValue}
                 onChange={handleModelChange}
                 disabled={!normalizedOptions.some(option => !option.disabled)}

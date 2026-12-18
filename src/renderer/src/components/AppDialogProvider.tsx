@@ -6,6 +6,7 @@ type ConfirmOptions = {
   title?: string
   message: string
   description?: string
+  details?: React.ReactNode
   confirmText?: string
   cancelText?: string
   tone?: 'default' | 'danger'
@@ -139,7 +140,13 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
               </div>
             </div>
             <div id="confirm-description" className={styles.dialogDescription}>
-              {[confirmState.title && confirmState.message, confirmState.description].filter(Boolean).join('\n')}
+              {!confirmState.details
+                ? [confirmState.title && confirmState.message, confirmState.description].filter(Boolean).join('\n')
+                : <>
+                  {confirmState.title && <div>{confirmState.message}</div>}
+                  {confirmState.details}
+                  {confirmState.description && <div>{confirmState.description}</div>}
+                </>}
             </div>
           </div>
           <footer className={styles.footer}>

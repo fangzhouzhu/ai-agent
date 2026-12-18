@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import type { ApprovalMode, ApprovalScope, ApprovalSettings as Settings } from '../../../shared/approvalMode'
 import AppIcon from './AppIcon'
+import { useAppDialog } from './AppDialogProvider'
 import CustomSelect from './CustomSelect'
 import styles from './ApprovalSettings.module.css'
 
@@ -16,6 +17,7 @@ const descriptions: Record<ApprovalMode, string> = {
 }
 
 export default function ApprovalSettings({ compactScope, disabled }: { compactScope?: ApprovalScope; disabled?: boolean }) {
+  const { confirm } = useAppDialog()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -26,7 +28,23 @@ export default function ApprovalSettings({ compactScope, disabled }: { compactSc
   }
   useEffect(() => { void load() }, [])
   const update = async (scope: ApprovalScope, value: string) => {
-    setSaving(true); setError('')
+    if (!settings || saving || disabled || settings[scope] === value) return
+    if (value === 'full' && !await confirm({
+      title: '要开启完全访问吗？',
+      message: scope === 'regular'
+        ? '常规对话中的工具将在当前访问范围内执行操作，无需逐次确认。'
+        : '任务中心和定时任务中的工具将在当前访问范围内执行操作，无需逐次确认。',
+      details: <ul className={styles.accessDetails}>
+        <li><AppIcon name="folder" size={20} /><div><strong>文件和文件夹</strong><div>读取、创建、修改或删除可访问的文件。</div></div></li>
+        <li><AppIcon name="code" size={20} /><div><strong>终端命令</strong><div>运行命令和脚本，可能更改文件或系统配置。</div></div></li>
+        <li><AppIcon name="globe" size={20} /><div><strong>网络和已连接的服务</strong><div>访问网站，并通过可用工具向外部服务发送数据。</div></div></li>
+      </ul>,
+      description: '这些操作可能导致数据泄露、丢失或意外修改。你可以随时切回手动审批或自动审批。',
+      tone: 'danger',
+      confirmText: '确认开启',
+    })) return
+    setSaving(true)
+    setError('')
     try {
       const mode = await window.electronAPI.approvalMode.set(value as ApprovalMode, scope)
       setSettings(current => current && { ...current, [scope]: mode })
@@ -40,10 +58,9 @@ export default function ApprovalSettings({ compactScope, disabled }: { compactSc
       triggerClassName={settings?.[scope] === 'full' ? styles.full : undefined}
       value={settings?.[scope] ?? 'auto'} options={options} disabled={!settings || saving || disabled}
       renderValue={option => <span className={styles.value}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={14} /><span>{option.label}</span></span>}
-      renderOption={(option, selected) => <>
+      renderOption={option => <>
         <span className={`${styles.optionIcon} ${option.value === 'full' ? styles.full : ''}`}><AppIcon name={option.value === 'ask' ? 'user' : 'shield'} size={16} /></span>
         <span className={`${styles.optionCopy} ${option.value === 'full' ? styles.full : ''}`}><span>{option.label}</span><small>{descriptions[option.value as ApprovalMode]}</small></span>
-        <span className={styles.check} aria-hidden="true">{selected && <AppIcon name="check" size={14} />}</span>
       </>}
       onChange={value => update(scope, value)} />
   )

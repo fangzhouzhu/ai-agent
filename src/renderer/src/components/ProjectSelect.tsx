@@ -41,11 +41,10 @@ export default function ProjectSelect({ projects, value, onChange, onCreate, dis
       empty: !matches.length && <p role="status" className={styles.empty}>{projects.length ? '未找到匹配的项目' : '暂无项目'}</p>,
     }}
     renderValue={() => <span className={styles.row}><AppIcon name="folder" size={16} /><span>{selected?.name ?? '选择项目'}</span></span>}
-    renderOption={(option, checked) => (
+    renderOption={option => (
       <span className={styles.row}>
         <AppIcon name={option.value === 'create' ? 'plus' : option.value === 'none' ? 'close' : 'folder'} size={16} />
         <span>{option.label}</span>
-        {checked && <AppIcon name="check" size={16} />}
       </span>
     )}
   />

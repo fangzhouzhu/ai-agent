@@ -21,7 +21,18 @@
 .optionCopy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; color: var(--ui-color-body); }
 .optionCopy small { color: var(--ui-color-muted); font-size: 12px; line-height: 1.6; white-space: normal; overflow-wrap: anywhere; }
 .optionIcon.full, .optionCopy.full, .optionCopy.full small { color: var(--ui-color-warning); }
-.check { display: inline-flex; width: 14px; flex-shrink: 0; color: var(--ui-color-success); }
+.accessDetails {
+  list-style: none;
+  padding: 0 12px;
+  margin: 12px 0;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-card-soft);
+}
+.accessDetails li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; }
+.accessDetails li + li { border-top: 1px solid var(--ui-border); }
+.accessDetails svg { flex-shrink: 0; margin-top: 3px; color: var(--ui-color-accent); }
+.accessDetails strong { display: block; font-weight: 600; }
+.accessDetails li div div { font-size: 12px; color: var(--ui-color-muted); }
 .error { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: var(--ui-color-danger); font-size: 13px; }
 .error button { border: 1px solid var(--ui-control-border); background: var(--ui-surface-danger); border-radius: var(--ui-radius-sm); padding: 5px 10px; color: var(--ui-color-danger); cursor: pointer; }
 @container (max-width: 520px) {

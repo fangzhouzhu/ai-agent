@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import AppIcon from './AppIcon'
 import styles from './CustomSelect.module.css'
 
 export type CustomSelectGroup = { id: string; label: string; description?: string; icon?: React.ReactNode }
@@ -288,7 +289,12 @@ const CustomSelect: React.FC<Props> = ({
                   }}
                   onClick={() => handleSelect(option.value)}
                 >
-                  {renderOption ? renderOption(option, isSelected) : <span className={styles.optionLabel}>{option.label}</span>}
+                  <span className={styles.optionContent}>
+                    {renderOption ? renderOption(option, isSelected) : <span className={styles.optionLabel}>{option.label}</span>}
+                  </span>
+                  <span className={styles.optionCheck} aria-hidden="true">
+                    {isSelected && <AppIcon name="check" size={14} />}
+                  </span>
                 </button>
               )
             })}
