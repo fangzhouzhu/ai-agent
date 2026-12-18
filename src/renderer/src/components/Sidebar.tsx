@@ -134,7 +134,8 @@ const Sidebar: React.FC<Props> = ({
     keepMoreOpen()
     const rect = moreTriggerRef.current?.getBoundingClientRect()
     if (!rect) return
-    setMorePosition({ top: Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - 166)), left: Math.max(8, Math.min(collapsed ? rect.left + 3 : rect.left, window.innerWidth - 220)) })
+    // 菜单向右飞出到侧边栏右侧，纵向与触发项顶对齐并限制在视口内
+    setMorePosition({ top: Math.max(8, Math.min(rect.top, window.innerHeight - 166)), left: Math.min(rect.right + 8, window.innerWidth - 220) })
     setMoreOpen(true)
   }
   const focusMoreItem = (last = false) => requestAnimationFrame(() => {
