@@ -1,5 +1,5 @@
-import { FormInput } from './FormField'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { FormButton, FormInput } from './FormField'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import styles from './KnowledgeBase.module.css'
 import AppIcon from './AppIcon'
 import { useAppDialog } from './AppDialogProvider'
@@ -62,6 +62,18 @@ function formatDate(ts: number): string {
   })
 }
 
+function fileExt(fileName: string): string {
+  const index = fileName.lastIndexOf('.')
+  return index > 0 ? fileName.slice(index + 1).slice(0, 4).toUpperCase() : 'FILE'
+}
+
+function fileKind(ext: string): string {
+  if (ext === 'PDF') return 'pdf'
+  if (/^(DOC|DOCX|XLS|XLSX|PPT|PPTX)$/.test(ext)) return 'office'
+  if (/^(MD|TXT|CSV|JSON)$/.test(ext)) return 'text'
+  return 'code'
+}
+
 const statusLabel: Record<string, string> = {
   pending: '等待中',
   parsing: '解析中',
@@ -70,6 +82,10 @@ const statusLabel: Record<string, string> = {
   ready: '已就绪',
   failed: '失败',
 }
+
+const processingStatuses = ['pending', 'parsing', 'chunking', 'embedding']
+
+const DEFAULT_HINT = '添加文档后，Sage 会自动为它建立检索索引。'
 
 const KnowledgeBasePanel: React.FC<Props> = ({
   activeKbId: controlledActiveKbId,
@@ -85,6 +101,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   const [isAddingKb, setIsAddingKb] = useState(false)
   const [newKbName, setNewKbName] = useState('')
   const [newKbDesc, setNewKbDesc] = useState('')
+  const [createError, setCreateError] = useState('')
   const [isAddingFiles, setIsAddingFiles] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
   const [operationError, setOperationError] = useState('')
@@ -147,7 +164,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   const handleCreateKb = useCallback(async () => {
     if (!newKbName.trim() || isCreating) return
     setIsCreating(true)
-    setOperationError('')
+    setCreateError('')
     try {
       const created = await window.electronAPI.kb.create({
         name: newKbName.trim(),
@@ -159,21 +176,31 @@ const KnowledgeBasePanel: React.FC<Props> = ({
       await refreshKbs()
       setActiveKbId(created.id)
     } catch (error) {
-      setOperationError(error instanceof Error ? error.message : '创建知识库失败。')
+      setCreateError(error instanceof Error ? error.message : '创建知识库失败。')
     } finally {
       setIsCreating(false)
     }
   }, [isCreating, newKbDesc, newKbName, refreshKbs, setActiveKbId])
 
-  const handleDeleteKb = useCallback(async (kbId: string, e: React.MouseEvent) => {
+  const closeCreateForm = useCallback(() => {
+    setIsAddingKb(false)
+    setCreateError('')
+  }, [])
+
+  const handleDeleteKb = useCallback(async (kb: KnowledgeBase, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!await confirm({ message: '确定要删除该知识库及其所有文档和索引吗？', tone: 'danger' })) {
+    if (!await confirm({
+      title: `删除知识库「${kb.name}」？`,
+      message: '其中的文档和索引会一并删除，对话将无法再引用这些内容。此操作无法撤销。',
+      tone: 'danger',
+      confirmText: '删除',
+    })) {
       return
     }
     setOperationError('')
     try {
-      await window.electronAPI.kb.delete(kbId)
-      if (activeKbId === kbId) setActiveKbId(null)
+      await window.electronAPI.kb.delete(kb.id)
+      if (activeKbId === kb.id) setActiveKbId(null)
       await refreshKbs()
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : '删除知识库失败。')
@@ -188,11 +215,12 @@ const KnowledgeBasePanel: React.FC<Props> = ({
 
   const handleSaveEditKb = useCallback(async () => {
     if (!editingKbId || !editingKbName.trim()) return
+    const kbId = editingKbId
     setEditingKbId(null)
     setEditingKbName('')
     setOperationError('')
     try {
-      await window.electronAPI.kb.update(editingKbId, { name: editingKbName.trim() })
+      await window.electronAPI.kb.update(kbId, { name: editingKbName.trim() })
       await refreshKbs()
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : '重命名知识库失败。')
@@ -219,19 +247,24 @@ const KnowledgeBasePanel: React.FC<Props> = ({
     }
   }, [activeKbId, refreshDocs, refreshKbs])
 
-  const handleRemoveDoc = useCallback(async (docId: string) => {
-    if (!await confirm({ message: '确定要从知识库中移除该文档吗？', tone: 'danger' })) {
-      return
-    }
+  const handleRemoveDoc = useCallback(async (doc: KbDocument) => {
+    const kbName = knowledgeBases.find(item => item.id === activeKbId)?.name
+    const ok = await confirm({
+      title: `移除文档「${doc.fileName}」？`,
+      message: kbName ? `它会从「${kbName}」及其索引中移除，原始文件不受影响。` : '它会从知识库及其索引中移除，原始文件不受影响。',
+      tone: 'danger',
+      confirmText: '移除',
+    })
+    if (!ok) return
     setOperationError('')
     try {
-      await window.electronAPI.kb.removeDoc(docId)
+      await window.electronAPI.kb.removeDoc(doc.id)
       refreshDocs()
       await refreshKbs()
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : '移除文档失败。')
     }
-  }, [confirm, refreshDocs, refreshKbs])
+  }, [activeKbId, confirm, knowledgeBases, refreshDocs, refreshKbs])
 
   const handleRebuildDoc = useCallback(async (docId: string) => {
     setOperationError('')
@@ -244,200 +277,313 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   const currentDocuments = documentResult?.kbId === activeKbId ? documentResult : null
   const documents = currentDocuments?.docs ?? []
 
+  // 正在建立索引的知识库，用于在列表里给出即时反馈。
+  const indexingKbIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const progress of Object.values(progressMap)) {
+      if (processingStatuses.includes(progress.status)) ids.add(progress.kbId)
+    }
+    return ids
+  }, [progressMap])
+
+  const indexState = useMemo(() => {
+    if (!documents.length) return null
+    const failed = documents.filter(doc => (progressMap[doc.id]?.status ?? doc.status) === 'failed').length
+    const processing = documents.filter(doc => processingStatuses.includes(progressMap[doc.id]?.status ?? doc.status)).length
+    if (processing) return { tone: 'processing', text: `正在建立索引 · ${processing} 个处理中` }
+    if (failed) return { tone: 'failed', text: `${failed} 个文档索引失败` }
+    return { tone: 'ready', text: '索引已就绪' }
+  }, [documents, progressMap])
+
   return (
     <div className={styles.container}>
-      <div className={styles.leftPanel}>
+      <aside className={styles.leftPanel} aria-label="知识库列表">
         <div className={styles.leftHeader}>
           <span className={styles.leftTitle}>知识库</span>
+          {listState === 'ready' && knowledgeBases.length > 0 && (
+            <span className={styles.leftCount} title="知识库数量">{knowledgeBases.length}</span>
+          )}
           <button
             type="button"
             className={styles.addKbBtn}
-            onClick={() => setIsAddingKb(true)}
+            onClick={() => { setIsAddingKb(true); setCreateError('') }}
             title="新建知识库"
             aria-label="新建知识库"
           >
-            <AppIcon name="plus" size={18} />
+            <AppIcon name="plus" size={16} />
           </button>
         </div>
 
         {isAddingKb && (
-          <form className={styles.newKbForm} onSubmit={event => { event.preventDefault(); void handleCreateKb() }}>
-            <FormInput
-              aria-label="知识库名称"
-              placeholder="知识库名称"
-              value={newKbName}
-              disabled={isCreating}
-              onChange={(e) => setNewKbName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && !e.nativeEvent.isComposing && !isCreating) setIsAddingKb(false)
-              }}
-              autoFocus
-            />
-            <FormInput
-              aria-label="知识库描述"
-              placeholder="描述（可选）"
-              value={newKbDesc}
-              disabled={isCreating}
-              onChange={(e) => setNewKbDesc(e.target.value)}
-            />
+          <form
+            className={styles.newKbForm}
+            aria-label="新建知识库"
+            onSubmit={event => { event.preventDefault(); void handleCreateKb() }}
+          >
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>名称</span>
+              <FormInput
+                placeholder="例如：产品资料"
+                value={newKbName}
+                disabled={isCreating}
+                onChange={(e) => setNewKbName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !e.nativeEvent.isComposing && !isCreating) closeCreateForm()
+                }}
+                autoFocus
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>描述 <span className={styles.fieldOptional}>可选</span></span>
+              <FormInput
+                placeholder="这个知识库用来做什么"
+                value={newKbDesc}
+                disabled={isCreating}
+                onChange={(e) => setNewKbDesc(e.target.value)}
+              />
+            </label>
+            {createError && <p className={styles.formError} role="alert">{createError}</p>}
             <div className={styles.newKbActions}>
-              <button type="submit" className={styles.confirmBtn} disabled={isCreating || !newKbName.trim()}>
+              <FormButton type="submit" variant="primary" disabled={isCreating || !newKbName.trim()}>
                 {isCreating ? '创建中…' : '创建'}
-              </button>
-              <button type="button" className={styles.cancelBtn} disabled={isCreating} onClick={() => setIsAddingKb(false)}>
-                取消
-              </button>
+              </FormButton>
+              <FormButton disabled={isCreating} onClick={closeCreateForm}>取消</FormButton>
             </div>
           </form>
         )}
 
         <div className={styles.kbList}>
-          {listState === 'loading' && <p className={styles.emptyHint} role="status">正在读取知识库…</p>}
-          {listState === 'error' && <div className={styles.emptyHint}><p role="alert">读取知识库失败。</p><button type="button" className="ui-btn" onClick={() => void refreshKbs()}>重试</button></div>}
-          {listState === 'ready' && knowledgeBases.length === 0 && <p className={styles.emptyHint}>暂无知识库，点击 + 创建</p>}
-          {knowledgeBases.map((kb) => (
-            <div
-              key={kb.id}
-              className={`${styles.kbItem} ${activeKbId === kb.id ? styles.kbItemActive : ''}`}
-            >
-              <div className={styles.kbItemTop}>
-                {editingKbId === kb.id ? (
-                  <FormInput
-                    className={styles.kbNameInput}
-                    aria-label="重命名知识库"
-                    value={editingKbName}
-                    autoFocus
-                    onChange={(e) => setEditingKbName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return
-                      if (e.key === 'Enter') void handleSaveEditKb()
-                      if (e.key === 'Escape') {
-                        e.stopPropagation()
-                        handleCancelEditKb()
-                      }
-                    }}
-                    onBlur={() => void handleSaveEditKb()}
-                  />
-                ) : (
-                  <button type="button" className={styles.kbName} title={kb.name} aria-pressed={activeKbId === kb.id} onClick={() => setActiveKbId(kb.id)}>
-                    {kb.name}
-                  </button>
-                )}
-                <div className={styles.kbItemActions}>
-                  <button
-                    className={styles.editKbBtn}
-                    onClick={(e) => handleStartEditKb(kb, e)}
-                    title="重命名"
-                    aria-label={`重命名 ${kb.name}`}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                    </svg>
-                  </button>
-                  <button
-                    className={styles.deleteKbBtn}
-                    onClick={(e) => void handleDeleteKb(kb.id, e)}
-                    title="删除知识库"
-                    aria-label={`删除 ${kb.name}`}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M3 6h18" />
-                      <path d="M8 6V4h8v2" />
-                      <path d="M19 6l-1 14H6L5 6" />
-                    </svg>
-                  </button>
+          {listState === 'loading' && (
+            <div className={styles.skeleton} role="status" aria-label="正在读取知识库">
+              {[0, 1, 2].map(item => <div key={item} className={styles.skeletonItem} />)}
+            </div>
+          )}
+          {listState === 'error' && (
+            <div className={styles.stateBox}>
+              <p role="alert">读取知识库失败</p>
+              <FormButton variant="outline" onClick={() => void refreshKbs()}>重试</FormButton>
+            </div>
+          )}
+          {listState === 'ready' && knowledgeBases.length === 0 && (
+            <div className={styles.stateBox}>
+              <div className={styles.stateIcon}>
+                <AppIcon name="knowledge" size={22} />
+              </div>
+              <p className={styles.stateTitle}>还没有知识库</p>
+              <p className={styles.stateHint}>创建一个知识库，添加文档后对话即可引用其中的内容。</p>
+              <FormButton variant="outline" onClick={() => setIsAddingKb(true)}>
+                <AppIcon name="plus" size={14} />
+                新建知识库
+              </FormButton>
+            </div>
+          )}
+          {knowledgeBases.map((kb) => {
+            const isActive = activeKbId === kb.id
+            const isEditing = editingKbId === kb.id
+            return (
+              <div
+                key={kb.id}
+                className={`${styles.kbItem} ${isActive ? styles.kbItemActive : ''}`}
+                onClick={() => setActiveKbId(kb.id)}
+              >
+                <span className={styles.kbAvatar} aria-hidden="true">
+                  {kb.name.trim().charAt(0).toUpperCase() || '库'}
+                </span>
+                <div className={styles.kbItemBody}>
+                  {isEditing ? (
+                    <FormInput
+                      className={styles.kbNameInput}
+                      aria-label="重命名知识库"
+                      value={editingKbName}
+                      autoFocus
+                      onClick={e => e.stopPropagation()}
+                      onChange={(e) => setEditingKbName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return
+                        if (e.key === 'Enter') { e.preventDefault(); void handleSaveEditKb() }
+                        if (e.key === 'Escape') {
+                          e.stopPropagation()
+                          handleCancelEditKb()
+                        }
+                      }}
+                      onBlur={() => void handleSaveEditKb()}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.kbName}
+                      title={kb.description ? `${kb.name} · ${kb.description}` : kb.name}
+                      aria-current={isActive ? 'true' : undefined}
+                      onClick={() => setActiveKbId(kb.id)}
+                    >
+                      {kb.name}
+                    </button>
+                  )}
+                  <div className={styles.kbItemFoot}>
+                    <span className={styles.kbStats}>
+                      <span>{kb.docCount} 个文档</span>
+                      {indexingKbIds.has(kb.id) ? (
+                        <span className={styles.kbIndexing}><i aria-hidden="true" />建立索引中</span>
+                      ) : (
+                        <span>{kb.chunkCount} 个片段</span>
+                      )}
+                    </span>
+                    <div className={styles.kbItemActions}>
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          className={styles.editKbBtn}
+                          onClick={(e) => handleStartEditKb(kb, e)}
+                          title="重命名"
+                          aria-label={`重命名 ${kb.name}`}
+                        >
+                          <AppIcon name="edit" size={14} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={styles.deleteKbBtn}
+                        onClick={(e) => void handleDeleteKb(kb, e)}
+                        title="删除知识库"
+                        aria-label={`删除 ${kb.name}`}
+                      >
+                        <AppIcon name="trash" size={14} />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className={styles.kbStats}>
-                {kb.docCount} 个文档 · {kb.chunkCount} 个片段
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
-      </div>
+      </aside>
 
-      <div className={styles.rightPanel}>
-        <div className={styles.kbPageToolbar}>
-          <div>
-            <h1 className={styles.kbPageTitle}>文档管理</h1>
-            <div className={styles.kbPageHint}>
-              添加文档后，Sage 会自动为它建立检索索引。
-            </div>
+      <section className={styles.rightPanel} aria-label="文档管理">
+        <header className={styles.rightHeader}>
+          <div className={styles.rightHeading}>
+            <h1 className={styles.rightTitle}>{activeKb ? activeKb.name : '文档管理'}</h1>
+            <p className={styles.rightDesc}>
+              {activeKb
+                ? (activeKb.description || DEFAULT_HINT)
+                : knowledgeBases.length
+                  ? '在左侧选择一个知识库，查看和管理它的文档。'
+                  : '创建知识库后即可添加文档。'}
+            </p>
           </div>
-        </div>
+          {activeKb && (
+            <FormButton
+              variant="primary"
+              className={styles.addFileBtn}
+              onClick={() => void handleAddFiles()}
+              disabled={isAddingFiles}
+              title="添加文档到知识库"
+            >
+              <AppIcon name="plus" size={16} />
+              {isAddingFiles ? '添加中…' : '添加文档'}
+            </FormButton>
+          )}
+        </header>
 
-        {operationError && <div className={styles.operationError}><p role="alert">{operationError}</p><button type="button" className="ui-btn" onClick={() => setOperationError('')}>关闭</button></div>}
+        {activeKb && (
+          <div className={styles.summary}>
+            <span className={styles.stat}><strong>{activeKb.docCount}</strong> 个文档</span>
+            <span className={styles.stat}><strong>{activeKb.chunkCount}</strong> 个片段</span>
+            {currentDocuments && !currentDocuments.error && documents.length > 0 && (
+              <span className={styles.stat}>
+                <strong>{formatSize(documents.reduce((total, doc) => total + doc.size, 0))}</strong>
+              </span>
+            )}
+            {indexState && (
+              <span className={styles.indexState} data-tone={indexState.tone}>
+                {indexState.tone === 'processing' && <i className={styles.spinner} aria-hidden="true" />}
+                {indexState.text}
+              </span>
+            )}
+            <span className={styles.summarySpacer} />
+            <span className={styles.summaryHint}>对话中可直接引用已建立索引的文档</span>
+          </div>
+        )}
+
+        {operationError && (
+          <div className={styles.alert} role="alert">
+            <span className={styles.alertText}>{operationError}</span>
+            <FormButton onClick={() => setOperationError('')}>关闭</FormButton>
+          </div>
+        )}
         {!activeKb ? (
-          <div className={styles.noKbSelected}>
-            <AppIcon name="knowledge" size={30} className={styles.noKbIcon} />
-            <p className={styles.noKbText}>{knowledgeBases.length ? '选择知识库查看文档' : '创建知识库后即可添加文档'}</p>
+          <div className={styles.stateBox} data-center="true">
+            <div className={styles.stateIcon}>
+              <AppIcon name="knowledge" size={26} />
+            </div>
+            <p className={styles.stateTitle}>{knowledgeBases.length ? '选择一个知识库' : '从创建知识库开始'}</p>
+            <p className={styles.stateHint}>
+              {knowledgeBases.length
+                ? '左侧列出了你的知识库，选择后可以添加文档、查看索引状态。'
+                : '创建知识库并添加文档后，对话可以引用其中的内容来回答问题。'}
+            </p>
           </div>
         ) : (
           <>
-            <div className={styles.rightHeader}>
-              <div className={styles.rightTitle}>
-                <span>{activeKb.name}</span>
-                {activeKb.description && (
-                  <span className={styles.rightDesc}>{activeKb.description}</span>
-                )}
+            {currentDocuments?.error && (
+              <div className={styles.alert} role="alert">
+                <span className={styles.alertText}>{currentDocuments.error}</span>
+                <FormButton variant="outline" onClick={refreshDocs}>重试</FormButton>
               </div>
-              <button
-                className={styles.addFileBtn}
-                onClick={() => void handleAddFiles()}
-                disabled={isAddingFiles}
-                title="添加文档到知识库"
-              >
-                {isAddingFiles ? '添加中...' : '+ 添加文档'}
-              </button>
-            </div>
-
-            {currentDocuments?.error && <div className={styles.operationError}><p role="alert">{currentDocuments.error}</p><button type="button" className="ui-btn" onClick={refreshDocs}>重试</button></div>}
+            )}
             {!currentDocuments ? (
-              <div role="status" className={styles.loading}>正在读取文档…</div>
+              <div className={styles.docTable} role="status" aria-label="正在读取文档">
+                {[0, 1, 2].map(item => <div key={item} className={`${styles.docRow} ${styles.docRowSkeleton}`}>&nbsp;</div>)}
+              </div>
             ) : documents.length === 0 && !currentDocuments.error ? (
               <div className={styles.emptyDocs}>
-                <div>暂无文档</div>
-                <div className={styles.emptyDocsHint}>点击“添加文档”上传 PDF、Word、TXT 等文件</div>
+                <div className={styles.stateIcon} data-large="true">
+                  <AppIcon name="document" size={26} />
+                </div>
+                <p className={styles.stateTitle}>还没有文档</p>
+                <p className={styles.stateHint}>
+                  添加 PDF、Word、TXT、Markdown 等文件，Sage 会自动建立检索索引，供对话引用。
+                </p>
+                <FormButton variant="outline" onClick={() => void handleAddFiles()} disabled={isAddingFiles}>
+                  <AppIcon name="plus" size={14} />
+                  {isAddingFiles ? '添加中…' : '添加文档'}
+                </FormButton>
               </div>
             ) : documents.length > 0 && (
               <div className={styles.docTable}>
-                <div className={styles.docTableHeader}>
+                <div className={styles.docTableHeader} aria-hidden="true">
                   <span className={styles.colName}>文件名</span>
                   <span className={styles.colSize}>大小</span>
                   <span className={styles.colChunks}>片段</span>
                   <span className={styles.colStatus}>状态</span>
-                  <span className={styles.colDate}>时间</span>
+                  <span className={styles.colDate}>添加时间</span>
                   <span className={styles.colActions}></span>
                 </div>
                 {documents.map((doc) => {
                   const progress = progressMap[doc.id]
                   const displayStatus = progress?.status ?? doc.status
+                  const isProcessing = processingStatuses.includes(displayStatus)
+                  const ext = fileExt(doc.fileName)
 
                   return (
                     <div key={doc.id} className={styles.docRow}>
-                      <span className={styles.colName} title={doc.fileName}>
-                        {doc.fileName}
+                      <span className={styles.colName}>
+                        <span className={styles.fileIcon} data-kind={fileKind(ext)} aria-hidden="true">{ext}</span>
+                        <span className={styles.fileName} title={doc.fileName}>{doc.fileName}</span>
                       </span>
                       <span className={styles.colSize}>{formatSize(doc.size)}</span>
                       <span className={styles.colChunks}>{doc.chunkCount} 片段</span>
                       <span className={styles.colStatus}>
-                        <span
-                          className={styles.statusBadge}
-                          data-status={displayStatus}
-                        >
+                        <span className={styles.statusBadge} data-status={displayStatus}>
+                          {isProcessing && <i className={styles.spinner} aria-hidden="true" />}
                           {displayStatus === 'ready' && doc.indexKey === 'keyword'
                             ? '关键词索引'
                             : statusLabel[displayStatus] ?? displayStatus}
                         </span>
-                        {(doc.activeIndexId || doc.chunkCount > 0) && displayStatus !== 'ready' && <small>旧索引可查询</small>}
-                        {doc.errorMessage && <small title={doc.errorMessage}>{doc.errorMessage}</small>}
-                        {progress && displayStatus !== 'ready' && displayStatus !== 'failed' && (
-                          <div className={styles.progressBar}>
-                            <div
-                              className={styles.progressFill}
-                              style={{ width: `${progress.progress ?? 0}%` }}
-                            />
+                        {(doc.activeIndexId || doc.chunkCount > 0) && displayStatus !== 'ready' && <small>旧索引仍可查询</small>}
+                        {doc.errorMessage && <small className={styles.docError} title={doc.errorMessage}>{doc.errorMessage}</small>}
+                        {progress && isProcessing && (
+                          <div className={styles.progressBar} aria-hidden="true">
+                            <div className={styles.progressFill} style={{ width: `${progress.progress ?? 0}%` }} />
                           </div>
                         )}
                       </span>
@@ -445,21 +591,23 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                       <span className={styles.colActions}>
                         {['ready', 'failed'].includes(doc.status) && (
                           <button
+                            type="button"
                             className={styles.rebuildBtn}
                             onClick={() => void handleRebuildDoc(doc.id)}
                             title="重新索引"
                             aria-label={`重新索引 ${doc.fileName}`}
                           >
-                            ↻
+                            <AppIcon name="refresh" size={14} />
                           </button>
                         )}
                         <button
+                          type="button"
                           className={styles.removeDocBtn}
-                          onClick={() => void handleRemoveDoc(doc.id)}
+                          onClick={() => void handleRemoveDoc(doc)}
                           title="移除文档"
                           aria-label={`移除 ${doc.fileName}`}
                         >
-                          ×
+                          <AppIcon name="close" size={14} />
                         </button>
                       </span>
                     </div>
@@ -469,7 +617,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
             )}
           </>
         )}
-      </div>
+      </section>
     </div>
   )
 }
