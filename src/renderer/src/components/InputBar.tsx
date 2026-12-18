@@ -875,8 +875,9 @@ const InputBar: React.FC<Props> = ({
                   return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
                 }}
                 renderOption={option => <span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span>}
-                renderDetail={(detailOption) => {
-                  const detailModel = detailOption ? modelOptionByValue.get(detailOption.value) : undefined
+                detailLabel="模型配置"
+                renderDetail={detailOption => {
+                  const detailModel = modelOptionByValue.get(detailOption.value)
                   if (!detailModel || detailModel.provider !== 'openai-compatible' || !detailModel.model) return null
                   const detailProfile = modelConfig.onlineProfiles.find(p => p.id === detailModel.profileId)
                   if (!detailProfile) return null
@@ -899,7 +900,7 @@ const InputBar: React.FC<Props> = ({
                           </button>
                         ))}
                       </div>
-                      <p className={styles.thinkingDetailHint}>强制思考模型（如 Flash）不支持关闭</p>
+                      {/flash/i.test(detailModel.model) && <p className={styles.thinkingDetailHint}>该模型始终思考，不支持关闭</p>}
                     </div>
                   )
                 }}

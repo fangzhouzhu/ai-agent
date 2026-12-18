@@ -60,7 +60,7 @@
 .uploadBtn:hover:not(:disabled) { background: light-dark(#f3f3f3, var(--dark-surface-hover)); }
 .modelSelectWrap { width: 172px; min-width: 125px; }
 .selectMenu { min-width: 180px; }
-.modelMenu { left: auto; right: 0; width: 460px; max-width: calc(100vw - 48px); box-sizing: border-box; padding: 6px; }
+.modelMenu { left: auto; right: 0; width: 300px; max-width: calc(100vw - 48px); box-sizing: border-box; padding: 6px; }
 .selectOption { gap: 10px; padding-inline-start: 44px; }
 .uploadBtn:disabled { opacity: .65; cursor: default; }
 

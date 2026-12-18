@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import AppIcon from './AppIcon'
 import styles from './CustomSelect.module.css'
 
@@ -36,9 +37,16 @@ interface Props {
   }
   renderValue?: (option: CustomSelectOption) => React.ReactNode
   renderOption?: (option: CustomSelectOption, selected: boolean) => React.ReactNode
-  /** Optional right-hand detail panel shown inside the menu (e.g. per-option settings). */
-  renderDetail?: (option: CustomSelectOption | null) => React.ReactNode
+  /**
+   * Optional settings panel for the highlighted option. It is rendered as a flyout
+   * anchored beside the highlighted row (hover or keyboard focus). Returning null hides it.
+   */
+  renderDetail?: (option: CustomSelectOption) => React.ReactNode
+  detailLabel?: string
 }
+
+const DETAIL_WIDTH = 176
+const DETAIL_GAP = 8
 
 const CustomSelect: React.FC<Props> = ({
   value,
@@ -58,6 +66,7 @@ const CustomSelect: React.FC<Props> = ({
   renderValue,
   renderOption,
   renderDetail,
+  detailLabel,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   /** Option currently highlighted in the menu (hover/focus) for the detail panel. */
@@ -122,12 +131,64 @@ const CustomSelect: React.FC<Props> = ({
     [options, highlightValue]
   )
 
+  // The settings flyout is portaled to <body> and positioned next to the highlighted row.
+  // When it would overflow the viewport, the menu itself shifts left to make room.
+  const detailRef = useRef<HTMLDivElement | null>(null)
+  const menuShiftRef = useRef(0)
+  const [menuShift, setMenuShift] = useState(0)
+  const [detailStyle, setDetailStyle] = useState<{ left: number; top: number }>()
+  const detailContent = isOpen && renderDetail && highlightedOption ? renderDetail(highlightedOption) : null
+  const showDetail = Boolean(detailContent)
+  const detailLeaveTimer = useRef<number | undefined>(undefined)
+  const keepDetail = () => { window.clearTimeout(detailLeaveTimer.current) }
+  const scheduleDetailClose = () => {
+    if (!renderDetail) return
+    keepDetail()
+    detailLeaveTimer.current = window.setTimeout(() => setHighlightValue(null), 120)
+  }
+  useEffect(() => () => { window.clearTimeout(detailLeaveTimer.current) }, [])
+
+  useLayoutEffect(() => {
+    if (!isOpen || !renderDetail) return
+    const update = () => {
+      const menu = menuRef.current
+      const option = menu?.querySelector<HTMLElement>('[role="option"][data-highlighted="true"]')
+      if (!menu || !option) {
+        setDetailStyle(undefined)
+        return
+      }
+      // The measured rect already includes the current shift; recover the natural position.
+      const menuRect = menu.getBoundingClientRect()
+      const naturalRight = menuRect.right + menuShiftRef.current
+      const naturalLeft = menuRect.left + menuShiftRef.current
+      const shift = Math.max(0, Math.min(naturalRight + DETAIL_GAP + DETAIL_WIDTH + 8 - window.innerWidth, naturalLeft - 8))
+      menuShiftRef.current = shift
+      setMenuShift(shift)
+      const row = option.getBoundingClientRect()
+      const height = detailRef.current?.offsetHeight ?? 0
+      const next = {
+        left: Math.max(8, naturalRight - shift + DETAIL_GAP),
+        top: Math.max(8, Math.min(row.top, window.innerHeight - height - 8)),
+      }
+      setDetailStyle(previous => previous && previous.left === next.left && previous.top === next.top ? previous : next)
+    }
+    update()
+    const menu = menuRef.current
+    menu?.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    return () => {
+      menu?.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  })
+
   useEffect(() => {
     if (!isOpen) return
 
     const isEventInsideRoot = (eventTarget: EventTarget | null, event?: Event) => {
       const root = rootRef.current
       if (!root) return false
+      if (eventTarget instanceof Node && detailRef.current?.contains(eventTarget)) return true
 
       if (event && typeof (event as Event & { composedPath?: () => EventTarget[] }).composedPath === 'function') {
         return (event as Event & { composedPath: () => EventTarget[] }).composedPath().includes(root)
@@ -255,7 +316,9 @@ const CustomSelect: React.FC<Props> = ({
           role={search || tabs ? 'dialog' : 'listbox'}
           id={menuId}
           aria-label={ariaLabel ?? title}
-          style={{ maxHeight: menuMaxHeight }}
+          style={{ maxHeight: menuMaxHeight, transform: menuShift ? `translateX(-${menuShift}px)` : undefined }}
+          onMouseEnter={keepDetail}
+          onMouseLeave={scheduleDetailClose}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return
             if (event.target instanceof HTMLElement && event.target.getAttribute('role') === 'tab') {
@@ -263,6 +326,11 @@ const CustomSelect: React.FC<Props> = ({
                 event.preventDefault()
                 menuRef.current?.querySelector('input')?.focus({ preventScroll: true })
               }
+              return
+            }
+            if (event.key === 'ArrowRight' && showDetail && event.target instanceof HTMLElement && event.target.getAttribute('role') === 'option') {
+              event.preventDefault()
+              detailRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
               return
             }
             const inSearch = event.target instanceof HTMLInputElement
@@ -317,8 +385,6 @@ const CustomSelect: React.FC<Props> = ({
             id={tabs ? `${menuId}-panel` : undefined}
             aria-labelledby={tabs ? `${menuId}-tab-${tabs.value}` : undefined}
           >
-          {renderDetail ? <div className={styles.menuSplit}>
-            <div className={styles.menuListCol}>
           {search && <div className={styles.search} data-select-search>{search.field}</div>}
           {search?.empty}
           <div role={search || tabs ? 'listbox' : undefined} aria-label={search || tabs ? ariaLabel : undefined}>
@@ -340,8 +406,10 @@ const CustomSelect: React.FC<Props> = ({
                   aria-selected={isSelected}
                   title={option.label}
                   disabled={option.disabled}
+                  data-highlighted={isHighlighted || undefined}
                   className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? styles.optionSelected : ''} ${isHighlighted ? styles.optionHighlighted : ''}`.trim()}
                   onMouseEnter={() => setHighlightValue(option.value)}
+                  onFocus={() => setHighlightValue(option.value)}
                   onMouseDown={(event) => event.preventDefault()}
                   onKeyDown={event => {
                     if (event.key === 'Enter' || event.key === ' ') {
@@ -362,55 +430,27 @@ const CustomSelect: React.FC<Props> = ({
             })}
             </div>)}
           </div>
-            </div>
-            <div className={styles.menuDetailCol} onMouseDown={event => event.preventDefault()}>
-              {renderDetail(highlightedOption)}
-            </div>
-          </div> : <>
-          {search && <div className={styles.search} data-select-search>{search.field}</div>}
-          {search?.empty}
-          <div role={search || tabs ? 'listbox' : undefined} aria-label={search || tabs ? ariaLabel : undefined}>
-            {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
-              {section.group && <div className={styles.groupHeading} data-select-group-heading aria-hidden="true">
-                {section.group.icon && <span className={styles.groupIcon}>{section.group.icon}</span>}
-                <span className={styles.groupCopy}><span>{section.group.label}</span>{section.group.description && <small>{section.group.description}</small>}</span>
-                <span className={styles.groupCount}>{section.options.length}</span>
-              </div>}
-            {section.options.map((option) => {
-              const isSelected = option.value === value
-              return (
-                <button
-                  key={`${option.value}-${option.label}`}
-                  type="button"
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={isSelected}
-                  title={option.label}
-                  disabled={option.disabled}
-                  className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? styles.optionSelected : ''}`.trim()}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      handleSelect(option.value)
-                    }
-                  }}
-                  onClick={() => handleSelect(option.value)}
-                >
-                  <span className={styles.optionContent}>
-                    {renderOption ? renderOption(option, isSelected) : <span className={styles.optionLabel}>{option.label}</span>}
-                  </span>
-                  <span className={styles.optionCheck} aria-hidden="true">
-                    {isSelected && <AppIcon name="check" size={14} />}
-                  </span>
-                </button>
-              )
-            })}
-            </div>)}
-          </div>
-          </>}
           </div>
         </div>
+      )}
+
+      {showDetail && detailStyle && createPortal(
+        <div
+          ref={detailRef}
+          className={styles.detailFlyout}
+          style={detailStyle}
+          role="group"
+          aria-label={detailLabel}
+          onMouseEnter={keepDetail}
+          onMouseLeave={scheduleDetailClose}
+          onMouseDown={event => event.preventDefault()}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowLeft') return
+            event.preventDefault()
+            menuRef.current?.querySelector<HTMLElement>('[role="option"][data-highlighted="true"]')?.focus({ preventScroll: true })
+          }}
+        >{detailContent}</div>,
+        document.body
       )}
     </div>
   )
