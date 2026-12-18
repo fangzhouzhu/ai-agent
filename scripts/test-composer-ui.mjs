@@ -86,7 +86,7 @@ for (const theme of ['light','dark']) {
   const field = await js('(()=>{const s=getComputedStyle(document.activeElement);return [s.backgroundColor,s.borderTopWidth,s.outlineStyle,s.boxShadow]})()');
   assert.deepEqual(field,['rgba(0, 0, 0, 0)','0px','none','none']);
   const shell = await js('(()=>{const s=getComputedStyle(document.activeElement.closest("[class*=inner]"));return {border:s.borderTopColor,width:s.borderTopWidth,shadow:s.boxShadow,bg:s.backgroundColor}})()');
-  assert.equal(shell.border,idleBorder);
+  assert.notEqual(shell.border,idleBorder);
   assert.equal(shell.width,'1px');
   assert.notEqual(shell.shadow,'none');
   if(theme==='light')assert.equal(shell.bg,'rgb(255, 255, 255)');

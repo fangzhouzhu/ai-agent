@@ -1,5 +1,5 @@
 .page { padding: 26px; color: var(--ui-color-body); container-type: inline-size; }
-.page h2 { margin: 0; font-size: 19px; font-weight: 600; }
+.page h2 { margin: 0; font-size: var(--ui-page-title-size); font-weight: var(--ui-page-title-weight); }
 .subtitle { margin: 8px 0 22px; font-size: 13px; line-height: 1.7; color: var(--ui-color-muted); }
 .rows { border-radius: var(--ui-radius-lg); background: var(--ui-surface-card-soft); }
 .row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; }

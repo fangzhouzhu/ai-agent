@@ -3,7 +3,7 @@
 .page > * { max-width:none; margin-inline:0; }
 
 /* 头部 */
-.header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.header { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:12px; }
 .title { font-size:21px; color:var(--ui-color-primary); }
 .headerNote { margin:0; color:var(--ui-color-muted); font-size:12.5px; line-height:1.6; }
 .createBtn { flex:none; }
@@ -43,7 +43,7 @@
 .issue { margin:8px 0 0; color:var(--ui-color-danger); font-size:12.5px; }
 
 /* 操作按钮行 */
-.actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px dashed var(--ui-border); }
+.actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--ui-border); }
 .action {
   display:inline-flex; align-items:center; gap:6px; cursor:pointer;
   padding:5px 12px; border:1px solid var(--ui-border); border-radius:8px;

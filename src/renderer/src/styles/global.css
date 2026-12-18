@@ -66,6 +66,8 @@
   --ui-radius-xl: 14px;
   --ui-radius-shell: 20px;
   --ui-radius-pill: 999px;
+  --ui-page-title-size: 22px;
+  --ui-page-title-weight: 650;
 }
 
 html,
@@ -117,6 +119,7 @@ samp {
   --ui-control-placeholder: var(--ui-color-muted);
   --ui-field-border: 1px solid var(--ui-border-strong);
   --ui-field-border-hover: color-mix(in srgb, var(--ui-color-accent) 45%, var(--ui-border-strong));
+  --ui-field-border-focus: color-mix(in srgb, var(--ui-border-active) 75%, var(--ui-border-strong));
 }
 
 :root[data-theme='dark'] {
@@ -155,15 +158,15 @@ samp {
 }
 .ui-field:enabled:focus {
   background: color-mix(in srgb, var(--ui-color-accent) 6%, transparent);
-  border-color: var(--ui-field-border-focus, var(--ui-border-active));
+  border-color: var(--ui-field-border-focus);
 }
 
 .ui-field-quiet {
   border: 0;
 }
 
-.ui-field-quiet:enabled:focus {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-border-active) 55%, transparent);
+.ui-field-quiet:enabled:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--ui-field-border-focus);
 }
 
 .ui-field:disabled {
@@ -466,8 +469,8 @@ button[aria-haspopup="menu"]:focus-visible {
 }
 
 :where(button, [role="button"], summary, a, select):focus-visible {
-  outline: 2px solid var(--ui-border-active);
-  outline-offset: 3px;
+  outline: 1px solid var(--ui-border-active);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

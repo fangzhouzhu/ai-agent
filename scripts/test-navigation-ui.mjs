@@ -48,6 +48,7 @@ async function check(url, output) {
   for (let i = 0; i < 120 && !await js('!!document.querySelector("aside")'); i++) await wait(50)
   await settle()
   win.webContents.debugger.attach('1.3')
+  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
   const key = async (key, code) => {
     for (const type of ['keyDown', 'keyUp']) {
       await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, text: key === 'Enter' && type === 'keyDown' ? '\r' : undefined })
@@ -65,7 +66,7 @@ async function check(url, output) {
     assert.ok(fields.some(([name]) => name.startsWith('选择项目')))
     for (const [name, width, outline, shadow, focused] of fields) {
       assert.deepEqual([width, outline], [borderless.includes(name) ? '0px' : '1px', 'none'], name)
-      if (name === '消息输入框' && focused) assert.match(shadow, /^[^,]* 2px inset$/)
+      if (focused && ['常规审批模式', '聊天模型'].includes(name)) assert.match(shadow, /^[^,]* 1px inset$/)
       else assert.equal(shadow, 'none', name)
     }
   }
@@ -77,7 +78,16 @@ async function check(url, output) {
     await wait(200)
     await capture('home-' + theme)
     await checkBorders()
-    const idleBackground = await js('getComputedStyle(document.querySelector("textarea")).backgroundColor')
+    await js('document.querySelector("[role=separator]").focus()')
+    await key('Home', 36)
+    assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '208')
+    await key('End', 35)
+    assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '380')
+    await js('document.activeElement.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))')
+    await settle()
+    assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '248')
+    const composerBorder = () => js('getComputedStyle(document.querySelector("textarea").closest("[class*=inner]")).borderTopColor')
+    const idleBorder = await composerBorder()
     await click('展开项目对话 ai-agent')
     assert.ok(await js('document.body.innerText.includes("暂无项目对话")'))
     assert.equal(await js('Boolean(window.projectOpened)'), false)
@@ -87,7 +97,7 @@ async function check(url, output) {
     assert.equal(await active(), '消息输入框')
     await capture('focus-' + theme)
     await checkBorders()
-    assert.notEqual(await js('getComputedStyle(document.activeElement).backgroundColor'), idleBackground)
+    assert.notEqual(await composerBorder(), idleBorder)
     for (const label of ['常规审批模式', '聊天模型']) {
       await js(`document.querySelector('button[aria-label="${label}"]').focus()`)
       await checkBorders()

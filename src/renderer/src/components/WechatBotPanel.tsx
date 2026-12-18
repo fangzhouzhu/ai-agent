@@ -1,5 +1,5 @@
 import { stripOpenClawConversationMetadata, wechatReplyText } from '../../../shared/openclawMessages'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   OpenClawGatewayState,
   WechatBotMessage,
@@ -8,6 +8,7 @@ import type {
 import type { Message } from '../types/conversation'
 import { prefersReducedMotion } from '../appearance'
 import MessageBubble from './MessageBubble'
+import { FormButton } from './FormField'
 import styles from './WechatBotPanel.module.css'
 
 const statusLabel: Record<WechatBotStatus['status'], string> = {
@@ -62,7 +63,10 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
   const [messages, setMessages] = useState<WechatBotMessage[]>([])
   const [gatewayState, setGatewayState] = useState<OpenClawGatewayState | null>(null)
   const [isRestartingGateway, setIsRestartingGateway] = useState(false)
-  const bottomRef = useRef<HTMLDivElement | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [loadRevision, setLoadRevision] = useState(0)
+  const [awayFromLatest, setAwayFromLatest] = useState(false)
+  const chatRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     let disposed = false
@@ -80,7 +84,9 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
       setGatewayState(nextGatewayState)
     }
 
-    void load()
+    void load().catch(error => {
+      if (!disposed) setLoadError(error instanceof Error ? error.message : '无法读取微信消息。')
+    })
 
     const timer = window.setInterval(() => {
       void window.electronAPI
@@ -103,11 +109,12 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
       window.clearInterval(timer)
       remove()
     }
-  }, [])
+  }, [loadRevision])
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'end' })
-  }, [messages])
+  useLayoutEffect(() => {
+    const chat = chatRef.current
+    if (chat && !awayFromLatest) chat.scrollTop = chat.scrollHeight
+  }, [messages, awayFromLatest])
 
   const isBound = status?.status === 'bound'
   const showRestartGateway = shouldShowGatewayRestart(status, gatewayState)
@@ -192,7 +199,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
             <h2>微信 ClawBot</h2>
           </div>
           <div className={styles.headerActions}>
-            <div
+            {(isBound || gatewayState?.installing || gatewayState?.lastError) && <div
               className={`${styles.gatewayInline} ${
                 gatewayStatus.tone === 'ok'
                   ? styles.gatewayInlineOk
@@ -234,29 +241,36 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
                   {isRestartingGateway ? '重启中...' : '重启'}
                 </button>
               )}
-            </div>
+            </div>}
             <span className={`${styles.badge} ${isBound ? styles.badgeOn : ''}`}>
-              {status ? statusLabel[status.status] : '加载中'}
+              {status ? statusLabel[status.status] : loadError ? '读取失败' : '正在连接'}
             </span>
-            <button className={styles.settingsBtn} onClick={onOpenSettings}>
+            {(!status || isBound || renderedMessages.length > 0) && <button className={styles.settingsBtn} onClick={onOpenSettings}>
               绑定设置
-            </button>
+            </button>}
           </div>
         </div>
         <p className={styles.headerDesc}>
-          这里会同步展示微信 ClawBot 的消息，以及 Sage 按同一套聊天界面呈现的处理结果。
+          查看来自微信 ClawBot 的消息与 Sage 回复。
         </p>
       </header>
 
-      <main className={styles.chatArea}>
-        {renderedMessages.length === 0 ? (
+      <main ref={chatRef} className={styles.chatArea} onScroll={event => {
+        const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
+        setAwayFromLatest(scrollHeight - scrollTop - clientHeight > 48)
+      }}>
+        {loadError && <div className={styles.emptyState}>
+          <div className={styles.emptyTitle} role="alert">无法同步微信消息</div>
+          <p className={styles.emptyText}>{loadError}</p>
+          <FormButton className={styles.emptyAction} onClick={() => { setLoadError(''); setLoadRevision(value => value + 1) }}>重试</FormButton>
+        </div>}
+        {renderedMessages.length === 0 && !loadError ? (
           <div className={styles.emptyState}>
-            <div className={styles.emptyTitle}>等待微信消息</div>
-            <div className={styles.emptyText}>
-              用户不能在这里手动输入，消息会在微信 ClawBot 对话发生后自动同步到这里。
-            </div>
+            <div className={styles.emptyTitle}>{!status ? '正在读取微信状态…' : isBound ? '等待微信消息' : '绑定微信 ClawBot'}</div>
+            {status && <p className={styles.emptyText}>{isBound ? '在微信中发起对话后，消息会自动显示在这里。' : '扫码绑定后，可以在这里查看微信消息和回复。'}</p>}
+            {status && !isBound && <FormButton variant="primary" className={styles.emptyAction} onClick={onOpenSettings}>绑定设置</FormButton>}
           </div>
-        ) : (
+        ) : renderedMessages.length > 0 && (
           <div className={styles.messages}>
             {renderedMessages.map(({ raw, chat }, index) => {
               if (!chat) {
@@ -294,12 +308,14 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
             })}
           </div>
         )}
-        <div ref={bottomRef} />
       </main>
 
-      <footer className={styles.readonlyFooter}>
-        微信消息到达后会自动显示在这里，并且复用和普通对话一致的模型、工具与展示逻辑。
-      </footer>
+      {awayFromLatest && renderedMessages.length > 0 && <div className={styles.latestAction}>
+        <FormButton variant="outline" onClick={() => {
+          const chat = chatRef.current
+          chat?.scrollTo({ top: chat.scrollHeight, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
+        }}>查看最新消息</FormButton>
+      </div>}
     </div>
   )
 }

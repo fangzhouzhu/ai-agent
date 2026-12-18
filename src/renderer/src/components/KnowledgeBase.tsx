@@ -71,15 +71,6 @@ const statusLabel: Record<string, string> = {
   failed: '失败',
 }
 
-const statusColor: Record<string, string> = {
-  pending: '#8b9dc3',
-  parsing: '#f0a500',
-  chunking: '#f0a500',
-  embedding: '#4a90d9',
-  ready: '#27ae60',
-  failed: '#e74c3c',
-}
-
 const KnowledgeBasePanel: React.FC<Props> = ({
   activeKbId: controlledActiveKbId,
   onActiveKbIdChange,
@@ -87,13 +78,15 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   const { confirm } = useAppDialog()
   const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([])
   const [internalActiveKbId, setInternalActiveKbId] = useState<string | null>(null)
-  const [documents, setDocuments] = useState<KbDocument[]>([])
+  const [documentResult, setDocumentResult] = useState<{ kbId: string; docs: KbDocument[]; error?: string } | null>(null)
+  const [documentRevision, setDocumentRevision] = useState(0)
+  const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [progressMap, setProgressMap] = useState<Record<string, KbIndexingProgress>>({})
   const [isAddingKb, setIsAddingKb] = useState(false)
   const [newKbName, setNewKbName] = useState('')
   const [newKbDesc, setNewKbDesc] = useState('')
-  const [isLoadingDocs, setIsLoadingDocs] = useState(false)
   const [isAddingFiles, setIsAddingFiles] = useState(false)
+  const [isCreating, setIsCreating] = useState(false)
   const [operationError, setOperationError] = useState('')
   const [editingKbId, setEditingKbId] = useState<string | null>(null)
   const [editingKbName, setEditingKbName] = useState('')
@@ -106,38 +99,41 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   }, [onActiveKbIdChange])
 
   const refreshKbs = useCallback(async () => {
-    const kbs = await window.electronAPI.kb.list()
-    setKnowledgeBases(kbs)
-  }, [])
-
-  const refreshDocs = useCallback(async (kbId: string) => {
-    setIsLoadingDocs(true)
     try {
-      const docs = await window.electronAPI.kb.listDocs(kbId)
-      setDocuments(docs)
-    } finally {
-      setIsLoadingDocs(false)
+      setKnowledgeBases(await window.electronAPI.kb.list())
+      setListState('ready')
+    } catch {
+      setListState('error')
     }
   }, [])
+  const refreshDocs = useCallback(() => setDocumentRevision(value => value + 1), [])
 
   useEffect(() => {
     void refreshKbs()
   }, [refreshKbs])
 
   useEffect(() => {
-    if (!activeKbId) {
-      setDocuments([])
-      return
-    }
-    void refreshDocs(activeKbId)
-  }, [activeKbId, refreshDocs])
+    if (!activeKbId) return
+    let live = true
+    void window.electronAPI.kb.listDocs(activeKbId)
+      .then(docs => { if (live) setDocumentResult({ kbId: activeKbId, docs }) })
+      .catch(error => {
+        if (!live) return
+        setDocumentResult(previous => ({
+          kbId: activeKbId,
+          docs: previous?.kbId === activeKbId ? previous.docs : [],
+          error: error instanceof Error ? error.message : '读取文档失败。',
+        }))
+      })
+    return () => { live = false }
+  }, [activeKbId, documentRevision])
 
   useEffect(() => {
     const unsub = window.electronAPI.kb.onIndexingProgress((data) => {
       setProgressMap((prev) => ({ ...prev, [data.docId]: data }))
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
       refreshTimerRef.current = setTimeout(() => {
-        if (activeKbId) void refreshDocs(activeKbId)
+        refreshDocs()
         void refreshKbs()
       }, 600)
     })
@@ -146,28 +142,42 @@ const KnowledgeBasePanel: React.FC<Props> = ({
       unsub()
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
     }
-  }, [activeKbId, refreshDocs, refreshKbs])
+  }, [refreshDocs, refreshKbs])
 
   const handleCreateKb = useCallback(async () => {
-    if (!newKbName.trim()) return
-    await window.electronAPI.kb.create({
-      name: newKbName.trim(),
-      description: newKbDesc.trim(),
-    })
-    setNewKbName('')
-    setNewKbDesc('')
-    setIsAddingKb(false)
-    await refreshKbs()
-  }, [newKbDesc, newKbName, refreshKbs])
+    if (!newKbName.trim() || isCreating) return
+    setIsCreating(true)
+    setOperationError('')
+    try {
+      const created = await window.electronAPI.kb.create({
+        name: newKbName.trim(),
+        description: newKbDesc.trim(),
+      })
+      setNewKbName('')
+      setNewKbDesc('')
+      setIsAddingKb(false)
+      await refreshKbs()
+      setActiveKbId(created.id)
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '创建知识库失败。')
+    } finally {
+      setIsCreating(false)
+    }
+  }, [isCreating, newKbDesc, newKbName, refreshKbs, setActiveKbId])
 
   const handleDeleteKb = useCallback(async (kbId: string, e: React.MouseEvent) => {
     e.stopPropagation()
     if (!await confirm({ message: '确定要删除该知识库及其所有文档和索引吗？', tone: 'danger' })) {
       return
     }
-    await window.electronAPI.kb.delete(kbId)
-    if (activeKbId === kbId) setActiveKbId(null)
-    await refreshKbs()
+    setOperationError('')
+    try {
+      await window.electronAPI.kb.delete(kbId)
+      if (activeKbId === kbId) setActiveKbId(null)
+      await refreshKbs()
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '删除知识库失败。')
+    }
   }, [activeKbId, confirm, refreshKbs, setActiveKbId])
 
   const handleStartEditKb = useCallback((kb: KnowledgeBase, e: React.MouseEvent) => {
@@ -178,10 +188,15 @@ const KnowledgeBasePanel: React.FC<Props> = ({
 
   const handleSaveEditKb = useCallback(async () => {
     if (!editingKbId || !editingKbName.trim()) return
-    await window.electronAPI.kb.update(editingKbId, { name: editingKbName.trim() })
     setEditingKbId(null)
     setEditingKbName('')
-    await refreshKbs()
+    setOperationError('')
+    try {
+      await window.electronAPI.kb.update(editingKbId, { name: editingKbName.trim() })
+      await refreshKbs()
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '重命名知识库失败。')
+    }
   }, [editingKbId, editingKbName, refreshKbs])
 
   const handleCancelEditKb = useCallback(() => {
@@ -195,7 +210,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
     setOperationError('')
     try {
       await window.electronAPI.kb.addFiles(activeKbId)
-      await refreshDocs(activeKbId)
+      refreshDocs()
       await refreshKbs()
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : '添加文档失败，请重试。')
@@ -208,25 +223,29 @@ const KnowledgeBasePanel: React.FC<Props> = ({
     if (!await confirm({ message: '确定要从知识库中移除该文档吗？', tone: 'danger' })) {
       return
     }
-    await window.electronAPI.kb.removeDoc(docId)
-    if (activeKbId) {
-      await refreshDocs(activeKbId)
+    setOperationError('')
+    try {
+      await window.electronAPI.kb.removeDoc(docId)
+      refreshDocs()
       await refreshKbs()
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '移除文档失败。')
     }
-  }, [activeKbId, confirm, refreshDocs, refreshKbs])
+  }, [confirm, refreshDocs, refreshKbs])
 
   const handleRebuildDoc = useCallback(async (docId: string) => {
     setOperationError('')
     try { await window.electronAPI.kb.rebuildDoc(docId) }
     catch (error) { setOperationError(error instanceof Error ? error.message : '重建失败，旧索引已保留。') }
-    if (activeKbId) await refreshDocs(activeKbId)
-  }, [activeKbId, refreshDocs])
+    refreshDocs()
+  }, [refreshDocs])
 
   const activeKb = knowledgeBases.find((item) => item.id === activeKbId) ?? null
+  const currentDocuments = documentResult?.kbId === activeKbId ? documentResult : null
+  const documents = currentDocuments?.docs ?? []
 
   return (
     <div className={styles.container}>
-      {operationError && <div role="alert">{operationError}<button onClick={() => setOperationError('')}>关闭</button></div>}
       <div className={styles.leftPanel}>
         <div className={styles.leftHeader}>
           <span className={styles.leftTitle}>知识库</span>
@@ -242,56 +261,56 @@ const KnowledgeBasePanel: React.FC<Props> = ({
         </div>
 
         {isAddingKb && (
-          <div className={styles.newKbForm}>
+          <form className={styles.newKbForm} onSubmit={event => { event.preventDefault(); void handleCreateKb() }}>
             <FormInput
+              aria-label="知识库名称"
               placeholder="知识库名称"
               value={newKbName}
+              disabled={isCreating}
               onChange={(e) => setNewKbName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleCreateKb()
-                if (e.key === 'Escape') setIsAddingKb(false)
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing && !isCreating) setIsAddingKb(false)
               }}
               autoFocus
             />
             <FormInput
+              aria-label="知识库描述"
               placeholder="描述（可选）"
               value={newKbDesc}
+              disabled={isCreating}
               onChange={(e) => setNewKbDesc(e.target.value)}
             />
             <div className={styles.newKbActions}>
-              <button className={styles.confirmBtn} onClick={() => void handleCreateKb()}>
-                创建
+              <button type="submit" className={styles.confirmBtn} disabled={isCreating || !newKbName.trim()}>
+                {isCreating ? '创建中…' : '创建'}
               </button>
-              <button className={styles.cancelBtn} onClick={() => setIsAddingKb(false)}>
+              <button type="button" className={styles.cancelBtn} disabled={isCreating} onClick={() => setIsAddingKb(false)}>
                 取消
               </button>
             </div>
-          </div>
+          </form>
         )}
 
         <div className={styles.kbList}>
-          {knowledgeBases.length === 0 && (
-            <div className={styles.emptyHint}>暂无知识库，点击 + 创建</div>
-          )}
+          {listState === 'loading' && <p className={styles.emptyHint} role="status">正在读取知识库…</p>}
+          {listState === 'error' && <div className={styles.emptyHint}><p role="alert">读取知识库失败。</p><button type="button" className="ui-btn" onClick={() => void refreshKbs()}>重试</button></div>}
+          {listState === 'ready' && knowledgeBases.length === 0 && <p className={styles.emptyHint}>暂无知识库，点击 + 创建</p>}
           {knowledgeBases.map((kb) => (
             <div
               key={kb.id}
               className={`${styles.kbItem} ${activeKbId === kb.id ? styles.kbItemActive : ''}`}
-              onClick={() => setActiveKbId(kb.id === activeKbId ? null : kb.id)}
             >
               <div className={styles.kbItemTop}>
                 {editingKbId === kb.id ? (
                   <FormInput
                     className={styles.kbNameInput}
+                    aria-label="重命名知识库"
                     value={editingKbName}
                     autoFocus
-                    onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setEditingKbName(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.stopPropagation()
-                        void handleSaveEditKb()
-                      }
+                      if (e.nativeEvent.isComposing) return
+                      if (e.key === 'Enter') void handleSaveEditKb()
                       if (e.key === 'Escape') {
                         e.stopPropagation()
                         handleCancelEditKb()
@@ -300,13 +319,16 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                     onBlur={() => void handleSaveEditKb()}
                   />
                 ) : (
-                  <span className={styles.kbName}>{kb.name}</span>
+                  <button type="button" className={styles.kbName} title={kb.name} aria-pressed={activeKbId === kb.id} onClick={() => setActiveKbId(kb.id)}>
+                    {kb.name}
+                  </button>
                 )}
                 <div className={styles.kbItemActions}>
                   <button
                     className={styles.editKbBtn}
                     onClick={(e) => handleStartEditKb(kb, e)}
                     title="重命名"
+                    aria-label={`重命名 ${kb.name}`}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -317,6 +339,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                     className={styles.deleteKbBtn}
                     onClick={(e) => void handleDeleteKb(kb.id, e)}
                     title="删除知识库"
+                    aria-label={`删除 ${kb.name}`}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M3 6h18" />
@@ -337,17 +360,18 @@ const KnowledgeBasePanel: React.FC<Props> = ({
       <div className={styles.rightPanel}>
         <div className={styles.kbPageToolbar}>
           <div>
-            <div className={styles.kbPageTitle}>知识库设置</div>
+            <h1 className={styles.kbPageTitle}>文档管理</h1>
             <div className={styles.kbPageHint}>
-              这里仅维护知识库内容本身。知识库关联、检索方式和其他问答配置请到智能体中设置。
+              添加文档后，Sage 会自动为它建立检索索引。
             </div>
           </div>
         </div>
 
+        {operationError && <div className={styles.operationError}><p role="alert">{operationError}</p><button type="button" className="ui-btn" onClick={() => setOperationError('')}>关闭</button></div>}
         {!activeKb ? (
           <div className={styles.noKbSelected}>
-            <div className={styles.noKbIcon}>📎</div>
-            <div className={styles.noKbText}>选择左侧知识库查看文档</div>
+            <AppIcon name="knowledge" size={30} className={styles.noKbIcon} />
+            <p className={styles.noKbText}>{knowledgeBases.length ? '选择知识库查看文档' : '创建知识库后即可添加文档'}</p>
           </div>
         ) : (
           <>
@@ -368,14 +392,15 @@ const KnowledgeBasePanel: React.FC<Props> = ({
               </button>
             </div>
 
-            {isLoadingDocs ? (
-              <div className={styles.loading}>加载中...</div>
-            ) : documents.length === 0 ? (
+            {currentDocuments?.error && <div className={styles.operationError}><p role="alert">{currentDocuments.error}</p><button type="button" className="ui-btn" onClick={refreshDocs}>重试</button></div>}
+            {!currentDocuments ? (
+              <div role="status" className={styles.loading}>正在读取文档…</div>
+            ) : documents.length === 0 && !currentDocuments.error ? (
               <div className={styles.emptyDocs}>
                 <div>暂无文档</div>
                 <div className={styles.emptyDocsHint}>点击“添加文档”上传 PDF、Word、TXT 等文件</div>
               </div>
-            ) : (
+            ) : documents.length > 0 && (
               <div className={styles.docTable}>
                 <div className={styles.docTableHeader}>
                   <span className={styles.colName}>文件名</span>
@@ -395,11 +420,11 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                         {doc.fileName}
                       </span>
                       <span className={styles.colSize}>{formatSize(doc.size)}</span>
-                      <span className={styles.colChunks}>{doc.chunkCount || '-'}</span>
+                      <span className={styles.colChunks}>{doc.chunkCount} 片段</span>
                       <span className={styles.colStatus}>
                         <span
                           className={styles.statusBadge}
-                          style={{ color: statusColor[displayStatus] ?? '#8b9dc3' }}
+                          data-status={displayStatus}
                         >
                           {displayStatus === 'ready' && doc.indexKey === 'keyword'
                             ? '关键词索引'
@@ -423,6 +448,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                             className={styles.rebuildBtn}
                             onClick={() => void handleRebuildDoc(doc.id)}
                             title="重新索引"
+                            aria-label={`重新索引 ${doc.fileName}`}
                           >
                             ↻
                           </button>
@@ -431,6 +457,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                           className={styles.removeDocBtn}
                           onClick={() => void handleRemoveDoc(doc.id)}
                           title="移除文档"
+                          aria-label={`移除 ${doc.fileName}`}
                         >
                           ×
                         </button>

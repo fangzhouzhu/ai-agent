@@ -1,4 +1,4 @@
-import { FormInput } from './FormField'
+import { FormButton, FormInput } from './FormField'
 import React, { useEffect, useState } from 'react'
 import type { McpConnection, ExtensionChange } from '../../../shared/extensions'
 import SkillsPanel from './SkillsPanel'
@@ -16,6 +16,7 @@ export default function ExtensionCenter() {
     void window.electronAPI.extensions.list().then(setServers).catch(e => setError(e.message))
   }, [])
   async function change(request: ExtensionChange) {
+    if (busy) return
     setBusy(true); setError('')
     try {
       setServers(await window.electronAPI.extensions.change(request))
@@ -32,13 +33,13 @@ export default function ExtensionCenter() {
       <h1>本机 MCP 服务</h1>
       <section className={styles.card}>
         <h3>连接 Streamable HTTP 服务</h3>
-        <p>仅连接你信任的本机服务。请在普通对话中输入 <code>/mcp 服务名 请求</code>，使用支持工具调用的 OpenAI 兼容 Agent 模型。</p>
-        <p className={styles.muted}>本次请求、工具定义和调用结果会发给所选模型。每次调用需确认参数，外部工具的操作无法通过项目变更卡撤销。</p>
-        <form className={styles.row} style={{ marginTop: 12 }} onSubmit={e => { e.preventDefault(); void change({ action: 'connect', name, url }) }}>
-          <FormInput style={{ flex: '1 1 130px' }} placeholder="服务名，如 docs" aria-label="服务名" value={name} required maxLength={32} onChange={e => setName(e.target.value)} />
-          <FormInput style={{ flex: '1 1 200px' }} placeholder="http://127.0.0.1:端口/mcp" aria-label="MCP 地址" value={url} required type="url" onChange={e => setUrl(e.target.value)} />
-          <button disabled={busy} className={styles.primary}>{busy ? '处理中…' : '连接并读取工具'}</button>
+        <p>连接后，在普通对话中输入 <code>/mcp 服务名 请求</code>。所用 Agent 模型需支持工具调用。</p>
+        <form className={styles.connectionForm} onSubmit={e => { e.preventDefault(); void change({ action: 'connect', name, url }) }}>
+          <label>服务名<FormInput placeholder="例如 docs" value={name} required disabled={busy} maxLength={32} onChange={e => setName(e.target.value)} /></label>
+          <label>MCP 地址<FormInput placeholder="http://127.0.0.1:端口/mcp" value={url} required disabled={busy} type="url" onChange={e => setUrl(e.target.value)} /></label>
+          <FormButton type="submit" variant="primary" disabled={busy || !name.trim() || !url.trim()}>{busy ? '处理中…' : '连接并读取工具'}</FormButton>
         </form>
+        <p className={styles.muted}>仅连接你信任的本机服务。请求、工具定义和调用结果会发给所选模型，每次调用需确认参数。</p>
         {error && <p className={styles.error} role="alert">{error}</p>}
       </section>
       {servers.map(server => <section className={styles.card} key={server.name}>

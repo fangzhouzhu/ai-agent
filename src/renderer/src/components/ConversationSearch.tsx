@@ -2,6 +2,7 @@ import { FormInput } from './FormField'
 import React, { useEffect, useRef, useState } from 'react'
 import type { ConversationSearchHit, Project } from '../../../preload'
 import AppIcon from './AppIcon'
+import { showModalWithFocusReturn } from './AppDialogProvider'
 import styles from './ConversationSearch.module.css'
 
 export default function ConversationSearch({ projects, onClose, onSelect }: {
@@ -18,10 +19,11 @@ export default function ConversationSearch({ projects, onClose, onSelect }: {
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(0)
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    dialog.current?.showModal()
-    input.current?.focus()
-    return () => { dialog.current?.close(); previous?.focus() }
+    const element = dialog.current
+    if (!element) return
+    const close = showModalWithFocusReturn(element)
+    input.current?.focus({ preventScroll: true })
+    return close
   }, [])
   useEffect(() => {
     let stale = false

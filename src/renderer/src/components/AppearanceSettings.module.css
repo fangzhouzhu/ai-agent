@@ -15,7 +15,7 @@
 }
 
 .heading { flex-wrap: wrap; margin-bottom: 24px; }
-.heading h2 { font-size: 28px; line-height: 1.25; font-weight: 650; }
+.heading h2 { font-size: var(--ui-page-title-size); line-height: 1.25; font-weight: var(--ui-page-title-weight); }
 .heading p { margin-top: 6px; color: var(--appearance-muted); font-size: 13px; }
 
 .reset {

@@ -30,7 +30,8 @@
 .header h2 {
   margin: 0;
   color: var(--ui-color-primary);
-  font-size: 20px;
+  font-size: var(--ui-page-title-size);
+  font-weight: var(--ui-page-title-weight);
 }
 
 .header p,
@@ -278,7 +279,6 @@
 }
 
 .modal {
-  --ui-field-border-focus: color-mix(in srgb, var(--ui-border-active) 65%, var(--ui-border-strong));
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 74px);
@@ -448,8 +448,8 @@
 }
 
 :is(.switch, .enableSwitch) input:focus-visible + .enableSwitchTrack {
-  outline: 2px solid var(--ui-color-primary);
-  outline-offset: -2px;
+  outline: 1px solid var(--ui-border-active);
+  outline-offset: 2px;
 }
 
 :is(.switch, .enableSwitch) input:checked + .enableSwitchTrack::after {

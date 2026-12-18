@@ -2,6 +2,7 @@ import { FormInput } from './FormField'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import type { Project } from '../../../preload'
 import AppIcon from './AppIcon'
+import { showModalWithFocusReturn } from './AppDialogProvider'
 import styles from './CreateProjectDialog.module.css'
 
 export default function CreateProjectDialog({ project, onClose, onCreated, onRemoved }: { project?: Project; onClose: () => void; onCreated: (project: Project) => void | Promise<void>; onRemoved?: (id: string) => void | Promise<void> }) {
@@ -14,9 +15,10 @@ export default function CreateProjectDialog({ project, onClose, onCreated, onRem
   const [error, setError] = useState('')
   useEffect(() => {
     const element = dialog.current
-    element?.showModal()
-    nameInput.current?.focus()
-    return () => element?.close()
+    if (!element) return
+    const close = showModalWithFocusReturn(element)
+    nameInput.current?.focus({ preventScroll: true })
+    return close
   }, [])
 
   const pickSource = async () => {

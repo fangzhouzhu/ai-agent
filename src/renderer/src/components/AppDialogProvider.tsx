@@ -45,7 +45,7 @@ export function useAppDialog(): DialogContextValue {
   return context
 }
 
-function showDialog(dialog: HTMLDialogElement) {
+export function showModalWithFocusReturn(dialog: HTMLDialogElement) {
   const previous = document.activeElement
   dialog.showModal()
   return () => {
@@ -72,7 +72,7 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
     const dialog = promptRef.current
     if (!promptState || !dialog) return
     setPromptValue(promptState.initialValue ?? '')
-    const close = showDialog(dialog)
+    const close = showModalWithFocusReturn(dialog)
     inputRef.current?.focus()
     return close
   }, [promptState])
@@ -80,7 +80,7 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   useLayoutEffect(() => {
     const dialog = confirmRef.current
     if (!confirmState || !dialog) return
-    const close = showDialog(dialog)
+    const close = showModalWithFocusReturn(dialog)
     dialog.querySelector<HTMLButtonElement>('footer button')?.focus()
     return close
   }, [confirmState])

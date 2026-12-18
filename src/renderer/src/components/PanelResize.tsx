@@ -12,8 +12,9 @@ export default function PanelResize({ side, label, min, max, initial }: {
   })
   const direction = side === 'left' ? 1 : -1
   function resize(value: number) {
-    setWidth(clamp(value))
-    try { localStorage.setItem(key, String(clamp(value))) } catch { /* Retain this session's width. */ }
+    const next = clamp(value)
+    setWidth(next)
+    try { localStorage.setItem(key, String(next)) } catch { /* Retain this session's width. */ }
   }
   return <div role="separator" tabIndex={0} aria-label={label} title={label + ' · 拖动调整，双击重置'}
     aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={width}
@@ -27,9 +28,13 @@ export default function PanelResize({ side, label, min, max, initial }: {
     }}
     onDoubleClick={() => resize(initial)}
     onKeyDown={e => {
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault()
-        resize(width + (e.key === 'ArrowLeft' ? -16 : 16) * direction)
+      switch (e.key) {
+        case 'ArrowLeft': resize(width - 16 * direction); break
+        case 'ArrowRight': resize(width + 16 * direction); break
+        case 'Home': resize(min); break
+        case 'End': resize(max); break
+        default: return
       }
+      e.preventDefault()
     }} />
 }

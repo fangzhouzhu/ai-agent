@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import styles from './SkillsPanel.module.css'
 import type { SkillAttachment, SkillConfig } from '../../../preload/index'
-import { useAppDialog } from './AppDialogProvider'
+import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
 import { FormButton, FormInput, FormTextarea } from './FormField'
 import { SKILL_REQUEST_LIMIT } from '../../../shared/skillCreator'
 
@@ -81,8 +81,7 @@ const SkillsPanel: React.FC = () => {
   useLayoutEffect(() => {
     const element = dialog.current
     if (!editing || !element) return
-    element.showModal()
-    return () => element.close()
+    return showModalWithFocusReturn(element)
   }, [editing])
   useLayoutEffect(() => {
     if (editing) (describing ? requestInput.current : nameInput.current)?.focus({ preventScroll: true })
@@ -293,8 +292,8 @@ const SkillsPanel: React.FC = () => {
     <div className={styles.container}>
       <div className={styles.header}>
         <div>
-          <h2>Skills</h2>
-          <p>创建可复用的本地提示词技能，支持关键词或 #技能名 触发。</p>
+          <h2>技能</h2>
+          <p>把常用指令保存成技能，在对话中用关键词或 #技能名 调用。</p>
         </div>
         <div className={styles.headerActions}>
           <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill()}>
@@ -309,7 +308,7 @@ const SkillsPanel: React.FC = () => {
 
       {sortedSkills.length === 0 ? (
         <div className={styles.emptyState}>
-          <div className={styles.emptyTitle}>还没有 Skill</div>
+          <div className={styles.emptyTitle}>还没有技能</div>
           <div className={styles.emptyDesc}>新建一个技能后，它会以卡片形式显示在这里。</div>
         </div>
       ) : (
@@ -395,7 +394,7 @@ const SkillsPanel: React.FC = () => {
           >
             <div className={styles.modalHeader}>
               <div className={styles.modalTitleBlock}>
-                <h3 id={titleId}>{describing ? '创建技能' : creating ? '确认技能草稿' : draft?.id ? '编辑 Skill' : '新增 Skill'}</h3>
+                <h3 id={titleId}>{describing ? '创建技能' : creating ? '确认技能草稿' : draft?.id ? '编辑技能' : '手动创建技能'}</h3>
                 {describing && <p>用一句话说明想让助手反复完成什么任务。</p>}
               </div>
               <div className={styles.modalHeaderActions}>

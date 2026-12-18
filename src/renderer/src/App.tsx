@@ -50,7 +50,7 @@ type SettingsTab = 'appearance' | 'models' | 'wechat' | 'skills' | 'tools' | 'st
 const SETTINGS_GROUP_IDS: Record<SettingsTab, string[]> = { appearance: [], models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: [], storage: [], diagnostics: ['traces', 'logs'] }
 const DEFAULT_SETTINGS_TAB: SettingsTab = 'appearance'
 
-const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ collapsed, onToggle }) => (
+const TitleBar: React.FC<{ collapsed: boolean; onToggle?: () => void }> = ({ collapsed, onToggle }) => (
   <>
     <div style={{
       position: 'fixed',
@@ -65,9 +65,9 @@ const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ coll
       userSelect: 'none',
       WebkitAppRegion: 'drag',
     } as React.CSSProperties & { WebkitAppRegion: 'drag' }} />
-    <button className={styles.windowSidebarToggle} onClick={onToggle} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'} aria-expanded={!collapsed} aria-controls="sidebar-navigation">
+    {onToggle && <button type="button" className={styles.windowSidebarToggle} onClick={onToggle} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'} aria-expanded={!collapsed} aria-controls="app-sidebar">
       <AppIcon name="sidebar" size={19} />
-    </button>
+    </button>}
   </>
 )
 
@@ -607,8 +607,16 @@ const App: React.FC = () => {
   })
   const [ragContextId, setRagContextId] = useState(() => uuidv4())
   const [currentView, setCurrentView] = useState<MainView>('chat')
+  const viewBeforeSettings = useRef<MainView>('chat')
+  const workspace = useRef<HTMLDivElement>(null)
+  const focusedView = useRef<MainView>(currentView)
   const [showSearch, setShowSearch] = useState(false)
   const [searchJump, setSearchJump] = useState<{ messageId: string; requestId: number } | null>(null)
+  useEffect(() => {
+    if (focusedView.current === currentView) return
+    focusedView.current = currentView
+    workspace.current?.focus({ preventScroll: true })
+  }, [currentView])
 
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('centibot-sidebar-collapsed') === 'true' }
@@ -1206,17 +1214,18 @@ const App: React.FC = () => {
   }, [draftSkills, skillEditorDraft, skillEditorMode])
 
   const handleOpenSettings = useCallback((initialTab: SettingsTab = DEFAULT_SETTINGS_TAB) => {
+    if (currentView !== 'settings') viewBeforeSettings.current = currentView
     loadedSettingsTabs.current.clear()
     setModelSaveError('')
     setSettingsSearch('')
     setSettingsTab(initialTab)
     setCurrentView('settings')
-  }, [])
+  }, [currentView])
 
   const handleCloseSettings = useCallback(async () => {
     await modelAutoSave.flush()
     if (modelAutoSave.pending()) { setSettingsTab('models'); return false }
-    setCurrentView('chat')
+    setCurrentView(viewBeforeSettings.current)
     return true
   }, [modelAutoSave])
 
@@ -2367,8 +2376,11 @@ const App: React.FC = () => {
     setPreviewTarget({ conversationId: activeId, filePath: change.filePath, requestId: Date.now() })
   }
   const workspaceToggle = !workbenchOpen && (
-    <Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle}
-      aria-expanded={false} onClick={() => setWorkbenchOpen(true)} />
+    <Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench
+      aria-expanded={false} onClick={() => {
+        setWorkbenchOpen(true)
+        requestAnimationFrame(() => workspace.current?.querySelector<HTMLButtonElement>('[data-close-workbench]')?.focus())
+      }} />
   )
   const matchingSettings = [
     { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 行距 布局 动画 代码 换行' },
@@ -2461,7 +2473,7 @@ const App: React.FC = () => {
         setSearchJump(hit.messageId ? { messageId: hit.messageId, requestId: Date.now() } : null)
         setShowSearch(false)
       }} />}
-      <TitleBar collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} />
+      <TitleBar collapsed={collapsed} onToggle={currentView === 'settings' ? undefined : () => setCollapsed(value => !value)} />
       {currentView !== 'settings' && <Sidebar
         collapsed={collapsed}
         projects={projects}
@@ -2488,7 +2500,7 @@ const App: React.FC = () => {
         streamingConversationIds={loadingConversationIds}
         unreadConversationIds={unreadConversationIds}
       />}
-      <div className={styles.main}>
+      <div ref={workspace} className={styles.main} role="region" aria-label={currentView === 'settings' ? '设置' : '工作区'} tabIndex={-1}>
         {currentView === 'automation' ? (
           <AutomationPanel openTask={id => { setActiveTaskId(id); setCurrentView('task') }} />
         ) : currentView === 'outputs' ? (
@@ -3029,7 +3041,11 @@ const App: React.FC = () => {
               project={activeProject}
               messages={activeConversation?.messages ?? []}
               busy={activeIsLoading}
-              onClose={() => { setPreviewTarget(null); setWorkbenchOpen(false) }}
+              onClose={() => {
+                setPreviewTarget(null)
+                setWorkbenchOpen(false)
+                requestAnimationFrame(() => workspace.current?.querySelector<HTMLButtonElement>('[data-open-workbench]')?.focus())
+              }}
               preview={previewTarget?.conversationId === activeId ? previewTarget : null}
             />}
           </div>

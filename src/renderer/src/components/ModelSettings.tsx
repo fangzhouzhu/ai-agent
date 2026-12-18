@@ -1,7 +1,7 @@
 import ProviderIcon from './ProviderIcon'
 import { MODEL_PROVIDERS, getModelProvider } from '../../../shared/modelProviders'
 import type { ModelSaveState } from '../modelSettingsAutoSave'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ModelRouteConfig, OnlineProviderConfig, SavedOnlineProfile } from '../modelSettings'
 import { reconcileModelSelection, selectProfileModel, validateOnlineConnection } from '../modelSettings'
@@ -9,7 +9,7 @@ import { enabledProfileModels, profileModels } from '../../../shared/modelAvaila
 import styles from './ModelSettings.module.css'
 import { FormInput, FormSelect } from './FormField'
 import AppIcon from './AppIcon'
-import { useAppDialog } from './AppDialogProvider'
+import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
 
 type Props = {
   config: ModelRouteConfig
@@ -37,23 +37,15 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const request = useRef(0)
-  const dialogRef = useRef<HTMLElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
   const editing = editor !== null
-  useEffect(() => {
-    if (!editing) return
-    const previous = document.activeElement as HTMLElement | null
-    const closeOrTrap = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault(); event.stopPropagation(); request.current++; setEditor(null); setBusy(false); setError(''); setMessage('')
-      }
-      if (event.key !== 'Tab') return
-      const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? [])
-      const first = items[0], last = items.at(-1)
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
-    }
-    document.addEventListener('keydown', closeOrTrap, true)
-    return () => { document.removeEventListener('keydown', closeOrTrap, true); previous?.focus() }
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!editing || !dialog) return
+    const close = showModalWithFocusReturn(dialog)
+    nameRef.current?.focus({ preventScroll: true })
+    return close
   }, [editing])
   useEffect(() => () => { request.current++ }, [])
   const localModels = models.filter(m => !/embed/i.test(m))
@@ -74,6 +66,13 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
     setEditor(profile ? { ...profile, models: profileModels(profile), disabledModels: profile.disabledModels ?? [] } : {
       name: '', provider: 'OpenAI', baseUrl: getModelProvider('OpenAI')!.baseUrl, apiKey: '', models: [], disabledModels: [],
     })
+  }
+  const closeEditor = () => {
+    request.current++
+    setEditor(null)
+    setBusy(false)
+    setError('')
+    setMessage('')
   }
   const saveEditor = () => {
     if (!editor) return
@@ -154,16 +153,18 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
     </div>
     {!editor && error && <p role="alert" className={styles.error}>{error}</p>}
     <p className={styles.saveHint}>停用或删除正在使用的项时会切换到其他已启用模型；全部停用后无法发起新请求。更改自动保存。</p>
-    {editor && createPortal(<div className={styles.editorOverlay}><section ref={dialogRef} className={styles.editor} role="dialog" aria-modal="true" aria-label={editor.id ? '编辑 API 配置' : '新增 API 配置'}>
-      <header className={styles.sectionTitle}><h3>{editor.id ? '编辑 API 配置' : '新增 API 配置'}</h3><button type="button" className={styles.textBtn} aria-label="关闭配置编辑" onClick={() => { request.current++; setEditor(null); setBusy(false); setError(''); setMessage('') }}><AppIcon name="close" size={18} /></button></header>
-      <fieldset className={styles.grid} disabled={busy}><label className={styles.field}><span>配置名称</span><FormInput aria-label="配置名称" autoFocus value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} placeholder="例如：工作 API" /></label><div className={styles.field}><label htmlFor="online-provider">服务商</label><FormSelect id="online-provider" ariaLabel="服务商" className={styles.select} value={editor.provider} options={[...MODEL_PROVIDERS.map(provider => ({ value: provider.id, label: provider.label })), ...(!getModelProvider(editor.provider) ? [{ value: editor.provider, label: editor.provider }] : [])]} renderValue={option => <span className={styles.providerOption}><ProviderIcon provider={option.value} size={18} /><span>{option.label}</span></span>} renderOption={option => <span className={styles.providerOption}><ProviderIcon provider={option.value} size={20} /><span>{option.label}</span></span>} disabled={busy} onChange={provider => { request.current++; setEditingKey(true); setShowKey(false); setEditor({ ...editor, provider, baseUrl: getModelProvider(provider)?.baseUrl ?? '', apiKey: '', models: [], disabledModels: [] }); setEditorSearch(''); setMessage(''); setError('') }} /></div><label className={`${styles.field} ${styles.full}`}><span>接口地址</span><FormInput aria-label="接口地址" type="url" value={editor.baseUrl} onChange={e => { request.current++; setEditor({ ...editor, baseUrl: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} placeholder="https://api.example.com/v1" />{getModelProvider(editor.provider)?.hint && <small className={styles.providerHint}>{getModelProvider(editor.provider)?.hint}</small>}</label><div className={`${styles.field} ${styles.full}`}>{editingKey ? <><label htmlFor="model-api-key">API Key</label><div className={styles.secretInput}><FormInput id="model-api-key" type={showKey ? 'text' : 'password'} autoComplete="off" value={editor.apiKey} onChange={e => { request.current++; setEditor({ ...editor, apiKey: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} /><button type="button" aria-label={showKey ? '隐藏 API Key' : '显示 API Key'} onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button></div></> : <div className={styles.savedKey}><span><AppIcon name="shield" size={15} />API Key 已配置</span><button type="button" className={styles.textBtn} aria-label="更换 API Key" onClick={() => { request.current++; setShowKey(false); setEditingKey(true); setEditor({ ...editor, apiKey: '' }); setMessage(''); setError('') }}>更换</button></div>}</div></fieldset>
+    {editor && createPortal(<dialog ref={dialogRef} className={styles.editor} role="dialog" aria-label={editor.id ? '编辑 API 配置' : '新增 API 配置'} onCancel={event => { event.preventDefault(); closeEditor() }}>
+      <header className={styles.sectionTitle}><h3>{editor.id ? '编辑 API 配置' : '新增 API 配置'}</h3><button type="button" className={styles.textBtn} aria-label="关闭配置编辑" onClick={closeEditor}><AppIcon name="close" size={18} /></button></header>
+      <div className={styles.editorBody}>
+      <fieldset className={styles.grid} disabled={busy}><label className={styles.field}><span>配置名称</span><FormInput aria-label="配置名称" ref={nameRef} value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} placeholder="例如：工作 API" /></label><div className={styles.field}><label htmlFor="online-provider">服务商</label><FormSelect id="online-provider" ariaLabel="服务商" className={styles.select} value={editor.provider} options={[...MODEL_PROVIDERS.map(provider => ({ value: provider.id, label: provider.label })), ...(!getModelProvider(editor.provider) ? [{ value: editor.provider, label: editor.provider }] : [])]} renderValue={option => <span className={styles.providerOption}><ProviderIcon provider={option.value} size={18} /><span>{option.label}</span></span>} renderOption={option => <span className={styles.providerOption}><ProviderIcon provider={option.value} size={20} /><span>{option.label}</span></span>} disabled={busy} onChange={provider => { request.current++; setEditingKey(true); setShowKey(false); setEditor({ ...editor, provider, baseUrl: getModelProvider(provider)?.baseUrl ?? '', apiKey: '', models: [], disabledModels: [] }); setEditorSearch(''); setMessage(''); setError('') }} /></div><label className={`${styles.field} ${styles.full}`}><span>接口地址</span><FormInput aria-label="接口地址" type="url" value={editor.baseUrl} onChange={e => { request.current++; setEditor({ ...editor, baseUrl: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} placeholder="https://api.example.com/v1" />{getModelProvider(editor.provider)?.hint && <small className={styles.providerHint}>{getModelProvider(editor.provider)?.hint}</small>}</label><div className={`${styles.field} ${styles.full}`}>{editingKey ? <><label htmlFor="model-api-key">API Key</label><div className={styles.secretInput}><FormInput id="model-api-key" type={showKey ? 'text' : 'password'} autoComplete="off" value={editor.apiKey} onChange={e => { request.current++; setEditor({ ...editor, apiKey: e.target.value, models: [], disabledModels: [] }); setBusy(false); setMessage('') }} /><button type="button" aria-label={showKey ? '隐藏 API Key' : '显示 API Key'} onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button></div></> : <div className={styles.savedKey}><span><AppIcon name="shield" size={15} />API Key 已配置</span><button type="button" className={styles.textBtn} aria-label="更换 API Key" onClick={() => { request.current++; setShowKey(false); setEditingKey(true); setEditor({ ...editor, apiKey: '' }); setMessage(''); setError('') }}>更换</button></div>}</div></fieldset>
       <div className={styles.editorActions}><button type="button" className={styles.outlineBtn} disabled={busy} onClick={() => void testEditor()}>{busy ? '正在获取…' : '获取模型'}</button><span className={styles.notice}>填写接口地址和 API Key 后，即可读取模型列表。</span></div>
       <section className={styles.editorModels} aria-label="API 模型列表">
         <div className={styles.modelToolbar}><span>{editor.models.length} 个模型 · {editor.models.filter(model => !editor.disabledModels.includes(model)).length} 个已启用</span><FormInput type="search" aria-label="搜索 API 模型" placeholder="搜索模型…" value={editorSearch} onChange={event => setEditorSearch(event.target.value)} /></div>
         {editor.models.length ? <div className={styles.editorModelList}>{editor.models.filter(model => model.toLowerCase().includes(editorSearch.toLowerCase())).map(model => <div className={styles.modelRow} key={model}><span className={styles.modelName}>{model}</span><Toggle label={`编辑模型：${model}`} checked={!editor.disabledModels.includes(model)} disabled={busy} onChange={() => setEditor(current => current && { ...current, disabledModels: current.disabledModels.includes(model) ? current.disabledModels.filter(item => item !== model) : [...current.disabledModels, model] })} /></div>)}{!editor.models.some(model => model.toLowerCase().includes(editorSearch.toLowerCase())) && <p className={styles.empty}>没有匹配的模型</p>}</div> : <p className={styles.empty}>暂无模型，点击“获取模型”读取接口支持的模型。</p>}
       </section>
       {message && <p role="status" className={styles.notice}>{message}</p>}{error && <p role="alert" className={styles.error}>{error}</p>}
-      <footer className={styles.editorActions}><button type="button" className={styles.outlineBtn} onClick={() => { request.current++; setEditor(null); setBusy(false); setError(''); setMessage('') }}>取消</button><button type="button" className={styles.primaryBtn} disabled={busy} onClick={saveEditor}>{editor.id ? '保存配置' : '添加配置'}</button></footer>
-    </section></div>, document.body)}
+      </div>
+      <footer className={styles.editorActions}><button type="button" className={styles.outlineBtn} onClick={closeEditor}>取消</button><button type="button" className={styles.primaryBtn} disabled={busy} onClick={saveEditor}>{editor.id ? '保存配置' : '添加配置'}</button></footer>
+    </dialog>, document.body)}
   </div>
 }

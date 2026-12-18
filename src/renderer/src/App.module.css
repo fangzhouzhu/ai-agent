@@ -23,6 +23,10 @@ aside + .main {
   border-start-start-radius: var(--ui-radius-sm);
 }
 
+.main:focus {
+  outline: none;
+}
+
 @keyframes agentMenuIn {
   from {
     opacity: 0;

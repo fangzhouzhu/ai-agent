@@ -111,6 +111,7 @@ async function check(url, output) {
   await wait(250)
   await capture('start-dark')
   assert.ok(await js('document.querySelector("aside").clientWidth >= 320'))
+  assert.equal(await js('getComputedStyle(document.querySelector("[data-workbench-chat]")).display'), 'none')
   win.webContents.debugger.attach()
   await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true})
   await js('document.querySelector("[aria-label=收起工作区]").focus()')
@@ -151,7 +152,7 @@ async function check(url, output) {
   assert.ok(await js('document.querySelector("dialog [type=submit]").disabled'))
   await click('手动填写')
   await capture('skill-create')
-  await checkSkillDialog('新增 Skill')
+  await checkSkillDialog('手动创建技能')
   for (const [theme, green] of [['light','rgb(8, 122, 80)'], ['dark','rgb(73, 212, 161)']]) {
     assert.equal(await js(`(() => {
       document.documentElement.dataset.theme = ${JSON.stringify(theme)}
@@ -173,7 +174,7 @@ async function check(url, output) {
   await settle()
   await click('更多操作')
   await click('编辑')
-  await checkSkillDialog('编辑 Skill')
+  await checkSkillDialog('编辑技能')
   await capture('skill-edit')
   await click('取消')
   assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
@@ -198,12 +199,14 @@ async function check(url, output) {
     await tab()
     assert.equal(await js('document.activeElement.textContent'), '手动填写')
     assert.deepEqual(await js('[document.activeElement.matches(":focus-visible"), getComputedStyle(document.activeElement).outlineStyle]'), [true, 'solid'])
+    const idleBorder = await js('getComputedStyle(document.querySelector("dialog textarea")).borderTopColor')
     await tab(true)
     assert.ok(await js(`(() => {
       const input = document.activeElement
       if (input.tagName !== 'TEXTAREA') return false
       const field = getComputedStyle(input), label = getComputedStyle(input.parentElement)
-      return field.borderTopWidth === '0px' && field.boxShadow !== 'none' && label.borderTopWidth === '0px' && label.boxShadow === 'none'
+      return input.matches(':focus-visible') && field.borderTopWidth === '1px' && field.boxShadow === 'none' &&
+        field.borderTopColor !== ${JSON.stringify(idleBorder)} && label.borderTopWidth === '0px' && label.boxShadow === 'none'
     })()`))
     await capture('skill-creator-' + theme)
   }
@@ -464,7 +467,7 @@ try {
         <div>{['工作区','无项目工作区','文件预览测试','插件','成果','侧栏测试',...chatTabs,'项目执行测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
         {tab==='项目执行测试' && <ProjectRun/>}
-        {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat}/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
+        {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />

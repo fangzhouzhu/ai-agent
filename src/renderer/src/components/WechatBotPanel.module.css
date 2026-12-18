@@ -198,7 +198,7 @@
 
 .emptyState {
   max-width: 460px;
-  margin: 90px auto 0;
+  margin: clamp(20px, 9vh, 72px) auto 0;
   padding: 24px;
   text-align: center;
   border: 1px solid var(--ui-border-strong);
@@ -217,7 +217,10 @@
   color: var(--ui-color-secondary);
   font-size: 12px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
+
+.emptyAction { margin-top: 12px; }
 
 .systemRow {
   display: flex;
@@ -243,18 +246,15 @@
   color: light-dark(#d33a48, var(--dark-text-danger));
 }
 
-.readonlyFooter {
-  padding: 14px 18px 18px;
-  border-top: 1px solid var(--ui-border);
-  background: var(--ui-surface-glass);
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--ui-color-secondary);
+.latestAction {
+  position: absolute;
+  inset-inline-end: 24px;
+  bottom: 16px;
+  z-index: 2;
 }
 
 @media (max-width: 720px) {
-  .topbar,
-  .readonlyFooter {
+  .topbar {
     padding-left: 14px;
     padding-right: 14px;
   }

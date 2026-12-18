@@ -32,12 +32,15 @@
 .trigger:focus-visible, .rootOpen .trigger {
   outline: none;
   background: color-mix(in srgb, var(--ui-color-accent) 6%, transparent);
-  border-color: var(--ui-field-border-focus, var(--ui-border-active));
+  border-color: var(--ui-field-border-focus);
+}
+.trigger:focus-visible {
+  box-shadow: var(--ui-select-focus-shadow, none);
 }
 .option:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: -2px;
-  box-shadow: inset 0 -2px var(--ui-border-active);
+  background: var(--ui-surface-accent);
+  outline: 1px solid var(--ui-field-border-focus);
+  outline-offset: -1px;
 }
 
 .label,

@@ -147,7 +147,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
       <div className={styles.filters} aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>
       <p className={styles.muted} style={{ padding: '0 14px 8px' }}>后台执行 {tasks.filter(t => ['running','waiting_for_approval'].includes(t.status)).length} / 2 · 排队 {tasks.filter(t => t.status === 'pending').length} · 可恢复 {tasks.filter(t => ['blocked','failed'].includes(t.status) && t.workflow?.recoverable).length}</p>
       <div className={styles.taskList}>{term && !visible.length && <p className={styles.muted} role="status">当前分类中没有匹配的任务</p>}
-      {visible.map(task => <button key={task.id} className={`${styles.taskCard} ${!composing && task.id === selected?.id ? styles.selected : ''}`} onClick={() => select(task.id)}>
+      {visible.map(task => <button type="button" key={task.id} aria-current={!composing && task.id === selected?.id ? 'true' : undefined} className={`${styles.taskCard} ${!composing && task.id === selected?.id ? styles.selected : ''}`} onClick={() => select(task.id)}>
         <div className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{labels[task.status]}<time>{time(task.updatedAt)}</time></div>
         <strong>{task.title.replace(/^>\s*/, '')}</strong>
       </button>)}{!tasks.length && <p className={styles.muted}>暂无任务</p>}</div>

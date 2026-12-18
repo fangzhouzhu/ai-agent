@@ -1,5 +1,5 @@
 import { FormInput } from './FormField'
-import React, { useReducer, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useReducer, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FilePreview as FilePreviewData, Project, ProjectEntry } from '../../../preload'
 import type { Message } from '../types/conversation'
 import AppIcon, { type IconName } from './AppIcon'
@@ -301,6 +301,7 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
     tabs: [{ kind: 'home', id: 0 }], active: 0, next: 1,
   })
   const strip = useRef<HTMLDivElement>(null)
+  const tabId = useId()
   const open = (content: TabContent) => dispatch({ type: 'open', content })
   useEffect(() => {
     if (preview) dispatch({ type: 'open', content: { kind: 'preview', path: preview.filePath } })
@@ -319,28 +320,36 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
           const title = 'path' in tab && tab.path ? tab.path.split(/[\\/]/).pop() || label
             : tab.kind === 'web' ? tab.title || new URL(tab.url).host || label : label
           return <div key={tab.id} className={styles.browserTab} data-active={tab.id === active}>
-            <button role="tab" aria-selected={tab.id === active} tabIndex={tab.id === active ? 0 : -1}
+            <button role="tab" id={tabId + '-tab-' + tab.id} aria-controls={tabId + '-panel-' + tab.id} aria-selected={tab.id === active} tabIndex={tab.id === active ? 0 : -1}
               title={'path' in tab && tab.path || title} className={styles.browserTabSelect}
               onClick={() => dispatch({ type: 'select', id: tab.id })}
               onKeyDown={event => {
-                const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-                if (!offset) return
+                let target: number
+                switch (event.key) {
+                  case 'ArrowLeft': target = (index - 1 + tabs.length) % tabs.length; break
+                  case 'ArrowRight': target = (index + 1) % tabs.length; break
+                  case 'Home': target = 0; break
+                  case 'End': target = tabs.length - 1; break
+                  default: return
+                }
                 event.preventDefault()
-                const target = (index + offset + tabs.length) % tabs.length
                 dispatch({ type: 'select', id: tabs[target].id })
                 strip.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[target].focus()
               }}>
               <AppIcon name={icon} size={15} /><span>{title}</span>
             </button>
             <button className={styles.browserTabClose} aria-label={'关闭标签页 ' + title}
-              onClick={() => dispatch({ type: 'close', id: tab.id })}><AppIcon name="close" size={13} /></button>
+              onClick={() => {
+                dispatch({ type: 'close', id: tab.id })
+                requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus())
+              }}><AppIcon name="close" size={13} /></button>
           </div>
         })}
       </div>
       <Action icon="plus" label="新建标签页" className={styles.browserNewTab} onClick={() => open({ kind: 'home' })} />
-      <Action icon="sidebar" label="收起工作区" className={styles.workspaceToggle} aria-expanded={true} onClick={onClose} />
+      <Action icon="sidebar" label="收起工作区" className={styles.workspaceToggle} aria-expanded={true} data-close-workbench onClick={onClose} />
     </header>
-    {tabs.map(tab => <div key={tab.id} role="tabpanel" hidden={tab.id !== active} className={styles.body}>
+    {tabs.map(tab => <div key={tab.id} role="tabpanel" id={tabId + '-panel-' + tab.id} aria-labelledby={tabId + '-tab-' + tab.id} hidden={tab.id !== active} className={styles.body}>
       {tab.kind === 'home' && <StartPage project={project} open={open} />}
       {tab.kind === 'files' && project && <ProjectFiles project={project} initial={tab.path} />}
       {tab.kind === 'preview' && <FilePreview path={tab.path} />}
