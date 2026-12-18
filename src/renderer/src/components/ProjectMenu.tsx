@@ -16,14 +16,12 @@ export default function ProjectMenu({ name, pinned, onPin, onOpenFolder, onEdit,
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>()
-  const keep = () => clearTimeout(timer.current)
-  const close = () => { keep(); setPosition(null) }
-  const leave = () => { keep(); timer.current = setTimeout(close, 160) }
+  const close = () => setPosition(null)
   const open = () => {
-    keep()
     const rect = trigger.current?.getBoundingClientRect()
-    if (rect) setPosition({ top: rect.bottom + 4, left: rect.left })
+    if (!rect) return
+    setPosition({ top: rect.bottom + 4, left: rect.left })
+    requestAnimationFrame(() => menu.current?.querySelector('button')?.focus())
   }
   useLayoutEffect(() => {
     if (!position || !menu.current) return
@@ -32,7 +30,6 @@ export default function ProjectMenu({ name, pinned, onPin, onOpenFolder, onEdit,
     const left = Math.max(8, Math.min(position.left, window.innerWidth - width - 8))
     if (top !== position.top || left !== position.left) setPosition({ top, left })
   }, [position])
-  useEffect(() => () => clearTimeout(timer.current), [])
   useEffect(() => {
     if (!position) return
     const outside = (event: PointerEvent) => {
@@ -53,15 +50,20 @@ export default function ProjectMenu({ name, pinned, onPin, onOpenFolder, onEdit,
   }
   return <>
     <button ref={trigger} type="button" className={`${styles.projectToggle} ${styles.projectMenuTrigger} ${position ? styles.projectMenuOpen : ''}`} aria-label={`项目 ${name} 的选项`} aria-haspopup="menu" aria-expanded={!!position}
-      onMouseEnter={open} onMouseLeave={leave} onClick={open} onBlur={blur}
+      onClick={() => position ? close() : open()} onBlur={blur}
       onKeyDown={event => {
         if (event.key === 'Escape') close()
-        if (event.key === 'ArrowDown') { event.preventDefault(); open(); requestAnimationFrame(() => menu.current?.querySelector('button')?.focus()) }
+        if (event.key === 'ArrowDown') { event.preventDefault(); open() }
       }}><AppIcon name="more" size={16} /></button>
     {position && createPortal(<div ref={menu} role="menu" aria-label={`项目 ${name} 的选项`} className={styles.moreMenu} style={{ ...position, width: 224 }}
-      onMouseEnter={keep} onMouseLeave={leave} onBlur={blur}
+      onBlur={blur}
       onKeyDown={event => {
-        if (event.key === 'Escape') { close(); trigger.current?.focus() }
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          close()
+          trigger.current?.focus()
+          return
+        }
         const items = Array.from(menu.current?.querySelectorAll('button') ?? [])
         const index = items.indexOf(document.activeElement as HTMLButtonElement)
         if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
