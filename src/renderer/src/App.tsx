@@ -2556,7 +2556,7 @@ const App: React.FC = () => {
                 </header>
                 <nav className={styles.settingsNav} aria-label="设置分类">
                   <div className={styles.settingsSearchBox}>
-                    <AppIcon name="search" size={14} />
+                    <AppIcon name="search" size={14} aria-hidden="true" />
                     <FormInput
                       type="search"
                       aria-label="搜索设置项"

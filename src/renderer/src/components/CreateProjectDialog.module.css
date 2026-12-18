@@ -4,7 +4,9 @@
 .header h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--ui-color-primary); }
 .close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; border: 0; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-color-muted); cursor: pointer; }
 .close:hover { background: var(--ui-surface-card-soft); color: var(--ui-color-body); }
-.name { display: flex; align-items: center; gap: 6px; }
+.name { position: relative; display: block; color: var(--ui-color-muted); }
+.name > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
+.name input { padding-left: 34px; }
 .dialog h3 { margin: 14px 0 9px; font-size: 14px; font-weight: 550; }
 .source { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 108px; padding: 14px; box-sizing: border-box; border: 1px dashed var(--ui-border-strong); border-radius: var(--ui-radius-lg); background: var(--ui-surface-card-soft); color: var(--ui-color-muted); }
 .hint { color: var(--ui-color-muted); font-size: 13px; }
