@@ -155,7 +155,7 @@ samp {
 }
 .ui-field:enabled:focus {
   background: color-mix(in srgb, var(--ui-color-accent) 6%, transparent);
-  border-color: var(--ui-border-active);
+  border-color: var(--ui-field-border-focus, var(--ui-border-active));
 }
 
 .ui-field-quiet {

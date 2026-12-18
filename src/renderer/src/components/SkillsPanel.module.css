@@ -278,6 +278,7 @@
 }
 
 .modal {
+  --ui-field-border-focus: color-mix(in srgb, var(--ui-border-active) 65%, var(--ui-border-strong));
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 74px);
@@ -541,6 +542,11 @@
   border: 1px solid var(--ui-border);
   border-radius: 999px;
   background: var(--ui-surface-card-soft);
+}
+
+.keywordTag:has(> input) {
+  border-color: transparent;
+  background: transparent;
 }
 
 .keywordTag > button:first-child {

@@ -421,7 +421,6 @@ const SkillsPanel: React.FC = () => {
                   <label className={styles.field}>
                     <span>技能需求</span>
                     <FormTextarea
-                      variant="quiet"
                       ref={requestInput}
                       aria-label="技能需求"
                       aria-describedby={`${titleId}-model`}
@@ -441,7 +440,6 @@ const SkillsPanel: React.FC = () => {
                   <label className={styles.field}>
                     <span>技能名称</span>
                     <FormInput
-                      variant="quiet"
                       value={draft.name}
                       onChange={(e) => setDraft((prev) => (prev ? { ...prev, name: e.target.value } : prev))}
                       aria-label="技能名称"
@@ -454,7 +452,6 @@ const SkillsPanel: React.FC = () => {
                   <label className={styles.field}>
                     <span>技能说明</span>
                     <FormInput
-                      variant="quiet"
                       value={draft.description}
                       onChange={(e) => setDraft((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
                       placeholder="简要说明这个技能适合解决什么任务"
@@ -466,7 +463,6 @@ const SkillsPanel: React.FC = () => {
                   <label className={styles.field}>
                     <span>自定义提示词</span>
                     <FormTextarea
-                      variant="quiet"
                       aria-label="自定义提示词"
                       value={draft.systemPrompt}
                       onChange={(e) => setDraft((prev) => (prev ? { ...prev, systemPrompt: e.target.value } : prev))}
@@ -481,7 +477,6 @@ const SkillsPanel: React.FC = () => {
                       <label className={styles.field}>
                         <span>优先级</span>
                         <FormInput
-                          variant="quiet"
                           type="number"
                           min={0}
                           max={100}
@@ -511,7 +506,6 @@ const SkillsPanel: React.FC = () => {
                       {showKeywordInput && (
                         <div className={styles.keywordInputRow}>
                           <FormInput
-                            variant="quiet"
                             value={keywordInput}
                             onChange={(e) => setKeywordInput(e.target.value)}
                             onKeyDown={(e) => {
@@ -539,7 +533,6 @@ const SkillsPanel: React.FC = () => {
                           <span key={`${keyword}-${index}`} className={styles.keywordTag}>
                             {editingKeywordIndex === index ? (
                               <FormInput
-                                variant="quiet"
                                 value={editingKeywordValue}
                                 onChange={(e) => setEditingKeywordValue(e.target.value)}
                                 onBlur={commitKeywordEdit}

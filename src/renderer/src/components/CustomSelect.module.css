@@ -32,7 +32,7 @@
 .trigger:focus-visible, .rootOpen .trigger {
   outline: none;
   background: color-mix(in srgb, var(--ui-color-accent) 6%, transparent);
-  border-color: var(--ui-border-active);
+  border-color: var(--ui-field-border-focus, var(--ui-border-active));
 }
 .option:focus-visible {
   outline: 2px solid transparent;
