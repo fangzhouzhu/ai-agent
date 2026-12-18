@@ -828,6 +828,8 @@ aside + .main {
   white-space: nowrap;
 }
 
+.retrievalSelect { width: min(240px, 100%); }
+
 .embedNote {
   font-size: 12px;
   color: var(--ui-color-body);

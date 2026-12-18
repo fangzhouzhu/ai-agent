@@ -86,6 +86,6 @@
 .field { display:grid; gap:6px; font-size:13px; font-weight:600; }
 .field input, .field textarea { font-weight:400; }
 .timing { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.timing > input { width:130px; }
+.timingSelect, .timing > input { width:min(130px, 100%); }
 .timeLabel input { width:80px; }
 .schedule { font-size:13px; color:var(--ui-color-secondary); }

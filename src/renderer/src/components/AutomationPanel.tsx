@@ -63,8 +63,8 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
         <FormInput autoFocus required maxLength={80} value={draft.name} placeholder="例如，每周工作简报" aria-label="计划名称" onChange={e => setDraft({ ...draft, name: e.target.value })} />
       </label>
       <div className={styles.timing}>
-        <FormSelect ariaLabel="执行频率" value={draft.frequency} options={Object.entries(labels).map(([value,label]) => ({ value,label }))} onChange={value => setDraft({ ...draft, frequency: value as Frequency })} />
-        {draft.frequency === 'weekly' && <FormSelect ariaLabel="每周执行日" value={String(draft.weekday)} options={weekdays} onChange={value => setDraft({ ...draft, weekday: Number(value) })} />}
+        <FormSelect className={styles.timingSelect} ariaLabel="执行频率" value={draft.frequency} options={Object.entries(labels).map(([value,label]) => ({ value,label }))} onChange={value => setDraft({ ...draft, frequency: value as Frequency })} />
+        {draft.frequency === 'weekly' && <FormSelect className={styles.timingSelect} ariaLabel="每周执行日" value={String(draft.weekday)} options={weekdays} onChange={value => setDraft({ ...draft, weekday: Number(value) })} />}
         {draft.frequency === 'hourly' ? <label className={styles.timeLabel}>第 <FormNumberInput aria-label="每小时执行分钟" min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
           : <FormTimeInput required value={draft.time} aria-label="执行时间" onChange={e => setDraft({ ...draft, time: e.target.value })} />}
       </div>

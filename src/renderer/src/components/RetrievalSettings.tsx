@@ -29,7 +29,7 @@ export default function RetrievalSettings({ config, onChange }: Props) {
   return (
     <div className={styles.modalSection}>
       <div className={styles.modalLabel}>知识库检索</div>
-      <CustomSelect ariaLabel="检索服务" value={retrievalAvailable ? retrievalProvider : 'keyword'}
+      <CustomSelect rootClassName={styles.retrievalSelect} ariaLabel="检索服务" value={retrievalAvailable ? retrievalProvider : 'keyword'}
         options={retrievalOptions} onChange={selectProvider} />
       {retrievalAvailable && retrieval && retrieval.provider !== 'keyword' && <>
         <label className={styles.embedNote} style={{ display: 'block', marginTop: 12 }} htmlFor="retrieval-model">向量模型 ID</label>
