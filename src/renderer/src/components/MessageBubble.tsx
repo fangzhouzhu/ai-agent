@@ -15,7 +15,7 @@ import { previewKindOf } from '../../../shared/preview'
 import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
-import EvidencePanel, { CitationContext, CitationPopover, renderWithCitations, sourceKey, type CitationAnchor } from './EvidencePanel'
+import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
 import { cleanScene, readResultContent } from '../messagePresentation'
 
 interface Props {
@@ -974,7 +974,6 @@ const MessageBubble: React.FC<Props> = ({
       setCitationAnchor(prev => prev?.key === key ? null : { key, rect })
     },
   }), [citationSources, citationAnchor])
-  const decorate = citationSources.length ? renderWithCitations : (node: ReactNode) => node
 
   useEffect(() => {
     if (!message.isStreaming && cursorRef.current) {
@@ -1145,10 +1144,7 @@ const MessageBubble: React.FC<Props> = ({
                     )
                   },
                   pre: MarkdownPre,
-                  p: ({ node: _node, children, ...props }) => <p {...props}>{decorate(children)}</p>,
-                  li: ({ node: _node, children, ...props }) => <li {...props}>{decorate(children)}</li>,
-                  td: ({ node: _node, children, ...props }) => <td {...props}>{decorate(children)}</td>,
-                  th: ({ node: _node, children, ...props }) => <th {...props}>{decorate(children)}</th>,
+                  li: citationSources.length ? EvidenceListItem : undefined,
                 }}
               >
                 {displayContent || ' '}

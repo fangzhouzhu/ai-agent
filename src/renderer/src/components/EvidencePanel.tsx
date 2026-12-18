@@ -15,37 +15,45 @@ type CitationContextValue = {
 
 export const CitationContext = React.createContext<CitationContextValue>({ sources: [], activeKey: null, toggle: () => {} })
 
-const CitationMark: React.FC<{ index: number }> = ({ index }) => {
+/** 读取节点开头的引用编号，例如 "[1] 知识库.txt：..." 返回 1。 */
+function leadingCitationIndex(children: React.ReactNode): number | null {
+  const items = React.Children.toArray(children)
+  let node: React.ReactNode = items[0]
+  if (React.isValidElement<{ children?: React.ReactNode }>(node) && node.type === 'p') {
+    node = React.Children.toArray(node.props.children)[0]
+  }
+  const matched = typeof node === 'string' ? /^\[(\d+)\]\s*/.exec(node) : null
+  return matched ? Number(matched[1]) : null
+}
+
+type ElementProps = { children?: React.ReactNode }
+
+/** 把以引用编号开头的列表项整行变成链接，点击后显示对应的原文快照。 */
+export const EvidenceListItem: React.FC<React.ComponentProps<'li'>> = ({ children, ...props }) => {
   const { sources, activeKey, toggle } = React.useContext(CitationContext)
-  const source = sources.find(item => item.index === index)
-  if (!source) return <span>[{index}]</span>
+  const index = leadingCitationIndex(children)
+  const source = index === null ? undefined : sources.find(item => item.index === index)
+  if (!source) return <li {...props}>{children}</li>
+
   const isActive = activeKey === sourceKey(source)
-  return <button
+  const link = (content: React.ReactNode) => <button
     type="button"
     data-citation-mark
-    className={`${styles.citation} ${isActive ? styles.citationActive : ''}`}
+    className={`${styles.evidenceLink} ${isActive ? styles.evidenceLinkActive : ''}`}
     aria-label={`查看引用 ${index} 的原文`}
     aria-expanded={isActive}
     onClick={event => toggle(source, event.currentTarget.getBoundingClientRect())}
-  >{index}</button>
-}
+  >{content}</button>
 
-/** 将文本节点中的 [n] 替换为可点击的引用标记，保留其余节点结构。 */
-export function renderWithCitations(node: React.ReactNode): React.ReactNode {
-  if (typeof node === 'string') {
-    const parts = node.split(/(\[\d+\])/)
-    if (parts.length === 1) return node
-    return parts.map((part, index) => {
-      const matched = /^\[(\d+)\]$/.exec(part)
-      return matched ? <CitationMark key={index} index={Number(matched[1])} /> : part
-    })
+  const items = React.Children.toArray(children)
+  const [first, ...rest] = items
+  let content: React.ReactNode
+  if (React.isValidElement<ElementProps>(first) && first.type === 'p') {
+    content = [React.cloneElement(first, {}, link(first.props.children)), ...rest]
+  } else {
+    content = link(children)
   }
-  if (Array.isArray(node)) return node.map(renderWithCitations)
-  if (React.isValidElement<{ children?: React.ReactNode }>(node) && node.props.children !== undefined) {
-    if (node.type === 'code' || node.type === 'pre') return node
-    return React.cloneElement(node, undefined, renderWithCitations(node.props.children))
-  }
-  return node
+  return <li {...props}>{content}</li>
 }
 
 const POPOVER_WIDTH = 360
