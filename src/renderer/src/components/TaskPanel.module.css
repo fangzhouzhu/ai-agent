@@ -1,5 +1,6 @@
 .workspace {
   display:flex;
+  container-type:inline-size;
   flex:1;
   min-width:0;
   min-height:0;
@@ -29,39 +30,41 @@
 }
 
 .sidebar {
-  width:264px;
+  width:clamp(224px, 30%, 286px);
   flex-shrink:0;
   display:flex;
   flex-direction:column;
   min-height:0;
   border-right:1px solid var(--ui-border,light-dark(#e8e9eb, var(--dark-border)));
-  background:var(--ui-surface-glass,light-dark(#f7f9fa, var(--dark-surface)));
+  background:color-mix(in srgb, var(--ui-surface-card-soft) 55%, var(--ui-surface-card));
 }
 
 .sidebarHeading {
-  padding:18px 16px 14px;
+  padding:20px 14px 14px;
   display:flex;
   justify-content:space-between;
   align-items:center;
 }
 
-.sidebarHeading h2 { margin:0; font-size:19px; }
+.sidebarHeading h2 { margin:0; font-size:16px; font-weight:var(--ui-page-title-weight); }
 
-.createButton {
-  display:grid;
-  place-items:center;
-  width:36px;
-  height:36px;
+.sidebarHeading .createButton {
   flex-shrink:0;
-  border:0;
-  border-radius:50%;
-  background:var(--ui-surface-accent);
-  color:var(--ui-color-accent);
+  padding-inline:9px;
+  white-space:nowrap;
 }
 
-.createButton:hover {
-  background:color-mix(in srgb, var(--ui-color-accent) 20%, var(--ui-bg-page));
+.queue {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px 8px;
+  padding:9px 14px;
+  border-top:1px solid var(--ui-border);
+  color:var(--ui-color-secondary);
+  font-size:12px;
 }
+.listNote { padding:10px 6px; color:var(--ui-color-secondary); }
 
 .newButton {
   border:1px solid var(--ui-border-strong,light-dark(#d9dfe4, var(--dark-border)));
@@ -113,7 +116,7 @@
 .taskList {
   flex:1;
   overflow:auto;
-  padding:0 10px 16px;
+  padding:2px 10px 12px;
 }
 
 .taskCard {
@@ -124,8 +127,8 @@
   background:transparent;
   text-align:left;
   color:inherit;
-  padding:13px 12px;
-  margin-bottom:6px;
+  padding:9px 10px;
+  margin-bottom:3px;
 }
 
 .taskCard:hover {
@@ -134,6 +137,7 @@
 
 .taskCard.selected {
   background:var(--ui-surface-accent,light-dark(#e8eef3, var(--dark-surface-raised)));
+  border-color:color-mix(in srgb, var(--ui-color-accent) 22%, transparent);
 }
 
 .taskCard>strong {
@@ -142,9 +146,10 @@
   -webkit-box-orient:vertical;
   overflow:hidden;
   line-height:1.65;
-  font-size:12px;
+  font-size:13px;
   font-weight:600;
-  margin:6px 0 0;
+  margin:0 0 4px;
+  overflow-wrap:anywhere;
 }
 
 .cardMeta {
@@ -157,7 +162,7 @@
 
 .cardMeta time {
   margin-left:auto;
-  font-size:10px;
+  font-variant-numeric:tabular-nums;
 }
 
 .dot {
@@ -255,13 +260,14 @@
   align-items:center;
   justify-content:space-between;
   gap:10px;
-  padding:22px 28px 6px;
+  padding:24px 28px 10px;
 }
 
 .header h1 {
   width:100%;
   margin:0;
-  font-size:18px;
+  font-size:var(--ui-page-title-size);
+  font-weight:var(--ui-page-title-weight);
   line-height:1.5;
   display:-webkit-box;
   -webkit-line-clamp:2;
@@ -337,12 +343,12 @@
   border-bottom:2px solid transparent;
   color:var(--ui-color-muted,light-dark(#84919b, var(--dark-text-accent)));
   background:transparent;
-  font-size:12px;
+  font-size:13px;
 }
 
 .tabs button[aria-pressed=true] {
-  color:var(--ui-color-primary,light-dark(#263541, var(--dark-text-accent)));
-  border-bottom-color:var(--ui-color-primary,#263541);
+  color:var(--ui-color-accent);
+  border-bottom-color:var(--ui-color-accent);
   font-weight:650;
 }
 
@@ -353,6 +359,8 @@
   padding:24px 28px 42px;
   scrollbar-gutter:stable;
 }
+
+.content > * { max-width:76ch; }
 
 .extra {
   margin-top:16px;
@@ -609,18 +617,12 @@
   line-height:1.8;
 }
 
-@media (max-width:1120px) {
-  .sidebar { width:230px; }
-  .filters button { padding:6px 5px; }
-}
-
-@media (max-width:740px) {
-  .workspace { flex-direction:column; }
-  .sidebar { width:100%; border:0; border-bottom:1px solid var(--ui-border); }
-  .sidebarHeading { padding:10px 16px 6px; }
-  .filters { padding-bottom:4px; margin-bottom:4px; }
-  .taskList { flex:auto; display:flex; max-height:100px; padding-bottom:0; }
-  .taskCard { flex:0 0 210px; padding:8px; }
+@container (max-width:540px) {
+  .sidebar { width:154px; }
+  .sidebarHeading { padding:10px 16px 6px; align-items:flex-start; flex-direction:column; gap:6px; }
+  .filters { flex-wrap:wrap; padding-bottom:4px; margin-bottom:4px; }
+  .taskCard { padding:8px; }
+  .cardMeta { flex-wrap:wrap; }
   .header { padding:14px 16px 4px; }
   .tabs { padding:0 16px; gap:16px; }
   .content { padding:16px; }

@@ -1,0 +1,55 @@
+.heading { margin-bottom:18px; }
+.heading h1 { margin-bottom:3px; }
+.heading p { color:var(--ui-color-secondary); }
+
+.toolbar, .itemHeading, .meta, .actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 8px;
+}
+.search { position:relative; flex:1 1 200px; min-width:0; }
+.search svg {
+  position:absolute;
+  inset-inline-start:11px;
+  top:50%;
+  transform:translateY(-50%);
+  pointer-events:none;
+  color:var(--ui-color-secondary);
+}
+.search input { padding-inline-start:34px; }
+.count { margin-block:8px 12px; color:var(--ui-color-secondary); font-size:12px; }
+.count:empty { display:none; }
+.list { margin-block:0 12px; padding:0; list-style:none; border-block:1px solid var(--ui-border); }
+.item + .item { border-top:1px solid var(--ui-border); }
+.item[data-expanded='true'] { background:var(--ui-surface-card-soft); }
+.itemRow { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px 12px; padding:12px 6px; }
+.icon {
+  display:grid;
+  flex:none;
+  place-items:center;
+  width:36px;
+  height:36px;
+  border-radius:9px;
+  background:var(--ui-surface-card-soft);
+  color:var(--ui-color-secondary);
+}
+.info { flex:1 1 180px; min-width:0; }
+.itemHeading h2 { font-size:14px; color:var(--ui-color-primary); overflow-wrap:anywhere; }
+.itemHeading span {
+  padding-inline:6px;
+  border-radius:5px;
+  background:var(--ui-surface-card-soft);
+  color:var(--ui-color-secondary);
+  font-size:11px;
+}
+.meta, .path { color:var(--ui-color-secondary); font-size:12px; }
+.meta { margin-top:3px; font-variant-numeric:tabular-nums; }
+.meta span, .path { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.actions { gap:4px; }
+.actions button { white-space:nowrap; padding-inline:10px; }
+.actions .previewAction { color:var(--ui-color-accent); }
+.preview { margin:0 12px 12px; padding:12px; border-top:1px solid var(--ui-border); min-width:0; }
+.empty { padding:36px 20px; text-align:center; border-radius:12px; background:var(--ui-surface-card-soft); }
+.empty > svg { color:var(--ui-color-secondary); margin-bottom:8px; }
+.empty h2 { margin-bottom:4px; font-size:15px; color:var(--ui-color-primary); }

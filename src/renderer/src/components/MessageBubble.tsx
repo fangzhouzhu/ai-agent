@@ -1101,7 +1101,7 @@ const MessageBubble: React.FC<Props> = ({
     attachments.length > 0 && documentAttachments.length === 0 && !hasTextContent
 
   return (
-    <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper}`}>
+    <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper} ${readOnly ? styles.readOnly : ''}`}>
       <div className={styles.content}>
         {!isUser && !message.task && <ProjectCommandPanel message={message} />}
         {!isUser && !message.task && message.isStreaming && !hasProjectActivity(message) &&

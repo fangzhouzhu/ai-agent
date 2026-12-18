@@ -9,6 +9,7 @@ import type { Message } from '../types/conversation'
 import { prefersReducedMotion } from '../appearance'
 import MessageBubble from './MessageBubble'
 import { FormButton } from './FormField'
+import AppIcon from './AppIcon'
 import styles from './WechatBotPanel.module.css'
 
 const statusLabel: Record<WechatBotStatus['status'], string> = {
@@ -190,72 +191,53 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
     () => renderedMessages.reduce((acc, item, index) => (item.chat?.role === 'assistant' ? index : acc), -1),
     [renderedMessages]
   )
+  const hasGatewayWarning = Boolean(gatewayState?.installing || gatewayState?.lastError || showRestartGateway)
+  const showHeaderSettings = !status || isBound || renderedMessages.length > 0
+
+  async function restartGateway() {
+    setIsRestartingGateway(true)
+    try {
+      setGatewayState(await window.electronAPI.restartOpenClawGateway())
+    } catch (error) {
+      setGatewayState(current => ({
+        running: false,
+        installing: current?.installing ?? false,
+        runtimeReady: current?.runtimeReady ?? false,
+        logs: current?.logs ?? [],
+        lastError: error instanceof Error ? error.message : '重启 OpenClaw gateway 失败',
+      }))
+    } finally {
+      setIsRestartingGateway(false)
+    }
+  }
 
   return (
     <div className={styles.container}>
       <header className={styles.topbar}>
         <div className={styles.headerMain}>
           <div className={styles.headerInfo}>
-            <h2>微信 ClawBot</h2>
-          </div>
-          <div className={styles.headerActions}>
-            {(isBound || gatewayState?.installing || gatewayState?.lastError) && <div
-              className={`${styles.gatewayInline} ${
-                gatewayStatus.tone === 'ok'
-                  ? styles.gatewayInlineOk
-                  : gatewayStatus.tone === 'error'
-                    ? styles.gatewayInlineError
-                    : gatewayStatus.tone === 'warn'
-                      ? styles.gatewayInlineWarn
-                      : styles.gatewayInlineNeutral
-              }`}
-              title={gatewayStatus.text}
-            >
-              <div className={styles.gatewayInlineMain}>
-                <span className={styles.gatewayInlineLabel}>网关</span>
-                <span className={styles.gatewayInlineTitle}>{gatewayStatus.title}</span>
-                <span className={styles.gatewayInlineText}>{gatewayStatus.text}</span>
+            <span className={styles.channelIcon}><AppIcon name="wechat" size={21} /></span>
+            <div>
+              <h1>微信 ClawBot</h1>
+              <div className={styles.connection} role="status">
+                <span data-bound={isBound}>{status ? statusLabel[status.status] : loadError ? '读取失败' : '正在读取绑定状态'}</span>
+                {isBound && !hasGatewayWarning && <span title={gatewayStatus.text}>{gatewayStatus.title}</span>}
               </div>
-              {showRestartGateway && (
-                <button
-                  className={`${styles.sendBtn} ${styles.restartBtn} ${styles.gatewayInlineBtn}`}
-                  disabled={isRestartingGateway}
-                  onClick={async () => {
-                    try {
-                      setIsRestartingGateway(true)
-                      const nextGatewayState = await window.electronAPI.restartOpenClawGateway()
-                      setGatewayState(nextGatewayState)
-                    } catch (error) {
-                      setGatewayState((current) => ({
-                        running: false,
-                        installing: current?.installing ?? false,
-                        runtimeReady: current?.runtimeReady ?? false,
-                        logs: current?.logs ?? [],
-                        lastError: error instanceof Error ? error.message : '重启 OpenClaw gateway 失败',
-                      }))
-                    } finally {
-                      setIsRestartingGateway(false)
-                    }
-                  }}
-                >
-                  {isRestartingGateway ? '重启中...' : '重启'}
-                </button>
-              )}
-            </div>}
-            <span className={`${styles.badge} ${isBound ? styles.badgeOn : ''}`}>
-              {status ? statusLabel[status.status] : loadError ? '读取失败' : '正在连接'}
-            </span>
-            {(!status || isBound || renderedMessages.length > 0) && <button className={styles.settingsBtn} onClick={onOpenSettings}>
-              绑定设置
-            </button>}
+            </div>
           </div>
+          {showHeaderSettings && <FormButton variant="outline" onClick={onOpenSettings}>绑定设置</FormButton>}
         </div>
-        <p className={styles.headerDesc}>
-          查看来自微信 ClawBot 的消息与 Sage 回复。
-        </p>
+        {(hasGatewayWarning || isRestartingGateway) && <div className={styles.gateway} data-tone={gatewayStatus.tone}>
+          <AppIcon name="activity" size={18} />
+          <div className={styles.gatewayDetails} role="status">
+            <strong>{isRestartingGateway ? '正在重启网关…' : gatewayStatus.title}</strong>
+            {!isRestartingGateway && <p>{gatewayStatus.text}</p>}
+          </div>
+          {(showRestartGateway || isRestartingGateway) && <FormButton variant="outline" disabled={isRestartingGateway} onClick={() => void restartGateway()}>重启网关</FormButton>}
+        </div>}
       </header>
 
-      <main ref={chatRef} className={styles.chatArea} onScroll={event => {
+      <main ref={chatRef} className={styles.chatArea} aria-label="微信消息" tabIndex={0} onScroll={event => {
         const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
         setAwayFromLatest(scrollHeight - scrollTop - clientHeight > 48)
       }}>
@@ -265,10 +247,11 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
           <FormButton className={styles.emptyAction} onClick={() => { setLoadError(''); setLoadRevision(value => value + 1) }}>重试</FormButton>
         </div>}
         {renderedMessages.length === 0 && !loadError ? (
-          <div className={styles.emptyState}>
+          <div className={styles.emptyState} role={status ? undefined : 'status'}>
+            <AppIcon name="chat" size={26} />
             <div className={styles.emptyTitle}>{!status ? '正在读取微信状态…' : isBound ? '等待微信消息' : '绑定微信 ClawBot'}</div>
             {status && <p className={styles.emptyText}>{isBound ? '在微信中发起对话后，消息会自动显示在这里。' : '扫码绑定后，可以在这里查看微信消息和回复。'}</p>}
-            {status && !isBound && <FormButton variant="primary" className={styles.emptyAction} onClick={onOpenSettings}>绑定设置</FormButton>}
+            {status && !isBound && !showHeaderSettings && <FormButton variant="primary" className={styles.emptyAction} onClick={onOpenSettings}>绑定设置</FormButton>}
           </div>
         ) : renderedMessages.length > 0 && (
           <div className={styles.messages}>
@@ -313,6 +296,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
       {awayFromLatest && renderedMessages.length > 0 && <div className={styles.latestAction}>
         <FormButton variant="outline" onClick={() => {
           const chat = chatRef.current
+          chat?.focus({ preventScroll: true })
           chat?.scrollTo({ top: chat.scrollHeight, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
         }}>查看最新消息</FormButton>
       </div>}

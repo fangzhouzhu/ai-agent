@@ -15,7 +15,8 @@
 
 .search {
   position: relative;
-  flex: 0 1 280px;
+  flex: 1 1 180px;
+  max-width: 280px;
   min-width: 0;
   color: var(--ui-color-muted);
 }
@@ -42,6 +43,9 @@
 .importError {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
   margin: 0 0 12px;
   padding: 9px 12px;
   border-radius: var(--ui-radius-md);
@@ -64,10 +68,8 @@
   font-size: 12px;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 14px;
+.list {
+  border-block: 1px solid var(--ui-border);
 }
 
 .card {
@@ -75,29 +77,20 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-surface-card);
-  transition: border-color .15s ease, box-shadow .15s ease;
+  gap: 8px;
+  padding: 14px 6px;
 }
 
-.card:hover {
-  border-color: var(--ui-border-strong);
-  box-shadow: var(--ui-shadow-md);
-}
-
-.card[data-disabled='true'] .cardBody {
-  opacity: .55;
+.card + .card {
+  border-top: 1px solid var(--ui-border);
 }
 
 .cardBody {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
-  transition: opacity .15s ease;
+  gap: 6px;
+  margin-inline-start: 48px;
 }
 
 .cardTop {
@@ -152,6 +145,8 @@
   font-size: 12px;
 }
 
+.enabled[data-enabled='true'] { color:var(--ui-color-success); }
+
 .description {
   margin: 0;
   color: var(--ui-color-secondary);
@@ -180,28 +175,31 @@
 }
 
 .preview {
-  padding: 8px 10px;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-surface-card-soft);
+  margin-inline-start: 48px;
 }
 
-.previewLabel {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--ui-color-muted);
-  font-size: 11px;
-  line-height: 16px;
+.preview summary {
+  width:fit-content;
+  padding:3px 5px;
+  border-radius:5px;
+  color:var(--ui-color-accent);
+  cursor:pointer;
+  font-size:12px;
 }
 
 /* 裁剪发生在内容盒上，行高取整数以保证不会露出半行文字。 */
 .promptPreview {
-  color: var(--ui-color-muted);
-  font-size: 12px;
-  line-height: 18px;
+  margin-top:6px;
+  padding:10px 12px;
+  border-radius:var(--ui-radius-sm);
+  background:var(--ui-surface-card-soft);
+  color:var(--ui-color-body);
+  font-size:13px;
+  line-height:20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 54px;
-  overflow: hidden;
+  max-height:240px;
+  overflow:auto;
 }
 
 .cardActions {
@@ -270,11 +268,9 @@
 }
 
 .menu {
-  position: absolute;
-  top: 32px;
-  right: 0;
-  z-index: 5;
-  display: flex;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   min-width: 112px;
   flex-direction: column;
   gap: 2px;
@@ -282,8 +278,9 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-md);
   background: var(--ui-surface-card);
-  box-shadow: var(--ui-shadow-lg);
+  box-shadow: var(--ui-shadow-sm);
 }
+.menu:popover-open { display:flex; }
 
 .menu button {
   width: 100%;

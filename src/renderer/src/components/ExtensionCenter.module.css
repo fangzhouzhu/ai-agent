@@ -8,13 +8,13 @@
 }
 
 .header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 18px;
-  margin-bottom: 20px;
+  display:grid;
+  gap:12px;
+  margin-bottom:16px;
+  border-bottom:1px solid var(--ui-border);
 }
+
+.header, .panel { max-width:1000px; margin-inline:auto; }
 
 .heading {
   min-width: 0;
@@ -38,27 +38,22 @@
 
 .tabs {
   display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-surface-card-soft);
+  gap:16px;
 }
 
 .tab {
   display: inline-flex;
-  min-height: 30px;
+  min-height: 36px;
   align-items: center;
-  padding: 0 14px;
+  padding: 0 4px;
   border: 0;
-  border-radius: 7px;
+  border-bottom:2px solid transparent;
   background: transparent;
   color: var(--ui-color-secondary);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
 
 .tab:hover {
@@ -66,10 +61,9 @@
 }
 
 .tab[aria-selected='true'] {
-  background: var(--ui-surface-card);
-  color: var(--ui-color-primary);
+  color: var(--ui-color-accent);
+  border-bottom-color:var(--ui-color-accent);
   font-weight: 600;
-  box-shadow: var(--ui-shadow-sm);
 }
 
 .panel:focus-visible {

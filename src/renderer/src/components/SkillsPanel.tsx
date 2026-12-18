@@ -74,6 +74,7 @@ const SkillsPanel: React.FC = () => {
   const [query, setQuery] = useState('')
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [listError, setListError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   const dialog = useRef<HTMLDialogElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -145,12 +146,19 @@ const SkillsPanel: React.FC = () => {
   )
 
   const reload = useCallback(async () => {
-    const saved = await window.electronAPI.listSkills()
-    setSkills([...saved].sort((a, b) => b.priority - a.priority || b.updatedAt - a.updatedAt))
+    setLoading(true)
+    setListError('')
+    try {
+      setSkills(await window.electronAPI.listSkills())
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => {
-    void reload().catch((error) => setListError(error instanceof Error ? error.message : String(error)))
+    void reload()
   }, [reload])
 
   const filteredSkills = useMemo(() => {
@@ -175,12 +183,31 @@ const SkillsPanel: React.FC = () => {
     return () => document.removeEventListener('mousedown', closeOnOutsideClick)
   }, [menuOpenId])
 
-  useEffect(() => {
-    if (!menuOpenId || !focusMenuOnOpen.current) return
-    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('button')
-    const target = focusMenuOnOpen.current === 'last' ? items?.[items.length - 1] : items?.[0]
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    const trigger = menu?.parentElement?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')
+    if (!menuOpenId || !menu || !trigger) return
+    menu.popover = 'manual'
+    menu.showPopover()
+    const position = () => {
+      const rect = trigger.getBoundingClientRect()
+      const below = rect.bottom + 4
+      const top = below + menu.offsetHeight <= window.innerHeight - 8 ? below : rect.top - menu.offsetHeight - 4
+      menu.style.top = `${Math.max(8, top)}px`
+      menu.style.left = `${Math.max(8, rect.right - menu.offsetWidth)}px`
+    }
+    position()
+    const items = menu.querySelectorAll<HTMLButtonElement>('button')
+    const target = focusMenuOnOpen.current === 'last' ? items[items.length - 1] : items[0]
     focusMenuOnOpen.current = null
     target?.focus()
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => {
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+      menu.hidePopover()
+    }
   }, [menuOpenId])
 
   const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -361,7 +388,7 @@ const SkillsPanel: React.FC = () => {
         )}
         {!!sortedSkills.length && (
           <span className={styles.count} role="status">
-            {query.trim() ? `匹配 ${filteredSkills.length} / ${sortedSkills.length} 个技能` : `${sortedSkills.length} 个技能`}
+            {query.trim() ? `匹配 ${filteredSkills.length} / ${sortedSkills.length} 个技能` : `${sortedSkills.length} 个技能 · ${sortedSkills.filter(skill => skill.enabled).length} 个已启用`}
           </span>
         )}
         <div className={styles.headerActions}>
@@ -370,20 +397,22 @@ const SkillsPanel: React.FC = () => {
             导入 SKILL.md
           </FormButton>
           <FormButton variant="primary" disabled={importing} onClick={() => { setRequest(''); setCreating(true) }}>
-            创建技能
+            <AppIcon name="plus" size={16} />创建技能
           </FormButton>
         </div>
       </div>
-      {(importError || listError) && <p role="alert" className={styles.importError}>{importError || listError}</p>}
+      {importError && <p role="alert" className={styles.importError}>{importError}</p>}
+      {listError && <div className={styles.importError}>
+        <span role="alert">{listError}</span>
+        <FormButton onClick={() => void reload()}>刷新技能</FormButton>
+      </div>}
+      {loading && <p className={styles.count} role="status">正在读取技能…</p>}
 
-      {sortedSkills.length === 0 ? (
+      {!sortedSkills.length && (loading || listError) ? null : sortedSkills.length === 0 ? (
         <div className={styles.emptyState}>
           <div className={styles.emptyIcon} aria-hidden="true"><AppIcon name="skills" size={22} /></div>
           <div className={styles.emptyTitle}>还没有技能</div>
           <div className={styles.emptyDesc}>描述一个要反复完成的任务，生成后保存为技能。</div>
-          <FormButton variant="primary" disabled={importing} onClick={() => { setRequest(''); setCreating(true) }}>
-            创建技能
-          </FormButton>
         </div>
       ) : filteredSkills.length === 0 ? (
         <div className={styles.emptyState}>
@@ -393,7 +422,7 @@ const SkillsPanel: React.FC = () => {
           <FormButton onClick={() => setQuery('')}>清除搜索</FormButton>
         </div>
       ) : (
-        <div className={styles.grid}>
+        <div className={styles.list}>
           {filteredSkills.map((skill) => {
             const menuOpen = menuOpenId === skill.id
             return (
@@ -403,6 +432,7 @@ const SkillsPanel: React.FC = () => {
                   <div className={styles.cardTitleGroup}>
                     <h3 title={skill.name}>{skill.name}</h3>
                     <div className={styles.cardMeta}>
+                      <span className={styles.enabled} data-enabled={skill.enabled}>{skill.enabled ? '已启用' : '已停用'}</span>
                       <span>优先级 {skill.priority}</span>
                       {!!skill.attachments?.length && <span>资料 {skill.attachments.length} 份</span>}
                     </div>
@@ -470,13 +500,11 @@ const SkillsPanel: React.FC = () => {
                       ))}
                     </div>
                   )}
-                  {skill.systemPrompt && (
-                    <div className={styles.preview}>
-                      <span className={styles.previewLabel}>指令预览</span>
-                      <div className={styles.promptPreview}>{skill.systemPrompt.replace(/^#{1,6}\s+/gm, '').replace(/\n{2,}/g, '\n')}</div>
-                    </div>
-                  )}
                 </div>
+                {skill.systemPrompt && <details className={styles.preview}>
+                  <summary>查看指令</summary>
+                  <div className={styles.promptPreview}>{skill.systemPrompt}</div>
+                </details>}
               </article>
             )
           })}

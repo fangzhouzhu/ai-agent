@@ -1,5 +1,5 @@
 import AppIcon from './AppIcon'
-import { FormInput, FormSelect, FormTextarea } from './FormField'
+import { FormButton, FormInput, FormSelect, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -50,6 +50,8 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const [format, setFormat] = useState('text');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [listRevision, refreshList] = useState(0);
     const selectedId = selectedTaskId ?? localId;
     const sorted = [...tasks].sort((a, b) => b.createdAt - a.createdAt);
     const filtered = sorted.filter(task => matchesFilter(task, filter));
@@ -74,15 +76,15 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             if (disposed)
                 return;
             setTasks(list);
+            setListState('ready');
             if (!selectedTaskId && list.length)
                 setLocalId(list[0].id);
             if (!list.length)
                 setComposing(true);
-        }).catch(reason => { if (!disposed)
-            setError(String(reason)); });
+        }).catch(() => { if (!disposed) setListState('error'); });
         const remove = window.electronAPI.task.onUpdate(updated => setTasks(current => current.some(task => task.id === updated.id) ? current.map(task => task.id === updated.id ? updated : task) : [updated, ...current]));
         return () => { disposed = true; remove(); };
-    }, []);
+    }, [listRevision]);
     useEffect(() => { if (selectedTaskId) {
         setComposing(false);
         setTab('result');
@@ -124,15 +126,15 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const hasOutput = selected && (selected.result || selected.outputFiles.length > 0);
     const resultLabel = selected?.status === 'completed' ? '成果' : hasOutput ? '草稿与成果' : '进度';
     return <div className={styles.workspace}>
-    <aside className={styles.sidebar}>
+    <aside className={styles.sidebar} aria-label="任务列表">
       <div className={styles.sidebarHeading}>
-        <h2>任务</h2>
-        <button type="button" className={styles.createButton} onClick={() => {
+        <h2>任务中心</h2>
+        <FormButton variant="primary" className={styles.createButton} onClick={() => {
           select(null, true)
           requestAnimationFrame(() => document.getElementById('task-goal')?.focus())
-        }} aria-label="新建任务" title="新建任务">
-          <AppIcon name="plus" size={18} />
-        </button>
+        }} aria-label="新建任务">
+          <AppIcon name="plus" size={15} />新建任务
+        </FormButton>
       </div>
       {!!tasks.length && <div className={styles.search}>
         <AppIcon name="search" size={16} aria-hidden="true" />
@@ -144,17 +146,28 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             if (event.key === 'Enter' && visible.length) select(visible[0].id)
           }} />
       </div>}
-      <div className={styles.filters} aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>
-      <p className={styles.muted} style={{ padding: '0 14px 8px' }}>后台执行 {tasks.filter(t => ['running','waiting_for_approval'].includes(t.status)).length} / 2 · 排队 {tasks.filter(t => t.status === 'pending').length} · 可恢复 {tasks.filter(t => ['blocked','failed'].includes(t.status) && t.workflow?.recoverable).length}</p>
-      <div className={styles.taskList}>{term && !visible.length && <p className={styles.muted} role="status">当前分类中没有匹配的任务</p>}
+      {!!tasks.length && <div className={styles.filters} role="group" aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>}
+      <div className={styles.taskList}>
+      {listState === 'ready' && !visible.length && <p className={styles.listNote} role="status">{tasks.length ? '没有匹配的任务' : '暂无任务'}</p>}
       {visible.map(task => <button type="button" key={task.id} aria-current={!composing && task.id === selected?.id ? 'true' : undefined} className={`${styles.taskCard} ${!composing && task.id === selected?.id ? styles.selected : ''}`} onClick={() => select(task.id)}>
-        <div className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{labels[task.status]}<time>{time(task.updatedAt)}</time></div>
-        <strong>{task.title.replace(/^>\s*/, '')}</strong>
-      </button>)}{!tasks.length && <p className={styles.muted}>暂无任务</p>}</div>
+        <strong title={task.title}>{task.title.replace(/^>\s*/, '')}</strong>
+        <span className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{labels[task.status]}<time dateTime={new Date(task.updatedAt).toISOString()}>{time(task.updatedAt)}</time></span>
+      </button>)}</div>
+      {!!tasks.length && <div className={styles.queue}>
+        <AppIcon name="activity" size={15} />
+        <span>执行 {tasks.filter(t => ['running', 'waiting_for_approval'].includes(t.status)).length}/2</span>
+        <span>排队 {tasks.filter(t => t.status === 'pending').length}</span>
+        <span>可恢复 {tasks.filter(t => ['blocked', 'failed'].includes(t.status) && t.workflow?.recoverable).length}</span>
+      </div>}
     </aside>
     <main className={styles.main}>
       {error && <div className={styles.error} role="alert">{error}<button onClick={() => setError('')} aria-label="关闭提示">×</button></div>}
-      {!composing && !selected && tasks.length > 0 ? <div className={styles.empty}><h3>没有符合条件的任务</h3><button className={styles.newButton} onClick={() => changeFilter('all')}>查看全部任务</button></div> : composing || !selected ? <div className={styles.compose}>
+      {!composing && listState !== 'ready' ? <div className={styles.empty}>
+        {listState === 'loading' ? <p role="status">正在读取任务…</p> : <>
+          <h3 role="alert">无法读取任务</h3>
+          <FormButton onClick={() => { setListState('loading'); refreshList(value => value + 1) }}>重试</FormButton>
+        </>}
+      </div> : !composing && !selected && tasks.length > 0 ? <div className={styles.empty}><h3>没有符合条件的任务</h3><button className={styles.newButton} onClick={() => changeFilter('all')}>查看全部任务</button></div> : composing || !selected ? <div className={styles.compose}>
         <h1>新建任务</h1>
         <form onSubmit={event => { event.preventDefault(); void create(); }}>
           <label htmlFor="task-goal">需要完成什么？</label>

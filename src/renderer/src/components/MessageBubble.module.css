@@ -948,6 +948,8 @@
 
 .responseFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(100%, 680px); min-height: 26px; }
 .userFooter { align-self: flex-end; justify-content: flex-end; }
+.readOnly .responseFooter { min-height: 22px; }
+.readOnly .responseFooter:empty { display: none; }
 .responseDetails { margin-right: auto; min-width: 0; max-width: 100%; }
 .detailsTrigger { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 0; background: transparent; border: 0; color: var(--ui-color-body); cursor: pointer; font-size: 12px; }
 .detailsTrigger:hover { color: var(--ui-color-body); }
