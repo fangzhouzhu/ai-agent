@@ -1,7 +1,7 @@
 import React from 'react'
 import brandLogo from '../assets/brand/sage.svg'
 
-export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'newChat' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash'
+export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash'
 
 const paths: Record<IconName, React.ReactNode> = {
   check: <path d="m5 12 4.5 4.5L19 7" />,
@@ -9,7 +9,6 @@ const paths: Record<IconName, React.ReactNode> = {
   pin: <><path d="m16 3 5 5-4 2-3 5-2 1-4-4 1-2 5-3 2-4ZM8 16l-5 5" /></>,
   brand: null,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="m14.5 4.5 3 3M10 15l1-4L18 4a2.1 2.1 0 0 1 3 3l-7 7-4 1Z" /></>,
-  newChat: <><path d="M12 3H8a5 5 0 0 0-5 5v8a5 5 0 0 0 5 5h8a5 5 0 0 0 5-5v-4" /><path d="m10 14 1-4 7-7a2.12 2.12 0 0 1 3 3l-7 7Z" /></>,
   chatPlus: <><path d="M12 3.5c-4.7 0-8.5 3.6-8.5 8 0 1.9.7 3.6 1.9 5L4.5 20.5l4.3-1.3c1 .3 2.1.5 3.2.5 4.7 0 8.5-3.6 8.5-8S16.7 3.5 12 3.5Z" /><path d="M12 8.5v6M9 11.5h6" /></>,
   tasks: <><rect x="4" y="4" width="16" height="17" rx="4" /><path d="M9 2.5v3m6-3v3M8.5 13l2.5 2.5 4.5-5" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 6.5V12l3.5 2" /></>,

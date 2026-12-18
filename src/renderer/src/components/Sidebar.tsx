@@ -255,7 +255,7 @@ const Sidebar: React.FC<Props> = ({
       <nav className={styles.primaryNav} aria-label="功能">
         <button className={`${styles.navItem} ${isNew ? styles.navItemActive : ''}`} aria-current={isNew ? 'page' : undefined} onClick={handleNewChat} aria-label="新对话" title="新对话">
           <span className={styles.navIcon}>
-            <AppIcon name="newChat" size={17} />
+            <AppIcon name="chatPlus" size={17} />
           </span>
           <span>新对话</span>
         </button>
