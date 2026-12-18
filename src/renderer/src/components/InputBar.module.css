@@ -61,7 +61,13 @@
 .modelSelectWrap { width: 172px; min-width: 125px; }
 .selectMenu { min-width: 180px; }
 .modelMenu { left: auto; right: 0; width: 300px; max-width: calc(100vw - 48px); box-sizing: border-box; padding: 6px; }
-.selectOption { gap: 10px; padding-inline-start: 44px; }
+.modelMenu [data-select-search] { top: 0; }
+.modelMenu [data-select-group-heading] { top: calc(var(--ui-control-height) + 8px); }
+.modelSearch { display: block; position: relative; }
+.modelSearch > svg { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--ui-color-muted); pointer-events: none; }
+.modelSearch > input { --ui-field-border: 1px solid var(--ui-border-strong); padding-inline-start: 32px; }
+.modelSearchEmpty { margin: 0; padding: 12px 10px; color: var(--ui-color-muted); font-size: 13px; }
+.selectOption { gap: 10px; padding-inline-start: 18px; }
 .uploadBtn:disabled { opacity: .65; cursor: default; }
 
 .fileList {

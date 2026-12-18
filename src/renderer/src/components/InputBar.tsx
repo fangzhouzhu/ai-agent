@@ -1,7 +1,8 @@
-import { FormTextarea } from './FormField'
+import { FormInput, FormTextarea } from './FormField'
 import ProviderIcon from './ProviderIcon'
 import type { CustomSelectGroup } from './CustomSelect'
 import { enabledProfileModels, isModelAvailable, modelThinkingLevel, requiresThinking, THINKING_LEVEL_OPTIONS, type ThinkingLevel } from '../../../shared/modelAvailability'
+import { getModelProvider } from '../../../shared/modelProviders'
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
 import CustomSelect from './CustomSelect'
@@ -52,8 +53,31 @@ type ModelOption = {
   provider: ModelProvider
   model?: string
   profileId?: string
+  brand?: string
   disabled?: boolean
   group?: CustomSelectGroup
+}
+
+function modelBrand(model: string, provider?: string): string | undefined {
+  const parts = model.toLowerCase().split('/')
+  const family = parts.at(-1) ?? ''
+  const publisher = parts.at(-2)
+  if (publisher === 'thudm' || publisher === 'zai-org') return '智谱 AI'
+  if (publisher === 'deepseek-ai' || publisher === 'deepseek') return 'DeepSeek'
+  if (publisher === 'moonshotai') return 'Moonshot'
+  if (publisher === 'google') return 'Gemini'
+  if (publisher === 'mistralai') return 'Mistral'
+  const knownPublisher = publisher && getModelProvider(publisher)
+  if (knownPublisher) return knownPublisher.id
+  if (/^qwen/.test(family)) return '阿里百炼'
+  if (/^deepseek/.test(family)) return 'DeepSeek'
+  if (/^(kimi|moonshot)/.test(family)) return 'Moonshot'
+  if (/^(glm|chatglm)/.test(family)) return '智谱 AI'
+  if (/^(gemini|gemma)/.test(family)) return 'Gemini'
+  if (/^(mistral|mixtral|codestral)/.test(family)) return 'Mistral'
+  if (/^grok/.test(family)) return 'xAI'
+  if (/^(gpt-|o[1-9](?:-|$))/.test(family)) return 'OpenAI'
+  return publisher ? undefined : provider
 }
 
 type SkillConfig = {
@@ -313,6 +337,7 @@ const InputBar: React.FC<Props> = ({
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
+  const [modelQuery, setModelQuery] = useState('')
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const addMenuRef = useRef<HTMLDivElement>(null)
   const localRef = useRef<HTMLTextAreaElement>(null)
@@ -428,12 +453,12 @@ const InputBar: React.FC<Props> = ({
     const modelOptions: ModelOption[] = [
       ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map(model => {
         const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
-        return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, group: localGroup }
+        return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, brand: modelBrand(model, 'ollama'), group: localGroup }
       }),
       ...modelConfig.onlineProfiles.flatMap(profile => enabledProfileModels(profile).map(model => {
         const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
         return {
-          ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`,
+          ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`, brand: modelBrand(model, profile.provider),
           group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
         }
       })),
@@ -467,6 +492,13 @@ const InputBar: React.FC<Props> = ({
     const modelOptionByValue = new Map<string, ModelOption>(normalizedOptions.map(option => [option.value, option]))
     return { normalizedOptions, currentValue, modelOptionByValue }
   }, [modelConfig, localModels, activeOnlineProfile, unifiedRoute])
+
+  const modelSearchTerms = modelQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matchingModels = modelSearchTerms.length ? normalizedOptions.filter(option => {
+    const brand = option.brand && getModelProvider(option.brand)
+    const searchable = [option.label, option.group?.description, option.brand, brand && brand.label].filter(Boolean).join(' ').toLowerCase()
+    return modelSearchTerms.every(term => searchable.includes(term))
+  }) : normalizedOptions
 
   const handleModelChange = async (value: string) => {
     const selected = JSON.parse(value) as {
@@ -874,7 +906,21 @@ const InputBar: React.FC<Props> = ({
                   const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
                   return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
                 }}
-                renderOption={option => <span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span>}
+                search={{
+                  reset: () => setModelQuery(''),
+                  options: matchingModels,
+                  field: (
+                    <label className={styles.modelSearch}>
+                      <AppIcon name="search" size={15} />
+                      <FormInput search aria-label="搜索模型" placeholder="搜索模型或厂商" value={modelQuery} onChange={event => setModelQuery(event.target.value)} />
+                    </label>
+                  ),
+                  empty: !matchingModels.length && <p className={styles.modelSearchEmpty} role="status">未找到匹配的模型</p>,
+                }}
+                renderOption={option => {
+                  const model = modelOptionByValue.get(option.value)
+                  return <><ProviderIcon provider={model?.brand} size={14} /><span className={styles.modelOptionName}>{model?.model || option.label}</span></>
+                }}
                 detailLabel="模型配置"
                 renderDetail={(detailOption, close) => {
                   const detailModel = modelOptionByValue.get(detailOption.value)
@@ -915,7 +961,7 @@ const InputBar: React.FC<Props> = ({
                 options={
                   normalizedOptions.length === 0
                     ? [{ value: '', label: '未检测到可用模型' }]
-                    : normalizedOptions.map((option) => ({ value: option.value, label: option.label, disabled: option.disabled, group: option.group }))
+                    : normalizedOptions
                 }
               />
               {isLoading ? (

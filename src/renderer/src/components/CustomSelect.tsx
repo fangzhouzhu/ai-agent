@@ -32,6 +32,7 @@ interface Props {
   }
   search?: {
     field: React.ReactNode
+    options?: CustomSelectOption[]
     empty?: React.ReactNode
     reset: () => void
   }
@@ -74,9 +75,11 @@ const CustomSelect: React.FC<Props> = ({
   const open = () => {
     if (disabled || isOpen) return
     search?.reset()
-    setHighlightValue(options.find(option => option.value === value && !option.disabled)?.value
+    setHighlightValue(search ? null : options.find(option => option.value === value && !option.disabled)?.value
       ?? options.find(option => !option.disabled)?.value
       ?? null)
+    menuShiftRef.current = 0
+    setMenuShift(0)
     setIsOpen(true)
   }
   const [menuPlacement, setMenuPlacement] = useState<'below' | 'above'>('below')
@@ -85,15 +88,16 @@ const CustomSelect: React.FC<Props> = ({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuId = useId()
+  const visibleOptions = search?.options ?? options
   const sections = useMemo(() => {
     const groups: { group?: CustomSelectGroup; options: CustomSelectOption[] }[] = []
-    for (const option of options) {
+    for (const option of visibleOptions) {
       const last = groups.at(-1)
       if (last && last.group?.id === option.group?.id) last.options.push(option)
       else groups.push({ group: option.group, options: [option] })
     }
     return groups
-  }, [options])
+  }, [visibleOptions])
 
   const focusOption = (option?: HTMLButtonElement | null) => {
     const menu = menuRef.current
@@ -127,8 +131,8 @@ const CustomSelect: React.FC<Props> = ({
     [options, value]
   )
   const highlightedOption = useMemo(
-    () => options.find((option) => option.value === highlightValue) ?? null,
-    [options, highlightValue]
+    () => visibleOptions.find((option) => option.value === highlightValue) ?? null,
+    [visibleOptions, highlightValue]
   )
 
   // The settings flyout is portaled to <body> and positioned next to the highlighted row.
@@ -270,7 +274,7 @@ const CustomSelect: React.FC<Props> = ({
       window.removeEventListener('resize', updatePlacement)
       window.removeEventListener('scroll', updatePlacement, true)
     }
-  }, [isOpen, options.length, tabs?.value, Boolean(search?.empty)])
+  }, [isOpen, visibleOptions, tabs?.value, Boolean(search?.empty)])
 
   const handleSelect = (nextValue: string) => {
     closeAndFocus()
@@ -389,7 +393,15 @@ const CustomSelect: React.FC<Props> = ({
             id={tabs ? `${menuId}-panel` : undefined}
             aria-labelledby={tabs ? `${menuId}-tab-${tabs.value}` : undefined}
           >
-          {search && <div className={styles.search} data-select-search>{search.field}</div>}
+          {search && <div
+            className={styles.search}
+            data-select-search
+            onFocus={() => setHighlightValue(null)}
+            onChange={() => {
+              setHighlightValue(null)
+              if (menuRef.current) menuRef.current.scrollTop = 0
+            }}
+          >{search.field}</div>}
           {search?.empty}
           <div role={search || tabs ? 'listbox' : undefined} aria-label={search || tabs ? ariaLabel : undefined}>
             {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
