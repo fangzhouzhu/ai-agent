@@ -4,6 +4,7 @@ import type { SkillAttachment, SkillConfig } from '../../../preload/index'
 import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
 import { FormButton, FormInput, FormTextarea } from './FormField'
 import { SKILL_REQUEST_LIMIT } from '../../../shared/skillCreator'
+import AppIcon from './AppIcon'
 
 type SkillDraft = {
   id?: string
@@ -70,8 +71,13 @@ const SkillsPanel: React.FC = () => {
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState('')
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [listError, setListError] = useState('')
 
   const dialog = useRef<HTMLDialogElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const focusMenuOnOpen = useRef<'first' | 'last' | null>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const requestInput = useRef<HTMLTextAreaElement>(null)
   const generationId = useRef(0)
@@ -144,8 +150,16 @@ const SkillsPanel: React.FC = () => {
   }, [])
 
   useEffect(() => {
-    void reload()
+    void reload().catch((error) => setListError(error instanceof Error ? error.message : String(error)))
   }, [reload])
+
+  const filteredSkills = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    if (!keyword) return sortedSkills
+    return sortedSkills.filter((skill) =>
+      [skill.name, skill.description, ...skill.keywords].some((text) => text.toLowerCase().includes(keyword)),
+    )
+  }, [query, sortedSkills])
 
   useEffect(() => {
     if (!menuOpenId) return
@@ -160,6 +174,24 @@ const SkillsPanel: React.FC = () => {
     document.addEventListener('mousedown', closeOnOutsideClick)
     return () => document.removeEventListener('mousedown', closeOnOutsideClick)
   }, [menuOpenId])
+
+  useEffect(() => {
+    if (!menuOpenId || !focusMenuOnOpen.current) return
+    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('button')
+    const target = focusMenuOnOpen.current === 'last' ? items?.[items.length - 1] : items?.[0]
+    focusMenuOnOpen.current = null
+    target?.focus()
+  }, [menuOpenId])
+
+  const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') { event.preventDefault(); closeMenu(true); return }
+    if (event.key === 'Tab') { closeMenu(true); return }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
+    const index = items.indexOf(document.activeElement as HTMLButtonElement)
+    items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+  }
 
   const persist = useCallback(async (nextSkills: SkillConfig[]) => {
     const saved = await window.electronAPI.saveSkills(
@@ -211,22 +243,42 @@ const SkillsPanel: React.FC = () => {
       const target = skills.find((skill) => skill.id === skillId)
       if (!target) return
       if (!await confirm({ message: `确定删除技能“${target.name}”吗？`, tone: 'danger' })) return
-      await persist(skills.filter((skill) => skill.id !== skillId))
-      setMenuOpenId(null)
+      setListError('')
+      try {
+        await persist(skills.filter((skill) => skill.id !== skillId))
+        setMenuOpenId(null)
+      } catch (error) {
+        setListError(error instanceof Error ? error.message : String(error))
+      }
     },
     [confirm, persist, skills],
   )
 
   const handleToggle = useCallback(
     async (skillId: string, enabled: boolean) => {
-      await persist(
-        skills.map((skill) =>
-          skill.id === skillId ? { ...skill, enabled, updatedAt: Date.now() } : skill,
-        ),
-      )
+      if (pendingId) return
+      setPendingId(skillId)
+      setListError('')
+      try {
+        await persist(
+          skills.map((skill) =>
+            skill.id === skillId ? { ...skill, enabled, updatedAt: Date.now() } : skill,
+          ),
+        )
+      } catch (error) {
+        setListError(error instanceof Error ? error.message : String(error))
+      } finally {
+        setPendingId(null)
+      }
     },
-    [persist, skills],
+    [pendingId, persist, skills],
   )
+
+  const closeMenu = useCallback((restoreFocus: boolean) => {
+    const root = document.activeElement?.closest('[data-skill-menu-root]')
+    setMenuOpenId(null)
+    if (restoreFocus) root?.querySelector('button')?.focus()
+  }, [])
 
   const handlePickAttachments = useCallback(async () => {
     const picked = await window.electronAPI.pickSkillFiles()
@@ -290,89 +342,144 @@ const SkillsPanel: React.FC = () => {
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>
-        <div>
-          <h2>技能</h2>
-          <p>把常用指令保存成技能，在对话中用关键词或 #技能名 调用。</p>
-        </div>
+      <div className={styles.toolbar}>
+        {!!sortedSkills.length && (
+          <div className={styles.search}>
+            <AppIcon name="search" size={15} />
+            <FormInput
+              search
+              aria-label="搜索技能"
+              placeholder="搜索技能或关键词"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') }
+              }}
+            />
+          </div>
+        )}
+        {!!sortedSkills.length && (
+          <span className={styles.count} role="status">
+            {query.trim() ? `匹配 ${filteredSkills.length} / ${sortedSkills.length} 个技能` : `${sortedSkills.length} 个技能`}
+          </span>
+        )}
         <div className={styles.headerActions}>
-          <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill()}>
+          <FormButton disabled={importing} onClick={() => void importSkill()}>
+            <AppIcon name="document" size={16} />
             导入 SKILL.md
-          </button>
+          </FormButton>
           <FormButton variant="primary" disabled={importing} onClick={() => { setRequest(''); setCreating(true) }}>
             创建技能
           </FormButton>
         </div>
       </div>
-      {importError && <p role="alert" className={styles.importError}>{importError}</p>}
+      {(importError || listError) && <p role="alert" className={styles.importError}>{importError || listError}</p>}
 
       {sortedSkills.length === 0 ? (
         <div className={styles.emptyState}>
+          <div className={styles.emptyIcon} aria-hidden="true"><AppIcon name="skills" size={22} /></div>
           <div className={styles.emptyTitle}>还没有技能</div>
-          <div className={styles.emptyDesc}>新建一个技能后，它会以卡片形式显示在这里。</div>
+          <div className={styles.emptyDesc}>描述一个要反复完成的任务，生成后保存为技能。</div>
+          <FormButton variant="primary" disabled={importing} onClick={() => { setRequest(''); setCreating(true) }}>
+            创建技能
+          </FormButton>
+        </div>
+      ) : filteredSkills.length === 0 ? (
+        <div className={styles.emptyState}>
+          <div className={styles.emptyIcon} aria-hidden="true"><AppIcon name="search" size={22} /></div>
+          <div className={styles.emptyTitle}>没有匹配的技能</div>
+          <div className={styles.emptyDesc}>换个关键词试试，或清除搜索查看全部技能。</div>
+          <FormButton onClick={() => setQuery('')}>清除搜索</FormButton>
         </div>
       ) : (
         <div className={styles.grid}>
-          {sortedSkills.map((skill) => (
-            <article key={skill.id} className={styles.card}>
-              <div className={styles.cardTop}>
-                <div className={styles.cardTitleGroup}>
-                  <h3>{skill.name}</h3>
-                  <span>优先级 {skill.priority}</span>
-                </div>
-                <div className={styles.cardActions}>
-                  <label className={styles.switch} title={skill.enabled ? '已启用' : '已停用'}>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label={skill.name}
-                      checked={skill.enabled}
-                      onChange={(e) => void handleToggle(skill.id, e.target.checked)}
-                    />
-                    <span className={styles.enableSwitchTrack} aria-hidden="true" />
-                  </label>
-                  <div className={styles.moreWrap} data-skill-menu-root>
-                    <button
-                      className={styles.moreBtn}
-                      onClick={() => setMenuOpenId((current) => (current === skill.id ? null : skill.id))}
-                      aria-label="更多操作"
-                      title="更多"
-                    >
-                      <span className={styles.moreIcon} aria-hidden="true" />
-                    </button>
-                    {menuOpenId === skill.id && (
-                      <div className={styles.menu}>
-                        <button
-                          onClick={() => {
-                            openDraft(createDraft(skill))
-                            setMenuOpenId(null)
-                          }}
+          {filteredSkills.map((skill) => {
+            const menuOpen = menuOpenId === skill.id
+            return (
+              <article key={skill.id} className={styles.card} data-disabled={!skill.enabled}>
+                <div className={styles.cardTop}>
+                  <span className={styles.avatar} aria-hidden="true">{skill.name.trim().charAt(0).toUpperCase()}</span>
+                  <div className={styles.cardTitleGroup}>
+                    <h3 title={skill.name}>{skill.name}</h3>
+                    <div className={styles.cardMeta}>
+                      <span>优先级 {skill.priority}</span>
+                      {!!skill.attachments?.length && <span>资料 {skill.attachments.length} 份</span>}
+                    </div>
+                  </div>
+                  <div className={styles.cardActions}>
+                    <label className={styles.switch} title={skill.enabled ? '已启用，点击停用' : '已停用，点击启用'}>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label={`启用技能 ${skill.name}`}
+                        checked={skill.enabled}
+                        disabled={!!pendingId}
+                        onChange={(e) => void handleToggle(skill.id, e.target.checked)}
+                      />
+                      <span className={styles.enableSwitchTrack} aria-hidden="true" />
+                    </label>
+                    <div className={styles.moreWrap} data-skill-menu-root>
+                      <button
+                        type="button"
+                        className={styles.moreBtn}
+                        aria-label="更多操作"
+                        aria-haspopup="menu"
+                        aria-expanded={menuOpen}
+                        aria-controls={menuOpen ? `${titleId}-menu` : undefined}
+                        title="更多"
+                        onClick={() => setMenuOpenId(menuOpen ? null : skill.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape' && menuOpen) { e.preventDefault(); closeMenu(true) }
+                          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !menuOpen) {
+                            e.preventDefault()
+                            focusMenuOnOpen.current = e.key === 'ArrowUp' ? 'last' : 'first'
+                            setMenuOpenId(skill.id)
+                          }
+                        }}
+                      >
+                        <span className={styles.moreIcon} aria-hidden="true" />
+                      </button>
+                      {menuOpen && (
+                        <div
+                          id={`${titleId}-menu`}
+                          ref={menuRef}
+                          className={styles.menu}
+                          role="menu"
+                          aria-label={`${skill.name} 的操作`}
+                          onKeyDown={onMenuKey}
                         >
-                          编辑
-                        </button>
-                        <button className={styles.menuDanger} onClick={() => void handleDelete(skill.id)}>
-                          删除
-                        </button>
-                      </div>
-                    )}
+                          <button type="button" role="menuitem" onClick={() => { closeMenu(true); openDraft(createDraft(skill)) }}>
+                            编辑
+                          </button>
+                          <button type="button" role="menuitem" className={styles.menuDanger} onClick={() => { closeMenu(true); void handleDelete(skill.id) }}>
+                            删除
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <p className={styles.description}>{skill.description || '未填写技能说明'}</p>
-              {skill.attachments && skill.attachments.length > 0 && (
-                <div className={styles.assetMeta}>资料 {skill.attachments.length} 份</div>
-              )}
-              {skill.keywords.length > 0 && (
-                <div className={styles.tags}>
-                  {skill.keywords.slice(0, 6).map((keyword) => (
-                    <span key={`${skill.id}-${keyword}`}>{keyword}</span>
-                  ))}
+                <div className={styles.cardBody}>
+                  <p className={styles.description}>{skill.description || '未填写技能说明'}</p>
+                  {skill.keywords.length > 0 && (
+                    <div className={styles.tags}>
+                      {skill.keywords.map((keyword) => (
+                        <span key={`${skill.id}-${keyword}`}>{keyword}</span>
+                      ))}
+                    </div>
+                  )}
+                  {skill.systemPrompt && (
+                    <div className={styles.preview}>
+                      <span className={styles.previewLabel}>指令预览</span>
+                      <div className={styles.promptPreview}>{skill.systemPrompt.replace(/^#{1,6}\s+/gm, '').replace(/\n{2,}/g, '\n')}</div>
+                    </div>
+                  )}
                 </div>
-              )}
-              <div className={styles.promptPreview}>{skill.systemPrompt}</div>
-            </article>
-          ))}
+              </article>
+            )
+          })}
         </div>
       )}
 
