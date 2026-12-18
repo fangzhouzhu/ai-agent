@@ -333,8 +333,20 @@ button[aria-haspopup="menu"]:focus-visible {
   --ui-color-primary: #fff3e5;
 }
 
+:root[data-font='yahei'] {
+  --ui-font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+}
+
+:root[data-font='noto'] {
+  --ui-font-family: 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif;
+}
+
 :root[data-font='serif'] {
   --ui-font-family: Georgia, 'Songti SC', SimSun, serif;
+}
+
+:root[data-font='kai'] {
+  --ui-font-family: KaiTi, STKaiti, 'Kaiti SC', serif;
 }
 
 :root[data-font='mono'] {

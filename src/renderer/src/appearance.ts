@@ -11,7 +11,10 @@ export const ACCENT_COLORS = {
 
 export const FONT_FAMILIES = {
   system: '系统字体',
+  yahei: '微软雅黑',
+  noto: 'Noto Sans SC',
   serif: '衬线字体',
+  kai: '楷体',
   mono: '等宽字体',
 } as const
 
