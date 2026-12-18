@@ -74,11 +74,8 @@
 .itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
 .listItem:hover .itemMenuBtn, .listItem:focus-within .itemMenuBtn, .itemMenuBtnVisible { opacity: 1; pointer-events: auto; }
 .itemMenuBtn:hover { background: light-dark(#dfdfdf, var(--dark-surface-hover)); }
-.itemMenuDropdown { position: absolute; top: calc(100% + 6px); right: 0; min-width: 110px; padding: 5px; border-radius: 10px; border: 1px solid var(--ui-border); background: var(--ui-surface-card); box-shadow: var(--ui-shadow-lg); z-index: 20; }
-.itemMenuAction { width: 100%; border: 0; background: none; color: var(--ui-color-body); border-radius: 6px; padding: 8px 10px; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
-.itemMenuAction:hover { background: light-dark(#f2f2f2, var(--dark-surface-hover)); }
-.itemMenuActionDanger { color: light-dark(#ce4e60, var(--dark-text-danger)); }
-.itemMenuActionDanger:hover { background: light-dark(#f3f3f3, var(--dark-surface-hover)); }
+.moreMenuItemDanger { color: light-dark(#ce4e60, var(--dark-text-danger)); }
+.pinMark { flex-shrink: 0; display: inline-flex; margin-right: 2px; color: var(--ui-color-muted); }
 .emptyText { color: var(--ui-color-muted); font-size: 12px; padding: 8px 12px; }
 .footer {
   position: relative;
@@ -135,8 +132,10 @@
 .projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 6px; width: 26px; height: 29px; padding: 0; border: 0; border-radius: 5px; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
 .projectToggle:hover { background: var(--ui-surface-accent); color: var(--ui-color-accent); }
 .projectChats { margin: 2px 0 4px 22px; padding-left: 10px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
+.projectChats .openChat { padding-left: 4px; }
 .projectChat { font-size: 13px; min-height: 28px; }
-.projectEmpty { padding: 5px 10px; font-size: 12px; color: var(--ui-color-muted); }
+.newChatRow { min-height: 28px; padding: 0 4px; font-size: 13px; color: var(--ui-color-muted); }
+.newChatRow svg { margin-left: 5px; }
 .moreMenu { position: fixed; z-index: 1000; width: 208px; padding: 6px; border: 1px solid light-dark(#e0e7ed, var(--dark-border)); border-radius: 10px; background: light-dark(#fff, var(--dark-surface)); box-shadow: 0 8px 30px #263b4d24; }
 .moreMenuItem { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 8px 10px 8px 3px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .moreMenuItem:hover { background: light-dark(#f0f2f4, var(--dark-surface-hover)); }
@@ -147,5 +146,6 @@
 .moreMenuCheck { display: flex; color: var(--ui-color-accent); }
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: light-dark(#ececec, var(--dark-surface-raised)); }
 
-.projectMenuTrigger { opacity: 0; pointer-events: none; transition: opacity .15s; }
-.projectRow:hover .projectMenuTrigger, .projectRow:focus-within .projectMenuTrigger, .projectMenuOpen { opacity: 1; pointer-events: auto; }
+/* 项目行的“更多”常驻显示，悬停时再提亮 */
+.projectMenuTrigger { color: var(--ui-color-muted); transition: color .15s, background .15s; }
+.projectMenuTrigger:hover, .projectMenuOpen { color: var(--ui-color-accent); }

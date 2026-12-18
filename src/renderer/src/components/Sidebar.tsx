@@ -5,10 +5,13 @@ import type { Project } from '../../../preload'
 import styles from './Sidebar.module.css'
 import AppIcon from './AppIcon'
 import PanelResize from './PanelResize'
-import ProjectMenu from './ProjectMenu'
+import ProjectMenu, { type ProjectMenuHandle } from './ProjectMenu'
+import AppMenu, { type AppMenuItem } from './AppMenu'
 import { useAppDialog } from './AppDialogProvider'
 
 export type MainView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings' | 'automation' | 'outputs'
+
+const CONV_MENU_WIDTH = 168
 
 interface Props {
   collapsed: boolean
@@ -23,6 +26,7 @@ interface Props {
   activeId: string | null
   onSelect: (id: string) => void
   onNew: () => void
+  onNewInProject: (projectId: string) => void
   onDelete: (id: string) => void
   onRename: (id: string, title: string) => void | Promise<void>
   onOpenSettings: () => void
@@ -41,6 +45,7 @@ const Sidebar: React.FC<Props> = ({
   activeId,
   onSelect,
   onNew,
+  onNewInProject,
   onDelete,
   onRename,
   onOpenSettings,
@@ -57,6 +62,18 @@ const Sidebar: React.FC<Props> = ({
       const saved = JSON.parse(localStorage.getItem('centibot-pinned-projects') ?? '[]')
       return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
     } catch { return [] }
+  })
+  // 会话置顶仅影响侧栏排序，不改动会话本身
+  const [pinnedConversations, setPinnedConversations] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('centibot-pinned-conversations') ?? '[]')
+      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
+    } catch { return [] }
+  })
+  const togglePinConversation = (id: string) => setPinnedConversations(previous => {
+    const next = previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]
+    try { localStorage.setItem('centibot-pinned-conversations', JSON.stringify(next)) } catch { /* Keep usable in memory. */ }
+    return next
   })
   const [projectActionError, setProjectActionError] = useState('')
   const togglePin = (id: string) => setPinnedProjects(previous => {
@@ -96,8 +113,10 @@ const Sidebar: React.FC<Props> = ({
       localStorage.setItem('centibot-project-expanded', JSON.stringify(projectExpanded))
     } catch { /* Folding remains usable without preference storage. */ }
   }, [projectsExpanded, projectExpanded])
-  const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
+  // 会话菜单：列表行的“更多”按钮与右键共用
+  const [convMenu, setConvMenu] = useState<{ id: string; top: number; left: number; returnFocusTo: HTMLElement } | null>(null)
+  const closeConvMenu = useCallback(() => setConvMenu(null), [])
+  const projectMenus = useRef(new Map<string, ProjectMenuHandle>())
 
   const [moreOpen, setMoreOpen] = useState(false)
   const [morePosition, setMorePosition] = useState({ top: 0, left: 0 })
@@ -150,9 +169,27 @@ const Sidebar: React.FC<Props> = ({
   }, [onNew])
 
   const isNew = currentView === 'chat' && !activeId && !activeProjectId
-  const sortedConversations = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
+  const isPinnedConversation = (id: string) => pinnedConversations.includes(id)
+  const sortedConversations = [...conversations].sort((a, b) =>
+    Number(isPinnedConversation(b.id)) - Number(isPinnedConversation(a.id)) || b.updatedAt - a.updatedAt
+  )
   const streamingSet = new Set(streamingConversationIds)
   const unreadSet = new Set(unreadConversationIds)
+  const convMenuTarget = convMenu ? conversations.find(conv => conv.id === convMenu.id) ?? null : null
+  const convMenuItems = (conv: Conversation): AppMenuItem[] => [
+    { label: isPinnedConversation(conv.id) ? '取消置顶' : '置顶', icon: 'pin', onSelect: () => togglePinConversation(conv.id) },
+    {
+      label: '重命名', icon: 'compose', onSelect: async () => {
+        const nextTitle = await prompt({ title: '编辑对话名称', initialValue: conv.title, placeholder: '请输入新的对话名称' })
+        if (nextTitle && nextTitle.trim()) await onRename(conv.id, nextTitle)
+      },
+    },
+    {
+      label: '删除', icon: 'close', danger: true, onSelect: async () => {
+        if (await confirm({ title: '确认删除对话？', message: `删除后，“${conv.title}”聊天记录将不可恢复。`, confirmText: '删除', tone: 'danger' })) onDelete(conv.id)
+      },
+    },
+  ]
   const renderConvStatus = (id: string) => {
     if (streamingSet.has(id)) {
       return <span className={styles.convStatus} data-state="streaming" title="生成中"><AppIcon name="refresh" size={13} /></span>
@@ -163,21 +200,46 @@ const Sidebar: React.FC<Props> = ({
     return null
   }
 
-  useEffect(() => {
-    if (!menuOpenId) return
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) {
-        setMenuOpenId(null)
-      }
-    }
-
-    const popup = menuRef.current?.querySelector<HTMLElement>('[data-chat-actions]')
-    popup?.scrollIntoView({ block: 'nearest' })
-    popup?.querySelector('button')?.focus({ preventScroll: true })
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => document.removeEventListener('mousedown', handlePointerDown)
-  }, [menuOpenId])
+  const renderConversation = (conv: Conversation, inProject: boolean) => {
+    const menuOpen = convMenu?.id === conv.id
+    const openMenu = (top: number, left: number, returnFocusTo: HTMLElement) => setConvMenu({ id: conv.id, top, left, returnFocusTo })
+    return (
+      <div
+        key={conv.id}
+        className={`${styles.listItem} ${currentView === 'chat' && conv.id === activeId ? styles.active : ''}`}
+        onContextMenu={event => {
+          event.preventDefault()
+          // 键盘触发的右键菜单没有坐标，此时贴着行右缘展开
+          const anchor = event.clientX || event.clientY
+            ? { top: event.clientY, left: event.clientX }
+            : (() => { const rect = event.currentTarget.getBoundingClientRect(); return { top: rect.top, left: rect.right } })()
+          openMenu(anchor.top, anchor.left, event.currentTarget.querySelector('button') as HTMLElement)
+        }}
+      >
+        <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''} ${inProject && currentView === 'chat' && conv.id === activeId ? styles.navItemActive : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
+          aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
+          {!inProject && <span className={styles.navIcon}><AppIcon name="chat" size={17} /></span>}
+          <span className={styles.itemTitle}>{conv.title}</span>
+          {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
+          {renderConvStatus(conv.id)}
+        </button>
+        <button
+          type="button"
+          className={`${styles.itemMenuBtn} ${menuOpen ? styles.itemMenuBtnVisible : ''}`}
+          aria-haspopup="menu" aria-expanded={menuOpen}
+          onClick={event => {
+            if (menuOpen) { setConvMenu(null); return }
+            const rect = event.currentTarget.getBoundingClientRect()
+            openMenu(rect.bottom + 4, rect.right - CONV_MENU_WIDTH, event.currentTarget)
+          }}
+          title="更多操作"
+          aria-label={`更多操作，${conv.title}`}
+        >
+          <AppIcon name="more" size={16} />
+        </button>
+      </div>
+    )
+  }
 
   return (
     <aside id="app-sidebar" aria-label="主导航" className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''}`}>
@@ -280,11 +342,16 @@ const Sidebar: React.FC<Props> = ({
                     aria-label={`打开项目 ${project.name}`} title={project.name} onClick={() => {
                       if (!collapsed) setProjectExpanded(previous => ({ ...previous, [project.id]: true }))
                       onSelectProject(project.id)
+                    }}
+                    onContextMenu={event => {
+                      event.preventDefault()
+                      projectMenus.current.get(project.id)?.openAt(event.clientY, event.clientX, event.currentTarget)
                     }}>
                     {collapsed && <span className={styles.navIcon}><AppIcon name="folder" /></span>}
                     <span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
                   {!collapsed && <ProjectMenu
+                    ref={element => { if (element) projectMenus.current.set(project.id, element); else projectMenus.current.delete(project.id) }}
                     name={project.name}
                     pinned={pinnedProjects.includes(project.id)}
                     onPin={() => togglePin(project.id)}
@@ -294,7 +361,10 @@ const Sidebar: React.FC<Props> = ({
                   />}
                 </div>
                 {!collapsed && expanded && <div id={`project-chats-${project.id}`} className={styles.projectChats}>
-                  {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => <button key={conv.id} className={`${styles.navItem} ${styles.projectChat} ${currentView === 'chat' && activeId === conv.id ? styles.navItemActive : ''}`} onClick={() => onSelect(conv.id)} title={conv.title}><span className={styles.itemTitle}>{conv.title}</span>{renderConvStatus(conv.id)}</button>)}
+                  {chats.map(conv => renderConversation(conv, true))}
+                  <button type="button" className={`${styles.navItem} ${styles.newChatRow}`} onClick={() => onNewInProject(project.id)}>
+                    <AppIcon name="plus" size={15} /><span>新建对话</span>
+                  </button>
                 </div>}
               </div>
             })}
@@ -309,95 +379,16 @@ const Sidebar: React.FC<Props> = ({
                 <div className={styles.emptyText}>暂无对话记录</div>
               ) : (
                 <div className={styles.list}>
-                  {sortedConversations.map((conv) => {
-                    return (
-                      <div
-                        key={conv.id}
-                        className={`${styles.listItem} ${
-                          currentView === 'chat' && conv.id === activeId ? styles.active : ''
-                        }`}
-                      >
-                        <button type="button" className={styles.openChat} onClick={() => onSelect(conv.id)}
-                          aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
-                          <span className={styles.navIcon}><AppIcon name="chat" size={17} /></span>
-                          <span className={styles.itemTitle}>{conv.title}</span>
-                          {renderConvStatus(conv.id)}
-                        </button>
-                        <div className={styles.itemMenuWrap} ref={menuOpenId === conv.id ? menuRef : null}
-                          onKeyDown={event => {
-                            if (event.key === 'Escape' && menuOpenId === conv.id) {
-                              setMenuOpenId(null)
-                              event.currentTarget.querySelector('button')?.focus()
-                            }
-                          }}
-                          onBlur={event => {
-                            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && menuOpenId === conv.id) setMenuOpenId(null)
-                          }}>
-                          <button
-                            type="button"
-                            className={`${styles.itemMenuBtn} ${menuOpenId === conv.id ? styles.itemMenuBtnVisible : ''}`}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setMenuOpenId((prev) => (prev === conv.id ? null : conv.id))
-                            }}
-                            title="更多操作"
-                            aria-expanded={menuOpenId === conv.id}
-                            aria-label={`更多操作，${conv.title}`}
-                          >
-                            <AppIcon name="more" size={16} />
-                          </button>
-                          {menuOpenId === conv.id && (
-                            <div data-chat-actions className={styles.itemMenuDropdown} onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                className={styles.itemMenuAction}
-                                onClick={async () => {
-                                  menuRef.current?.querySelector('button')?.focus()
-                                  setMenuOpenId(null)
-                                  const nextTitle = await prompt({
-                                    title: '编辑对话名称',
-                                    initialValue: conv.title,
-                                    placeholder: '请输入新的对话名称',
-                                  })
-                                  if (nextTitle && nextTitle.trim()) {
-                                    await onRename(conv.id, nextTitle)
-                                  }
-                                }}
-                              >
-                                重命名
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.itemMenuAction} ${styles.itemMenuActionDanger}`}
-                                onClick={async () => {
-                                  menuRef.current?.querySelector('button')?.focus()
-                                  setMenuOpenId(null)
-                                  if (
-                                    await confirm({
-                                      title: '确认删除对话？',
-                                      message: `删除后，“${conv.title}”聊天记录将不可恢复。`,
-                                      confirmText: '删除',
-                                      tone: 'danger',
-                                    })
-                                  ) {
-                                    onDelete(conv.id)
-                                  }
-                                }}
-                              >
-                                删除
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
+                  {sortedConversations.map(conv => renderConversation(conv, false))}
                 </div>
               )}
             </div>
           </div>
         </section>
       </div>
+
+      {convMenu && convMenuTarget && <AppMenu label="对话操作" position={{ top: convMenu.top, left: convMenu.left }} returnFocusTo={convMenu.returnFocusTo}
+        onClose={closeConvMenu} items={convMenuItems(convMenuTarget)} width={CONV_MENU_WIDTH} />}
 
       <div className={styles.footer}>
         <button

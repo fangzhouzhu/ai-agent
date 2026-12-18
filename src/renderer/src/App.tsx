@@ -2506,6 +2506,10 @@ const App: React.FC = () => {
         activeId={activeId}
         onSelect={handleSelect}
         onNew={handleNew}
+        onNewInProject={id => {
+          void selectProject(id)
+          requestAnimationFrame(() => composerRef.current?.focus())
+        }}
         onDelete={handleDelete}
         onRename={handleRenameConversation}
         onSearch={() => setShowSearch(true)}
@@ -3050,7 +3054,7 @@ const App: React.FC = () => {
         ) : (
           <div className={desk.split}>
             <div className={desk.chat}>
-              {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
+              {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} conversationTitle={activeConversation?.title} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
             </div>
             {workbenchOpen && <Workbench
               key={JSON.stringify([activeId, activeProject?.root])}

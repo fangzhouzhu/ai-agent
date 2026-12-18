@@ -94,7 +94,7 @@ async function check(url, output) {
       const dots = menu.querySelector('svg')
       return [folder.getBoundingClientRect().width, Number(getComputedStyle(menu).opacity), dots.getBoundingClientRect().width]
     })()`)
-    assert.deepEqual(await projectIcons(), [19, 0, 16])
+    assert.deepEqual(await projectIcons(), [19, 1, 16])
     const projectPoint = await js(`(() => {
       const { x, y, width, height } = document.querySelector('button[aria-label="打开项目 ai-agent"]').getBoundingClientRect()
       return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
@@ -118,9 +118,33 @@ async function check(url, output) {
     const composerBorder = () => js('getComputedStyle(document.querySelector("textarea").closest("[class*=inner]")).borderTopColor')
     const idleBorder = await composerBorder()
     await click('展开项目对话 ai-agent')
-    assert.ok(await js('document.body.innerText.includes("暂无项目对话")'))
+    assert.ok(await js('document.querySelector("#project-chats-ai-agent").innerText.includes("新建对话")'))
     assert.equal(await js('Boolean(window.projectOpened)'), false)
     await click('收起项目对话 ai-agent')
+    // 项目名称右键打开项目菜单，Escape 后焦点回到项目名称
+    await js(`document.querySelector('button[aria-label="打开项目 moneyBoom"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 170 }))`); await settle()
+    assert.equal(await js('document.querySelector("[role=menu]").getAttribute("aria-label")'), '项目 moneyBoom 的选项')
+    assert.equal(await active(), '置顶')
+    await key('Escape', 27)
+    assert.equal(await active(), '打开项目 moneyBoom')
+    // 项目内会话支持右键置顶与取消置顶，并提供新建对话入口
+    await click('展开项目对话 moneyBoom')
+    const projectChatMenu = async () => { await js(`document.querySelector('#project-chats-moneyBoom button[title="梳理侧栏交互"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 200 }))`); await settle() }
+    const pinnedChats = () => js('localStorage.getItem("centibot-pinned-conversations")')
+    await projectChatMenu()
+    assert.equal(await active(), '置顶')
+    await key('Enter', 13)
+    assert.equal(await pinnedChats(), '["4"]')
+    assert.ok(await js('document.querySelector("#project-chats-moneyBoom [title=已置顶]") !== null'))
+    assert.equal(await js('Boolean(document.querySelector("[role=menu]"))'), false)
+    await projectChatMenu()
+    assert.equal(await active(), '取消置顶')
+    await key('Enter', 13)
+    assert.equal(await pinnedChats(), '[]')
+    assert.ok(await js('document.querySelector("#project-chats-moneyBoom [title=已置顶]") === null'))
+    await click('新建对话')
+    assert.equal(await js('window.createdIn'), 'moneyBoom')
+    await click('收起项目对话 moneyBoom')
     await js('document.querySelector("button[aria-haspopup=dialog]").focus()')
     await key('Tab', 9)
     assert.equal(await active(), '消息输入框')
@@ -149,9 +173,10 @@ async function check(url, output) {
     assert.ok((await active()).startsWith('选择项目'))
     await js('document.querySelector("button[aria-label^=更多操作]").focus()')
     await key('Enter', 13)
+    assert.equal(await active(), '置顶')
+    await key('ArrowDown', 40)
     assert.equal(await active(), '重命名')
-    assert.equal(await js('Boolean(window.selected)'), false)
-    await key('Tab', 9)
+    await key('ArrowDown', 40)
     assert.equal(await active(), '删除')
     await key('Enter', 13)
     assert.equal(await active(), '取消')
@@ -160,6 +185,9 @@ async function check(url, output) {
     await key('Escape', 27)
     assert.ok((await active()).startsWith('更多操作'), await js('document.activeElement.outerHTML.slice(0,200)'))
     await key('Enter', 13)
+    assert.equal(await active(), '置顶')
+    await key('ArrowDown', 40)
+    assert.equal(await active(), '重命名')
     await key('Enter', 13)
     assert.equal(await active(), '编辑对话名称')
     await key('Escape', 27)
@@ -183,10 +211,11 @@ try {
     import '../src/renderer/src/styles/global.css'
     const projects = ['ai-agent', 'yinghe-desktop', 'moneyBoom', 'test'].map(name => ({ id:name, name }))
     const conversations = ['调整项目首页布局', '分析本周的测试报告', '整理文档', '导出会议纪要'].map((title, id) => ({ title, id:String(id), updatedAt:-id }))
+    conversations.push({ title:'梳理侧栏交互', id:'4', updatedAt:-4, projectId:'moneyBoom' })
     window.store = createComposerDraft()
     window.electronAPI = { approvalMode: { getSettings: async () => ({ regular: 'full', task: 'ask' }) } }
     createRoot(document.getElementById('root')).render(<Dialog><div className={styles.app}>
-      <Sidebar projects={projects} conversations={conversations} currentView="chat" onSelect={() => window.selected=true} onSelectProject={() => window.projectOpened=true} />
+      <Sidebar projects={projects} conversations={conversations} currentView="chat" onSelect={() => window.selected=true} onSelectProject={() => window.projectOpened=true} onNewInProject={id => { window.createdIn=id }} />
       <div className={styles.main}>
         <div className={styles.topbar}><span className={styles.convTitle}>新对话</span></div>
         <ChatComposer welcome store={window.store} projects={projects} onSelectProject={() => {}} onNewProject={() => {}}
