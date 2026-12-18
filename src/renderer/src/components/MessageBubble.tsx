@@ -1144,7 +1144,8 @@ const MessageBubble: React.FC<Props> = ({
                     )
                   },
                   pre: MarkdownPre,
-                  li: citationSources.length ? EvidenceListItem : undefined,
+                  // 没有 citation 时不能注册 li，react-markdown 会把 undefined 当作组件渲染。
+                  ...(citationSources.length ? { li: EvidenceListItem } : {}),
                 }}
               >
                 {displayContent || ' '}
