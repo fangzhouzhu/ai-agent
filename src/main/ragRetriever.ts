@@ -1,54 +1,7 @@
-import { OllamaEmbeddings } from "@langchain/ollama";
-import { similaritySearch } from "./ragStore";
+import { configuredEmbeddings } from "./ragEmbeddings";
+import { similaritySearch, textChunks } from "./ragStore";
 import { listDocuments, getKnowledgeBase } from "./ragRepository";
-
-const embeddingsCache = new Map<string, OllamaEmbeddings>();
-
-function getEmbeddings(model: string): OllamaEmbeddings {
-  const cached = embeddingsCache.get(model);
-  if (cached) return cached;
-  const instance = new OllamaEmbeddings({
-    model,
-    baseUrl: "http://localhost:11434",
-  });
-  embeddingsCache.set(model, instance);
-  return instance;
-}
-
-function buildQueryTokens(query: string): string[] {
-  const baseTokens = query
-    .toLowerCase()
-    .split(/[\s，。！？；：\n\t]+/)
-    .map((token) => token.trim())
-    .filter((token) => token.length > 1);
-  const tokens = new Set<string>(baseTokens);
-
-  for (const token of baseTokens) {
-    const normalized = token.replace(/[^\p{Script=Han}a-z0-9]/gu, "");
-    if (normalized.length <= 1) continue;
-
-    if (/[\p{Script=Han}]/u.test(normalized)) {
-      for (let size = 2; size <= 3; size++) {
-        if (normalized.length < size) continue;
-        for (let index = 0; index <= normalized.length - size; index++) {
-          tokens.add(normalized.slice(index, index + size));
-        }
-      }
-    }
-  }
-
-  return [...tokens];
-}
-
-function keywordScore(text: string, queryTokens: string[]): number {
-  if (queryTokens.length === 0) return 0;
-  const lower = text.toLowerCase();
-  let hits = 0;
-  for (const token of queryTokens) {
-    if (lower.includes(token)) hits++;
-  }
-  return hits / queryTokens.length;
-}
+import { buildQueryTokens, keywordScore } from "./ragKeywords";
 
 export interface RetrievedChunk {
   documentId: string;
@@ -77,46 +30,60 @@ export async function retrieveFromKbs(
 
   const results: Omit<RetrievedChunk, 'index'>[] = [];
 
+  const embeddings = configuredEmbeddings();
+  let queryVector: number[] | null | undefined;
   for (const kbId of kbIds) {
     const kb = getKnowledgeBase(kbId);
     if (!kb) continue;
-
-    const kbDocs = listDocuments(kbId);
-    const readyDocIds = kbDocs
-      .filter((doc) => doc.status === "ready" || Boolean(doc.activeIndexId) || doc.chunkCount > 0)
-      .map((doc) => doc.activeIndexId ?? doc.id);
-    if (readyDocIds.length === 0) continue;
-
-    const embeddings = getEmbeddings(kb.embeddingModel);
-    const queryEmbedding = await embeddings.embedQuery(query);
-    const fetchK = wantsOverview ? topK * 3 : topK * 2;
-    const hits = await similaritySearch(kbId, queryEmbedding, fetchK, readyDocIds);
-
-    for (const hit of hits) {
-      const doc = kbDocs.find((item) => (item.activeIndexId ?? item.id) === hit.documentId);
-      if (!doc) continue;
-      const kw = keywordScore(hit.text, queryTokens);
-      const hybridScore = hit.score * 0.7 + kw * 0.3;
-
-      results.push({
-        documentId: doc.id,
-        chunkId: hit.id,
-        version: hit.documentId,
-        kbName: kb.name,
-        source: doc?.fileName ?? hit.documentId,
-        content: hit.text,
-        score: hybridScore,
-      });
+    const docs = new Map(listDocuments(kbId)
+      .filter(doc => doc.status === "ready" || doc.activeIndexId || doc.chunkCount > 0)
+      .map(doc => [doc.activeIndexId ?? doc.id, doc]));
+    const groups = new Map<string, string[]>();
+    for (const [id, doc] of docs) {
+      const key = doc.indexKey ?? "";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(id);
+    }
+    for (const [key, ids] of groups) {
+      const table = key ? kbId + "__" + key : kbId;
+      const add = (hit: { documentId: string; id: string; text: string }, score: number) => {
+        const doc = docs.get(hit.documentId);
+        if (!doc || score < minScore || score <= 0) return;
+        results.push({
+          documentId: doc.id, chunkId: hit.id, version: hit.documentId,
+          kbName: kb.name, source: doc.fileName, content: hit.text, score,
+        });
+      };
+      if (embeddings && embeddings.key === key) {
+        if (queryVector === undefined) {
+          queryVector = await embeddings.embed([query]).then(rows => rows[0]).catch(() => null);
+        }
+        if (queryVector) {
+          const hits = await similaritySearch(table, queryVector, topK * (wantsOverview ? 3 : 2), ids)
+            .catch(() => null);
+          if (hits?.length) {
+            for (const hit of hits) add(hit, hit.score * 0.7 + keywordScore(hit.text, queryTokens) * 0.3);
+            continue;
+          }
+        }
+      }
+      // Read only active text columns, including pre-upgrade indexes and offline providers.
+      for await (const hit of textChunks(table, ids)) {
+        const fraction = keywordScore(hit.text, queryTokens);
+        // A partial term match in a long natural-language question is still useful.
+        add(hit, fraction ? 0.6 + 0.4 * fraction : wantsOverview ? 0.6 : 0);
+      }
     }
   }
 
-  const unique = results.filter(
-    (result, index, arr) =>
-      arr.findIndex((item) => item.documentId === result.documentId && item.content === result.content) === index,
-  );
-
-  unique.sort((a, b) => b.score - a.score);
-  const relevant = unique.filter((item) => item.score >= minScore);
+  results.sort((a, b) => b.score - a.score);
+  const seen = new Set<string>();
+  const relevant = results.filter(item => {
+    const key = item.documentId + ":" + item.content;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 
   return relevant.slice(0, topK).map((item, index) => ({
     documentId: item.documentId,

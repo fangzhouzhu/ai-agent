@@ -14,6 +14,7 @@ export type SavedOnlineProfile = OnlineProviderConfig & {
   updatedAt: number
 }
 export type ModelRouteConfig = {
+  retrieval?: import('../../shared/retrieval').RetrievalSettings
   chat: RouteModelConfig
   agent: RouteModelConfig
   rag: RouteModelConfig

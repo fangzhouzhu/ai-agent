@@ -1,0 +1,7 @@
+.inlineField {
+  --ui-field-border: 0;
+}
+
+.inlineField:enabled:focus {
+  box-shadow: inset 0 0 0 2px var(--ui-border-active);
+}

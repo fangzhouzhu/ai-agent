@@ -18,7 +18,7 @@ interface LanceRow {
   knowledgeBaseId: string;
   chunkIndex: number;
   text: string;
-  vector: number[];
+  vector?: number[];
   keywords: string; // JSON-serialized string[]
 }
 
@@ -39,7 +39,7 @@ function toRow(chunk: StoredChunk): LanceRow {
     knowledgeBaseId: chunk.knowledgeBaseId,
     chunkIndex: chunk.chunkIndex,
     text: chunk.text,
-    vector: chunk.embedding,
+    ...(chunk.embedding.length && { vector: chunk.embedding }),
     keywords: JSON.stringify(chunk.keywords),
   };
 }
@@ -51,7 +51,7 @@ function fromRow(row: LanceRow): StoredChunk {
     knowledgeBaseId: row.knowledgeBaseId,
     chunkIndex: row.chunkIndex,
     text: row.text,
-    embedding: Array.from(row.vector),
+    embedding: Array.from(row.vector ?? []),
     keywords: (() => {
       try {
         return JSON.parse(row.keywords) as string[];
@@ -74,35 +74,50 @@ export async function appendChunks(
     const tbl = await db.openTable(kbId);
     await tbl.add(rows);
   } else {
-    await db.createTable(kbId, rows);
+    try {
+      await db.createTable(kbId, rows);
+    } catch (error) {
+      // Concurrent uploads may both try to create the first table.
+      if (!(await db.tableNames()).includes(kbId)) throw error;
+      await (await db.openTable(kbId)).add(rows);
+    }
   }
 }
 
-export async function removeDocumentChunks(
-  kbId: string,
-  documentId: string,
-): Promise<void> {
+async function kbTables(kbId: string) {
   const db = await getDb();
-  const names = await db.tableNames();
-  if (!names.includes(kbId)) return;
-  const tbl = await db.openTable(kbId);
-  await tbl.delete("`documentId` = '" + documentId.replace(/'/g, "''") + "'");
+  return (await db.tableNames()).filter(name => name === kbId || name.startsWith(kbId + "__"));
+}
+
+export async function removeDocumentChunks(kbId: string, documentId: string): Promise<void> {
+  const db = await getDb();
+  for (const name of await kbTables(kbId)) {
+    const table = await db.openTable(name);
+    await table.delete("`documentId` = '" + documentId.replace(/'/g, "''") + "'");
+  }
 }
 
 export async function deleteKbVectors(kbId: string): Promise<void> {
   const db = await getDb();
-  const names = await db.tableNames();
-  if (names.includes(kbId)) {
-    await db.dropTable(kbId);
-  }
+  for (const name of await kbTables(kbId)) await db.dropTable(name);
 }
 
 export async function getKbChunkCount(kbId: string): Promise<number> {
   const db = await getDb();
-  const names = await db.tableNames();
-  if (!names.includes(kbId)) return 0;
-  const tbl = await db.openTable(kbId);
-  return tbl.countRows();
+  let count = 0;
+  for (const name of await kbTables(kbId)) count += await (await db.openTable(name)).countRows();
+  return count;
+}
+
+export async function* textChunks(name: string, ids: string[]) {
+  const db = await getDb();
+  if (!ids.length || !(await db.tableNames()).includes(name)) return;
+  const table = await db.openTable(name);
+  const rows = table.query().select(["id", "documentId", "text"])
+    .where("`documentId` IN (" + ids.map(id => "'" + id.replace(/'/g, "''") + "'").join(",") + ")");
+  for await (const batch of rows) {
+    for (const row of batch) yield { id: String(row.id), documentId: String(row.documentId), text: String(row.text) };
+  }
 }
 
 export async function getDocumentChunkCount(kbId: string, indexId: string): Promise<number> {

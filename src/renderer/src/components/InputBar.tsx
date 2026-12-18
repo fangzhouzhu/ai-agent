@@ -138,7 +138,6 @@ interface Props {
   isRagProcessing: boolean
   ragStatusText: string
   ragFiles: RagFileMeta[]
-  hideRagFiles?: boolean
   onPickFiles: () => void | Promise<void>
   onRemoveFile: (id: string) => void | Promise<void>
   modelConfig: ModelRouteConfig
@@ -286,7 +285,6 @@ const InputBar: React.FC<Props> = ({
   isRagProcessing,
   ragStatusText,
   ragFiles,
-  hideRagFiles = false,
   onPickFiles,
   onRemoveFile,
   modelConfig,
@@ -642,9 +640,9 @@ const InputBar: React.FC<Props> = ({
       : undefined
 
   const placeholder = isRagProcessing
-    ? '文档正在分析中，请稍候，完成后即可提问...'
+    ? '正在本地读取文档，请稍候...'
     : ragFiles.length > 0
-      ? '基于已上传文档提问，例如：总结重点、提取结论、解释某一段...'
+      ? '提问时将文档内容发送给当前聊天模型，例如：总结重点...'
       : projectMode ? '描述要在当前项目中编写或修改的代码...' : '输入消息，Shift + Enter 换行'
 
   return (
@@ -673,7 +671,7 @@ const InputBar: React.FC<Props> = ({
             </button>
           </div>
         )}
-        {(isRagProcessing || (!hideRagFiles && ragFiles.length > 0)) && (
+        {(isRagProcessing || ragFiles.length > 0) && (
           <div className={styles.fileList}>
             {isRagProcessing && (
               <div className={styles.processingNotice}>

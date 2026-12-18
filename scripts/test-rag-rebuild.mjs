@@ -13,7 +13,14 @@ function setup(t) {
   const rows = [{ id: 'old-chunk', documentId: 'doc', text: 'old text' }];
   const load = createTsLoader({
     electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },
-    '@langchain/ollama': { OllamaEmbeddings: class { async embedDocuments(texts) { if (gate) await gate; if (fail) throw new Error('embedding offline'); return texts.map(() => [1, 0]); } } },
+    './ragEmbeddings': { configuredEmbeddings: () => ({
+      key: 'test',
+      async embed(texts) {
+        if (gate) await gate
+        if (fail) throw new Error('embedding offline')
+        return texts.map(() => [1, 0])
+      },
+    }) },
     './ragStore': {
       getDocumentChunkCount: async (_, id) => rows.filter(row => row.documentId === id).length,
       appendChunks: async (_, chunks) => { rows.push(...chunks); if (failWrite) throw new Error('disk write failed'); },
@@ -26,15 +33,19 @@ function setup(t) {
   return { repo, indexer, rows, file, fail: () => { fail = true; }, failWrite: () => { failWrite = true; }, gate: value => { gate = value; } };
 }
 
-test('failed embedding and parsing preserve the previous queryable index', async t => {
+test('offline embedding falls back to keywords and failed parsing preserves that index', async t => {
   const env = setup(t); env.fail();
-  await assert.rejects(env.indexer.rebuildDocumentIndex('doc'), /offline/);
+  await env.indexer.rebuildDocumentIndex('doc');
+  const active = env.repo.getDocument('doc');
+  assert.equal(active.indexKey, 'keyword');
+  assert.equal(env.rows.find(row => row.documentId === active.activeIndexId).embedding.length, 0);
   assert.equal(env.repo.getDocument('doc').status, 'ready');
   assert.equal(env.repo.getDocument('doc').chunkCount, 1);
   assert.equal(env.rows[0].text, 'old text');
   fs.unlinkSync(env.file);
   await assert.rejects(env.indexer.rebuildDocumentIndex('doc'));
-  assert.equal(env.rows.length, 1);
+  assert.equal(env.rows.length, 2);
+  assert.equal(env.repo.getDocument('doc').activeIndexId, active.activeIndexId);
 });
 
 test('successful rebuild switches to new rows and retains old generation for recovery', async t => {
@@ -99,4 +110,92 @@ test('two knowledge bases share one managed file until its last reference is rem
   await indexer.removeDocumentFromKb(b.id)
   assert.ok(!fs.existsSync(b.storedPath))
   assert.ok(fs.existsSync(file))
+})
+
+test('attachments use local text without embedding, including the end of longer files', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-files-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const rag = createTsLoader({}, { fetch: () => assert.fail('unexpected network request') })('src/main/rag.ts')
+  const a = path.join(root, 'a.txt'), b = path.join(root, 'b.txt')
+  fs.writeFileSync(a, '文档正文'.repeat(2000) + '结尾')
+  fs.writeFileSync(b, 'second file')
+  const files = await rag.ingestFiles([a, b])
+  const chunks = await rag.retrieveRelevantChunks(files.map(f => f.id), '概括')
+  assert.ok(chunks.some(c => c.content.endsWith('结尾')))
+  assert.ok(chunks.some(c => c.content === 'second file'))
+  fs.writeFileSync(b, 'x'.repeat(70000) + '目标关键字')
+  rag.removeRagFile(files[1].id)
+  const excerpts = await rag.retrieveRelevantChunksByPaths([b], '目标关键字')
+  assert.ok(excerpts.some(c => c.content.includes('目标关键字')))
+  assert.ok(excerpts.every(c => c.content.includes('节选')))
+})
+
+test('real keyword and online tables coexist, offline queries and model switches fall back locally', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-retrieval-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const file = path.join(root, 'source.txt')
+  fs.writeFileSync(file, '蓝鲸生活在海洋中。')
+  const requests = []
+  let offline = false
+  const load = createTsLoader({
+    electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },
+  }, { fetch: async (url, init) => {
+    requests.push([url, init.headers.Authorization, JSON.parse(init.body)])
+    if (offline) throw new Error('offline')
+    return { ok: true, json: async () => ({ data: [{ index: 0, embedding: [1, 0] }] }) }
+  } })
+  const repo = load('src/main/ragRepository.ts')
+  const storage = load('src/main/storage.ts')
+  const store = load('src/main/ragStore.ts')
+  const indexer = load('src/main/ragIndexer.ts')
+  const { retrieveFromKbs } = load('src/main/ragRetriever.ts')
+  const kb = repo.createKnowledgeBase({ name: 'test' })
+  repo.addDocument({ id: 'doc', knowledgeBaseId: kb.id, fileName: 'source.txt', storedPath: file,
+    originalPath: file, status: 'pending', chunkCount: 0, createdAt: 1, updatedAt: 1 })
+  await indexer.rebuildDocumentIndex('doc')
+  assert.equal((await retrieveFromKbs([kb.id], '蓝鲸住在哪里？'))[0].source, 'source.txt')
+  assert.equal((await retrieveFromKbs([kb.id], 'unrelated')).length, 0)
+  assert.equal(requests.length, 0)
+  const retrieval = { provider: 'online', profileId: 'other', model: 'embed-test' }
+  await storage.saveModelSettings({ retrieval, onlineProfiles: [
+    { id: 'other', baseUrl: 'https://example.invalid/v1/', apiKey: 'fixture' },
+  ] })
+  await indexer.rebuildDocumentIndex('doc')
+  assert.equal((await retrieveFromKbs([kb.id], 'habitat'))[0].documentId, 'doc')
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[0], ['https://example.invalid/v1/embeddings', 'Bearer fixture',
+    { model: 'embed-test', input: ['蓝鲸生活在海洋中。'] }])
+  offline = true
+  assert.equal((await retrieveFromKbs([kb.id], '海洋')).length, 1)
+  await storage.saveModelSettings({ retrieval: { ...retrieval, model: 'other' } })
+  assert.equal((await retrieveFromKbs([kb.id], '海洋')).length, 1)
+  assert.equal(requests.length, 3)
+  await indexer.removeDocumentFromKb('doc')
+  assert.equal(await store.getKbChunkCount(kb.id), 0)
+})
+
+test('attachment analysis uses the selected chat model even when the RAG answer model is local', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-chat-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const file = path.join(root, 'hello.txt')
+  fs.writeFileSync(file, '附件正文')
+  let request
+  const load = createTsLoader({
+    './projectAgent': {}, './tools': { allTools: [] }, './runtime/ToolExecutor': {},
+    './runtime/trace': {}, './skills': { buildSkillPrompt: () => '' },
+    './openaiCompatible': {
+      buildCompatibleUserContent: text => text,
+      streamOpenAICompatibleChat: async params => { request = params; return 'answer' },
+    },
+  })
+  const agent = load('src/main/agent.ts')
+  const meta = await load('src/main/rag.ts').ingestFile(file)
+  agent.applyModelSettings({
+    chatModel: 'current', chatProvider: 'openai-compatible', ragProvider: 'ollama', localEnabled: false,
+    online: { baseUrl: 'https://example.invalid', apiKey: 'fixture' },
+  })
+  await agent.chatWithRag([], '总结', [meta.id], () => {})
+  assert.equal(request.model, 'current')
+  assert.match(request.messages.at(-1).content, /附件正文/)
+  assert.match(request.messages.at(-1).content, /总结/)
 })

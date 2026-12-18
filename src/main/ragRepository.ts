@@ -30,6 +30,7 @@ export interface KbDocument {
   chunkCount: number;
   errorMessage?: string;
   activeIndexId?: string;
+  indexKey?: string; // Absent for legacy LanceDB tables.
   previousIndexId?: string;
   buildingIndexId?: string;
   createdAt: number;
@@ -77,7 +78,7 @@ export function createKnowledgeBase(data: {
     id: randomUUID(),
     name: data.name,
     description: data.description ?? "",
-    embeddingModel: data.embeddingModel ?? "nomic-embed-text",
+    embeddingModel: data.embeddingModel ?? "",
     chunkSize: data.chunkSize ?? 900,
     chunkOverlap: data.chunkOverlap ?? 150,
     docCount: 0,

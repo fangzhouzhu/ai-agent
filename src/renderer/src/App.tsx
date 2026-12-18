@@ -25,6 +25,7 @@ import ExtensionCenter from './components/ExtensionCenter'
 import TaskPanel from './components/TaskPanel'
 import WechatBotPanel from './components/WechatBotPanel'
 import CustomSelect from './components/CustomSelect'
+import RetrievalSettings from './components/RetrievalSettings'
 import ModelSettings from './components/ModelSettings'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
 import { messageDelta, trackConversationSave } from './conversationPersistence'
@@ -410,6 +411,7 @@ function normalizeModelConfig(config?: {
   agentProvider?: ModelProvider
   ragProvider?: ModelProvider
   online?: Partial<OnlineProviderConfig>
+  retrieval?: ModelRouteConfig['retrieval']
   onlineProfiles?: SavedOnlineProfile[]
   activeOnlineProfileId?: string | null
   localEnabled?: boolean
@@ -445,6 +447,7 @@ function normalizeModelConfig(config?: {
       baseUrl: config?.online?.baseUrl ?? defaultModelConfig.online.baseUrl,
       apiKey: config?.online?.apiKey ?? defaultModelConfig.online.apiKey,
     },
+    retrieval: config?.retrieval,
     onlineProfiles: profiles,
     activeOnlineProfileId: activeId,
     localEnabled: config?.localEnabled ?? true,
@@ -479,6 +482,7 @@ function toSettingsPayload(config: ModelRouteConfig) {
     agentProvider: config.agent.provider,
     ragProvider: config.rag.provider,
     online: { ...config.online },
+    retrieval: config.retrieval,
     onlineProfiles: config.onlineProfiles,
     activeOnlineProfileId: config.activeOnlineProfileId,
     localEnabled: config.localEnabled,
@@ -550,7 +554,6 @@ const App: React.FC = () => {
   const [unreadConversationIds, setUnreadConversationIds] = useState<string[]>([])
   const unreadConversationIdsRef = useRef<Set<string>>(new Set())
   const [ragFiles, setRagFiles] = useState<RagFileMeta[]>([])
-  const [hideQueuedRagFiles, setHideQueuedRagFiles] = useState(false)
   const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([])
   const [isRagProcessing, setIsRagProcessing] = useState(false)
   const [ragStatusText, setRagStatusText] = useState('')
@@ -819,10 +822,9 @@ const App: React.FC = () => {
         return
       }
       void refreshModelConfig()
-      const [metas, activeIdStored, uploaded, tasks] = await Promise.all([
+      const [metas, activeIdStored, tasks] = await Promise.all([
         window.electronAPI.storage.list(),
         window.electronAPI.storage.getActive(),
-        window.electronAPI.rag.list(),
         window.electronAPI.task.list(),
       ])
 
@@ -839,8 +841,6 @@ const App: React.FC = () => {
         setActiveId(metas[0].id)
       }
 
-      setRagFiles(uploaded)
-      ragFilesRef.current = uploaded
       setRunningTaskCount(tasks.filter(task => ['running','pending','waiting_for_approval'].includes(task.status)).length)
     }
     void init().catch(error => console.error('加载会话历史失败', error))
@@ -1050,15 +1050,21 @@ const App: React.FC = () => {
     }
   }), [persistConversation])
 
+  const resetAttachments = useCallback(() => {
+    setRagFiles([])
+    ragFilesRef.current = []
+    setRagContextId(uuidv4())
+  }, [])
+
   // 新建对话
   const handleNew = useCallback(() => {
     requestAnimationFrame(() => composerRef.current?.focus())
     setPendingProjectId(null)
     setActiveId(null)
     setCurrentView('chat')
-    setRagContextId(uuidv4())
+    resetAttachments()
     window.electronAPI.storage.setActive(null)
-  }, [])
+  }, [resetAttachments])
 
   // 切换对话
   const handleSelect = useCallback((id: string) => {
@@ -1068,9 +1074,10 @@ const App: React.FC = () => {
       unreadConversationIdsRef.current.delete(id)
       setUnreadConversationIds((prev) => prev.filter((v) => v !== id))
     }
+    if (activeId !== id) resetAttachments()
     setActiveId(id)
     setCurrentView('chat')
-  }, [])
+  }, [activeId, resetAttachments])
 
   // 删除对话
   const handleDelete = useCallback(
@@ -1089,11 +1096,12 @@ const App: React.FC = () => {
       if (activeId === id) {
         const remaining = conversations.filter((c) => c.id !== id)
         const nextId = remaining.length > 0 ? remaining[0].id : null
+        resetAttachments()
         setActiveId(nextId)
         if (nextId === null) window.electronAPI.storage.setActive(null)
       }
     },
-    [activeId, conversations]
+    [activeId, conversations, resetAttachments]
   )
 
   const handleRenameConversation = useCallback(async (id: string, title: string) => {
@@ -1437,7 +1445,6 @@ const App: React.FC = () => {
   }, [applyWechatBotStatus, currentView, settingsTab])
 
   const selectableModels = models.filter(model => !/embed/i.test(model) && draftModelConfig.localEnabled !== false && !draftModelConfig.localDisabledModels?.includes(model))
-  const hasEmbeddingModel = models.some(model => /nomic-embed-text/i.test(model))
   const activeOnlineProfile = draftModelConfig.onlineProfiles.find(item => item.id === draftModelConfig.activeOnlineProfileId) ?? null
   const onlineModelCandidates = activeOnlineProfile ? enabledProfileModels(activeOnlineProfile) : []
   const wechatModelOptions = useMemo<WechatModelOption[]>(
@@ -1473,7 +1480,7 @@ const App: React.FC = () => {
 
   const handlePickRagFiles = useCallback(async () => {
     setIsRagProcessing(true)
-    setRagStatusText('正在准备上传并分析文档...')
+    setRagStatusText('正在选择文档...')
 
     try {
       const readiness = await window.electronAPI.checkCapability('document')
@@ -1485,16 +1492,15 @@ const App: React.FC = () => {
         return
       }
       setRagContextId(uuidv4())
-      setHideQueuedRagFiles(false)
       setRagFiles((prev) => {
-        const merged = new Map(prev.map((file) => [file.id, file]))
-        uploaded.forEach((file) => merged.set(file.id, file))
+        const merged = new Map(prev.map((file) => [file.path, file]))
+        uploaded.forEach((file) => merged.set(file.path, file))
         const nextFiles = [...merged.values()].sort((a, b) => b.uploadedAt - a.uploadedAt)
         ragFilesRef.current = nextFiles
         return nextFiles
       })
       setIsRagProcessing(false)
-      setRagStatusText('文档分析完成，可以开始提问。')
+      setRagStatusText('文档已解析，发送问题后由当前模型分析。')
     } catch (error) {
       const message = error instanceof Error ? error.message : '文档上传失败'
       setIsRagProcessing(false)
@@ -1508,7 +1514,6 @@ const App: React.FC = () => {
       const removed = await window.electronAPI.rag.remove(id)
       if (removed) {
         setRagContextId(uuidv4())
-        setHideQueuedRagFiles(false)
         setRagFiles((prev) => {
           const nextFiles = prev.filter((file) => file.id !== id)
           ragFilesRef.current = nextFiles
@@ -1790,7 +1795,7 @@ const App: React.FC = () => {
           content,
           convId,
           Boolean(activeAgent?.models.forceAgent),
-          [],
+          editedUserMsg.documentAttachments?.map(file => file.id) ?? [],
           editedUserMsg.attachments ?? [],
           buildKnowledgeOptions(activeAgent ?? null),
         )
@@ -2014,7 +2019,7 @@ const App: React.FC = () => {
           convId,
           // 仅在显式开启 forceAgent 时强制走 Agent，避免简单问答因智能体类型被误送入工具链路。
           Boolean(activeConversationAgent?.models.forceAgent),
-          ragFilesRef.current.map((file) => file.id),
+          userMsg.documentAttachments?.map(file => file.id) ?? [],
           userMsg.attachments ?? [],
           buildKnowledgeOptions(activeConversationAgent),
         )
@@ -2036,9 +2041,6 @@ const App: React.FC = () => {
       documentAttachments: RagFileMeta[] = []
     ) => {
       if (isRagProcessing) return
-      if (documentAttachments.length > 0) {
-        setHideQueuedRagFiles(true)
-      }
 
       let convId = activeId
       if (convId && isConversationLoading(convId)) return
@@ -2334,7 +2336,7 @@ const App: React.FC = () => {
 
   const selectProject = async (id: string | null) => {
     setPendingProjectId(id); setActiveId(null); setCurrentView('chat')
-    setRagContextId(uuidv4()); await window.electronAPI.storage.setActive(null)
+    resetAttachments(); await window.electronAPI.storage.setActive(null)
   }
   const openProject = () => setShowCreateProject(true)
   useEffect(() => {
@@ -2416,7 +2418,6 @@ const App: React.FC = () => {
         isRagProcessing={isRagProcessing}
         ragStatusText={ragStatusText}
         ragFiles={ragFiles}
-        hideRagFiles={hideQueuedRagFiles}
         onPickFiles={handlePickRagFiles}
         onRemoveFile={handleRemoveRagFile}
         modelConfig={modelConfig}
@@ -2575,6 +2576,7 @@ const App: React.FC = () => {
                 onRefreshModels={setModels}
                 onChange={handleModelConfigChange}
               />
+              <RetrievalSettings config={draftModelConfig} onChange={handleModelConfigChange} />
               </fieldset>
             )}
 
@@ -2733,16 +2735,6 @@ const App: React.FC = () => {
                   )}
                 </div>
               </div>
-              </div>
-            )}
-
-            {settingsTab === 'models' && (
-              <div className={styles.modalSection}>
-                <div className={styles.modalLabel}>RAG 检索模型</div>
-                <div className={styles.embedNote}>
-                  向量检索固定使用 `nomic-embed-text:latest`。
-                  {hasEmbeddingModel ? ' 当前已安装。' : ' 当前未检测到，请先用 `ollama pull nomic-embed-text` 安装。'}
-                </div>
               </div>
             )}
 

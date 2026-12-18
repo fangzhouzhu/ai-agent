@@ -240,6 +240,7 @@ export interface WechatBotPanelMessage {
 }
 
 export interface ModelSettings {
+  retrieval?: import('../shared/retrieval').RetrievalSettings
   chatModel?: string;
   agentModel?: string;
   ragModel?: string;

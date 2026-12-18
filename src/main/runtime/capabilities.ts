@@ -18,6 +18,7 @@ export async function checkCapability(kind: CapabilityKind, projectId?: string):
       await promisify(execFile)(executable, args, { timeout: 5000, windowsHide: true });
       return { kind, status: 'available', message: '项目目录与系统终端已就绪。' };
     }
+    if (kind === 'document') return { kind, status: 'available', message: '支持本地文档解析和关键词检索。' };
     const settings = getModelSettings();
     if (kind === 'chat') assertModelAvailable(settings, settings.chatProvider ?? 'ollama', settings.chatModel ?? 'qwen2.5:3b');
     if (kind === 'chat' && settings.chatProvider === 'openai-compatible') {
@@ -30,9 +31,9 @@ export async function checkCapability(kind: CapabilityKind, projectId?: string):
     if (!response.ok) throw new Error(`Ollama 返回 HTTP ${response.status}`);
     const data = await response.json() as { models?: { name: string }[] };
     const names = (data.models ?? []).map(model => model.name);
-    const model = kind === 'document' ? 'nomic-embed-text' : settings.chatModel || 'qwen2.5:3b';
-    if (!names.some(name => name === model || name === `${model}:latest`)) throw new Error(kind === 'document' ? '文档分析需要本地嵌入模型。请运行 ollama pull nomic-embed-text 后重新检查。' : `尚未安装聊天模型 ${model}，请在模型设置中选择已安装模型。`);
-    return { kind, status: 'available', message: kind === 'document' ? '本地文档嵌入模型已就绪。' : '本地聊天模型已安装，实际响应以对话结果为准。' };
+    const model = settings.chatModel || 'qwen2.5:3b';
+    if (!names.some(name => name === model || name === `${model}:latest`)) throw new Error(`尚未安装聊天模型 ${model}，请在模型设置中选择已安装模型。`);
+    return { kind, status: 'available', message: '本地聊天模型已安装，实际响应以对话结果为准。' };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     if (kind === 'project') return { kind, status: 'unavailable', action, message: /ENOENT/.test(detail) ? '未找到系统终端，请检查系统配置。' : detail };

@@ -361,6 +361,7 @@ export type WechatBotSettings = {
 };
 
 export type FullModelConfig = {
+  retrieval?: import('../shared/retrieval').RetrievalSettings
   chatModel?: string;
   agentModel?: string;
   ragModel?: string;

@@ -24,12 +24,13 @@ test('configured online chat does not depend on Ollama or send credentials durin
   const env = setup({ settings: { chatProvider: 'openai-compatible', chatModel: 'test', online: { baseUrl: 'https://example.com/v1', apiKey: 'test-secret' } }, offline: true });
   assert.equal((await env.check('chat')).status, 'available'); assert.equal(env.fetches(), 0);
 });
-test('missing configuration, missing embedding model and offline Ollama give recovery actions', async () => {
+test('document parsing works offline independently of chat configuration', async () => {
   const missing = setup({ settings: { chatProvider: 'openai-compatible' } });
   assert.equal((await missing.check('chat')).status, 'unavailable');
-  assert.match((await setup().check('document')).message, /ollama pull/);
-  assert.match((await setup({ offline: true }).check('document')).message, /启动 Ollama/);
-  assert.equal((await setup({ names: ['nomic-embed-text:latest'] }).check('document')).status, 'available');
+  const env = setup({ offline: true });
+  assert.equal((await env.check('document')).status, 'available');
+  assert.equal(env.fetches(), 0);
+  assert.match((await env.check('chat')).message, /启动 Ollama/);
 });
 test('project capability checks current grant and the system terminal', async () => {
   assert.match((await setup({ shell: false }).check('project', 'id')).message, /终端/);

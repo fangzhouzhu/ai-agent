@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
-import { OllamaEmbeddings } from "@langchain/ollama";
+import { buildQueryTokens, keywordScore } from "./ragKeywords";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
-import { MemoryVectorStore } from "langchain/vectorstores/memory";
 import mammoth from "mammoth";
 import pdf from "pdf-parse";
 
@@ -16,17 +15,12 @@ export interface RagFileMeta {
 }
 
 type RagEntry = RagFileMeta & {
-  store: MemoryVectorStore;
+  digest: string;
   docs: Array<{
     pageContent: string;
     metadata: Record<string, unknown>;
   }>;
 };
-
-const embeddings = new OllamaEmbeddings({
-  model: "nomic-embed-text",
-  baseUrl: "http://localhost:11434",
-});
 
 const ragEntries = new Map<string, RagEntry>();
 
@@ -66,21 +60,22 @@ function toMeta(entry: RagEntry): RagFileMeta {
 }
 
 export async function ingestFile(filePath: string): Promise<RagFileMeta> {
+  const text = await extractTextFromFile(filePath);
+  const digest = createHash("sha256").update(text).digest("hex");
   const existing = [...ragEntries.values()].find(
-    (item) => item.path === filePath,
+    (item) => item.path === filePath && item.digest === digest,
   );
   if (existing) {
     return toMeta(existing);
   }
 
-  const text = await extractTextFromFile(filePath);
   if (!text) {
-    throw new Error("文件内容为空，无法建立索引");
+    throw new Error("未能提取文字，请检查文档内容");
   }
 
   const splitter = new RecursiveCharacterTextSplitter({
     chunkSize: 900,
-    chunkOverlap: 150,
+    chunkOverlap: 0,
   });
 
   const docs = await splitter.createDocuments(
@@ -96,14 +91,13 @@ export async function ingestFile(filePath: string): Promise<RagFileMeta> {
   const documentId = randomUUID();
   docs.forEach((doc, index) => { doc.metadata.documentId = documentId; doc.metadata.chunkId = `${documentId}:${index}`; doc.metadata.version = documentId; });
 
-  const store = await MemoryVectorStore.fromDocuments(docs, embeddings);
   const entry: RagEntry = {
     id: documentId,
+    digest,
     name: basename(filePath),
     path: filePath,
     chunks: docs.length,
     uploadedAt: Date.now(),
-    store,
     docs: docs.map((doc) => ({
       pageContent: doc.pageContent,
       metadata: doc.metadata as Record<string, unknown>,
@@ -146,50 +140,34 @@ export function removeRagFile(id: string): boolean {
 }
 
 export async function retrieveRelevantChunks(fileIds: string[], query: string) {
-  const docs = [] as Array<{
-    pageContent: string;
-    metadata: Record<string, unknown>;
-  }>;
-
-  const normalizedQuery = query.trim().toLowerCase();
-  const wantsOverview =
-    /总结|概括|概述|全文|内容|讲了什么|说了什么|主要内容|描述|介绍|分析一下|看一下|看看/i.test(
-      query,
-    );
-
-  for (const fileId of fileIds) {
-    const entry = ragEntries.get(fileId);
-    if (!entry) continue;
-
-    const baseName = entry.name.replace(/\.[^.]+$/, "").toLowerCase();
-    const fileNameMatched =
-      normalizedQuery.includes(entry.name.toLowerCase()) ||
-      normalizedQuery.includes(baseName);
-
-    const matches = await entry.store.similaritySearch(
-      query,
-      wantsOverview || fileIds.length === 1 ? 6 : 4,
-    );
-    docs.push(...matches);
-
-    if (
-      (wantsOverview || fileNameMatched || fileIds.length === 1) &&
-      entry.docs.length > 0
-    ) {
-      docs.push(...entry.docs.slice(0, Math.min(4, entry.docs.length)));
+  const entries = [...new Set(fileIds)].map(id => ragEntries.get(id)).filter(entry => !!entry);
+  const tokens = buildQueryTokens(query);
+  // Include complete attachments when possible. Share the remaining context across large files.
+  let remaining = 48000;
+  const selected: RagEntry["docs"] = [];
+  const size = (entry: RagEntry) => entry.docs.reduce((n, d) => n + d.pageContent.length, 0);
+  const ordered = [...entries].sort((a, b) => size(a) - size(b));
+  for (const [i, entry] of ordered.entries()) {
+    const budget = Math.floor(remaining / (ordered.length - i));
+    if (size(entry) <= budget) {
+      selected.push(...entry.docs);
+      remaining -= size(entry);
+      continue;
+    }
+    const ranked = entry.docs.map((doc, index) => ({
+      doc, index, score: keywordScore(doc.pageContent, tokens),
+    })).sort((a, b) => b.score - a.score);
+    const count = Math.max(1, Math.floor(budget / 900));
+    const excerpts = ranked[0].score
+      ? ranked.slice(0, count).sort((a, b) => a.index - b.index)
+      : Array.from({ length: count }, (_, j) => ranked[Math.round(j * (ranked.length - 1) / Math.max(1, count - 1))]);
+    for (const { doc } of excerpts) {
+      const text = doc.pageContent.slice(0, budget);
+      selected.push({ ...doc, pageContent: "（长文档节选）" + text });
+      remaining -= text.length;
     }
   }
-
-  const uniqueDocs = docs.filter((doc, index, arr) => {
-    const key = `${doc.metadata.documentId}::${doc.pageContent}`;
-    return (
-      arr.findIndex((item) => {
-        return `${item.metadata.documentId}::${item.pageContent}` === key;
-      }) === index
-    );
-  });
-
-  return uniqueDocs.slice(0, 6).map((doc, index) => ({
+  return selected.map((doc, index) => ({
     index: index + 1,
     source: String(
       doc.metadata.sourceName || doc.metadata.source || "未知来源",

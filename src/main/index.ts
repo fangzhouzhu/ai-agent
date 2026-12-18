@@ -1139,8 +1139,8 @@ ipcMain.handle(
       const useFileRag = Array.isArray(fileIds) && fileIds.length > 0;
       const hasSelectedKbs =
         Array.isArray(effectiveKbIds) && effectiveKbIds.length > 0;
-      const useKbRag = hasSelectedKbs;
-      const useRag = !currentProjectRoot() && !hasInputImages && (useFileRag || useKbRag);
+      const useKbRag = hasSelectedKbs && !useFileRag;
+      const useRag = !currentProjectRoot() && (useFileRag || (!hasInputImages && useKbRag));
       const route = resolveRouteDecision(message, {
         suppressToolsForRag: useRag,
         useRag,
@@ -1218,8 +1218,8 @@ ipcMain.handle(
 
       const modelInfo = useRag
         ? {
-            model: describeRouteModel("rag"),
-            scene: useKbRag ? "知识库增强" : "RAG",
+            model: describeRouteModel(useFileRag ? "chat" : "rag"),
+            scene: useKbRag ? "知识库增强" : "附件分析",
             skill: getVisibleSkillName(matchedSkill?.skill),
           }
         : useSkillAttachments
@@ -1270,12 +1270,12 @@ ipcMain.handle(
         }
       }
       const routeProvider = useRag
-        ? getRagProvider()
+        ? useFileRag ? getChatProvider() : getRagProvider()
         : useTools || useAdvancedModel
           ? getAgentProvider()
           : getChatProvider();
       const routeModel = useRag
-        ? getRagModel()
+        ? useFileRag ? getChatModel() : getRagModel()
         : useTools || useAdvancedModel
           ? getAgentModel()
           : getChatModel();
@@ -1421,6 +1421,8 @@ ${context}
             signal,
             matchedSkill?.skill,
             emitEvidence,
+            activeAttachments,
+            hasSelectedKbs ? await retrieveFromKbs(effectiveKbIds, message, effectiveTopK, effectiveMinScore) : [],
           );
         }
       } else if (useSkillAttachments) {
@@ -1726,8 +1728,8 @@ ipcMain.handle("rag:pick-files", async (event) => {
       total,
       message:
         total > 1
-          ? `已选择 ${total} 个文件，正在依次解析并建立索引...`
-          : "文件已选择，正在解析并建立索引...",
+          ? `已选择 ${total} 个文件，正在依次提取文字...`
+          : "文件已选择，正在提取文字...",
     });
 
     for (let i = 0; i < total; i++) {
@@ -1737,7 +1739,7 @@ ipcMain.handle("rag:pick-files", async (event) => {
         current: i + 1,
         total,
         fileName: basename(filePath),
-        message: `正在分析 ${basename(filePath)}（${i + 1}/${total}）...`,
+        message: `正在读取 ${basename(filePath)}（${i + 1}/${total}）...`,
       });
       uploaded.push(await ingestFile(filePath));
     }
@@ -1748,8 +1750,8 @@ ipcMain.handle("rag:pick-files", async (event) => {
       total,
       message:
         total > 1
-          ? `已完成 ${total} 个文件的分析，现在可以开始提问。`
-          : "文件分析完成，现在可以开始提问。",
+          ? `已完成 ${total} 个文件的解析，发送问题后由当前模型分析。`
+          : "文件已解析，发送问题后由当前模型分析。",
     });
 
     return uploaded;
@@ -1762,7 +1764,7 @@ ipcMain.handle("rag:pick-files", async (event) => {
     });
     throw new Error(
       error?.message ||
-        "文档解析或向量化失败，请确认 Ollama 已安装并可用 `nomic-embed-text` 模型。",
+        "文档解析失败，请检查文件内容和格式。",
     );
   }
 });

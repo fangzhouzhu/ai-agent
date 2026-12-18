@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, extname, join } from "path";
 import * as fs from "fs";
-import { OllamaEmbeddings } from "@langchain/ollama";
+import { configuredEmbeddings } from "./ragEmbeddings";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
 import mammoth from "mammoth";
 import pdf from "pdf-parse";
@@ -21,15 +21,14 @@ import {
 import { appendChunks, removeDocumentChunks, getDocumentChunkCount } from "./ragStore";
 import { getRagFilesDir } from "./storage";
 
-const embeddingsCache = new Map<string, OllamaEmbeddings>();
 const indexingJobs = new Map<string, Promise<void>>();
 const deletingDocuments = new Set<string>();
 
-function startIndex(doc: KbDocument, model: string, size: number, overlap: number): Promise<void> {
+function startIndex(doc: KbDocument, size: number, overlap: number): Promise<void> {
   if (deletingDocuments.has(doc.id)) return Promise.reject(new Error('文档正在删除'));
   const existing = indexingJobs.get(doc.id);
   if (existing) return existing;
-  const job = indexDocumentAsync(doc, model, size, overlap).catch(error => {
+  const job = indexDocumentAsync(doc, size, overlap).catch(error => {
     if (!deletingDocuments.has(doc.id) && getDocument(doc.id)) {
       updateDocument(doc.id, { status: doc.activeIndexId || doc.chunkCount > 0 ? 'ready' : 'failed', buildingIndexId: undefined, errorMessage: String(error) });
       sendProgress({ docId: doc.id, kbId: doc.knowledgeBaseId, status: 'failed', message: String(error) });
@@ -38,14 +37,6 @@ function startIndex(doc: KbDocument, model: string, size: number, overlap: numbe
   }).finally(() => indexingJobs.delete(doc.id));
   indexingJobs.set(doc.id, job);
   return job;
-}
-
-function getEmbeddings(model: string): OllamaEmbeddings {
-  const cached = embeddingsCache.get(model);
-  if (cached) return cached;
-  const e = new OllamaEmbeddings({ model, baseUrl: "http://localhost:11434" });
-  embeddingsCache.set(model, e);
-  return e;
 }
 
 function sendProgress(data: {
@@ -168,7 +159,6 @@ export async function ingestDocumentToKb(
   // Async indexing — errors are caught and persisted to document status
   startIndex(
     doc,
-    kb.embeddingModel,
     kb.chunkSize,
     kb.chunkOverlap,
   ).catch((err) => {
@@ -182,7 +172,6 @@ export async function ingestDocumentToKb(
 
 async function indexDocumentAsync(
   doc: KbDocument,
-  embeddingModel: string,
   chunkSize: number,
   chunkOverlap: number,
 ): Promise<void> {
@@ -231,21 +220,31 @@ async function indexDocumentAsync(
     docId,
     kbId,
     status: "embedding",
-    message: `正在向量化 ${doc.fileName}（共 ${docs.length} 片）...`,
+    message: `正在建立索引 ${doc.fileName}（共 ${docs.length} 片）...`,
     progress: 0,
   });
   updateDocument(docId, { status: "embedding" });
 
-  const embeddings = getEmbeddings(embeddingModel);
+  let embeddings = configuredEmbeddings();
   const batchSize = 10;
-  const storedChunks = [];
-
+  const storedChunks: import("./ragStore").StoredChunk[] = [];
+  let fallback = false;
   for (let i = 0; i < docs.length; i += batchSize) {
     const batch = docs.slice(i, i + batchSize);
-    const texts = batch.map((c) => c.pageContent);
-    const vectors = await embeddings.embedDocuments(texts);
+    let vectors: number[][] = [];
+    if (embeddings) {
+      try {
+        vectors = await embeddings.embed(batch.map(c => c.pageContent));
+        if (i && storedChunks[0].embedding.length !== vectors[0].length) throw new Error("向量维度变化");
+      } catch {
+        // Never mix vectors and keyword-only rows in a generation.
+        fallback = true;
+        embeddings = null;
+        vectors = [];
+        for (const chunk of storedChunks) chunk.embedding = [];
+      }
+    }
     ensureCurrent();
-    if (vectors.length !== batch.length || vectors.some(vector => !vector.length || vector.some(n => !Number.isFinite(n)))) throw new Error('嵌入模型返回无效向量');
 
     for (let j = 0; j < batch.length; j++) {
       storedChunks.push({
@@ -254,7 +253,7 @@ async function indexDocumentAsync(
         knowledgeBaseId: kbId,
         chunkIndex: i + j,
         text: batch[j].pageContent,
-        embedding: vectors[j],
+        embedding: vectors[j] ?? [],
         keywords: extractKeywords(batch[j].pageContent),
       });
     }
@@ -264,7 +263,7 @@ async function indexDocumentAsync(
       docId,
       kbId,
       status: "embedding",
-      message: `向量化中... ${progress}%`,
+      message: `索引中... ${progress}%`,
       progress,
     });
   }
@@ -272,10 +271,12 @@ async function indexDocumentAsync(
   // 4. Persist
   ensureCurrent();
   try {
-    await appendChunks(kbId, storedChunks);
-    if (!storedChunks.length || await getDocumentChunkCount(kbId, indexId) !== storedChunks.length) throw new Error('新索引写入校验失败，旧索引已保留。');
+    const indexKey = embeddings?.key ?? "keyword";
+    const table = kbId + "__" + indexKey;
+    await appendChunks(table, storedChunks);
+    if (!storedChunks.length || await getDocumentChunkCount(table, indexId) !== storedChunks.length) throw new Error('新索引写入校验失败，旧索引已保留。');
     ensureCurrent();
-    updateDocument(docId, { status: "ready", chunkCount: storedChunks.length, activeIndexId: indexId, previousIndexId: doc.activeIndexId ?? (doc.chunkCount > 0 ? doc.id : undefined), buildingIndexId: undefined, errorMessage: undefined });
+    updateDocument(docId, { status: "ready", chunkCount: storedChunks.length, activeIndexId: indexId, indexKey, previousIndexId: doc.activeIndexId ?? (doc.chunkCount > 0 ? doc.id : undefined), buildingIndexId: undefined, errorMessage: undefined });
   } catch (error) {
     await removeDocumentChunks(kbId, indexId).catch(() => {});
     throw error;
@@ -288,7 +289,7 @@ async function indexDocumentAsync(
     docId,
     kbId,
     status: "ready",
-    message: `${doc.fileName} 已完成索引`,
+    message: fallback ? "向量服务不可用，已建立关键词索引" : `${doc.fileName} 已完成索引`,
     progress: 100,
   });
 }
@@ -323,7 +324,6 @@ export async function rebuildDocumentIndex(docId: string): Promise<void> {
 
   await startIndex(
     doc,
-    kb.embeddingModel,
     kb.chunkSize,
     kb.chunkOverlap,
   );

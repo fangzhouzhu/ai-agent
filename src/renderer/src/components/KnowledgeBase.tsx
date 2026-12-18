@@ -28,6 +28,7 @@ type KbDocument = {
   status: 'pending' | 'parsing' | 'chunking' | 'embedding' | 'ready' | 'failed'
   chunkCount: number
   errorMessage?: string
+  indexKey?: string
   activeIndexId?: string
   createdAt: number
   updatedAt: number
@@ -65,7 +66,7 @@ const statusLabel: Record<string, string> = {
   pending: '等待中',
   parsing: '解析中',
   chunking: '切片中',
-  embedding: '向量化',
+  embedding: '建立索引',
   ready: '已就绪',
   failed: '失败',
 }
@@ -400,7 +401,9 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                           className={styles.statusBadge}
                           style={{ color: statusColor[displayStatus] ?? '#8b9dc3' }}
                         >
-                          {statusLabel[displayStatus] ?? displayStatus}
+                          {displayStatus === 'ready' && doc.indexKey === 'keyword'
+                            ? '关键词索引'
+                            : statusLabel[displayStatus] ?? displayStatus}
                         </span>
                         {(doc.activeIndexId || doc.chunkCount > 0) && displayStatus !== 'ready' && <small>旧索引可查询</small>}
                         {doc.errorMessage && <small title={doc.errorMessage}>{doc.errorMessage}</small>}
