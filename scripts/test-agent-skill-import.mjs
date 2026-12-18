@@ -9,6 +9,28 @@ const load = createTsLoader()
 const { parseAgentSkill } = load('src/main/agentSkillImport.ts')
 const { buildSkillPrompt, matchSkillForInput, getVisibleSkillName } = load('src/main/skills.ts')
 
+test('the skill creator validates input and model output before returning a draft', async () => {
+  const draft = { name: '会议纪要', description: '整理会议记录', systemPrompt: '列出决议和行动项。', keywords: ['会议记录'] }
+  let output = '```json\n' + JSON.stringify(draft) + '\n```'
+  let requests = 0
+  const { generateSkillDraft } = createTsLoader({ './agent': {
+    draftWithChatModel: async (instruction, request, signal) => {
+      requests++
+      assert.match(instruction, /systemPrompt/)
+      assert.equal(request, '整理会议记录')
+      assert.equal(signal.aborted, false)
+      return output
+    },
+  } })('src/main/skillCreator.ts')
+
+  await assert.rejects(generateSkillDraft('   '), /请填写技能需求/)
+  await assert.rejects(generateSkillDraft('x'.repeat(4001)), /请填写技能需求/)
+  assert.equal(requests, 0)
+  assert.deepEqual(JSON.parse(JSON.stringify(await generateSkillDraft(' 整理会议记录 '))), draft)
+  output = JSON.stringify({ ...draft, systemPrompt: '' })
+  await assert.rejects(generateSkillDraft('整理会议记录'), /没有返回有效的技能草稿/)
+})
+
 test('bundled Anthropic skill can be imported and selected by name', () => {
   const source = fs.readFileSync('build/skills/frontend-design/SKILL.md', 'utf8')
   const draft = parseAgentSkill(source)

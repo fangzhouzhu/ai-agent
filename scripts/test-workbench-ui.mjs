@@ -146,7 +146,10 @@ async function check(url, output) {
   }
   win.setContentSize(1280, 800)
   await settle()
-  await click('新增 Skill')
+  await click('创建技能')
+  assert.equal(await js('document.activeElement.closest("label").querySelector("span").textContent'), '技能需求')
+  assert.ok(await js('document.querySelector("dialog [type=submit]").disabled'))
+  await click('手动填写')
   await capture('skill-create')
   await checkSkillDialog('新增 Skill')
   for (const [theme, green] of [['light','rgb(8, 122, 80)'], ['dark','rgb(73, 212, 161)']]) {
@@ -181,6 +184,48 @@ async function check(url, output) {
   assert.equal(await js('document.querySelector("dialog input[aria-label=技能名称]").value'), 'ui-review')
   await click('取消')
   assert.ok(await js('!document.body.innerText.includes("ui-review")'))
+  win.setContentSize(760, 540)
+  await click('创建技能')
+  win.webContents.debugger.attach('1.3')
+  const tab = async (shift = false) => {
+    const options = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 }
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...options, type: 'keyDown' })
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...options, type: 'keyUp' })
+    await settle()
+  }
+  for (const theme of ['light', 'dark']) {
+    await js(`document.documentElement.dataset.theme = '${theme}'`)
+    await tab()
+    assert.equal(await js('document.activeElement.textContent'), '手动填写')
+    assert.deepEqual(await js('[document.activeElement.matches(":focus-visible"), getComputedStyle(document.activeElement).outlineStyle]'), [true, 'solid'])
+    await tab(true)
+    assert.ok(await js(`(() => {
+      const input = document.activeElement
+      if (input.tagName !== 'TEXTAREA') return false
+      const field = getComputedStyle(input), label = getComputedStyle(input.parentElement)
+      return field.borderTopWidth === '0px' && field.boxShadow !== 'none' && label.borderTopWidth === '0px' && label.boxShadow === 'none'
+    })()`))
+    await capture('skill-creator-' + theme)
+  }
+  win.webContents.debugger.detach()
+  await input('技能需求', '整理会议记录')
+  await click('生成草稿')
+  assert.equal(await js('document.querySelector("dialog [role=alert]")?.textContent'), '模型暂不可用')
+  assert.equal(await js('document.querySelector("dialog textarea").value'), '整理会议记录')
+  await click('生成草稿')
+  assert.equal(await js('document.querySelector("dialog h3").textContent'), '确认技能草稿')
+  assert.equal(await js('document.querySelector("dialog input[aria-label=技能名称]").value'), '会议纪要')
+  assert.equal(await js('document.querySelector("dialog details").open'), false)
+  assert.ok(await js('!window.savedSkills.some(skill => skill.name === "会议纪要")'))
+  await capture('skill-draft-dark')
+  await click('修改需求')
+  assert.equal(await js('document.querySelector("dialog textarea").value'), '整理会议记录')
+  await click('生成草稿')
+  await click('保存')
+  assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
+  assert.equal(await js('window.savedSkills.find(skill => skill.name === "会议纪要").keywords[0]'), '会议记录')
+  await js("document.documentElement.dataset.theme='light'")
+  win.setContentSize(1090, 780)
   await click('MCP 服务')
   assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
   await click('侧栏测试')
@@ -345,12 +390,18 @@ try {
     import OutputCenter from '../src/renderer/src/components/OutputCenter'
     import '../src/renderer/src/styles/global.css'
     const projectChange = {id:'change',filePath:'underwater.html',relativePath:'underwater.html',added:8,removed:2,reverted:false}
+    let generationAttempts = 0
+    window.savedSkills = []
     window.electronAPI = {
       projects: { directory:async()=>[{name:'underwater.html',path:'underwater.html'}],read:async()=>({content:'<h2>示例</h2>'}) },
       files: { preview:async()=>({name:'underwater.html',kind:'html',content:'<h2>示例</h2>'}) },
       changes: {status:async()=>[projectChange]},
       importAgentSkill:async()=>({name:'ui-review',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
-      listSkills:async()=>[], saveSkills:async rows=>rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
+      generateSkillDraft:async request=>{
+        if (request !== '整理会议记录' || ++generationAttempts === 1) throw new Error('模型暂不可用')
+        return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'列出决议、负责人和截止日期。',keywords:['会议记录']}
+      },
+      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
       task:{list:async()=>[], onUpdate:()=>()=>{}},
       automation: {
         list:async()=>[],

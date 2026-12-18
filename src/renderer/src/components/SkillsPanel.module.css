@@ -465,6 +465,14 @@
   min-height: 150px;
 }
 
+.reviewBody .formSection {
+  padding-block: 8px;
+}
+
+.reviewBody .field textarea:global(.ui-field) {
+  min-height: 96px;
+}
+
 .keywordAddBtn {
   width: 26px;
   height: 26px;
@@ -693,6 +701,41 @@
   justify-content: flex-end;
   gap: 10px;
   border-top: 1px solid var(--ui-border);
+  flex-wrap: wrap;
+}
+
+.creatorHint {
+  margin: 8px 0 0;
+  color: var(--ui-color-muted);
+  font-size: 12px;
+}
+
+.advancedSettings {
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.advancedSettings summary {
+  color: var(--ui-color-secondary);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.manualBtn {
+  margin-inline-end: auto;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-color-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.manualBtn:disabled,
+.primaryBtn:disabled,
+.secondaryBtn:disabled {
+  opacity: .55;
+  cursor: default;
 }
 
 .primaryBtn,

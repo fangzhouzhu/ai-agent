@@ -1575,6 +1575,23 @@ export async function chatWithRag(
   return streamFromOllamaApi(route.model, messages.map(toOllamaMessage), onToken, signal);
 }
 
+export async function draftWithChatModel(systemPrompt: string, request: string, signal: AbortSignal): Promise<string> {
+  const model = getChatModel();
+  if (getChatProvider() === 'openai-compatible') {
+    const reply = await invokeOpenAICompatibleChat({
+      settings: getOnlineSettings(), model, signal, maxTokens: 4096,
+      messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: request }],
+    });
+    if (reply.finishReason === 'length') throw new Error('草稿超出模型输出长度，请缩短需求后重试。');
+    return stripPrivateReasoning(reply.content);
+  }
+
+  const reply = await streamFromOllama(model, [new SystemMessage(systemPrompt), new HumanMessage(request)], () => {}, signal);
+  const { text, truncated } = splitTruncatedReply(reply);
+  if (truncated) throw new Error('草稿超出模型输出长度，请缩短需求后重试。');
+  return text;
+}
+
 // 普通流式聊天（无工具）
 export async function chatStream(
   history: ChatMessage[],

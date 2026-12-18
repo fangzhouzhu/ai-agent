@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import styles from './SkillsPanel.module.css'
 import type { SkillAttachment, SkillConfig } from '../../../preload/index'
 import { useAppDialog } from './AppDialogProvider'
-import { FormInput, FormTextarea } from './FormField'
+import { FormButton, FormInput, FormTextarea } from './FormField'
+import { SKILL_REQUEST_LIMIT } from '../../../shared/skillCreator'
 
 type SkillDraft = {
   id?: string
@@ -57,6 +58,11 @@ const SkillsPanel: React.FC = () => {
   const { confirm } = useAppDialog()
   const [skills, setSkills] = useState<SkillConfig[]>([])
   const [draft, setDraft] = useState<SkillDraft | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [request, setRequest] = useState('')
+  const [generating, setGenerating] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [draftError, setDraftError] = useState('')
   const [keywordInput, setKeywordInput] = useState('')
   const [showKeywordInput, setShowKeywordInput] = useState(false)
   const [editingKeywordIndex, setEditingKeywordIndex] = useState<number | null>(null)
@@ -67,22 +73,52 @@ const SkillsPanel: React.FC = () => {
 
   const dialog = useRef<HTMLDialogElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
+  const requestInput = useRef<HTMLTextAreaElement>(null)
+  const generationId = useRef(0)
   const titleId = useId()
-  const editing = draft !== null
+  const describing = creating && !draft
+  const editing = creating || draft !== null
   useLayoutEffect(() => {
     const element = dialog.current
     if (!editing || !element) return
     element.showModal()
-    nameInput.current?.focus({ preventScroll: true })
     return () => element.close()
   }, [editing])
+  useLayoutEffect(() => {
+    if (editing) (describing ? requestInput.current : nameInput.current)?.focus({ preventScroll: true })
+  }, [describing, editing])
+
+  const closeDraft = () => {
+    if (saving) return
+    generationId.current++
+    setGenerating(false)
+    setCreating(false)
+    setDraft(null)
+    setDraftError('')
+  }
 
   const openDraft = (next: SkillDraft) => {
+    setDraftError('')
     setDraft(next)
     setKeywordInput('')
     setShowKeywordInput(false)
     setEditingKeywordIndex(null)
     setEditingKeywordValue('')
+  }
+
+  const generateDraft = async () => {
+    if (generating || !request.trim()) return
+    const id = ++generationId.current
+    setGenerating(true)
+    setDraftError('')
+    try {
+      const generated = await window.electronAPI.generateSkillDraft(request.trim())
+      if (id === generationId.current) openDraft({ ...createDraft(), ...generated })
+    } catch (error) {
+      if (id === generationId.current) setDraftError(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (id === generationId.current) setGenerating(false)
+    }
   }
 
   const importSkill = async () => {
@@ -134,31 +170,42 @@ const SkillsPanel: React.FC = () => {
   }, [])
 
   const handleSaveDraft = useCallback(async () => {
-    if (!draft) return
+    if (!draft || saving) return
     const nextSkill = normalizeSkill(draft)
 
     if (!nextSkill.name) {
-      window.alert('请填写技能名称')
+      setDraftError('请填写技能名称。')
+      nameInput.current?.focus()
       return
     }
     if (!nextSkill.systemPrompt) {
-      window.alert('请填写自定义提示词')
+      setDraftError('请填写技能指令。')
       return
     }
     const duplicate = skills.find(
       (skill) => skill.id !== nextSkill.id && skill.name.trim() === nextSkill.name,
     )
     if (duplicate) {
-      window.alert('技能名称不能重复')
+      setDraftError('技能名称已存在，请换一个名称。')
+      nameInput.current?.focus()
       return
     }
 
     const nextSkills = skills.some((skill) => skill.id === nextSkill.id)
       ? skills.map((skill) => (skill.id === nextSkill.id ? nextSkill : skill))
       : [nextSkill, ...skills]
-    await persist(nextSkills)
-    setDraft(null)
-  }, [draft, persist, skills])
+    setDraftError('')
+    setSaving(true)
+    try {
+      await persist(nextSkills)
+      setDraft(null)
+      setCreating(false)
+    } catch (error) {
+      setDraftError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSaving(false)
+    }
+  }, [draft, persist, saving, skills])
 
   const handleDelete = useCallback(
     async (skillId: string) => {
@@ -253,9 +300,9 @@ const SkillsPanel: React.FC = () => {
           <button type="button" className={styles.secondaryBtn} disabled={importing} onClick={() => void importSkill()}>
             导入 SKILL.md
           </button>
-          <button type="button" className={styles.primaryBtn} disabled={importing} onClick={() => openDraft(createDraft())}>
-            新增 Skill
-          </button>
+          <FormButton variant="primary" disabled={importing} onClick={() => { setRequest(''); setCreating(true) }}>
+            创建技能
+          </FormButton>
         </div>
       </div>
       {importError && <p role="alert" className={styles.importError}>{importError}</p>}
@@ -330,28 +377,29 @@ const SkillsPanel: React.FC = () => {
         </div>
       )}
 
-      {draft && (
+      {editing && (
         <dialog
           ref={dialog}
           className={styles.dialog}
           aria-labelledby={titleId}
-          onCancel={e => { e.preventDefault(); setDraft(null) }}
-          onMouseDown={e => { if (e.target === e.currentTarget) setDraft(null) }}
+          onCancel={e => { e.preventDefault(); closeDraft() }}
+          onMouseDown={e => { if (e.target === e.currentTarget) closeDraft() }}
         >
           <form
             className={styles.modal}
             onSubmit={(e) => {
               e.preventDefault()
-              void handleSaveDraft()
+              if (describing) void generateDraft()
+              else void handleSaveDraft()
             }}
           >
             <div className={styles.modalHeader}>
               <div className={styles.modalTitleBlock}>
-                <h3 id={titleId}>{draft.id ? '编辑 Skill' : '新增 Skill'}</h3>
-                <p>保存后会立即写入本地技能库</p>
+                <h3 id={titleId}>{describing ? '创建技能' : creating ? '确认技能草稿' : draft?.id ? '编辑 Skill' : '新增 Skill'}</h3>
+                {describing && <p>用一句话说明想让助手反复完成什么任务。</p>}
               </div>
               <div className={styles.modalHeaderActions}>
-                <label className={styles.enableSwitch}>
+                {draft && <label className={styles.enableSwitch}>
                   <input
                     type="checkbox"
                     role="switch"
@@ -360,19 +408,40 @@ const SkillsPanel: React.FC = () => {
                   />
                   <span className={styles.enableSwitchTrack} />
                   <span className={styles.enableSwitchText}>启用</span>
-                </label>
-                <button type="button" className={styles.closeBtn} aria-label="关闭技能弹框" onClick={() => setDraft(null)}>
+                </label>}
+                <button type="button" className={styles.closeBtn} aria-label="关闭技能弹框" disabled={saving} onClick={closeDraft}>
                   ×
                 </button>
               </div>
             </div>
 
-            <div className={styles.modalBody}>
-              <section className={styles.formSection}>
-                <div className={styles.formGrid}>
+            <div className={creating && draft ? `${styles.modalBody} ${styles.reviewBody}` : styles.modalBody}>
+              {describing && (
+                <section className={styles.formSection}>
+                  <label className={styles.field}>
+                    <span>技能需求</span>
+                    <FormTextarea
+                      variant="quiet"
+                      ref={requestInput}
+                      aria-label="技能需求"
+                      aria-describedby={`${titleId}-model`}
+                      value={request}
+                      onChange={e => setRequest(e.target.value)}
+                      maxLength={SKILL_REQUEST_LIMIT}
+                      readOnly={generating}
+                      placeholder="例如：帮我整理会议记录，输出决议、负责人和截止日期。"
+                    />
+                  </label>
+                  <p id={`${titleId}-model`} className={styles.creatorHint}>使用当前聊天模型生成草稿。</p>
+                  {generating && <p role="status" className={styles.creatorHint}>正在生成技能草稿…</p>}
+                </section>
+              )}
+              {draft && <>
+                <section className={styles.formSection}>
                   <label className={styles.field}>
                     <span>技能名称</span>
                     <FormInput
+                      variant="quiet"
                       value={draft.name}
                       onChange={(e) => setDraft((prev) => (prev ? { ...prev, name: e.target.value } : prev))}
                       aria-label="技能名称"
@@ -380,162 +449,174 @@ const SkillsPanel: React.FC = () => {
                       ref={nameInput}
                     />
                   </label>
+                </section>
+                <section className={styles.formSection}>
                   <label className={styles.field}>
-                    <span>优先级</span>
+                    <span>技能说明</span>
                     <FormInput
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={draft.priority}
-                      onChange={(e) =>
-                        setDraft((prev) => (prev ? { ...prev, priority: Number(e.target.value) || 0 } : prev))
-                      }
+                      variant="quiet"
+                      value={draft.description}
+                      onChange={(e) => setDraft((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
+                      placeholder="简要说明这个技能适合解决什么任务"
                     />
                   </label>
-                </div>
-              </section>
+                </section>
 
-              <section className={styles.formSection}>
-                <div className={styles.sectionHeader}>
-                  <span className={styles.sectionTitle}>触发关键词</span>
-                  <button
-                    type="button"
-                    className={styles.keywordAddBtn}
-                    onClick={() => setShowKeywordInput((value) => !value)}
-                    aria-label="添加关键词"
-                    title="添加关键词"
-                  >
-                    +
-                  </button>
-                </div>
-
-                <div className={styles.keywordEditor}>
-                  {showKeywordInput && (
-                    <div className={styles.keywordInputRow}>
-                      <FormInput
-                        value={keywordInput}
-                        onChange={(e) => setKeywordInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault()
-                            addKeyword()
+                <section className={styles.formSection}>
+                  <label className={styles.field}>
+                    <span>自定义提示词</span>
+                    <FormTextarea
+                      variant="quiet"
+                      aria-label="自定义提示词"
+                      value={draft.systemPrompt}
+                      onChange={(e) => setDraft((prev) => (prev ? { ...prev, systemPrompt: e.target.value } : prev))}
+                      placeholder="例如：你是一名资深前端架构师，回答时先给结论，再给可执行步骤与代码示例。"
+                    />
+                  </label>
+                </section>
+                <details key={creating ? 'generated' : 'editor'} className={styles.advancedSettings} open={!creating}>
+                  <summary>高级设置{draft.keywords.length ? `（${draft.keywords.length} 个触发关键词）` : ''}</summary>
+                  <section className={styles.formSection}>
+                    <div className={styles.formGrid}>
+                      <label className={styles.field}>
+                        <span>优先级</span>
+                        <FormInput
+                          variant="quiet"
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={draft.priority}
+                          onChange={(e) =>
+                            setDraft((prev) => (prev ? { ...prev, priority: Number(e.target.value) || 0 } : prev))
                           }
-                          if (e.key === 'Escape') {
-                            e.preventDefault()
-                            setShowKeywordInput(false)
-                            setKeywordInput('')
-                          }
-                        }}
-                        placeholder="输入关键词后按 Enter"
-                        autoFocus
-                      />
-                      <button type="button" onClick={addKeyword} className={styles.keywordConfirmBtn}>
-                        添加
+                        />
+                      </label>
+                    </div>
+                  </section>
+                  <section className={styles.formSection}>
+                    <div className={styles.sectionHeader}>
+                      <span className={styles.sectionTitle}>触发关键词</span>
+                      <button
+                        type="button"
+                        className={styles.keywordAddBtn}
+                        onClick={() => setShowKeywordInput((value) => !value)}
+                        aria-label="添加关键词"
+                        title="添加关键词"
+                      >
+                        +
                       </button>
                     </div>
-                  )}
 
-                  <div className={styles.keywordTags}>
-                    {draft.keywords.map((keyword, index) => (
-                      <span key={`${keyword}-${index}`} className={styles.keywordTag}>
-                        {editingKeywordIndex === index ? (
+                    <div className={styles.keywordEditor}>
+                      {showKeywordInput && (
+                        <div className={styles.keywordInputRow}>
                           <FormInput
-                            value={editingKeywordValue}
-                            onChange={(e) => setEditingKeywordValue(e.target.value)}
-                            onBlur={commitKeywordEdit}
+                            variant="quiet"
+                            value={keywordInput}
+                            onChange={(e) => setKeywordInput(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault()
-                                commitKeywordEdit()
+                                addKeyword()
                               }
                               if (e.key === 'Escape') {
                                 e.preventDefault()
-                                setEditingKeywordIndex(null)
-                                setEditingKeywordValue('')
+                                setShowKeywordInput(false)
+                                setKeywordInput('')
                               }
                             }}
+                            placeholder="输入关键词后按 Enter"
                             autoFocus
                           />
-                        ) : (
-                          <button type="button" onClick={() => startEditKeyword(index, keyword)}>
-                            {keyword}
+                          <button type="button" onClick={addKeyword} className={styles.keywordConfirmBtn}>
+                            添加
                           </button>
-                        )}
-                        <button type="button" className={styles.keywordRemove} onClick={() => removeKeyword(index)}>
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                    {draft.keywords.length === 0 && !showKeywordInput && (
-                      <span className={styles.keywordEmpty}>还没有关键词，点击右上角 + 添加</span>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              <section className={styles.formSection}>
-                <div className={styles.sectionHeader}>
-                  <span className={styles.sectionTitle}>上传资料</span>
-                  <button type="button" className={styles.assetUploadBtn} onClick={() => void handlePickAttachments()}>
-                    上传文件
-                  </button>
-                </div>
-                <p className={styles.sectionHint}>给 Skill 绑定专属文档、模板或参考材料，命中后自动参与回答。</p>
-
-                <div className={styles.assetList}>
-                  {draft.attachments.length === 0 ? (
-                    <div className={styles.assetEmpty}>支持 txt、md、pdf、docx、csv、json、ts、js</div>
-                  ) : (
-                    draft.attachments.map((attachment) => (
-                      <div key={attachment.id} className={styles.assetItem}>
-                        <div className={styles.assetInfo}>
-                          <strong>{attachment.name}</strong>
-                          <span>{formatFileSize(attachment.size)}</span>
-                          <span title={attachment.path}>{attachment.path}</span>
                         </div>
-                        <button
-                          type="button"
-                          className={styles.assetRemoveBtn}
-                          onClick={() => handleRemoveAttachment(attachment.id)}
-                        >
-                          移除
-                        </button>
+                      )}
+
+                      <div className={styles.keywordTags}>
+                        {draft.keywords.map((keyword, index) => (
+                          <span key={`${keyword}-${index}`} className={styles.keywordTag}>
+                            {editingKeywordIndex === index ? (
+                              <FormInput
+                                variant="quiet"
+                                value={editingKeywordValue}
+                                onChange={(e) => setEditingKeywordValue(e.target.value)}
+                                onBlur={commitKeywordEdit}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault()
+                                    commitKeywordEdit()
+                                  }
+                                  if (e.key === 'Escape') {
+                                    e.preventDefault()
+                                    setEditingKeywordIndex(null)
+                                    setEditingKeywordValue('')
+                                  }
+                                }}
+                                autoFocus
+                              />
+                            ) : (
+                              <button type="button" onClick={() => startEditKeyword(index, keyword)}>
+                                {keyword}
+                              </button>
+                            )}
+                            <button type="button" className={styles.keywordRemove} onClick={() => removeKeyword(index)}>
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                        {draft.keywords.length === 0 && !showKeywordInput && (
+                          <span className={styles.keywordEmpty}>还没有关键词，点击右上角 + 添加</span>
+                        )}
                       </div>
-                    ))
-                  )}
-                </div>
-              </section>
+                    </div>
+                  </section>
 
-              <section className={styles.formSection}>
-                <label className={styles.field}>
-                  <span>技能说明</span>
-                  <FormInput
-                    value={draft.description}
-                    onChange={(e) => setDraft((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
-                    placeholder="简要说明这个技能适合解决什么任务"
-                  />
-                </label>
-              </section>
+                  <section className={styles.formSection}>
+                    <div className={styles.sectionHeader}>
+                      <span className={styles.sectionTitle}>上传资料</span>
+                      <button type="button" className={styles.assetUploadBtn} onClick={() => void handlePickAttachments()}>
+                        上传文件
+                      </button>
+                    </div>
+                    <p className={styles.sectionHint}>给 Skill 绑定专属文档、模板或参考材料，命中后自动参与回答。</p>
 
-              <section className={styles.formSection}>
-                <label className={styles.field}>
-                  <span>自定义提示词</span>
-                  <FormTextarea
-                    aria-label="自定义提示词"
-                    value={draft.systemPrompt}
-                    onChange={(e) => setDraft((prev) => (prev ? { ...prev, systemPrompt: e.target.value } : prev))}
-                    placeholder="例如：你是一名资深前端架构师，回答时先给结论，再给可执行步骤与代码示例。"
-                  />
-                </label>
-              </section>
+                    <div className={styles.assetList}>
+                      {draft.attachments.length === 0 ? (
+                        <div className={styles.assetEmpty}>支持 txt、md、pdf、docx、csv、json、ts、js</div>
+                      ) : (
+                        draft.attachments.map((attachment) => (
+                          <div key={attachment.id} className={styles.assetItem}>
+                            <div className={styles.assetInfo}>
+                              <strong>{attachment.name}</strong>
+                              <span>{formatFileSize(attachment.size)}</span>
+                              <span title={attachment.path}>{attachment.path}</span>
+                            </div>
+                            <button
+                              type="button"
+                              className={styles.assetRemoveBtn}
+                              onClick={() => handleRemoveAttachment(attachment.id)}
+                            >
+                              移除
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </section>
+
+                </details>
+              </>}
+              {draftError && <p role="alert" className={styles.importError}>{draftError}</p>}
             </div>
 
             <div className={styles.modalActions}>
-              <button type="button" className={styles.secondaryBtn} onClick={() => setDraft(null)}>
-                取消
-              </button>
-              <button type="submit" className={styles.primaryBtn}>
-                保存
+              {describing && <button type="button" className={styles.manualBtn} disabled={generating} onClick={() => { setCreating(false); openDraft(createDraft()) }}>手动填写</button>}
+              {creating && draft && <button type="button" className={styles.manualBtn} disabled={saving} onClick={() => { setDraftError(''); setDraft(null) }}>修改需求</button>}
+              <button type="button" className={styles.secondaryBtn} disabled={saving} onClick={closeDraft}>取消</button>
+              <button type="submit" className={styles.primaryBtn} disabled={describing ? generating || !request.trim() : saving}>
+                {describing ? '生成草稿' : saving ? '保存中…' : '保存'}
               </button>
             </div>
           </form>

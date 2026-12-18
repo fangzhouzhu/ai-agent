@@ -158,6 +158,14 @@ samp {
   border-color: var(--ui-border-active);
 }
 
+.ui-field-quiet {
+  border: 0;
+}
+
+.ui-field-quiet:enabled:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-border-active) 55%, transparent);
+}
+
 .ui-field:disabled {
   opacity: .55;
   cursor: not-allowed;

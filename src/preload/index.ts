@@ -684,6 +684,8 @@ const api = {
     };
   },
 
+  generateSkillDraft: (request: string): Promise<import('../shared/skillCreator').GeneratedSkillDraft> =>
+    ipcRenderer.invoke('skills:generate-draft', request),
   importAgentSkill: (): Promise<Pick<SkillConfig, "name" | "description" | "systemPrompt"> | null> =>
     ipcRenderer.invoke("skills:import-agent-skill"),
   listSkills: (): Promise<SkillConfig[]> => ipcRenderer.invoke("skills:list"),

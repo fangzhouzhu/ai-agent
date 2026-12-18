@@ -3,6 +3,7 @@ import { app, dialog, ipcMain, shell } from "electron";
 import { basename, join } from "node:path";
 import { open } from "node:fs/promises";
 import { MAX_SKILL_FILE_BYTES, parseAgentSkill } from "../agentSkillImport";
+import { generateSkillDraft } from "../skillCreator";
 import {
   getCurrentLogFilePath,
   getLogDirectory,
@@ -85,6 +86,11 @@ export function registerWorkbenchIpcHandlers(
 
   ipcMain.handle("wechat-bot:list-messages", async () => {
     return dependencies.wechatBotMessages;
+  });
+
+  ipcMain.handle("skills:generate-draft", (event, request: unknown) => {
+    assertMainFrame(event);
+    return generateSkillDraft(request);
   });
 
   ipcMain.handle("skills:import-agent-skill", async event => {

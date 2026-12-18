@@ -77,6 +77,7 @@
 
 ### 本地 Skills（自定义提示词）
 
+- 在「更多 → 插件中心 → 技能」选择「创建技能」，用一句话描述任务。当前聊天模型生成名称、说明、指令和触发词，确认后保存，也可以选择手动填写。
 - 从侧栏「更多 → 插件中心 → 技能」管理 Skills。[Anthropic Frontend Design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) 由系统在界面设计类请求中使用，也支持直接输入 `#frontend-design`。技能列表用于管理自行创建或导入的技能。
 - 「导入 SKILL.md」读取标准 Agent Skills 的名称、说明和 Markdown 正文，预览后可保存。支持 64 KiB 以内的文件。技能目录中的脚本和引用资料不会随文件自动导入，可在编辑器中另行绑定资料。
 - 创建多个 Skill，每个 Skill 包含：名称、描述、关键词、系统提示词、优先级、适用场景

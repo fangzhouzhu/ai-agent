@@ -12,16 +12,17 @@ import CustomSelect, { type CustomSelectOption } from './CustomSelect'
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
   /** Render as a search field (native search styling removed). */
   search?: boolean
+  variant?: 'quiet'
 }
 
 /** Unified single-line text / number / search / url / time input. */
 export const FormInput = React.forwardRef<HTMLInputElement, InputProps>(
-  function FormInput({ search, className, type, ...rest }, ref) {
+  function FormInput({ search, className, type, variant, ...rest }, ref) {
     return (
       <input
         ref={ref}
         type={search ? 'search' : type}
-        className={`ui-field ${className ?? ''}`.trim()}
+        className={`ui-field ${variant === 'quiet' ? 'ui-field-quiet ' : ''}${className ?? ''}`.trim()}
         {...rest}
       />
     )
@@ -42,12 +43,12 @@ export const FormTimeInput = React.forwardRef<HTMLInputElement, InputProps>(
   }
 )
 
-type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>
+type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement> & { variant?: 'quiet' }
 
 /** Unified multi-line input. */
 export const FormTextarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  function FormTextarea({ className, ...rest }, ref) {
-    return <textarea ref={ref} className={`ui-field ${className ?? ''}`.trim()} {...rest} />
+  function FormTextarea({ className, variant, ...rest }, ref) {
+    return <textarea ref={ref} className={`ui-field ${variant === 'quiet' ? 'ui-field-quiet ' : ''}${className ?? ''}`.trim()} {...rest} />
   }
 )
 
