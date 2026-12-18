@@ -121,9 +121,18 @@
 }
 
 .btnDanger {
+  --danger-button-bg: light-dark(#b43649, #a5364c);
   border-color: transparent;
-  background: var(--ui-color-danger);
+  background: var(--danger-button-bg);
   color: #ffffff;
 }
 
-.btnDanger:hover:not(:disabled) { filter: brightness(.94); color: #ffffff; }
+.btnDanger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-button-bg) 88%, black);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.btnDanger:focus-visible {
+  outline-color: var(--ui-color-danger);
+}
