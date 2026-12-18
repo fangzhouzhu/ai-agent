@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { dataRoot } from './dataLocation'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { MemoryNote, MemorySettings } from '../../shared/memory'
@@ -10,7 +10,7 @@ type Store = {
   personal?: MemoryNote
   projects: Record<string, Pick<MemorySettings, 'project' | 'kbIds'>>
 }
-const file = () => join(app.getPath('userData'), 'ai-agent', 'memory.json')
+const file = () => join(dataRoot(), 'memory.json')
 const read = () => readJsonWithBackup<Store>(file(), { projects: {} })
 const key = (id: string) => createHash('sha256').update(JSON.stringify([id, getProject(id).root])).digest('hex')
 const blank = () => ({ enabled: false, text: '' })

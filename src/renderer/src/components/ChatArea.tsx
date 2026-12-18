@@ -37,10 +37,21 @@ const ChatArea: React.FC<Props> = ({
   onAttachmentsReuse,
   onPreviewFile,
 }) => {
+  // Keep memoized bubbles stable while their event handlers see the latest
+  // conversation state, including edits and a newly selected preview target.
+  const actions = useRef({ onEditUserMessage, onRegenerateMessage, onPreviewFile, onCopyMessage, onAttachmentsReuse })
+  useLayoutEffect(() => {
+    actions.current = { onEditUserMessage, onRegenerateMessage, onPreviewFile, onCopyMessage, onAttachmentsReuse }
+  })
+  const edit = useCallback((id: string, text: string) => actions.current.onEditUserMessage(id, text), [])
+  const regenerate = useCallback((id: string) => actions.current.onRegenerateMessage(id), [])
+  const copy = useCallback((message: Message) => actions.current.onCopyMessage(message), [])
+  const preview = useCallback((change: CodeChange) => actions.current.onPreviewFile?.(change), [])
+  const reuse = useCallback((images: ImageAttachment[]) => actions.current.onAttachmentsReuse?.(images), [])
   const [hiddenCount, setHiddenCount] = useState(() => Math.max(0, history.length - PAGE_SIZE))
   const searchIndex = jumpTarget ? history.findIndex(message => message.id === jumpTarget.messageId) : -1
   const start = searchIndex >= 0 ? Math.min(searchIndex, hiddenCount) : hiddenCount
-  const messages = React.useMemo(() => history.slice(start), [history, start])
+  const messages = React.useMemo(() => start ? history.slice(start) : history, [history, start])
   const hasOlder = start > 0 || hasOlderOnDisk
 
   useLayoutEffect(() => {
@@ -240,11 +251,11 @@ const ChatArea: React.FC<Props> = ({
                           message={msg}
                           isLoading={isLoading}
                           isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
-                          onCopy={onCopyMessage}
-                          onEdit={onEditUserMessage}
-                          onRegenerate={onRegenerateMessage}
-                          onAttachmentsReuse={onAttachmentsReuse}
-                          onPreviewFile={onPreviewFile}
+                          onCopy={copy}
+                          onEdit={edit}
+                          onRegenerate={regenerate}
+                          onAttachmentsReuse={onAttachmentsReuse && reuse}
+                          onPreviewFile={onPreviewFile && preview}
                         />
                       </div>
                     ))}

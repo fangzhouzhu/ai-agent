@@ -1,3 +1,6 @@
+import { snapshotEntries } from './database/backup'
+import { dataRoot } from './runtime/dataLocation'
+import { putImage } from './database/attachments'
 import type { MessagePatch } from '../shared/messagePatch'
 import { ConversationStore, DATABASE_NAME } from './database/conversations';
 import type { CodeChange } from '../shared/codeChanges';
@@ -12,7 +15,7 @@ import * as fs from "fs";
 import { protectSettings, unlockSettings } from './runtime/credentials';
 
 export function getDataDir(): string {
-  const dir = join(app.getPath("userData"), "ai-agent");
+  const dir = dataRoot();
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -28,11 +31,11 @@ export function getImagesDir(conversationId?: string): string {
   return base;
 }
 
-import { writeFile, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 
 export async function persistAttachmentToDisk(
   attachment: { id: string; name: string; mimeType: string; dataUrl: string; filePath?: string },
-  conversationId: string,
+  _conversationId: string,
 ): Promise<{ filePath: string; dataUrl?: string }> {
   if (attachment.filePath && fs.existsSync(attachment.filePath)) {
     return { filePath: attachment.filePath };
@@ -40,15 +43,8 @@ export async function persistAttachmentToDisk(
   if (!attachment.dataUrl?.startsWith("data:image/")) {
     return { filePath: attachment.filePath ?? "", dataUrl: attachment.dataUrl };
   }
-  const match = /^data:image\/(\w+);base64,(.+)$/.exec(attachment.dataUrl);
-  if (!match) return { filePath: attachment.filePath ?? "", dataUrl: attachment.dataUrl };
-  const ext = match[1];
-  const buffer = Buffer.from(match[2], "base64");
-  const dir = getImagesDir(conversationId);
-  const safeName = attachment.id.replace(/[^a-zA-Z0-9_-]/g, "_") + "." + ext;
-  const filePath = join(dir, safeName);
-  await writeFile(filePath, buffer);
-  return { filePath, dataUrl: attachment.dataUrl };
+  const object = putImage(getDataDir(), attachment.dataUrl);
+  return { filePath: object?.path ?? '', dataUrl: attachment.dataUrl };
 }
 
 export async function resolveAttachmentDataUrl(
@@ -363,61 +359,10 @@ function writeJSON(filePath: string, data: unknown, admittedBeforeMaintenance = 
   });
 }
 
-function walkFilesRecursively(rootDir: string, currentDir: string): BackupFileEntry[] {
-  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-  const files: BackupFileEntry[] = [];
-
-  for (const entry of entries) {
-    // Export the committed database as portable v1 JSON, never stale originals or WAL sidecars.
-    if (currentDir === rootDir && (entry.name === 'conversations' || /^index\.json(\.bak)?$/i.test(entry.name) ||
-      entry.name.startsWith(DATABASE_NAME))) continue;
-    const absolutePath = join(currentDir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...walkFilesRecursively(rootDir, absolutePath));
-      continue;
-    }
-
-    if (!entry.isFile()) continue;
-
-    // Previous settings revisions also contain credentials. Never export them.
-    if (entry.name === 'settings.json.bak') continue;
-
-    const relativePath = absolutePath
-      .slice(rootDir.length)
-      .replace(/^[\\/]+/, "")
-      .replace(/\\/g, "/");
-    let bytes = fs.readFileSync(absolutePath);
-    if (entry.name === 'settings.json') {
-      const settings = JSON.parse(bytes.toString('utf8'));
-      const redact = (value: any): void => {
-        if (!value || typeof value !== 'object') return;
-        for (const key of Object.keys(value)) {
-          if (/^(apiKey|token|qrcode|qrContent)$/i.test(key)) delete value[key];
-          else redact(value[key]);
-        }
-      };
-      redact(settings);
-      // Binding state is invalid without its token after a restore.
-      if (settings.wechatBot) settings.wechatBot = { enabled: false, status: 'unbound' };
-      bytes = Buffer.from(JSON.stringify(settings, null, 2));
-    }
-    const dataBase64 = bytes.toString("base64");
-    files.push({ relativePath, dataBase64 });
-  }
-
-  return files;
-}
-
 export async function createBackupSnapshot(): Promise<BackupSnapshot> {
   await flushStorageWrites();
   const dataDir = getDataDir();
-  const files = walkFilesRecursively(dataDir, dataDir);
-  const append = (relativePath: string, data: unknown) => files.push({
-    relativePath, dataBase64: Buffer.from(JSON.stringify(data)).toString('base64'),
-  });
-  const metas = listConversations();
-  append('index.json', metas);
-  for (const meta of metas) append('conversations/' + meta.id + '.json', loadConversation(meta.id));
+  const files = [...snapshotEntries(dataDir, conversations())];
   files.sort((a, b) =>
     a.relativePath.localeCompare(b.relativePath),
   );
@@ -509,6 +454,7 @@ export function closeConversationStore() {
   conversationReads.clear();
 }
 
+export function searchMessages(terms: string[]) { return conversations().search(terms); }
 export function listConversations() { return conversations().list(); }
 export function getConversationMeta(id: string) { return conversations().meta(id); }
 export function loadConversation(id: string) { return conversations().load(id); }

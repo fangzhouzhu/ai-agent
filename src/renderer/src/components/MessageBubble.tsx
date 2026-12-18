@@ -407,7 +407,7 @@ const AttachmentGallery: React.FC<{ attachments: ImageAttachment[]; onReuse?: (a
             }}
             title={attachment.name}
           >
-            <img className={styles.attachmentImage} src={attachment.dataUrl} alt={attachment.name} />
+            <img loading="lazy" decoding="async" className={styles.attachmentImage} src={attachment.dataUrl} alt={attachment.name} />
           </button>
         ))}
       </div>

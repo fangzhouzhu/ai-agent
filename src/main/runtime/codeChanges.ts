@@ -1,8 +1,8 @@
+import { dataRoot } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { TextDecoder } from 'node:util';
-import { app } from 'electron';
 import { assertWorkspaceAccess, containsPath } from './workspaces';
 import { currentProjectChanges, currentProjectRoot } from './projectContext';
 import { atomicWriteJsonSync } from './persistence';
@@ -11,7 +11,7 @@ import type { CodeChange, DiffLine, CodeDiff } from '../../shared/codeChanges';
 
 type Snapshot = { change: CodeChange; root: string; before: string | null; after: string | null };
 type BeforeFile = { filePath: string; text: string | null };
-const directory = () => path.join(app.getPath('userData'), 'ai-agent', 'code-changes');
+const directory = () => path.join(dataRoot(), 'code-changes');
 const recordPath = (id: string) => {
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('改动记录 ID 无效。');
   return path.join(directory(), `${id}.json`);

@@ -1,4 +1,5 @@
-import { listConversations, loadConversation } from './storage';
+import type { SearchRows } from './runtime/maintenanceClient'
+import { listConversations, searchMessages } from './storage';
 
 export type ConversationSearchHit = {
   conversationId: string;
@@ -10,7 +11,8 @@ export type ConversationSearchHit = {
   updatedAt: number;
 };
 
-export async function searchConversations(query: string, cancelled = () => false): Promise<{ results: ConversationSearchHit[]; hasMore: boolean }> {
+export async function searchConversations(query: string, cancelled = () => false,
+  read?: (terms: string[], cancelled: () => boolean) => Promise<SearchRows>): Promise<{ results: ConversationSearchHit[]; hasMore: boolean }> {
   if (typeof query !== 'string' || query.length > 256) throw new Error('搜索关键词不能超过 256 个字符。');
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return { results: [], hasMore: false };
@@ -22,18 +24,15 @@ export async function searchConversations(query: string, cancelled = () => false
     return `${start ? '…' : ''}${compact.slice(start, start + 180)}${compact.length > start + 180 ? '…' : ''}`;
   };
   const results: ConversationSearchHit[] = [];
-  let scanned = 0;
-  for (const conversation of listConversations()) {
+  if (cancelled()) return { results, hasMore: false };
+  const { hits, metas } = read ? await read(terms, cancelled) : { hits: searchMessages(terms), metas: listConversations() };
+  let cursor = 0;
+  for (const conversation of metas) {
     if (cancelled()) return { results: [], hasMore: false };
-    // Only index ordinary conversation filenames, never paths supplied by a damaged index.
-    if (!/^[\w-]+$/.test(conversation.id)) continue;
     let found = false;
-    const messages = loadConversation(conversation.id);
-    if (!Array.isArray(messages)) continue;
-    for (const message of messages) {
-      if (!message || !['user', 'assistant'].includes(message.role) || typeof message.content !== 'string') continue;
-      const content = message.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
-      if (!content || !matches(content)) continue;
+    while (hits[cursor]?.chat === conversation.id) {
+      const message = hits[cursor++];
+      const content = message.content;
       if (results.length === 100) return { results, hasMore: true };
       results.push({ conversationId: conversation.id, messageId: message.id, title: conversation.title, projectId: conversation.projectId ?? null, role: message.role, snippet: excerpt(content), updatedAt: conversation.updatedAt });
       found = true;
@@ -42,8 +41,6 @@ export async function searchConversations(query: string, cancelled = () => false
       if (results.length === 100) return { results, hasMore: true };
       results.push({ conversationId: conversation.id, messageId: null, title: conversation.title, projectId: conversation.projectId ?? null, role: null, snippet: '对话标题匹配', updatedAt: conversation.updatedAt });
     }
-    // Yield between small batches so typing and cancellation remain responsive.
-    if (++scanned % 8 === 0) await new Promise<void>(resolve => setImmediate(resolve));
   }
   return { results, hasMore: false };
 }

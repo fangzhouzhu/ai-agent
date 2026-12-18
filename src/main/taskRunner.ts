@@ -1,3 +1,4 @@
+import { dataRoot } from './runtime/dataLocation'
 import type { ApprovalScope } from '../shared/approvalMode';
 import { withApprovalScope } from './runtime/approvalMode';
 import { createTaskScheduler } from './runtime/taskScheduler';
@@ -94,7 +95,7 @@ export type Task = {
 const tasks = new Map<string, Task>();
 
 function getTasksFile(): string {
-  const dir = join(app.getPath("userData"), "ai-agent");
+  const dir = dataRoot();
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return join(dir, "tasks.json");
 }

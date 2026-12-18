@@ -1,3 +1,4 @@
+import type { StorageAction, StorageInfo } from '../shared/storageSettings'
 import type { MessagePatch } from '../shared/messagePatch'
 import { contextBridge, ipcRenderer } from "electron";
 import type { CodeChange, CodeDiff } from '../shared/codeChanges';
@@ -782,6 +783,7 @@ const api = {
   },
 
   storage: {
+    settings: (action: StorageAction): Promise<StorageInfo> => ipcRenderer.invoke("storage:settings", action),
     search: (query: string): Promise<{ results: ConversationSearchHit[]; hasMore: boolean }> => ipcRenderer.invoke('storage:search', query),
     list: (): Promise<ConvMeta[]> => ipcRenderer.invoke("storage:list"),
     load: (id: string): Promise<StoredMessage[]> =>

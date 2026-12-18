@@ -86,3 +86,17 @@ test('startup marks interrupted indexing retryable while keeping old index', t =
   assert.equal(doc.status, 'ready'); assert.equal(doc.activeIndexId, 'old-index');
   assert.match(doc.errorMessage, /中断/);
 });
+
+test('two knowledge bases share one managed file until its last reference is removed', async t => {
+  const { repo, indexer, file } = setup(t)
+  const first = repo.createKnowledgeBase({ name: 'first' })
+  const second = repo.createKnowledgeBase({ name: 'second' })
+  const a = await indexer.ingestDocumentToKb(first.id, file)
+  const b = await indexer.ingestDocumentToKb(second.id, file)
+  assert.equal(a.storedPath, b.storedPath)
+  await indexer.removeDocumentFromKb(a.id)
+  assert.ok(fs.existsSync(b.storedPath))
+  await indexer.removeDocumentFromKb(b.id)
+  assert.ok(!fs.existsSync(b.storedPath))
+  assert.ok(fs.existsSync(file))
+})

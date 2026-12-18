@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { dataRoot } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,7 +10,7 @@ import { isRestorePending } from '../storage';
 
 export type Project = { id: string; name: string; root: string; createdAt: number };
 export type ProjectEntry = { name: string; path: string; directory: boolean };
-const storePath = () => path.join(app.getPath('userData'), 'ai-agent', 'projects.json');
+const storePath = () => path.join(dataRoot(), 'projects.json');
 const MAX_BYTES = 2 * 1024 * 1024;
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 

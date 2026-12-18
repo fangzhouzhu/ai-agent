@@ -1,3 +1,4 @@
+import { backupRunning } from './storageSettings'
 import { app, dialog, ipcMain, shell } from "electron";
 import { basename, join } from "node:path";
 import { open } from "node:fs/promises";
@@ -181,6 +182,7 @@ export function registerWorkbenchIpcHandlers(
       readFile(selectedPath, "utf-8"),
     );
     const parsed = JSON.parse(raw) as unknown;
+    if (backupRunning()) return { ok: false, message: '正在备份，请稍后再导入。' };
     if (hasActiveTasks() || dependencies.isChatBusy()) {
       return { ok: false, message: '请先停止正在执行的聊天和后台任务，再导入备份。' };
     }

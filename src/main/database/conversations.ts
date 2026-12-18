@@ -1,3 +1,5 @@
+import { packImages, unpackImages } from './attachments'
+import { registerSearch, installSearch, findMessages } from './search'
 import type { MessagePatch } from '../../shared/messagePatch'
 import Database from 'better-sqlite3'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -38,13 +40,19 @@ const decode = <T>(row: unknown): T => JSON.parse((row as Row).payload)
 export class ConversationStore {
   private readonly db: Database.Database
 
-  constructor(root: string) {
-    this.db = new Database(join(root, DATABASE_NAME))
+  constructor(private readonly root: string, readonly = false) {
+    this.db = new Database(join(root, DATABASE_NAME), { readonly })
     try {
+      registerSearch(this.db)
+      if (readonly) {
+        this.db.exec('BEGIN')
+        return
+      }
       this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
       const { user_version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
       if (user_version === 0) this.transaction(() => this.migrate(root))
-      else if (user_version !== 1) throw new Error('请使用新版应用打开此对话数据库。')
+      if (user_version < 2) this.transaction(() => installSearch(this.db))
+      else if (user_version !== 2) throw new Error('请使用新版应用打开此对话数据库。')
     } catch (error) {
       this.close()
       throw error
@@ -52,6 +60,11 @@ export class ConversationStore {
   }
 
   close() { this.db.close() }
+
+  verify() {
+    const row = this.db.prepare('PRAGMA quick_check').get() as { quick_check: string }
+    if (row.quick_check !== 'ok') throw new Error('数据库完整性检查失败。')
+  }
 
   private transaction<T>(work: () => T) {
     this.db.exec('BEGIN IMMEDIATE')
@@ -78,7 +91,7 @@ export class ConversationStore {
         const meta = normalize(item)
         insert.run(meta.id, meta.updatedAt, JSON.stringify(meta))
         const messages = readLegacy<StoredMessage>(join(root, 'conversations', meta.id + '.json'))
-        messages.forEach((msg, i) => append.run(meta.id, i, msg.id, this.encode(msg)))
+        messages.forEach((msg, i) => append.run(meta.id, i, msg.id, this.encode(msg, false)))
         if (JSON.stringify(this.load(meta.id)) !== JSON.stringify(messages)) {
           throw new Error('历史消息校验失败：' + meta.id)
         }
@@ -92,11 +105,13 @@ export class ConversationStore {
     this.db.exec('PRAGMA user_version=1')
   }
 
-  private encode(msg: StoredMessage) {
+  private encode(msg: StoredMessage, pack = true) {
     if (typeof msg.id !== 'string' || !msg.id || typeof msg.content !== 'string' ||
         typeof msg.role !== 'string') throw new Error('无效的对话消息。')
-    return JSON.stringify(msg)
+    return JSON.stringify(pack ? packImages(this.root, msg) : msg)
   }
+
+  search(terms: string[]) { return findMessages(this.db, terms) }
 
   list() {
     return this.db.prepare('SELECT payload FROM conversations ORDER BY updated DESC, rowid DESC').all().map(decode<ConvMeta>)
@@ -109,7 +124,7 @@ export class ConversationStore {
 
   load(id: string) {
     checkId(id)
-    return this.db.prepare('SELECT payload FROM messages WHERE chat=? ORDER BY seq').all(id).map(decode<StoredMessage>)
+    return this.db.prepare('SELECT payload FROM messages WHERE chat=? ORDER BY seq').all(id).map(row => unpackImages(this.root, decode<StoredMessage>(row)))
   }
 
   private position(id: string, message: string) {
@@ -124,7 +139,7 @@ export class ConversationStore {
       (this.db.prepare('SELECT COALESCE(MAX(seq)+1,0) AS n FROM messages WHERE chat=?').get(id) as { n: number }).n
     const start = target ? Math.floor(this.position(id, target) / BATCH) * BATCH : Math.max(0, end - BATCH)
     const rows = this.db.prepare('SELECT payload FROM messages WHERE chat=? AND seq>=? AND seq<? ORDER BY seq').all(id, start, end)
-    return { messages: rows.map(decode<StoredMessage>), hasOlder: start > 0 }
+    return { messages: rows.map(row => unpackImages(this.root, decode<StoredMessage>(row))), hasOlder: start > 0 }
   }
 
   // A page owns only the suffix beginning at "before". Never truncate the unseen prefix.

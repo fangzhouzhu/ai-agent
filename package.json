@@ -5,7 +5,8 @@
   "main": "./out/main/index.js",
   "scripts": {
     "postinstall": "node scripts/install-sqlite.mjs",
-    "test:storage": "node --test scripts/test-sqlite.mjs scripts/test-evidence.mjs scripts/test-conversation-persistence.mjs",
+    "test:storage-ui": "node scripts/test-storage-ui.mjs",
+    "test:storage": "node --test scripts/test-storage-settings.mjs scripts/test-sqlite.mjs scripts/test-evidence.mjs scripts/test-conversation-persistence.mjs",
     "dev": "electron-vite dev",
     "dev:inspect": "electron-vite dev --inspect",
     "build": "electron-vite build",

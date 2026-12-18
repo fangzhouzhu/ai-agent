@@ -1,6 +1,6 @@
+import { dataRoot } from './dataLocation'
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { app } from "electron";
 import { sanitizeDiagnosticValue } from "./diagnostics";
 
 export type LogLevel = "info" | "warn" | "error";
@@ -14,7 +14,7 @@ type LogEntry = {
 };
 
 function getLogRootDir(): string {
-  const dir = join(app.getPath("userData"), "ai-agent", "logs");
+  const dir = join(dataRoot(), "logs");
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   return dir;
 }

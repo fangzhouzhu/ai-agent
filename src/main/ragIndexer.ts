@@ -1,5 +1,6 @@
-import { randomUUID, createHash } from "node:crypto";
-import { readFile, copyFile } from "node:fs/promises";
+import { putObject } from './database/attachments'
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { basename, extname, join } from "path";
 import * as fs from "fs";
 import { OllamaEmbeddings } from "@langchain/ollama";
@@ -83,11 +84,6 @@ async function extractTextFromFile(filePath: string): Promise<string> {
   return normalizeText(content);
 }
 
-async function hashFile(filePath: string): Promise<string> {
-  const buffer = await readFile(filePath);
-  return createHash("sha256").update(buffer).digest("hex");
-}
-
 function extractKeywords(text: string): string[] {
   const stopWords = new Set([
     "的",
@@ -140,20 +136,15 @@ export async function ingestDocumentToKb(
   const kb = getKnowledgeBase(kbId);
   if (!kb) throw new Error(`知识库不存在: ${kbId}`);
 
-  const hash = await hashFile(filePath);
+  const bytes = await readFile(filePath);
+  const hash = createHash('sha256').update(bytes).digest('hex');
 
   // Dedup: same hash in same KB
   const existing = listDocuments(kbId).find((d) => d.hash === hash);
   if (existing) return existing;
 
   const fileName = basename(filePath);
-  const filesDir = getRagFilesDir();
-  const storedName = `${randomUUID()}-${fileName}`;
-  const storedPath = join(filesDir, storedName);
-
-  await copyFile(filePath, storedPath);
-
-  const stat = fs.statSync(filePath);
+  const { path: storedPath } = putObject(getRagFilesDir(), bytes, extname(filePath).slice(1) || 'bin', hash);
   const docId = randomUUID();
   const now = Date.now();
 
@@ -164,7 +155,7 @@ export async function ingestDocumentToKb(
     originalPath: filePath,
     storedPath,
     hash,
-    size: stat.size,
+    size: bytes.length,
     status: "pending",
     chunkCount: 0,
     createdAt: now,
@@ -314,11 +305,11 @@ export async function removeDocumentFromKb(docId: string): Promise<void> {
     await removeDocumentChunks(doc.knowledgeBaseId, id);
   }
 
-  if (fs.existsSync(doc.storedPath)) {
-    fs.unlinkSync(doc.storedPath);
-  }
-
   removeDocument(docId);
+  const managed = join(getRagFilesDir(), basename(doc.storedPath));
+  if (managed === doc.storedPath && !listDocuments().some(other => other.storedPath === managed)) {
+    fs.rmSync(managed, { force: true });
+  }
   recalcKbStats(doc.knowledgeBaseId);
   } finally { deletingDocuments.delete(docId); }
 }

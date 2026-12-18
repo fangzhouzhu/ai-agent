@@ -1,3 +1,5 @@
+import { applyPendingMove } from './runtime/dataLocation'
+import { registerStorageSettings } from './ipc/storageSettings'
 import { getVisibleSkillName } from './skills';
 import { stripOpenClawConversationMetadata, wechatReplyText, createWechatReplyStream } from '../shared/openclawMessages';
 import { ShutdownCoordinator, trackShutdownWork, drainShutdownWork, withShutdownTimeout } from './runtime/shutdown';
@@ -2342,11 +2344,13 @@ app.on('will-quit', closeConversationStore);
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
   try {
-    await new Promise<void>((resolve, reject) => {
-      const worker = new Worker(join(__dirname, 'migrate.js'), { workerData: getDataDir() });
+    const original = getDataDir();
+    await applyPendingMove(root => new Promise<void>((resolve, reject) => {
+      const worker = new Worker(join(__dirname, 'migrate.js'), { workerData: { root, verify: root !== original } });
       worker.once('error', reject);
       worker.once('exit', code => code === 0 ? resolve() : reject(new Error('数据库初始化失败 ' + code)));
-    });
+    }));
+    registerStorageSettings(() => chatRequests.size > 0);
   } catch (error) {
     dialog.showErrorBox('无法打开对话数据库', '原始记录已保留。请检查磁盘空间和数据文件后重试。\n' + String(error));
     app.exit(1);

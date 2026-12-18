@@ -1,3 +1,4 @@
+import StorageSettings from './components/StorageSettings'
 import { shouldStartBackgroundTask } from './backgroundTaskRouting'
 import { FormInput, FormNumberInput, FormTextarea } from './components/FormField'
 import { createModelSettingsAutoSave, type ModelSaveState } from './modelSettingsAutoSave'
@@ -44,8 +45,8 @@ import {
 import { v4 as uuidv4 } from 'uuid'
 import styles from './App.module.css'
 
-type SettingsTab = 'appearance' | 'models' | 'wechat' | 'skills' | 'tools' | 'diagnostics'
-const SETTINGS_GROUP_IDS: Record<SettingsTab, string[]> = { appearance: [], models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: [], diagnostics: ['traces', 'logs'] }
+type SettingsTab = 'appearance' | 'models' | 'wechat' | 'skills' | 'tools' | 'storage' | 'diagnostics'
+const SETTINGS_GROUP_IDS: Record<SettingsTab, string[]> = { appearance: [], models: ['models', 'config'], wechat: ['wechat'], skills: ['skills'], tools: [], storage: [], diagnostics: ['traces', 'logs'] }
 const DEFAULT_SETTINGS_TAB: SettingsTab = 'appearance'
 
 const TitleBar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({ collapsed, onToggle }) => (
@@ -2372,6 +2373,7 @@ const App: React.FC = () => {
     { id: 'models', icon: 'sliders' as const, label: '模型设置', keywords: ' API Key 密钥 模型 服务商 本地 Ollama' },
     { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot', keywords: ' 机器人 绑定 二维码' },
     { id: 'tools', icon: 'shield' as const, label: '权限审批', keywords: ' 工具 安全 自动 手动 访问' },
+    { id: 'storage', icon: 'folder' as const, label: '数据与存储', keywords: ' 备份 目录 空间 导出 导入 恢复' },
     { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断', keywords: ' Trace 错误 排查' },
   ].filter(item => `${item.label}${item.keywords ?? ''}`.toLowerCase().includes(settingsSearch.trim().toLowerCase()))
   const chatLoading = activeIsLoading || (activeConversation !== null && !activeConversation.loaded)
@@ -2860,6 +2862,7 @@ const App: React.FC = () => {
                 </div>
               </>
             )}
+            {settingsTab === 'storage' && <StorageSettings busy={isBackupBusy} onExport={handleExportBackup} onImport={handleImportBackup} />}
             {settingsTab === 'tools' && <ApprovalSettings />}
 
             {settingsTab === 'diagnostics' && (
@@ -2879,20 +2882,6 @@ const App: React.FC = () => {
                       onClick={() => void handleOpenLogDirectory()}
                     >
                       打开日志目录
-                    </button>
-                    <button
-                      className={`${styles.secondaryBtn} ${styles.diagnosticsActionBtn}`}
-                      disabled={isBackupBusy}
-                      onClick={() => void handleExportBackup()}
-                    >
-                      {isBackupBusy ? '处理中...' : '导出备份（不含连接密钥）'}
-                    </button>
-                    <button
-                      className={`${styles.secondaryBtn} ${styles.dangerBtn} ${styles.diagnosticsActionBtn}`}
-                      disabled={isBackupBusy}
-                      onClick={() => void handleImportBackup()}
-                    >
-                      {isBackupBusy ? '处理中...' : '导入备份'}
                     </button>
                   </div>
                 </div>

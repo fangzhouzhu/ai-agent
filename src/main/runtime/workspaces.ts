@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { dataRoot, privateRoots } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,7 +10,7 @@ export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; al
 export type FileAccess = 'read' | 'write' | 'delete';
 
 export function artifactRoot(): string {
-  return path.join(app.getPath('userData'), 'ai-agent', 'artifacts');
+  return path.join(dataRoot(), 'artifacts');
 }
 
 export function conversationWorkspace(id: string): string {
@@ -19,7 +19,7 @@ export function conversationWorkspace(id: string): string {
   fs.mkdirSync(root, { recursive: true });
   return assertWorkspaceAccess(root, 'write');
 }
-const storePath = () => path.join(app.getPath('userData'), 'ai-agent', 'workspaces.json');
+const storePath = () => path.join(dataRoot(), 'workspaces.json');
 
 export function containsPath(root: string, target: string): boolean {
   const relative = path.relative(root, target);
@@ -55,8 +55,7 @@ function assertSystemBoundary(target: string): void {
     ? [process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData]
     : ['/bin', '/sbin', '/usr', '/etc', '/System', '/proc', '/sys', '/dev'];
   if (roots.some(root => root && containsPath(canonicalPath(root), target))) throw new Error(`拒绝访问受保护的系统路径：${target}`);
-  const dataRoot = canonicalPath(path.join(app.getPath('userData'), 'ai-agent'));
-  if (containsPath(dataRoot, target) && !containsPath(canonicalPath(artifactRoot()), target)) {
+  if (privateRoots().some(root => containsPath(canonicalPath(root), target)) && !containsPath(canonicalPath(artifactRoot()), target)) {
     throw new Error('Agent 不允许读取或修改应用配置、密钥、日志及恢复备份。');
   }
 }

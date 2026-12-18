@@ -1,11 +1,11 @@
-import { app } from 'electron';
+import { dataRoot } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { atomicWriteJsonSync } from './persistence';
 import type { ApprovalMode, ApprovalScope, ApprovalSettings } from '../../shared/approvalMode';
 
-const storePath = () => path.join(app.getPath('userData'), 'ai-agent', 'approval-mode.json');
+const storePath = () => path.join(dataRoot(), 'approval-mode.json');
 const scopeContext = new AsyncLocalStorage<ApprovalScope>();
 const validMode = (mode: unknown): mode is ApprovalMode => mode === 'ask' || mode === 'auto' || mode === 'full';
 

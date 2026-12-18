@@ -1,3 +1,4 @@
+import { searchInWorker } from '../runtime/maintenanceClient'
 import type { MessagePatch } from '../../shared/messagePatch'
 import { assertModelAvailable } from '../../shared/modelAvailability';
 import { ipcMain, shell, dialog, app, clipboard, nativeImage } from "electron";
@@ -72,7 +73,7 @@ export function registerAppIpcHandlers(): void {
   ipcMain.handle('storage:search', (event, query: string) => {
     const version = (searchVersions.get(event.sender) ?? 0) + 1;
     searchVersions.set(event.sender, version);
-    return searchConversations(query, () => event.sender.isDestroyed() || searchVersions.get(event.sender) !== version);
+    return searchConversations(query, () => event.sender.isDestroyed() || searchVersions.get(event.sender) !== version, searchInWorker);
   });
   ipcMain.handle("models:list", async () => {
     return fetchOllamaModels();

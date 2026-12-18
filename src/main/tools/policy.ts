@@ -1,4 +1,4 @@
-import { app } from "electron";
+import { dataRoot } from '../runtime/dataLocation'
 import * as fs from "fs";
 import * as path from "path";
 import { assertWorkspaceAccess } from '../runtime/workspaces';
@@ -280,7 +280,7 @@ export function ensureWritableTarget(resolvedPath: string): void {
 }
 
 export function getDefaultArtifactDir(): string {
-  const dir = path.join(app.getPath("userData"), "ai-agent", "artifacts");
+  const dir = path.join(dataRoot(), "artifacts");
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }

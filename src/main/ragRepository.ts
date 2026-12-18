@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { basename } from 'node:path'
 import { randomUUID } from "node:crypto";
 import { join } from "path";
 import { getRagDir, isRestorePending } from "./storage";
@@ -118,7 +120,11 @@ export function deleteKnowledgeBase(id: string): boolean {
 
 export function listDocuments(kbId?: string): KbDocument[] {
   const docs = readJSON<KbDocument[]>(getDocFile(), []);
-  return kbId ? docs.filter((d) => d.knowledgeBaseId === kbId) : docs;
+  // Managed copies move with the data directory. Never rewrite originalPath.
+  return (kbId ? docs.filter(d => d.knowledgeBaseId === kbId) : docs).map(doc => {
+    const local = join(getRagDir(), 'files', basename(doc.storedPath));
+    return local !== doc.storedPath && existsSync(local) ? { ...doc, storedPath: local } : doc;
+  });
 }
 
 export function getDocument(id: string): KbDocument | null {
