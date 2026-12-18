@@ -36,6 +36,8 @@ interface Props {
   }
   renderValue?: (option: CustomSelectOption) => React.ReactNode
   renderOption?: (option: CustomSelectOption, selected: boolean) => React.ReactNode
+  /** Optional right-hand detail panel shown inside the menu (e.g. per-option settings). */
+  renderDetail?: (option: CustomSelectOption | null) => React.ReactNode
 }
 
 const CustomSelect: React.FC<Props> = ({
@@ -55,11 +57,17 @@ const CustomSelect: React.FC<Props> = ({
   search,
   renderValue,
   renderOption,
+  renderDetail,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
+  /** Option currently highlighted in the menu (hover/focus) for the detail panel. */
+  const [highlightValue, setHighlightValue] = useState<string | null>(null)
   const open = () => {
     if (disabled || isOpen) return
     search?.reset()
+    setHighlightValue(options.find(option => option.value === value && !option.disabled)?.value
+      ?? options.find(option => !option.disabled)?.value
+      ?? null)
     setIsOpen(true)
   }
   const [menuPlacement, setMenuPlacement] = useState<'below' | 'above'>('below')
@@ -108,6 +116,10 @@ const CustomSelect: React.FC<Props> = ({
   const selectedOption = useMemo(
     () => options.find((option) => option.value === value) ?? options[0] ?? null,
     [options, value]
+  )
+  const highlightedOption = useMemo(
+    () => options.find((option) => option.value === highlightValue) ?? null,
+    [options, highlightValue]
   )
 
   useEffect(() => {
@@ -305,6 +317,56 @@ const CustomSelect: React.FC<Props> = ({
             id={tabs ? `${menuId}-panel` : undefined}
             aria-labelledby={tabs ? `${menuId}-tab-${tabs.value}` : undefined}
           >
+          {renderDetail ? <div className={styles.menuSplit}>
+            <div className={styles.menuListCol}>
+          {search && <div className={styles.search} data-select-search>{search.field}</div>}
+          {search?.empty}
+          <div role={search || tabs ? 'listbox' : undefined} aria-label={search || tabs ? ariaLabel : undefined}>
+            {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
+              {section.group && <div className={styles.groupHeading} data-select-group-heading aria-hidden="true">
+                {section.group.icon && <span className={styles.groupIcon}>{section.group.icon}</span>}
+                <span className={styles.groupCopy}><span>{section.group.label}</span>{section.group.description && <small>{section.group.description}</small>}</span>
+                <span className={styles.groupCount}>{section.options.length}</span>
+              </div>}
+            {section.options.map((option) => {
+              const isSelected = option.value === value
+              const isHighlighted = option.value === highlightValue
+              return (
+                <button
+                  key={`${option.value}-${option.label}`}
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={isSelected}
+                  title={option.label}
+                  disabled={option.disabled}
+                  className={`${styles.option} ${optionClassName ?? ''} ${isSelected ? styles.optionSelected : ''} ${isHighlighted ? styles.optionHighlighted : ''}`.trim()}
+                  onMouseEnter={() => setHighlightValue(option.value)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      handleSelect(option.value)
+                    }
+                  }}
+                  onClick={() => handleSelect(option.value)}
+                >
+                  <span className={styles.optionContent}>
+                    {renderOption ? renderOption(option, isSelected) : <span className={styles.optionLabel}>{option.label}</span>}
+                  </span>
+                  <span className={styles.optionCheck} aria-hidden="true">
+                    {isSelected && <AppIcon name="check" size={14} />}
+                  </span>
+                </button>
+              )
+            })}
+            </div>)}
+          </div>
+            </div>
+            <div className={styles.menuDetailCol} onMouseDown={event => event.preventDefault()}>
+              {renderDetail(highlightedOption)}
+            </div>
+          </div> : <>
           {search && <div className={styles.search} data-select-search>{search.field}</div>}
           {search?.empty}
           <div role={search || tabs ? 'listbox' : undefined} aria-label={search || tabs ? ariaLabel : undefined}>
@@ -346,6 +408,7 @@ const CustomSelect: React.FC<Props> = ({
             })}
             </div>)}
           </div>
+          </>}
           </div>
         </div>
       )}

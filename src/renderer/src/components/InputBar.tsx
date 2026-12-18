@@ -313,11 +313,8 @@ const InputBar: React.FC<Props> = ({
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
-  const [isThinkingMenuOpen, setIsThinkingMenuOpen] = useState(false)
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const addMenuRef = useRef<HTMLDivElement>(null)
-  const thinkingButtonRef = useRef<HTMLButtonElement>(null)
-  const thinkingMenuRef = useRef<HTMLDivElement>(null)
   const localRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = inputRef ?? localRef
   const inputStageRef = useRef<HTMLDivElement>(null)
@@ -358,32 +355,6 @@ const InputBar: React.FC<Props> = ({
       window.removeEventListener('resize', closeOnResize)
     }
   }, [isAddMenuOpen])
-
-  useEffect(() => {
-    if (!isThinkingMenuOpen) return
-    const closeOnOutside = (event: PointerEvent | FocusEvent) => {
-      const target = event.target
-      if (target instanceof Node &&
-          !thinkingMenuRef.current?.contains(target) &&
-          !thinkingButtonRef.current?.contains(target)) {
-        setIsThinkingMenuOpen(false)
-      }
-    }
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      setIsThinkingMenuOpen(false)
-      thinkingButtonRef.current?.focus()
-    }
-    document.addEventListener('pointerdown', closeOnOutside)
-    document.addEventListener('focusin', closeOnOutside)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', closeOnOutside)
-      document.removeEventListener('focusin', closeOnOutside)
-      document.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [isThinkingMenuOpen])
 
   const unifiedRoute = modelConfig.chat
   const activeOnlineProfile =
@@ -518,21 +489,6 @@ const InputBar: React.FC<Props> = ({
       provider: selected.provider,
       model: nextModel,
     })
-  }
-
-  const currentThinkingLevel: ThinkingLevel | undefined =
-    unifiedRoute.provider === 'openai-compatible' && activeOnlineProfile
-      ? modelThinkingLevel(activeOnlineProfile, unifiedRoute.model)
-      : undefined
-  const thinkingButtonLabel = currentThinkingLevel
-    ? THINKING_LEVEL_OPTIONS.find(opt => opt.value === currentThinkingLevel)?.label ?? currentThinkingLevel
-    : '自动'
-  const showThinkingControl = unifiedRoute.provider === 'openai-compatible' && Boolean(activeOnlineProfile)
-
-  const handleThinkingLevelChange = (level: ThinkingLevel) => {
-    if (!activeOnlineProfile || !onUpdateModelThinking) return
-    void onUpdateModelThinking(activeOnlineProfile.id, unifiedRoute.model, level)
-    setIsThinkingMenuOpen(false)
   }
 
   const applySuggestion = (skill: SkillConfig) => {
@@ -907,64 +863,56 @@ const InputBar: React.FC<Props> = ({
             </div>
 
             <div className={styles.footerActions}>
-              <div className={styles.modelSelectGroup}>
-                <CustomSelect
-                  rootClassName={styles.modelSelectWrap}
-                  size="compact"
-                  ariaLabel="聊天模型"
-                  menuClassName={`${styles.selectMenu} ${styles.modelMenu}`}
-                  optionClassName={styles.selectOption}
-                  renderValue={option => {
-                    const model = modelOptionByValue.get(option.value)
-                    const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
-                    return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
-                  }}
-                  renderOption={option => <span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span>}
-                  value={currentValue}
-                  onChange={handleModelChange}
-                  disabled={!normalizedOptions.some(option => !option.disabled)}
-                  title={normalizedOptions.find((option) => option.value === currentValue)?.label}
-                  options={
-                    normalizedOptions.length === 0
-                      ? [{ value: '', label: '未检测到可用模型' }]
-                      : normalizedOptions.map((option) => ({ value: option.value, label: option.label, disabled: option.disabled, group: option.group }))
-                  }
-                />
-                {showThinkingControl && (
-                  <div className={styles.thinkingWrap}>
-                    <button
-                      ref={thinkingButtonRef}
-                      type="button"
-                      className={styles.thinkingBtn}
-                      title="思考级别"
-                      aria-label="思考级别"
-                      aria-haspopup="menu"
-                      aria-expanded={isThinkingMenuOpen}
-                      onClick={() => setIsThinkingMenuOpen(open => !open)}
-                    >
-                      <AppIcon name="sparkle" size={14} />
-                      <span>{thinkingButtonLabel}</span>
-                    </button>
-                    {isThinkingMenuOpen && (
-                      <div ref={thinkingMenuRef} className={styles.thinkingMenu} role="menu" aria-label="思考级别">
+              <CustomSelect
+                rootClassName={styles.modelSelectWrap}
+                size="compact"
+                ariaLabel="聊天模型"
+                menuClassName={`${styles.selectMenu} ${styles.modelMenu}`}
+                optionClassName={styles.selectOption}
+                renderValue={option => {
+                  const model = modelOptionByValue.get(option.value)
+                  const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
+                  return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
+                }}
+                renderOption={option => <span className={styles.modelOptionName}>{modelOptionByValue.get(option.value)?.model || option.label}</span>}
+                renderDetail={(detailOption) => {
+                  const detailModel = detailOption ? modelOptionByValue.get(detailOption.value) : undefined
+                  if (!detailModel || detailModel.provider !== 'openai-compatible' || !detailModel.model) return null
+                  const detailProfile = modelConfig.onlineProfiles.find(p => p.id === detailModel.profileId)
+                  if (!detailProfile) return null
+                  const detailLevel = modelThinkingLevel(detailProfile, detailModel.model) ?? 'auto'
+                  return (
+                    <div className={styles.thinkingDetail}>
+                      <div className={styles.thinkingDetailTitle}>思考级别</div>
+                      <div className={styles.thinkingDetailModel}>{detailModel.model}</div>
+                      <div className={styles.thinkingDetailOptions}>
                         {THINKING_LEVEL_OPTIONS.map(option => (
                           <button
                             key={option.value}
                             type="button"
-                            role="menuitemradio"
-                            aria-checked={currentThinkingLevel === option.value || (!currentThinkingLevel && option.value === 'auto')}
-                            className={`${styles.thinkingMenuItem} ${(currentThinkingLevel ?? 'auto') === option.value ? styles.thinkingMenuItemActive : ''}`}
-                            onClick={() => handleThinkingLevelChange(option.value)}
+                            aria-pressed={detailLevel === option.value}
+                            className={`${styles.thinkingDetailItem} ${detailLevel === option.value ? styles.thinkingDetailItemActive : ''}`}
+                            onClick={() => onUpdateModelThinking?.(detailProfile.id!, detailModel.model!, option.value)}
                           >
                             <span>{option.label}</span>
-                            {(currentThinkingLevel ?? 'auto') === option.value && <AppIcon name="check" size={13} />}
+                            {detailLevel === option.value && <AppIcon name="check" size={12} />}
                           </button>
                         ))}
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
+                      <p className={styles.thinkingDetailHint}>强制思考模型（如 Flash）不支持关闭</p>
+                    </div>
+                  )
+                }}
+                value={currentValue}
+                onChange={handleModelChange}
+                disabled={!normalizedOptions.some(option => !option.disabled)}
+                title={normalizedOptions.find((option) => option.value === currentValue)?.label}
+                options={
+                  normalizedOptions.length === 0
+                    ? [{ value: '', label: '未检测到可用模型' }]
+                    : normalizedOptions.map((option) => ({ value: option.value, label: option.label, disabled: option.disabled, group: option.group }))
+                }
+              />
               {isLoading ? (
                 <button className={styles.stopBtn} onClick={onAbort} title="停止生成">
                   <svg viewBox="0 0 24 24" fill="currentColor">

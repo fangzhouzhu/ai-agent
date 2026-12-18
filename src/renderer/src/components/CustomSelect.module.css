@@ -167,3 +167,8 @@
 .tabs button[aria-selected="true"] { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
 .tabs button:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: -1px; }
 .tabPanel .search { top: 26px; }
+
+.menuSplit { display: flex; gap: 0; align-items: stretch; }
+.menuListCol { flex: 1 1 auto; min-width: 180px; overflow-y: auto; max-height: inherit; }
+.menuDetailCol { flex: 0 0 150px; padding: 10px 12px; margin-left: 8px; border-left: 1px solid light-dark(#eef0f2, var(--dark-border)); overflow-y: auto; max-height: inherit; }
+.optionHighlighted { background: var(--ui-hover); }
