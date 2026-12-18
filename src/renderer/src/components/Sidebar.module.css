@@ -26,7 +26,7 @@
   padding-block-end: calc(var(--footer-fade-height) + 4px);
   scroll-padding-block-end: calc(var(--footer-fade-height) + 4px);
 }
-.primaryNav { display: flex; flex-direction: column; gap: 4px; padding: 0 14px 14px; flex-shrink: 0; }
+.primaryNav { display: flex; flex-direction: column; gap: 2px; padding: 0 14px 12px; flex-shrink: 0; }
 .navItem, .listItem, .emptyAction { font: inherit; width: 100%; min-height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--ui-color-body); cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 5px 10px; text-align: left; font-size: 14px; transition: background .16s, color .16s; }
 .navItem:hover, .listItem:hover, .emptyAction:hover { background: var(--ui-hover); color: var(--ui-color-body); }
 .navItemActive, .active { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
@@ -62,7 +62,6 @@
   cursor: pointer;
   font-size: 13px;
 }
-.primaryNav .navItem { min-height: 36px; }
 .sectionTitle { margin-top: 4px; }
 :global(html[data-compact='true']) .openChat { padding-block: 2px; }
 :global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 0; }
@@ -106,7 +105,6 @@
 
 @media (max-height: 700px) {
   .header { padding-block: 12px; }
-  .primaryNav { gap: 2px; padding-bottom: 12px; }
   .navItem { min-height: 32px; padding-top: 5px; padding-bottom: 5px; }
   .section { padding-bottom: 10px; }
   .footer { padding-block: 11px; }

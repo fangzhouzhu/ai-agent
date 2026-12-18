@@ -4,6 +4,7 @@
 .evidenceLink:hover { color: var(--ui-action-hover); text-decoration-color: currentColor; }
 .evidenceLink:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
 .evidenceLinkActive, .evidenceLinkActive:hover { text-decoration-color: currentColor; }
+:global(.markdown-body) .evidenceLink code { background: transparent; border: 0; padding: 0; color: inherit; }
 
 .popover { position: fixed; z-index: 1000; box-sizing: border-box; max-height: min(320px, 60vh); overflow: auto; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); background: var(--ui-surface-card); box-shadow: var(--ui-shadow-lg); overflow-wrap: anywhere; }
 .popoverHeader { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 2px; font-size: 12px; color: var(--ui-color-subtle); }
