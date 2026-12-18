@@ -6,6 +6,8 @@ export type SavedOnlineProfile = OnlineProviderConfig & {
   id: string
   enabled?: boolean
   disabledModels?: string[]
+  /** Per-model overrides keyed by model name, e.g. { "glm-5.3-flash": { thinking: "low" } }. */
+  modelConfigs?: Record<string, import('../../shared/modelAvailability').ModelPerConfig>
   chatModel?: string
   agentModel?: string
   ragModel?: string

@@ -333,6 +333,8 @@ export type OnlineProviderProfile = {
   models?: string[];
   enabled?: boolean;
   disabledModels?: string[];
+  /** Per-model overrides keyed by model name, e.g. { "glm-5.3-flash": { thinking: "low" } }. */
+  modelConfigs?: Record<string, import('../shared/modelAvailability').ModelPerConfig>;
   id: string;
   name: string;
   provider: string;

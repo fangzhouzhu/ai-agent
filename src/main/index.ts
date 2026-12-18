@@ -65,7 +65,7 @@ import { conversationWorkspace } from './runtime/workspaces';
 import { wantsConversationCommands } from './runtime/commandRouting';
 import { fileTools } from './tools/fileTools';
 import { toolPolicies } from './tools/policy';
-import { assertModelAvailable } from '../shared/modelAvailability';
+import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailability';
 import { assertMainFrame } from './ipc/registerWorkspaceIpc';
 import { listSchedules, updateSchedule, startSchedules } from './runtime/automation';
 import { listOutputs, previewOutput } from './runtime/outputs';
@@ -1102,10 +1102,12 @@ ipcMain.handle(
         const model = getAgentModel();
         const settings = getModelSettings();
         assertModelAvailable(settings, 'openai-compatible', model);
+        const mcpProfile = settings.onlineProfiles?.find(item => item.id === settings.activeOnlineProfileId);
+        const mcpThinkingLevel = modelThinkingLevel(mcpProfile, model);
         emitModelInfo({ model, scene: 'MCP · ' + (mcp[1] || '插件'), routeMs: Date.now() - requestStartedAt });
         const output = await runMcp(mcp[1], mcp[2] || '', {
           signal, confirm: requestToolApproval, call: emitToolCall, result: emitToolResult,
-          infer: (messages, tools) => invokeOpenAICompatibleChat({ settings: settings.online ?? {}, model, messages, tools, signal }),
+          infer: (messages, tools) => invokeOpenAICompatibleChat({ settings: settings.online ?? {}, model, messages, tools, signal, thinkingLevel: mcpThinkingLevel }),
         });
         emitToken(output);
         publishDiagnostics({ toolCount, toolTotalMs, totalMs: Date.now() - requestStartedAt });

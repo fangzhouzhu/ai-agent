@@ -636,8 +636,11 @@ async function saveWorkflow(task: Task, state: WorkflowState): Promise<void> {
   pushUpdate(task);
 }
 async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: { baseUrl: string; apiKey: string }): Promise<void> {
-  const { getOnlineSettings } = await import('./agent');
+  const { getOnlineSettings, getModelSettingsSnapshot } = await import('./agent');
   const settings = { ...getOnlineSettings(), ...settingsOverride };
+  const activeProfile = getModelSettingsSnapshot().onlineProfiles?.find(p => p.id === getModelSettingsSnapshot().activeOnlineProfileId);
+  const { modelThinkingLevel } = await import('../shared/modelAvailability');
+  const thinkingLevel = modelThinkingLevel(activeProfile, model);
   const state = task._workflow ?? newWorkflow();
   task._workflow = state;
   const evidence = task.evidence ?? (task.evidence = []);
@@ -645,6 +648,7 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
     system: () => buildTaskSystemPrompt(task.prompt, task.strategy),
     planPrompt: buildTaskPlanPrompt(task.prompt),
     model: (messages, tools, maxTokens) => invokeTaskModel(task, { settings, model, messages, maxTokens, preserveMessages: true,
+      thinkingLevel,
       tools: tools ? getTaskToolDefinitions(task.prompt) : undefined,
       onRetry: notice => {
         addStep(task, { type: 'thinking', label: '连接恢复中', content: `${state.phase}：${notice.reason}；${notice.delayMs}ms 后重试（${notice.attempt}/${notice.limit}），服务：${notice.endpoint}` });

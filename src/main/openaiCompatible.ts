@@ -1,6 +1,7 @@
 import { createAssistantTextStream, stripPrivateReasoning } from "../shared/assistantText";
 import { fetchModelResponse, ModelTransportError, type ModelRetryNotice } from './runtime/modelTransport';
 import type { OnlineProviderSettings } from "./storage";
+import type { ThinkingLevel } from "../shared/modelAvailability";
 
 export type CompatibleContentPart =
   | {
@@ -685,6 +686,26 @@ function getProviderHint(settings: OnlineProviderSettings): string {
   return `${settings.provider || ""} ${settings.baseUrl || ""}`.toLowerCase();
 }
 
+/**
+ * Zhipu accepts `thinking: { type }` with disabled/low/high/max. Some newer
+ * models (e.g. glm-*-flash) are forced-thinking and reject `disabled`, returning
+ * "该模型始终思考，不支持关闭思考". The per-model `thinkingLevel` override
+ * (set in model settings) wins; otherwise we disable thinking for known models
+ * and leave forced-thinking models untouched ("auto").
+ */
+function resolveZhipuThinking(
+  model: string,
+  thinkingLevel: ThinkingLevel | undefined,
+): { type: string } | undefined {
+  if (thinkingLevel === 'disabled') return { type: 'disabled' };
+  if (thinkingLevel === 'low') return { type: 'low' };
+  if (thinkingLevel === 'high') return { type: 'high' };
+  if (thinkingLevel === 'max') return { type: 'max' };
+  // Auto: newer flash models are forced-thinking, let the server default apply.
+  if (/flash/i.test(model)) return undefined;
+  return { type: 'disabled' };
+}
+
 function ensureOnlineSettings(
   settings: OnlineProviderSettings,
   model?: string,
@@ -950,6 +971,7 @@ export async function invokeOpenAICompatibleChat(options: {
   tools?: CompatibleToolDefinition[];
   maxTokens?: number;
   preserveMessages?: boolean;
+  thinkingLevel?: ThinkingLevel;
   onProjectProgress?: ProjectProgress;
   onRetry?: (notice: ModelRetryNotice) => void;
   signal?: AbortSignal;
@@ -990,7 +1012,9 @@ export async function invokeOpenAICompatibleChat(options: {
       messages: requestMessages,
       tools,
       tool_choice: hasTools ? "auto" : undefined,
-      thinking: directProject || (isZhipu && !hasTools) ? { type: "disabled" } : undefined,
+      thinking: isZhipu
+        ? resolveZhipuThinking(resolved.model, options.thinkingLevel)
+        : (directProject || undefined),
       stream: Boolean(options.onProjectProgress),
       ...(/^(?:o[134]|gpt-5)(?:-|$)/i.test(resolved.model)
         ? { max_completion_tokens: maxTokens }
@@ -1046,6 +1070,7 @@ export async function streamOpenAICompatibleChat(options: {
   model: string;
   messages: CompatibleMessage[];
   onToken: (token: string) => void;
+  thinkingLevel?: ThinkingLevel;
   signal?: AbortSignal;
 }): Promise<string> {
   const { settings, model, messages, onToken, signal } = options;
@@ -1063,7 +1088,9 @@ export async function streamOpenAICompatibleChat(options: {
     body: JSON.stringify({
       model: resolved.model,
       messages: trimmedMessages,
-      thinking: isZhipu ? { type: "disabled" } : undefined,
+      thinking: isZhipu
+        ? resolveZhipuThinking(resolved.model, options.thinkingLevel)
+        : undefined,
       stream: true,
       ...(isReasoningModel
         ? { max_completion_tokens: maxTokens }

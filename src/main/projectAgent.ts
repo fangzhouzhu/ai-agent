@@ -16,6 +16,7 @@ import type { ToolApprovalRequest } from './runtime/ToolExecutor';
 import { runWithSignal } from './runtime/async';
 import type { ChatMessage } from './agent';
 import type { ModelProvider, OnlineProviderSettings } from './storage';
+import type { ThinkingLevel } from '../shared/modelAvailability';
 import type { ProjectCommandInput, ProjectCommandResult } from '../shared/projectCommands';
 import { parseProjectToolMarkup, stripProjectToolMarkup } from '../shared/projectToolMarkup';
 import { wantsConversationCommands } from './runtime/commandRouting';
@@ -69,6 +70,7 @@ function commandResultText(result: ProjectCommandResult): string {
 export async function chatWithProjectAgent(options: {
   history: ChatMessage[]; message: string; systemPrompt: string;
   provider: ModelProvider; model: string; settings: OnlineProviderSettings;
+  thinkingLevel?: ThinkingLevel;
   attachments: ImageAttachment[]; signal?: AbortSignal;
   onToken: (token: string) => void;
   onToolCall: (name: string, args: unknown) => void;
@@ -155,6 +157,7 @@ export async function chatWithProjectAgent(options: {
         if (!llm) return invokeOpenAICompatibleChat({
           settings: options.settings, model: options.model, messages, tools: [commandTool],
           maxTokens: 8192, preserveMessages: true, signal, onProjectProgress: () => {},
+          thinkingLevel: options.thinkingLevel,
         });
         const reply = await llm.invoke(messages.map(item => {
           if (item.role === 'tool') return new ToolMessage({ content: String(item.content), tool_call_id: item.tool_call_id! });

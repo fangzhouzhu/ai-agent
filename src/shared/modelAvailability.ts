@@ -1,3 +1,16 @@
+/** Per-model reasoning effort sent to OpenAI-compatible providers (Zhipu uses `thinking`). */
+export type ThinkingLevel = 'auto' | 'disabled' | 'low' | 'high' | 'max'
+
+export const THINKING_LEVEL_OPTIONS: { value: ThinkingLevel; label: string }[] = [
+  { value: 'auto', label: '自动' },
+  { value: 'disabled', label: '关闭' },
+  { value: 'low', label: '低' },
+  { value: 'high', label: '高' },
+  { value: 'max', label: '极高' },
+]
+
+export type ModelPerConfig = { thinking?: ThinkingLevel }
+
 export type AvailabilityProfile = {
   id: string
   baseUrl?: string
@@ -5,9 +18,21 @@ export type AvailabilityProfile = {
   enabled?: boolean
   models?: string[]
   disabledModels?: string[]
+  /** Per-model overrides keyed by model name, e.g. { "glm-5.3-flash": { thinking: "low" } }. */
+  modelConfigs?: Record<string, ModelPerConfig>
   chatModel?: string
   agentModel?: string
   ragModel?: string
+}
+
+export function profileModelConfigs(profile: AvailabilityProfile | undefined): Record<string, ModelPerConfig> {
+  return profile?.modelConfigs && typeof profile.modelConfigs === 'object' ? profile.modelConfigs : {}
+}
+
+export function modelThinkingLevel(profile: AvailabilityProfile | undefined, model: string): ThinkingLevel | undefined {
+  const entry = profileModelConfigs(profile)[model.trim()]
+  const level = entry?.thinking
+  return level && THINKING_LEVEL_OPTIONS.some(option => option.value === level) ? level : undefined
 }
 export type AvailabilitySettings = {
   onlineProfiles?: AvailabilityProfile[]

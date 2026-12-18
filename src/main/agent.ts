@@ -1,4 +1,4 @@
-import { assertModelAvailable } from '../shared/modelAvailability';
+import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailability';
 import { extractMathExpression } from './queryRouting';
 import type { EvidenceSource } from '../shared/evidence';
 import { prepareHistory } from '../shared/chatContext';
@@ -257,6 +257,14 @@ export function describeRouteModel(routeKey: RouteKey): string {
 
 export function getOnlineSettings(): OnlineProviderSettings {
   return { ...modelConfig.online };
+}
+
+/** Resolve the per-model thinking override saved in the active profile for an online model. */
+function onlineThinkingLevel(model: string): import('../shared/modelAvailability').ThinkingLevel | undefined {
+  const profile = modelConfig.onlineProfiles.find(
+    (item) => item.id === modelConfig.activeOnlineProfileId,
+  );
+  return modelThinkingLevel(profile, model);
 }
 
 // 保持向后兼容：旧的单模型接口默认映射到聊天模型
@@ -1214,6 +1222,7 @@ export async function chatWithAgent(
     return chatWithProjectAgent({
       history, message: userMessage, systemPrompt: buildSystemPrompt(skill, { enableTools: false }),
       provider: route.provider, model: route.model, settings: modelConfig.online,
+      thinkingLevel: onlineThinkingLevel(route.model),
       attachments, signal, onToken, onToolCall, onToolResult, confirmTool,
     });
   }
@@ -1318,6 +1327,7 @@ export async function chatWithAgent(
         model: route.model,
         messages,
         tools: filterAllowedTools(OPENAI_COMPATIBLE_TOOLS, tool => tool.function.name),
+        thinkingLevel: onlineThinkingLevel(route.model),
         signal,
       });
       signal?.throwIfAborted();
@@ -1441,6 +1451,7 @@ export async function chatWithAgent(
       settings: modelConfig.online,
       model: route.model,
       messages: summaryMessages,
+      thinkingLevel: onlineThinkingLevel(route.model),
       onToken,
       signal,
     });
@@ -1561,6 +1572,7 @@ export async function chatWithRag(
         ...scopedHistory.map(toCompatibleMessage),
         { role: "user", content: buildCompatibleUserContent(question, attachments) },
       ],
+      thinkingLevel: onlineThinkingLevel(route.model),
       onToken,
       signal,
     });
@@ -1579,7 +1591,7 @@ export async function draftWithChatModel(systemPrompt: string, request: string, 
   const model = getChatModel();
   if (getChatProvider() === 'openai-compatible') {
     const reply = await invokeOpenAICompatibleChat({
-      settings: getOnlineSettings(), model, signal, maxTokens: 4096,
+      settings: getOnlineSettings(), model, signal, maxTokens: 4096, thinkingLevel: onlineThinkingLevel(model),
       messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: request }],
     });
     if (reply.finishReason === 'length') throw new Error('草稿超出模型输出长度，请缩短需求后重试。');
@@ -1650,6 +1662,7 @@ export async function chatStream(
           content: buildCompatibleUserContent(userMessage, attachments),
         },
       ],
+      thinkingLevel: onlineThinkingLevel(route.model),
       onToken,
       signal,
     });

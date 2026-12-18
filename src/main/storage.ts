@@ -167,6 +167,8 @@ export interface OnlineProviderProfile extends Required<OnlineProviderSettings> 
   enabled?: boolean;
   disabledModels?: string[];
   models?: string[];
+  /** Per-model overrides keyed by model name, e.g. { "glm-5.3-flash": { thinking: "low" } }. */
+  modelConfigs?: Record<string, import('../shared/modelAvailability').ModelPerConfig>;
   id: string;
   chatModel?: string;
   agentModel?: string;
