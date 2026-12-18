@@ -1,4 +1,3 @@
-import { testFreeModel } from '../freeModelTest'
 import { searchInWorker } from '../runtime/maintenanceClient'
 import type { MessagePatch } from '../../shared/messagePatch'
 import { assertModelAvailable } from '../../shared/modelAvailability';
@@ -90,8 +89,6 @@ export function registerAppIpcHandlers(): void {
       return persistModelConfig(settings);
     },
   );
-
-  ipcMain.handle('settings:test-free-model', (_event, model: string, key: string) => testFreeModel(model, key));
 
   ipcMain.handle(
     "settings:test-online",

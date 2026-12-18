@@ -639,8 +639,6 @@ const api = {
     ipcRenderer.invoke("settings:get-model-config"),
   saveModelConfig: (config: FullModelConfig): Promise<FullModelConfig> =>
     ipcRenderer.invoke("settings:save-model-config", config),
-  testFreeModel: (model: string, key: string): Promise<{ ok: boolean; message: string }> =>
-    ipcRenderer.invoke('settings:test-free-model', model, key),
   testOnlineApi: (
     online: OnlineProviderSettings,
     model?: string,

@@ -11,17 +11,15 @@ import CustomSelect, { type CustomSelectOption } from './CustomSelect'
 
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
   /** Render as a search field (native search styling removed). */
-  quiet?: boolean
   search?: boolean
 }
 
 /** Unified single-line text / number / search / url / time input. */
 export const FormInput = React.forwardRef<HTMLInputElement, InputProps>(
-  function FormInput({ quiet, search, className, type, ...rest }, ref) {
+  function FormInput({ search, className, type, ...rest }, ref) {
     return (
       <input
         ref={ref}
-        data-quiet={quiet || undefined}
         type={search ? 'search' : type}
         className={`ui-field ${className ?? ''}`.trim()}
         {...rest}

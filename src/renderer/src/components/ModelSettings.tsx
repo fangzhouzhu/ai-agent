@@ -1,4 +1,3 @@
-import FreeModelSetup from './FreeModelSetup'
 import ProviderIcon from './ProviderIcon'
 import { MODEL_PROVIDERS, getModelProvider } from '../../../shared/modelProviders'
 import type { ModelSaveState } from '../modelSettingsAutoSave'
@@ -28,7 +27,6 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
 
 export default function ModelSettings({ config, saveState, onRetrySave, models, onChange, onRefreshModels }: Props) {
   const { confirm } = useAppDialog()
-  const [showFree, setShowFree] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -72,7 +70,6 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
     else { const route = { provider: 'ollama' as const, model }; onChange({ ...config, activeOnlineProfileId: null, chat: route, agent: { ...route }, rag: { ...route } }) }
   }
   const openEditor = (profile?: SavedOnlineProfile) => {
-    setShowFree(false)
     request.current++; setError(''); setMessage(''); setShowKey(false); setEditingKey(!profile?.apiKey); setEditorSearch(''); setBusy(false)
     setEditor(profile ? { ...profile, models: profileModels(profile), disabledModels: profile.disabledModels ?? [] } : {
       name: '', provider: 'OpenAI', baseUrl: getModelProvider('OpenAI')!.baseUrl, apiKey: '', models: [], disabledModels: [],
@@ -143,27 +140,16 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
     </div>
   }
   return <div className={styles.page} spellCheck={false}>
-    <header className={styles.heading}><div><h2>模型与连接</h2><p>管理 API 配置及可用模型，聊天、任务和知识库问答共用。</p></div>
-      <div className={styles.freeActions}>
-        <button type="button" className={styles.outlineBtn} aria-expanded={showFree} onClick={() => setShowFree(!showFree)}>免费模型测试</button>
-        <button type="button" className={styles.primaryBtn} onClick={() => openEditor()}>＋ 新增配置</button>
-      </div>
-    </header>
+    <header className={styles.heading}><div><h2>模型与连接</h2><p>管理 API 配置及可用模型，聊天、任务和知识库问答共用。</p></div><button type="button" className={styles.primaryBtn} onClick={() => openEditor()}>＋ 新增配置</button></header>
     <div className={styles.saveStatus} role={saveState?.status === 'error' ? 'alert' : 'status'}>
-      {saveState?.status === 'error' ? <><span>自动保存失败：{saveState.error}</span><button type="button" className={styles.textBtn} onClick={onRetrySave}>重试保存</button></> : saveState?.status === 'saving' ? '正在保存…' : showFree ? '仅在点击“保存并使用”后保存测试密钥' : '自动保存'}
+      {saveState?.status === 'error' ? <><span>自动保存失败：{saveState.error}</span><button type="button" className={styles.textBtn} onClick={onRetrySave}>重试保存</button></> : saveState?.status === 'saving' ? '正在保存…' : '自动保存'}
     </div>
-    {showFree && <FreeModelSetup config={config} onUse={next => {
-      onChange(next)
-      setExpanded(next.activeOnlineProfileId)
-      setSearch('')
-      setShowFree(false)
-    }} />}
     <div className={styles.connections}>
       {config.onlineProfiles.map(profile => <article className={styles.connection} key={profile.id}>
         <div className={styles.connectionHeader}><button type="button" className={styles.expandButton} aria-label={`展开配置 ${profile.name}`} aria-expanded={expanded === profile.id} onClick={() => { setExpanded(expanded === profile.id ? null : profile.id); setSearch('') }}><span className={`${styles.chevron} ${expanded === profile.id ? styles.open : ''}`}>›</span><span className={styles.providerBadge}><ProviderIcon provider={profile.provider} size={22} /></span><span className={styles.identity}><strong>{profile.name}</strong><small>{profile.provider} · {profile.baseUrl}</small></span></button><span className={styles.count}>{profile.enabled === false ? '已停用 · ' : ''}{enabledProfileModels(profile).length}/{profileModels(profile).length} 模型</span><Toggle label={`启用配置 ${profile.name}`} checked={profile.enabled !== false} onChange={() => updateProfile(profile, { enabled: profile.enabled === false })} /><button type="button" className={styles.textBtn} aria-label={`编辑配置 ${profile.name}`} onClick={() => openEditor(profile)}>编辑</button><button type="button" className={styles.deleteBtn} aria-label={`删除配置 ${profile.name}`} onClick={async () => { if (await confirm({ message: `删除配置“${profile.name}”？`, description: '删除后自动保存，其他配置不受影响。', tone: 'danger' })) commit({ ...config, onlineProfiles: config.onlineProfiles.filter(p => p.id !== profile.id) }) }}>删除</button></div>
         {expanded === profile.id && renderModels(profile)}
       </article>)}
-      {!showFree && !config.onlineProfiles.length && <div className={styles.empty}>尚未添加 API 配置，点击“新增配置”连接模型服务。</div>}
+      {!config.onlineProfiles.length && <div className={styles.empty}>尚未添加 API 配置，点击“新增配置”连接模型服务。</div>}
       <article className={styles.connection}><div className={styles.connectionHeader}><button type="button" className={styles.expandButton} aria-label="展开配置 Ollama" aria-expanded={expanded === 'local'} onClick={() => { setExpanded(expanded === 'local' ? null : 'local'); setSearch('') }}><span className={`${styles.chevron} ${expanded === 'local' ? styles.open : ''}`}>›</span><span className={styles.providerBadge}><ProviderIcon provider="ollama" size={22} /></span><span className={styles.identity}><strong>Ollama <span className={styles.localBadge}>本地</span></strong><small>本地运行，无需 API Key</small></span></button><Toggle label="启用配置 Ollama" checked={config.localEnabled !== false} onChange={() => commit({ ...config, localEnabled: config.localEnabled === false })} /><button type="button" className={styles.textBtn} disabled={busy} onClick={() => void refreshLocal()}>刷新模型</button></div>{expanded === 'local' && renderModels(null)}</article>
     </div>
     {!editor && error && <p role="alert" className={styles.error}>{error}</p>}
