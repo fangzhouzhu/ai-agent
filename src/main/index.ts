@@ -59,7 +59,7 @@ import { retrieveFromKbs } from "./ragRetriever";
 import { RAG_CITATION_PROMPT } from "./prompts/agentPrompts";
 import { recordTrace } from "./runtime/trace";
 import { writeAppLog } from "./runtime/logger";
-import { executeTool } from "./runtime/ToolExecutor";
+import { runDirectTimeQuery } from "./runtime/directTimeQuery";
 import { defaultToolPermissions, withToolPermissions } from './runtime/toolPermissions';
 import { conversationWorkspace } from './runtime/workspaces';
 import { wantsConversationCommands } from './runtime/commandRouting';
@@ -79,7 +79,6 @@ import { requestApproval, resolveApproval, resolveConversationApprovals } from "
 import { resolveRouteDecision as evaluateRouteDecision, type RouteDecision } from "./routing";
 import type { ToolApprovalRequest } from "./runtime/ToolExecutor";
 import {
-  isDirectCurrentTimeQuery,
   isKnowledgeBaseQuery,
   isImageGenerationRequest,
 } from "./queryRouting";
@@ -691,8 +690,6 @@ async function unbindWechatBot(): Promise<WechatBotStatus> {
     qrDataUrl: undefined,
   });
 }
-
-function shouldDirectReturnCurrentTime(message: string): boolean { return isDirectCurrentTimeQuery(message); }
 
 function isCasualChat(message: string): boolean {
   const compact = message.trim().toLowerCase();
@@ -1310,19 +1307,11 @@ ipcMain.handle(
         emitDone();
         return;
       }
-      if (
-        !useRag &&
-        !useSkillAttachments &&
-        shouldDirectReturnCurrentTime(message)
-      ) {
-        const toolArgs = { timezone: "Asia/Shanghai", locale: "zh-CN" };
-        emitToolCall("get_current_time", toolArgs);
-        const toolExecution = await executeTool("get_current_time", toolArgs, {
-          signal,
-          confirm: requestToolApproval,
-        });
-        emitToolResult("get_current_time", toolExecution.result);
-        emitToken(toolExecution.result);
+      const directTimeReply = !useRag && !useSkillAttachments
+        ? await runDirectTimeQuery(message, { signal, confirm: requestToolApproval }, emitToolCall, emitToolResult)
+        : null;
+      if (directTimeReply !== null) {
+        emitToken(directTimeReply);
         publishDiagnostics({
           routeMs,
           toolCount,

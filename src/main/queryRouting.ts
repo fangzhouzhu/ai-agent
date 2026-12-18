@@ -8,7 +8,16 @@ export type QueryKind =
 const REALTIME_TIME_REGEX =
   /(今天|现在|当前|今日).*(日期|时间|几点|几号|星期几|周几|哪天)|((what|which)\s+day\s+is\s+it)|(today'?s?\s+date)|current\s+(date|time)/i;
 const DIRECT_TIME_REGEX =
-  /^(现在)?几点了[？?]?$|^(现在)?几点[？?]?$|^(当前|现在)?时间是?什么[？?]?$|^(今天)?几号[？?]?$|^(今天是)?几月几号[？?]?$|^(今天|现在|当前).*(时间|日期|星期几|周几|哪天|几点|几号)|^(what time is it|current time|current date|today'?s date|what day is it)[?.! ]*$/i;
+  /^(?:请问\s*)?(?:(?:现在|当前)?几点(?:钟)?(?:了)?|(?:今天|今日)?(?:是)?(?:几号|几月几号|星期几|周几|哪天)(?:了)?|(?:今天|今日|现在|当前)?(?:的)?(?:时间|日期)(?:是?(?:什么|多少)|是几月几号)?|(?:现在|今天|当前)是什么(?:时间|日期)|what time is it|current (?:time|date)|today'?s date|what day is it)$/i;
+const TIME_TOOL_REQUEST =
+  /^(?:(?:实际)?调用|检查|查询|查(?:一下|下)?|获取|告诉我)\s*(?:(?:当前|现在|本地)时间|北京时间|现在几点(?:了)?)(?:工具)?\s*(?:\(([\w+-]+(?:\/[\w+-]+)*)\))?$/i;
+const CALCULATION_REQUEST =
+  /^(?:(?:调用)?计算器|计算(?:一下)?|算(?:一下|一算|下)?|calculate\b)\s*[:：]?\s*/i;
+const TOOL_REQUEST_PREFIX = /^(?:(?:请(?!问)|顺便|再|然后|同时|并|帮我|and\b)\s*)*/i;
+const TOOL_REQUEST_SEPARATOR =
+  /(?:和|以及|并(?:且)?|同时|顺便|\band\b)\s*(?=调用|计算|算|查询|查[下当]|检查|告诉我|当前时间|现在几点|calculate\b|what time is it\b)/i;
+const TIME_CALCULATION_NOTE =
+  /^(?:(?:[\w-]+\s+)?(?:只读)?工具(?:调用)?(?:测试|验证)|两个结果都要|(?:最后\s*)?(?:请\s*)?分别(?:给出|返回)(?:(?:本地|当前)?时间和(?:精确)?(?:整数|计算结果)|两个结果)|若有工具不可用|请明确说明|(?:请\s*)?(?:不要|无需|不用)(?:读写|读取|写入)文件)$/i;
 const REALTIME_INFO_REGEX =
   /((今天|今日|当前|现在|最新|最近|实时|20\d{2}年?).*(股市|a股|港股|美股|股票|大盘|指数|行情|市场|新闻|资讯|汇率|金价|油价|热点|比赛|票房))|((股市|a股|港股|美股|股票|大盘|指数|行情|市场|新闻|资讯|汇率|金价|油价|热点).*(怎么样|如何|多少|走势|情况|消息|动态|表现))/i;
 const RECOMMENDATION_CATEGORY_REGEX =
@@ -66,7 +75,43 @@ export function isImageGenerationRequest(message: string): boolean {
 }
 
 export function isDirectCurrentTimeQuery(message: string): boolean {
-  return DIRECT_TIME_REGEX.test(message.trim().toLowerCase());
+  return DIRECT_TIME_REGEX.test(message.trim().replace(/[？?。！!.]+$/, '').trimEnd());
+}
+
+export function getDirectTimeQuery(message: string): { timezone: string; expression?: string } | null {
+  if (isDirectCurrentTimeQuery(message)) return { timezone: 'Asia/Shanghai' };
+
+  let timezone: string | undefined;
+  let expression: string | undefined;
+  const clauses = message.split(/[，。！？?!；;\r\n]+|(?<!\d),|,(?!\d)/);
+  for (const rawClause of clauses) {
+    const clause = rawClause.trim().normalize('NFKC');
+    if (!clause || TIME_CALCULATION_NOTE.test(clause)) continue;
+
+    for (const segment of clause.split(TOOL_REQUEST_SEPARATOR)) {
+      const part = segment.trim().replace(TOOL_REQUEST_PREFIX, '');
+      if (!part) continue;
+      const timeRequest = part.match(TIME_TOOL_REQUEST);
+      if (!timezone && (timeRequest || isDirectCurrentTimeQuery(part))) {
+        timezone = timeRequest?.[1] ?? 'Asia/Shanghai';
+        continue;
+      }
+
+      if (!expression && CALCULATION_REQUEST.test(part)) {
+        const math = part.replace(CALCULATION_REQUEST, '')
+          .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+        const parsed = extractMathExpression(math);
+        if (parsed) {
+          expression = parsed;
+          continue;
+        }
+      }
+
+      // Leave requests with other work to the regular agent flow.
+      return null;
+    }
+  }
+  return timezone ? { timezone, expression } : null;
 }
 
 export function isRealtimeFactQuery(message: string): boolean {

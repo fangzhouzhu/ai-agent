@@ -364,6 +364,52 @@ test('background tasks retain agent identity and use task approvals instead of l
   await runner.flushTaskWrites()
 })
 
+const timeAndCalculationPrompts = [
+  ['SAGE-QA-02 只读工具测试。请实际调用当前时间工具（Asia/Shanghai）和计算器（(81253 × 90731) + 417），最后分别给出本地时间和精确整数。若有工具不可用，请明确说明；不要读写文件。', '7,372,166,360'],
+  ['请检查当前时间，顺便算一下 2+2，不要读写文件。', '4'],
+  ['现在几点了？顺便算一下 19*23，两个结果都要。', '437'],
+  ['帮我算下 19×23 并告诉我当前时间。', '437'],
+]
+
+test('read-only time and calculation requests use both built-in tools without terminal approval', async () => {
+  const tools = []
+  const toolPolicies = Object.fromEntries(['get_current_time', 'calculator'].map(name => [name, {
+    name, displayName: name, risk: ['read'], requiresConfirmation: false,
+  }]))
+  const { load } = environment({
+    '../tools': { allTools: tools }, '../tools/policy': { toolPolicies },
+    '@langchain/core/tools': { tool: (handler, config) => ({ ...config, invoke: handler }) },
+  })
+  const { currentTimeTool, calculatorTool } = load('src/main/tools/systemTools.ts')
+  tools.push(currentTimeTool, calculatorTool)
+  const { wantsConversationCommands } = load('src/main/runtime/commandRouting.ts')
+  const { runDirectTimeQuery } = load('src/main/runtime/directTimeQuery.ts')
+  const confirm = () => assert.fail('Read-only tools must not ask for approval')
+
+  for (const [prompt, expected] of timeAndCalculationPrompts) {
+    assert.equal(wantsConversationCommands(prompt, []), false, prompt)
+    const calls = [], results = []
+    const answer = await runDirectTimeQuery(prompt, { confirm },
+      (name, args) => calls.push([name, args]), name => results.push(name))
+    assert.deepEqual(calls.map(([name]) => name), ['get_current_time', 'calculator'])
+    assert.equal(calls[0][1].timezone, 'Asia/Shanghai')
+    assert.deepEqual(results, ['get_current_time', 'calculator'])
+    assert.match(answer, /^当前时间：.+\n时区：Asia\/Shanghai/)
+    assert.equal(answer.split('\n').at(-1).split(' = ').at(-1), expected)
+  }
+
+  assert.equal(wantsConversationCommands('读取 index.html，但不要修改文件', []), true)
+  assert.equal(wantsConversationCommands('请检查当前时间，不要读取文件', []), false)
+  assert.match(await runDirectTimeQuery('现在几点了？', { confirm }, () => {}, () => {}), /^当前时间：/)
+  assert.equal(await runDirectTimeQuery('现在几点了？再算一下 2+2，然后解释闰年。', { confirm },
+    () => assert.fail('A mixed request should go to the agent'), () => {}), null)
+
+  const { withToolPermissions, defaultToolPermissions } = load('src/main/runtime/toolPermissions.ts')
+  const partial = await withToolPermissions({ ...defaultToolPermissions, enabledToolNames: ['calculator'] },
+    () => runDirectTimeQuery(timeAndCalculationPrompts[2][0], { confirm }, () => {}, () => {}))
+  assert.match(partial, /^获取时间失败：.*\n\n计算结果：.* = 437$/)
+})
+
 test('chat pre-calls and model-proposed calls cannot bypass disabled network permissions', async () => {
   let calls = 0, responses = 0
   const requests = [], results = []
