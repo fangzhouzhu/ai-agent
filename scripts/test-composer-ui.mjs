@@ -179,6 +179,9 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.match(paidDetails,/163,840 tokens.*工具调用/);
     await pressModelKey('Escape');
     await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();
+    await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title.endsWith(" · allowed")).focus()');await wait();
+    assert.deepEqual(await js('Array.from(document.querySelectorAll("[aria-label=模型配置] button"),el=>el.textContent)'),['自动','关闭','低','高','极高']);
+    assert.ok(await js('(()=>{const panel=document.querySelector("[aria-label=模型配置]");const bounds=panel.getBoundingClientRect();const [first,...rest]=Array.from(panel.querySelectorAll("button"),button=>button.getBoundingClientRect());return first.left>=bounds.left&&rest.every((rect,i)=>rect.top===first.top&&rect.left>=(i===0?first:rest[i-1]).right&&rect.right<=bounds.right)})()'));
     await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title.endsWith("glm-5.3-flash")).focus()');await wait();
     await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))');
     assert.equal(await js('document.activeElement.textContent'),'自动');

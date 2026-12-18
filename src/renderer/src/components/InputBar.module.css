@@ -483,8 +483,8 @@ textarea.textarea:enabled:is(:hover, :focus) {
 .thinkingDetail { display: flex; flex-direction: column; gap: 8px; }
 .thinkingDetailTitle { font-size: 11px; font-weight: 600; color: light-dark(#6b7580, var(--dark-text-muted)); text-transform: none; }
 .thinkingDetailModel { font-size: 12px; font-weight: 600; color: var(--ui-color-body); overflow-wrap: anywhere; }
-.thinkingDetailOptions { display: flex; flex-direction: column; gap: 2px; }
-.thinkingDetailItem { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); font-size: 12.5px; cursor: pointer; text-align: left; }
-.thinkingDetailItem:hover { background: light-dark(#eef1f4, var(--dark-surface-hover)); }
-.thinkingDetailItemActive { color: light-dark(#1a5fb4, var(--dark-text-accent)); font-weight: 600; }
+.thinkingDetailOptions { display: flex; gap: 3px; }
+.thinkingDetailItem { flex: 1 1 auto; min-height: 28px; padding: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.thinkingDetailItem:hover { background: var(--ui-hover); }
+.thinkingDetailItemActive, .thinkingDetailItemActive:hover { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
 .thinkingDetailHint { margin: 4px 0 0; font-size: 10.5px; line-height: 1.5; color: light-dark(#929aa2, var(--dark-text-muted)); }

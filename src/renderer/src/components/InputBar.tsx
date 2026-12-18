@@ -988,8 +988,7 @@ const InputBar: React.FC<Props> = ({
                                 void onUpdateModelThinking?.(detailProfile.id, detailModel.model!, option.value)
                               }}
                             >
-                              <span>{option.label}</span>
-                              {detailLevel === option.value && <AppIcon name="check" size={12} />}
+                              {option.label}
                             </button>
                           ))}
                         </div>
