@@ -5,7 +5,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ModelRouteConfig, OnlineProviderConfig, SavedOnlineProfile } from '../modelSettings'
 import { reconcileModelSelection, selectProfileModel, validateOnlineConnection } from '../modelSettings'
-import { enabledProfileModels, profileModels, modelThinkingLevel, THINKING_LEVEL_OPTIONS, type ThinkingLevel } from '../../../shared/modelAvailability'
+import { enabledProfileModels, profileModels } from '../../../shared/modelAvailability'
 import styles from './ModelSettings.module.css'
 import { FormInput, FormSelect } from './FormField'
 import AppIcon from './AppIcon'
@@ -56,12 +56,6 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
     const next = disabled.includes(model) ? disabled.filter(m => m !== model) : [...disabled, model]
     if (profile) updateProfile(profile, { disabledModels: next })
     else commit({ ...config, localDisabledModels: next })
-  }
-  const updateModelThinking = (profile: SavedOnlineProfile, model: string, level: ThinkingLevel) => {
-    const configs = { ...(profile.modelConfigs ?? {}) }
-    if (level === 'auto') delete configs[model]
-    else configs[model] = { ...configs[model], thinking: level }
-    updateProfile(profile, { modelConfigs: configs })
   }
   const chooseModel = (profile: SavedOnlineProfile | null, model: string) => {
     if (profile) onChange(selectProfileModel(config, profile, model))
@@ -140,13 +134,7 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
       {filtered.length ? <div className={styles.modelList}>{filtered.map(model => {
         const isCurrent = config.chat.model === model && (profile ? config.chat.provider === 'openai-compatible' && config.activeOnlineProfileId === profile.id : config.chat.provider === 'ollama')
         const active = !disabled.includes(model)
-        const thinkingLevel = profile ? (modelThinkingLevel(profile, model) ?? 'auto') : 'auto'
-        return <div className={styles.modelRow} key={model}>
-          <span className={styles.modelName}>{model}</span>
-          {isCurrent ? <span className={styles.currentBadge}><AppIcon name="check" size={13} />使用中</span> : <button type="button" className={styles.textBtn} aria-label={`使用模型 ${profile?.name ?? 'Ollama'}：${model}`} disabled={!enabled || !active} onClick={() => chooseModel(profile, model)}>使用此模型</button>}
-          {profile && <FormSelect size="compact" ariaLabel={`${model} 思考级别`} title={`${model} · 思考级别`} value={thinkingLevel} options={THINKING_LEVEL_OPTIONS.map(opt => ({ value: opt.value, label: opt.label }))} onChange={value => updateModelThinking(profile, model, value as ThinkingLevel)} />}
-          <Toggle label={`${profile?.name ?? 'Ollama'}：${model}`} checked={active} disabled={!enabled} onChange={() => toggleModel(profile, model)} />
-        </div>
+        return <div className={styles.modelRow} key={model}><span className={styles.modelName}>{model}</span>{isCurrent ? <span className={styles.currentBadge}><AppIcon name="check" size={13} />使用中</span> : <button type="button" className={styles.textBtn} aria-label={`使用模型 ${profile?.name ?? 'Ollama'}：${model}`} disabled={!enabled || !active} onClick={() => chooseModel(profile, model)}>使用此模型</button>}<Toggle label={`${profile?.name ?? 'Ollama'}：${model}`} checked={active} disabled={!enabled} onChange={() => toggleModel(profile, model)} /></div>
       })}</div> : <p className={styles.empty}>{listed.length ? '没有匹配的模型' : '暂无模型，请编辑配置并点击“获取模型”。'}</p>}
     </div>
   }

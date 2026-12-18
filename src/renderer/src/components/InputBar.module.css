@@ -463,3 +463,13 @@ textarea.textarea:enabled:is(:hover, :focus) {
 .modelValue { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .modelValue > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modelOptionName { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: left; }
+
+.modelSelectGroup { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.thinkingWrap { position: relative; display: flex; align-items: center; }
+.thinkingBtn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 1px solid light-dark(#d8dde2, var(--dark-border)); border-radius: 6px; background: light-dark(#f7f8fa, var(--dark-surface)); color: var(--ui-color-body); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.thinkingBtn:hover { background: light-dark(#eef1f4, var(--dark-surface-hover)); }
+.thinkingBtn[aria-expanded="true"] { border-color: var(--ui-color-accent); }
+.thinkingMenu { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 30; min-width: 100px; padding: 4px; border-radius: 8px; background: light-dark(#ffffff, var(--dark-surface-raised)); border: 1px solid light-dark(#d8dde2, var(--dark-border)); box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
+.thinkingMenuItem { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); font-size: 12.5px; cursor: pointer; text-align: left; }
+.thinkingMenuItem:hover { background: light-dark(#eef1f4, var(--dark-surface-hover)); }
+.thinkingMenuItemActive { color: light-dark(#1a5fb4, var(--dark-text-accent)); font-weight: 600; }

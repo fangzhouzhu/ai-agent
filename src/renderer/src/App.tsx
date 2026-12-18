@@ -4,7 +4,7 @@ import { FormInput, FormNumberInput, FormTextarea } from './components/FormField
 import { createModelSettingsAutoSave, type ModelSaveState } from './modelSettingsAutoSave'
 import ApprovalSettings from './components/ApprovalSettings'
 import AppearanceSettings from './components/AppearanceSettings'
-import { enabledProfileModels } from '../../shared/modelAvailability'
+import { enabledProfileModels, type ThinkingLevel } from '../../shared/modelAvailability'
 ﻿import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Sidebar from './components/Sidebar'
 import ConversationSearch from './components/ConversationSearch'
@@ -1341,6 +1341,28 @@ const App: React.FC = () => {
     [modelConfig]
   )
 
+  const handleInlineUpdateModelThinking = useCallback(
+    async (profileId: string, model: string, level: ThinkingLevel) => {
+      const profile = modelConfig.onlineProfiles.find((item) => item.id === profileId)
+      if (!profile) return
+      const modelConfigs = { ...(profile.modelConfigs ?? {}) }
+      if (level === 'auto') delete modelConfigs[model]
+      else modelConfigs[model] = { ...modelConfigs[model], thinking: level }
+      const nextConfig: ModelRouteConfig = {
+        ...modelConfig,
+        onlineProfiles: modelConfig.onlineProfiles.map(item => item.id === profileId ? { ...item, modelConfigs, updatedAt: Date.now() } : item),
+      }
+      try {
+        const saved = normalizeModelConfig(await window.electronAPI.saveModelConfig(toSettingsPayload(nextConfig)))
+        setModelConfig(saved)
+        setDraftModelConfig(saved)
+      } catch (error) {
+        window.alert(`保存思考级别失败：${error instanceof Error ? error.message : '请重试'}`)
+      }
+    },
+    [modelConfig]
+  )
+
   const handleRefreshWechatBotQr = useCallback(async () => {
     try {
       const result = await window.electronAPI.refreshWechatBotQr()
@@ -2454,6 +2476,7 @@ const App: React.FC = () => {
         skills={draftSkills}
         onUpdateRoute={handleInlineRouteUpdate}
         onApplyOnlineProfile={handleInlineApplyOnlineProfile}
+        onUpdateModelThinking={handleInlineUpdateModelThinking}
       />
     </>
   )
