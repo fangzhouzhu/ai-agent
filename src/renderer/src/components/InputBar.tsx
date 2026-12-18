@@ -10,6 +10,7 @@ import styles from './InputBar.module.css'
 import AppIcon, { type IconName } from './AppIcon'
 import ProjectSelect from './ProjectSelect'
 import ApprovalSettings from './ApprovalSettings'
+import { isSiliconFlowChina, SILICONFLOW_CATALOG_DATE, siliconFlowBilling, siliconFlowModelInfo, siliconFlowModelSource, type SiliconFlowModelInfo } from '../siliconFlowModels'
 
 type ModelProvider = 'ollama' | 'openai-compatible'
 type RouteKey = 'chat' | 'agent' | 'rag'
@@ -56,6 +57,30 @@ type ModelOption = {
   brand?: string
   disabled?: boolean
   group?: CustomSelectGroup
+  siliconFlow?: { info?: SiliconFlowModelInfo; billing: ReturnType<typeof siliconFlowBilling> }
+}
+
+const billingLabels = { free: '免费', paid: '收费', unknown: '价格待确认' }
+const rateLabels = [['input', '输入'], ['output', '输出'], ['cache', '缓存命中']] as const
+const tokenCount = new Intl.NumberFormat('zh-CN')
+
+function SiliconFlowDetails({ info, billing }: NonNullable<ModelOption['siliconFlow']>) {
+  return (
+    <dl className={styles.modelMetadata}>
+      <dt>计费</dt>
+      <dd>{billingLabels[billing]}{info?.variablePricing && ` · ${info.variablePricing}`}</dd>
+      {info?.rates && billing === 'paid' && <>
+        <dt className={styles.modelRateUnit}>人民币 / 百万 tokens</dt>
+        {rateLabels.map(([key, label]) => {
+          const rate = info.rates?.[key]
+          return rate === undefined ? null : <React.Fragment key={key}><dt>{label}</dt><dd>¥{rate}</dd></React.Fragment>
+        })}
+      </>}
+      {info?.type && <><dt>类型</dt><dd>{info.type}</dd></>}
+      {info?.context && <><dt>上下文</dt><dd>{tokenCount.format(info.context)} tokens</dd></>}
+      {info?.capabilities?.length && <><dt>能力</dt><dd>{info.capabilities.join('、')}</dd></>}
+    </dl>
+  )
 }
 
 function modelBrand(model: string, provider?: string): string | undefined {
@@ -455,13 +480,18 @@ const InputBar: React.FC<Props> = ({
         const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
         return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, brand: modelBrand(model, 'ollama'), group: localGroup }
       }),
-      ...modelConfig.onlineProfiles.flatMap(profile => enabledProfileModels(profile).map(model => {
-        const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
-        return {
-          ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`, brand: modelBrand(model, profile.provider),
-          group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
-        }
-      })),
+      ...modelConfig.onlineProfiles.flatMap(profile => {
+        const siliconFlowChina = isSiliconFlowChina(profile.baseUrl)
+        return enabledProfileModels(profile).map(model => {
+          const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
+          const info = siliconFlowChina ? siliconFlowModelInfo(model) : undefined
+          return {
+            ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`, brand: modelBrand(model, profile.provider),
+            group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
+            siliconFlow: siliconFlowChina ? { info, billing: siliconFlowBilling(info) } : undefined,
+          }
+        })
+      }),
     ]
 
     const currentOptionBase =
@@ -496,7 +526,8 @@ const InputBar: React.FC<Props> = ({
   const modelSearchTerms = modelQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const matchingModels = modelSearchTerms.length ? normalizedOptions.filter(option => {
     const brand = option.brand && getModelProvider(option.brand)
-    const searchable = [option.label, option.group?.description, option.brand, brand && brand.label].filter(Boolean).join(' ').toLowerCase()
+    const billing = option.siliconFlow && billingLabels[option.siliconFlow.billing]
+    const searchable = [option.label, option.group?.description, option.brand, brand && brand.label, billing, option.siliconFlow?.info?.type].filter(Boolean).join(' ').toLowerCase()
     return modelSearchTerms.every(term => searchable.includes(term))
   }) : normalizedOptions
 
@@ -919,7 +950,14 @@ const InputBar: React.FC<Props> = ({
                 }}
                 renderOption={option => {
                   const model = modelOptionByValue.get(option.value)
-                  return <><ProviderIcon provider={model?.brand} size={14} /><span className={styles.modelOptionName}>{model?.model || option.label}</span></>
+                  const billing = model?.siliconFlow?.billing
+                  return (
+                    <>
+                      <ProviderIcon provider={model?.brand} size={14} />
+                      <span className={styles.modelOptionName}>{model?.model || option.label}</span>
+                      {billing && <span className={styles.modelBilling} data-billing={billing}>{billingLabels[billing]}</span>}
+                    </>
+                  )
                 }}
                 detailLabel="模型配置"
                 renderDetail={(detailOption, close) => {
@@ -927,30 +965,40 @@ const InputBar: React.FC<Props> = ({
                   if (!detailModel || detailModel.provider !== 'openai-compatible' || !detailModel.model) return null
                   const detailProfile = modelConfig.onlineProfiles.find(p => p.id === detailModel.profileId)
                   if (!detailProfile) return null
+                  const metadata = detailModel.siliconFlow
+                  const info = metadata?.info
+                  const showThinking = !info || (info.type === '对话' && (!info.capabilities || info.capabilities.includes('思考')))
                   const alwaysThinking = requiresThinking(detailModel.model)
                   const detailLevel = modelThinkingLevel(detailProfile, detailModel.model) ?? 'auto'
                   return (
                     <div className={styles.thinkingDetail}>
-                      <div className={styles.thinkingDetailTitle}>思考级别</div>
                       <div className={styles.thinkingDetailModel}>{detailModel.model}</div>
-                      <div className={styles.thinkingDetailOptions}>
-                        {THINKING_LEVEL_OPTIONS.filter(option => !alwaysThinking || option.value !== 'disabled').map(option => (
-                          <button
-                            key={option.value}
-                            type="button"
-                            aria-pressed={detailLevel === option.value}
-                            className={`${styles.thinkingDetailItem} ${detailLevel === option.value ? styles.thinkingDetailItemActive : ''}`}
-                            onClick={() => {
-                              close()
-                              void onUpdateModelThinking?.(detailProfile.id!, detailModel.model!, option.value)
-                            }}
-                          >
-                            <span>{option.label}</span>
-                            {detailLevel === option.value && <AppIcon name="check" size={12} />}
-                          </button>
-                        ))}
-                      </div>
-                      {alwaysThinking && <p className={styles.thinkingDetailHint}>该模型始终思考，自动时使用低级别</p>}
+                      {metadata && <SiliconFlowDetails {...metadata} />}
+                      {showThinking && <>
+                        <div className={styles.thinkingDetailTitle}>思考级别</div>
+                        <div className={styles.thinkingDetailOptions}>
+                          {THINKING_LEVEL_OPTIONS.filter(option => !alwaysThinking || option.value !== 'disabled').map(option => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              aria-pressed={detailLevel === option.value}
+                              className={`${styles.thinkingDetailItem} ${detailLevel === option.value ? styles.thinkingDetailItemActive : ''}`}
+                              onClick={() => {
+                                close()
+                                void onUpdateModelThinking?.(detailProfile.id, detailModel.model!, option.value)
+                              }}
+                            >
+                              <span>{option.label}</span>
+                              {detailLevel === option.value && <AppIcon name="check" size={12} />}
+                            </button>
+                          ))}
+                        </div>
+                        {alwaysThinking && <p className={styles.thinkingDetailHint}>该模型始终思考，自动时使用低级别</p>}
+                      </>}
+                      {metadata && <div className={styles.modelSource}>
+                        <a href={siliconFlowModelSource(detailModel.model, info)} target="_blank" rel="noreferrer">查看官方价格</a>
+                        {info && <span>{SILICONFLOW_CATALOG_DATE} 核对</span>}
+                      </div>}
                     </div>
                   )
                 }}

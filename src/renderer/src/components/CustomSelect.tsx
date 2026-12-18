@@ -338,7 +338,7 @@ const CustomSelect: React.FC<Props> = ({
             }
             if (event.key === 'ArrowRight' && showDetail && event.target instanceof HTMLElement && event.target.getAttribute('role') === 'option') {
               event.preventDefault()
-              detailRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+              detailRef.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus()
               return
             }
             const inSearch = event.target instanceof HTMLInputElement

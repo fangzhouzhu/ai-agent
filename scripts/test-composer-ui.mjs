@@ -31,7 +31,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
   toolResults:activity==='done'?[{toolName:'get_weather_current',result:'位置: 北京'}]:[]}}
   isLoading={activity!=='done'} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 </React.Profiler></div>
-<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://example.invalid',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
+<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 try {
   await server.listen();
@@ -110,7 +110,7 @@ const modelOptions=()=>js('Array.from(document.querySelectorAll("[role=listbox] 
 const pressModelKey=key=>js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:'+JSON.stringify(key)+',bubbles:true}))');
 assert.deepEqual(await js('Array.from(document.querySelectorAll("[aria-label=硅基流动] img"),img=>[img.width,img.getAttribute("src").split("/").at(-1)])'),[[18,'siliconcloud-color.svg'],[14,'qwen-color.svg'],[14,'deepseek-color.svg']]);
 await win.webContents.insertText('硅基流动 千问');await wait();
-assert.deepEqual(await modelOptions(),['LoRA/Qwen/Qwen2.5-72B-Instruct']);
+assert.deepEqual(await modelOptions(),['LoRA/Qwen/Qwen2.5-72B-Instruct价格待确认']);
 assert.match(await js('document.querySelector("button[aria-label=聊天模型]").textContent'),/model-74/);
 await pressModelKey('ArrowDown');
 assert.equal(await js('document.activeElement.getAttribute("role")'),'option');
@@ -120,6 +120,11 @@ await pressModelKey('Escape');
 assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'聊天模型');
 await pressModelKey('ArrowDown');await wait();
 assert.equal(await js('document.activeElement.value'),'');
+const billingFor=title=>js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title==='+JSON.stringify(title)+')?.querySelector("[data-billing]")?.textContent ?? null');
+assert.equal(await billingFor('硅基流动 · BAAI/bge-m3'),'免费');
+assert.equal(await billingFor('硅基流动 · Pro/BAAI/bge-m3'),'收费');
+assert.equal(await billingFor('硅基流动 · deepseek-ai/DeepSeek-V3'),'收费');
+assert.equal(await billingFor('DeepSeek 工作 · deepseek-ai/DeepSeek-V3'),null);
 await win.webContents.insertText('DeepSeek 工作 allowed');await wait();
 await pressModelKey('ArrowDown');await pressModelKey('Enter');await wait();
 assert.deepEqual(await js('window.applied'),{id:'api',model:'allowed'});
@@ -154,6 +159,24 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'聊天模型');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
+    await pressModelKey('Escape');
+    await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();
+    await win.webContents.insertText('硅基流动 免费');await wait();
+    assert.deepEqual(await modelOptions(),['BAAI/bge-m3免费']);
+    await pressModelKey('ArrowDown');await wait();await pressModelKey('ArrowRight');
+    assert.equal(await js('document.activeElement.textContent'),'查看官方价格');
+    assert.equal(await js('document.activeElement.href'),'https://www.siliconflow.cn/models/BAAI%2Fbge-m3');
+    assert.match(await js('document.querySelector("[aria-label=模型配置]").textContent'),/免费.*向量嵌入.*8,192 tokens/);
+    assert.ok(await js('(()=>{const r=document.querySelector("[aria-label=模型配置]").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()'));
+    await pressModelKey('ArrowLeft');
+    assert.equal(await js('document.activeElement.getAttribute("role")'),'option');
+    await pressModelKey('Escape');
+    await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();
+    await win.webContents.insertText('硅基流动 收费');await wait();
+    await pressModelKey('ArrowDown');await wait();
+    const paidDetails=await js('document.querySelector("[aria-label=模型配置]").textContent');
+    assert.ok(paidDetails.includes('收费人民币 / 百万 tokens输入¥2输出¥8缓存命中¥0.2'));
+    assert.match(paidDetails,/163,840 tokens.*工具调用/);
     await pressModelKey('Escape');
     await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();
     await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title.endsWith("glm-5.3-flash")).focus()');await wait();
