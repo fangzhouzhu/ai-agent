@@ -1,6 +1,7 @@
-.root { align-self: flex-end; max-width: min(50%, 260px); }
+.root { align-self: flex-end; max-width: min(100%, 260px); }
 .root .menu { left: auto; right: 0; width: min(280px, 94cqi); }
 .row { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
 .row svg { flex-shrink: 0; }
 .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.empty { padding: 10px; font-size: 13px; color: var(--ui-color-muted); }
+.empty { margin: 0; padding: 10px; font-size: 13px; color: var(--ui-color-muted); }
+.empty p { margin: 0 0 6px; }

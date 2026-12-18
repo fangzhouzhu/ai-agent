@@ -24,6 +24,11 @@ interface Props {
   triggerClassName?: string
   menuClassName?: string
   optionClassName?: string
+  tabs?: {
+    items: { value: string; label: string }[]
+    value: string
+    onChange: (value: string) => void
+  }
   search?: {
     field: React.ReactNode
     empty?: React.ReactNode
@@ -46,6 +51,7 @@ const CustomSelect: React.FC<Props> = ({
   triggerClassName,
   menuClassName,
   optionClassName,
+  tabs,
   search,
   renderValue,
   renderOption,
@@ -79,7 +85,9 @@ const CustomSelect: React.FC<Props> = ({
     const top = option.offsetTop
     const bottom = top + option.offsetHeight
     const heading = option.closest('[role="group"]')?.querySelector<HTMLElement>('[data-select-group-heading]')
-    const inset = (heading?.offsetHeight ?? 0) + (menu.querySelector<HTMLElement>('[data-select-search]')?.offsetHeight ?? 0)
+    const inset = (heading?.offsetHeight ?? 0)
+      + (menu.querySelector<HTMLElement>('[data-select-search]')?.offsetHeight ?? 0)
+      + (menu.querySelector<HTMLElement>('[role="tablist"]')?.offsetHeight ?? 0)
     if (top < menu.scrollTop + inset) menu.scrollTop = Math.max(0, top - inset)
     else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight
   }
@@ -90,6 +98,8 @@ const CustomSelect: React.FC<Props> = ({
     const menu = menuRef.current
     const input = menu?.querySelector('input')
     if (input) { input.focus({ preventScroll: true }); return }
+    const tab = menu?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
+    if (tab) { tab.focus({ preventScroll: true }); return }
     const option = menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)')
       ?? menu?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
     focusOption(option)
@@ -182,7 +192,7 @@ const CustomSelect: React.FC<Props> = ({
       window.removeEventListener('resize', updatePlacement)
       window.removeEventListener('scroll', updatePlacement, true)
     }
-  }, [isOpen, options.length])
+  }, [isOpen, options.length, tabs?.value, Boolean(search?.empty)])
 
   const handleSelect = (nextValue: string) => {
     setIsOpen(false)
@@ -209,7 +219,7 @@ const CustomSelect: React.FC<Props> = ({
         }}
         disabled={disabled}
         title={title ?? selectedOption?.label}
-        aria-haspopup={search ? 'dialog' : 'listbox'}
+        aria-haspopup={search || tabs ? 'dialog' : 'listbox'}
         aria-label={ariaLabel}
         aria-controls={isOpen ? menuId : undefined}
         aria-expanded={isOpen}
@@ -230,12 +240,19 @@ const CustomSelect: React.FC<Props> = ({
         <div
           ref={menuRef}
           className={`${styles.menu} ${menuPlacement === 'above' ? styles.menuAbove : ''} ${menuClassName ?? ''}`.trim()}
-          role={search ? 'dialog' : 'listbox'}
+          role={search || tabs ? 'dialog' : 'listbox'}
           id={menuId}
           aria-label={ariaLabel ?? title}
           style={{ maxHeight: menuMaxHeight }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return
+            if (event.target instanceof HTMLElement && event.target.getAttribute('role') === 'tab') {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                menuRef.current?.querySelector('input')?.focus({ preventScroll: true })
+              }
+              return
+            }
             const inSearch = event.target instanceof HTMLInputElement
             if (inSearch && event.key === 'Enter') {
               event.preventDefault()
@@ -259,9 +276,38 @@ const CustomSelect: React.FC<Props> = ({
             focusOption(items[next])
           }}
         >
+          {tabs && <div className={styles.tabs} role="tablist" aria-label={ariaLabel}>
+            {tabs.items.map((tab, index) => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                id={`${menuId}-tab-${tab.value}`}
+                aria-controls={tab.value === tabs.value ? `${menuId}-panel` : undefined}
+                aria-selected={tab.value === tabs.value}
+                tabIndex={tab.value === tabs.value ? 0 : -1}
+                onClick={() => tabs.onChange(tab.value)}
+                onKeyDown={event => {
+                  const last = tabs.items.length - 1
+                  const destinations: Record<string, number> = { ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last }
+                  const next = destinations[event.key]
+                  if (next === undefined) return
+                  event.preventDefault()
+                  tabs.onChange(tabs.items[next].value)
+                  event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
+                }}
+              >{tab.label}</button>
+            ))}
+          </div>}
+          <div
+            className={tabs ? styles.tabPanel : undefined}
+            role={tabs ? 'tabpanel' : undefined}
+            id={tabs ? `${menuId}-panel` : undefined}
+            aria-labelledby={tabs ? `${menuId}-tab-${tabs.value}` : undefined}
+          >
           {search && <div className={styles.search} data-select-search>{search.field}</div>}
           {search?.empty}
-          <div role={search ? 'listbox' : undefined} aria-label={search ? ariaLabel : undefined}>
+          <div role={search || tabs ? 'listbox' : undefined} aria-label={search || tabs ? ariaLabel : undefined}>
             {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
               {section.group && <div className={styles.groupHeading} data-select-group-heading aria-hidden="true">
                 {section.group.icon && <span className={styles.groupIcon}>{section.group.icon}</span>}
@@ -299,6 +345,7 @@ const CustomSelect: React.FC<Props> = ({
               )
             })}
             </div>)}
+          </div>
           </div>
         </div>
       )}

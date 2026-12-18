@@ -143,3 +143,27 @@
   padding: 4px 0;
   background: var(--ui-surface-card);
 }
+
+.tabs {
+  position: sticky;
+  top: -6px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  height: 32px;
+  background: var(--ui-surface-card);
+  border-bottom: 1px solid var(--ui-border);
+}
+.tabs button {
+  flex: 1;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-color-body);
+  cursor: pointer;
+  font-size: 13px;
+}
+.tabs button:hover { background: var(--ui-hover); }
+.tabs button[aria-selected="true"] { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
+.tabs button:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: -1px; }
+.tabPanel .search { top: 26px; }

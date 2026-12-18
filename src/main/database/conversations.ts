@@ -31,6 +31,7 @@ function normalize(meta: ConvMeta): ConvMeta {
     throw new Error('对话信息不完整：' + meta.id)
   }
   return { ...meta, projectId: typeof meta.projectId === 'string' ? meta.projectId : null,
+    knowledgeBaseId: typeof meta.knowledgeBaseId === 'string' && meta.knowledgeBaseId.length <= 160 ? meta.knowledgeBaseId || undefined : undefined,
     agentProfileId: meta.agentProfileId && meta.agentProfileId !== 'general-assistant' ? meta.agentProfileId : null }
 }
 

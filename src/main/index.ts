@@ -894,9 +894,11 @@ ipcMain.handle(
       citationRequired?: boolean;
     },
   ) => {
-    const projectId = conversationId ? getConversationMeta(conversationId)?.projectId : null;
+    const conversation = conversationId ? getConversationMeta(conversationId) : null;
+    const projectId = conversation?.projectId;
+    const selectedKnowledgeBaseId = conversation?.knowledgeBaseId;
     const root = projectId ? getProject(projectId).root
-      : conversationId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history)
+      : conversationId && !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history)
         ? conversationWorkspace(conversationId) : undefined;
     const profile = getEffectiveAgentProfile(conversationId);
     const memory = loadMemory(projectId ?? undefined);
@@ -1095,7 +1097,7 @@ ipcMain.handle(
       const mcp = /^\/mcp(?:\s+(\S+))?(?:\s+([\s\S]+))?$/i.exec(message.trim());
       if (mcp) {
         assertMainFrame(event);
-        if (root || fileIds?.length || requestAttachments.length || kbIds?.length) throw new Error('请在无附件、无知识库的普通对话中调用 MCP。');
+        if (root || fileIds?.length || requestAttachments.length || kbIds?.length || selectedKnowledgeBaseId) throw new Error('请在无附件、无知识库的普通对话中调用 MCP。');
         if (getAgentProvider() !== 'openai-compatible') throw new Error('MCP 需要支持工具调用的 OpenAI 兼容 Agent 模型。');
         const model = getAgentModel();
         const settings = getModelSettings();
@@ -1119,8 +1121,9 @@ ipcMain.handle(
         fallbackToChat,
         citationRequired,
       };
-      const effectiveKbIds =
-        activeAgent?.knowledge.defaultKbIds ?? knowledgeOptions.kbIds ?? [];
+      const effectiveKbIds = selectedKnowledgeBaseId
+        ? [selectedKnowledgeBaseId]
+        : activeAgent?.knowledge.defaultKbIds ?? knowledgeOptions.kbIds ?? [];
       const effectiveRagOnly =
         activeAgent?.knowledge.ragOnly ?? knowledgeOptions.ragOnly ?? false;
       const effectiveMinScore =
@@ -1137,7 +1140,8 @@ ipcMain.handle(
       const hasSelectedKbs =
         Array.isArray(effectiveKbIds) && effectiveKbIds.length > 0;
       const useKbRag = hasSelectedKbs && !useFileRag;
-      const useRag = !currentProjectRoot() && (useFileRag || (!hasInputImages && useKbRag));
+      const useChatModelForRag = useFileRag || Boolean(selectedKnowledgeBaseId && hasInputImages);
+      const useRag = !currentProjectRoot() && (useFileRag || (useKbRag && (!hasInputImages || Boolean(selectedKnowledgeBaseId))));
       const route = resolveRouteDecision(message, {
         suppressToolsForRag: useRag,
         useRag,
@@ -1215,7 +1219,7 @@ ipcMain.handle(
 
       const modelInfo = useRag
         ? {
-            model: describeRouteModel(useFileRag ? "chat" : "rag"),
+            model: describeRouteModel(useChatModelForRag ? "chat" : "rag"),
             scene: useKbRag ? "知识库增强" : "附件分析",
             skill: getVisibleSkillName(matchedSkill?.skill),
           }
@@ -1257,8 +1261,11 @@ ipcMain.handle(
         at: Date.now(),
       });
       emitModelInfo(decoratedModelInfo);
-      if (root && memory.kbIds.length) {
-        const sources = await retrieveFromKbs(memory.kbIds, message, 4, effectiveMinScore);
+      const projectKbIds = selectedKnowledgeBaseId
+        ? [...new Set([selectedKnowledgeBaseId, ...memory.kbIds])]
+        : memory.kbIds;
+      if (root && projectKbIds.length) {
+        const sources = await retrieveFromKbs(projectKbIds, message, 4, effectiveMinScore);
         signal.throwIfAborted();
         emitEvidence(sources);
         if (sources.length) {
@@ -1267,12 +1274,12 @@ ipcMain.handle(
         }
       }
       const routeProvider = useRag
-        ? useFileRag ? getChatProvider() : getRagProvider()
+        ? useChatModelForRag ? getChatProvider() : getRagProvider()
         : useTools || useAdvancedModel
           ? getAgentProvider()
           : getChatProvider();
       const routeModel = useRag
-        ? useFileRag ? getChatModel() : getRagModel()
+        ? useChatModelForRag ? getChatModel() : getRagModel()
         : useTools || useAdvancedModel
           ? getAgentModel()
           : getChatModel();
@@ -1307,7 +1314,7 @@ ipcMain.handle(
         emitDone();
         return;
       }
-      const directTimeReply = !useRag && !useSkillAttachments
+      const directTimeReply = !useRag && !useSkillAttachments && !selectedKnowledgeBaseId
         ? await runDirectTimeQuery(message, { signal, confirm: requestToolApproval }, emitToolCall, emitToolResult)
         : null;
       if (directTimeReply !== null) {
@@ -1382,8 +1389,8 @@ ${context}
                 augmentedUserMessage,
                 emitToken,
                 signal,
-                getRagModel(),
-                getRagProvider(),
+                routeModel,
+                routeProvider,
                 matchedSkill?.skill,
                 activeAttachments,
               );

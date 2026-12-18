@@ -15,7 +15,7 @@ fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root">
 fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import MessageBubble from '../src/renderer/src/components/MessageBubble'; import {ChatComposer,createComposerDraft} from '../src/renderer/src/components/InputBar'; import Dialog from '../src/renderer/src/components/AppDialogProvider'; import '../src/renderer/src/styles/global.css';
 window.modes={regular:'auto',task:'full'};
 window.electronAPI={approvalMode:{getSettings:async()=>({...window.modes}),set:async(mode,scope)=>window.modes[scope]=mode}};
-function Fixture(){const [project,setProject]=useState(null);const [store]=useState(()=>{const draft=createComposerDraft();draft.update(prev=>({...prev,input:'第一行\\n第二行'}));return draft});
+function Fixture(){const [project,setProject]=useState(null);const [kb,setKb]=useState(null);const [sent,setSent]=useState(false);window.resetSent=()=>setSent(false);const [kbState,setKbState]=useState('loading');window.setKbState=setKbState;const [store]=useState(()=>{const draft=createComposerDraft();draft.update(prev=>({...prev,input:'第一行\\n第二行'}));return draft});
 const source='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(120)+'~~~';
 const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(300)+'~~~';
 const longSource='~~~js\\n'+'const example = 1;\\n'.repeat(1500)+'~~~';
@@ -26,7 +26,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
     isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />
 </div>)}</div>
 </React.Profiler></div>
-<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={setProject} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project}}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
+<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 try {
   await server.listen();
@@ -55,7 +55,7 @@ await js('document.querySelector("[role=option][title=手动审批]").click()');
 assert.deepEqual(await js('window.modes'),{regular:'ask',task:'full'});
 const noModeSwitch = async () => assert.equal(await js('Array.from(document.querySelectorAll("button")).some(b=>["任务","对话","项目"].includes(b.textContent.trim()))'),false);
 await noModeSwitch();
-await click('选择项目');assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索项目');
+await click('选择项目/知识库');assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索项目');
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"money");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();
 assert.equal(await js('document.querySelectorAll("[role=option]").length'),3);
 await click('moneyBoom');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
@@ -63,14 +63,46 @@ assert.equal(await js('document.querySelector("[aria-label=常规审批模式]")
 await noModeSwitch();
 await click('moneyBoom');await js('document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("[role=dialog]"))'),false);
 await click('moneyBoom');await click('不在项目中工作');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
-await click('选择项目');
+await click('选择项目/知识库');
 assert.equal(await js('document.querySelector("input[aria-label=搜索项目]").value'), '');
 assert.equal(await js('document.querySelectorAll("[role=option]").length'),4);
 await win.webContents.capturePage();await wait();
 fs.writeFileSync(path.join(${JSON.stringify(output)},'project-menu.png'),(await win.webContents.capturePage()).toPNG());
 await click('新建项目');assert.equal(await js('window.created'),true);
-await click('选择项目');await click('ai-agent');await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();assert.equal((await js('window.sent')).project,'a');
+await click('选择项目/知识库');await click('ai-agent');
+await click('ai-agent');
+assert.deepEqual(await js('Array.from(document.querySelectorAll("[role=tab]")).map(tab=>tab.textContent)'), ['项目','知识库']);
+await js('document.querySelector("[role=tab][aria-selected=true]").focus();document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))');await wait();
+assert.equal(await js('document.activeElement.textContent'),'知识库');
+assert.match(await js('document.querySelector("[role=tabpanel]").textContent'),/正在读取知识库/);
+await js('window.setKbState("error")');await wait();
+assert.match(await js('document.querySelector("[role=alert]").textContent'),/读取知识库失败/);
+await click('重试');
+await js('document.querySelector("[role=tab][aria-selected=true]").focus();document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}))');
+assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索知识库');
+await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();
+assert.match(await js('document.activeElement.getAttribute("aria-label")'),/ai-agent.*产品手册/);
+await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();assert.equal((await js('window.sent')).project,'a');assert.equal((await js('window.sent')).kb,'kb1');
+assert.equal(await js('Boolean(document.querySelector("button[aria-label^=选择项目]"))'),false);
+await js('window.resetSent()');await wait();
 await js('window.beforeComposer=document.querySelector("textarea").getBoundingClientRect().toJSON();window.beforeScroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)window.beforeScroll.push(el.scrollTop)');await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();assert.equal(await js('document.querySelector("textarea").getBoundingClientRect().top'),await js('window.beforeComposer.top'));assert.equal(await js('(()=>{const scroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)scroll.push(el.scrollTop);return JSON.stringify(scroll)===JSON.stringify(window.beforeScroll)})()'),true);assert.equal(await js('(()=>{const menu=document.querySelector("[role=listbox]").getBoundingClientRect();return menu.top>=0&&menu.bottom<=document.querySelector("button[aria-label=聊天模型]").getBoundingClientRect().top})()'),true);assert.ok(await js('document.querySelector("[role=listbox]").scrollTop>0'));await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'model-menu.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await js('Array.from(document.querySelectorAll("[role=option]")).some(el=>/blocked|hidden|停用 API/.test(el.textContent))'),false);assert.equal(await js('document.querySelectorAll("[role=group]").length'),3);assert.equal(await js('document.querySelector("[role=listbox]").textContent.includes("在线预设")'),false);assert.equal(await js('document.querySelectorAll("[role=listbox] [aria-selected=true]").length'),1);await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}))');await wait();await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JSON.stringify(output)},'model-groups.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await js('Array.from(document.querySelectorAll("[role=group] img")).every(img=>img.complete&&img.naturalWidth>0)'),true);await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title==="DeepSeek 工作 · allowed").click()');await wait();assert.deepEqual(await js('window.applied'),{id:'api',model:'allowed'});assert.equal(await js('Boolean(window.routeUpdated)'),false);
+for (const [width, height] of [[1000,600],[560,600]]) {
+  win.setSize(width,height);await wait();
+  for (const theme of ['light','dark']) {
+    await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
+    await click('ai-agent / 产品手册');
+    assert.equal(await js('document.querySelector("[role=tab][aria-selected=true]").textContent'),'知识库');
+    assert.equal(await js('document.querySelector("[role=option][aria-selected=true]").getAttribute("title")'),'产品手册');
+    assert.ok(await js('(()=>{const rect=document.querySelector("[role=dialog]").getBoundingClientRect();return rect.top>=0&&rect.left>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight})()'));
+    fs.writeFileSync(path.join(${JSON.stringify(output)},'knowledge-'+width+'-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
+    await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();
+    assert.match(await js('document.activeElement.getAttribute("aria-label")'),/ai-agent.*产品手册/);
+  }
+}
+await click('ai-agent / 产品手册');await click('不使用所选知识库');
+await click('ai-agent');await click('知识库');await js('window.setKbState("empty")');await wait();
+assert.match(await js('document.querySelector("[role=tabpanel]").textContent'),/暂无知识库/);
+await js('document.querySelector("[role=tab][aria-selected=true]").focus();document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
 win.setSize(560,760);await wait();assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
 win.webContents.debugger.attach();
 await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
@@ -92,7 +124,7 @@ for (const theme of ['light','dark']) {
   if(theme==='light')assert.equal(shell.bg,'rgb(255, 255, 255)');
   assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
 }
-assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project search, selection, no project, create, Escape, remount draft preservation, send context, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
+assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project and knowledge tabs, selection, loading and retry, new chats only, draft preservation, keyboard and theme checks.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });
   if (code !== 0) throw new Error(`UI verification failed: ${code}`);

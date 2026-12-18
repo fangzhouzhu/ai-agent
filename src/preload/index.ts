@@ -36,6 +36,7 @@ export type ConvMeta = {
   title: string;
   agentProfileId: string | null;
   projectId?: string | null;
+  knowledgeBaseId?: string | null;
   createdAt: number;
   updatedAt: number;
 };

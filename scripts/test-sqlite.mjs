@@ -56,11 +56,14 @@ test('incomplete import rolls back the schema and retries after repair', t => {
 test('incremental changes preserve hidden history and roll back failed tail replacements', async t => {
   const { store } = fixture(t)
   const checkpoint = { ...messages[1], content: 'partial', isStopped: true }
-  await store.saveConversation(meta, [checkpoint], undefined, { retained: 2, anchor: 'a', editCount: 1 })
+  const withKnowledge = { ...meta, knowledgeBaseId: 'product-guides' }
+  await store.saveConversation(withKnowledge, [checkpoint], undefined, { retained: 2, anchor: 'a', editCount: 1 })
   store.closeConversationStore()
   assert.equal(store.loadConversation(meta.id)[1].isStopped, true)
+  assert.equal(store.getConversationMeta(meta.id).knowledgeBaseId, 'product-guides')
   await assert.rejects(store.saveConversation({ ...meta, title: 'broken' }, [], 'a', { retained: 1, anchor: 'missing', editCount: 0 }))
   assert.equal(store.getConversationMeta(meta.id).title, meta.title)
+  assert.equal(store.getConversationMeta(meta.id).knowledgeBaseId, 'product-guides')
   assert.equal(store.loadConversation(meta.id)[1].content, 'partial')
   await store.saveConversation(meta, [{ ...messages[1], id: 'new' }], 'a')
   assert.deepEqual(Array.from(store.loadConversation(meta.id), m => m.id), ['q', 'new'])

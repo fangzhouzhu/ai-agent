@@ -555,6 +555,7 @@ const App: React.FC = () => {
   const unreadConversationIdsRef = useRef<Set<string>>(new Set())
   const [ragFiles, setRagFiles] = useState<RagFileMeta[]>([])
   const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([])
+  const [pendingKnowledgeBaseId, setPendingKnowledgeBaseId] = useState<string | null>(null)
   const [isRagProcessing, setIsRagProcessing] = useState(false)
   const [ragStatusText, setRagStatusText] = useState('')
   const [models, setModels] = useState<string[]>([])
@@ -676,7 +677,7 @@ const App: React.FC = () => {
       { id: 'agents', group: 'core', label: '智能体', load: () => window.electronAPI.agents.list(), apply: (saved: AgentProfile[]) => {
         setAgents(saved)
       } },
-      { id: 'knowledge', group: 'core', label: '知识库', load: () => window.electronAPI.kb.list(), apply: setKnowledgeBases },
+      { id: 'knowledge', group: 'knowledge', label: '知识库', load: () => window.electronAPI.kb.list(), apply: setKnowledgeBases },
     ]
     const selected = resources.filter(r => (group === 'all' || r.group === group) && (!failedOnly || settingsErrorsRef.current[r.id]))
     const versions: Record<string, number> = {}
@@ -693,6 +694,12 @@ const App: React.FC = () => {
       },
     })
   }, [])
+
+  const previousKnowledgeView = useRef(currentView)
+  useEffect(() => {
+    if (previousKnowledgeView.current === 'kb' && currentView !== 'kb') void refreshModelConfig('knowledge')
+    previousKnowledgeView.current = currentView
+  }, [currentView, refreshModelConfig])
 
   useEffect(() => {
     if (currentView !== 'settings' || loadedSettingsTabs.current.has(settingsTab)) return
@@ -898,6 +905,7 @@ const App: React.FC = () => {
       id: conv.id,
       title: conv.title,
       agentProfileId: conv.agentProfileId,
+      knowledgeBaseId: conv.knowledgeBaseId,
       projectId: conv.projectId,
       createdAt: conv.createdAt,
       updatedAt: conv.updatedAt,
@@ -1068,6 +1076,7 @@ const App: React.FC = () => {
   const handleNew = useCallback(() => {
     requestAnimationFrame(() => composerRef.current?.focus())
     setPendingProjectId(null)
+    setPendingKnowledgeBaseId(null)
     setActiveId(null)
     setCurrentView('chat')
     resetAttachments()
@@ -1135,6 +1144,7 @@ const App: React.FC = () => {
       id: updatedConversation.id,
       title: updatedConversation.title,
       agentProfileId: updatedConversation.agentProfileId,
+      knowledgeBaseId: updatedConversation.knowledgeBaseId,
       projectId: updatedConversation.projectId,
       createdAt: updatedConversation.createdAt,
       updatedAt: updatedConversation.updatedAt,
@@ -2055,10 +2065,11 @@ const App: React.FC = () => {
       if (convId && isConversationLoading(convId)) return
       let targetConv = conversations.find((c) => c.id === convId)
       if (!convId) {
-        const conv = { ...createConversation(null), projectId: pendingProjectId }
+        const conv = { ...createConversation(null), projectId: pendingProjectId, knowledgeBaseId: pendingKnowledgeBaseId }
         targetConv = conv
         setConversations((prev) => [conv, ...prev])
         setActiveId(conv.id)
+        setPendingKnowledgeBaseId(null)
         convId = conv.id
       }
 
@@ -2068,7 +2079,7 @@ const App: React.FC = () => {
       if (shouldStartBackgroundTask(text, {
         projectId: targetConv.projectId,
         hasAttachments: Boolean(attachments.length || documentAttachments.length || ragFilesRef.current.length),
-        hasKnowledge: Boolean(knowledge.ragOnly || knowledge.kbIds?.length),
+        hasKnowledge: Boolean(targetConv.knowledgeBaseId || knowledge.ragOnly || knowledge.kbIds?.length),
       })) {
         markConversationLoading(convId)
         const userMsg = createMessage('user', text, attachments, documentAttachments)
@@ -2340,7 +2351,7 @@ const App: React.FC = () => {
         })
       }
     },
-    [agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingProjectId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
+    [agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingProjectId, pendingKnowledgeBaseId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
   )
 
   const selectProject = async (id: string | null) => {
@@ -2423,6 +2434,11 @@ const App: React.FC = () => {
         selectedProjectId={activeProjectId}
         onSelectProject={!activeId ? id => { if (id !== activeProjectId) void selectProject(id) } : undefined}
         onNewProject={() => void openProject()}
+        knowledgeBases={knowledgeBases}
+        selectedKnowledgeBaseId={pendingKnowledgeBaseId}
+        onSelectKnowledgeBase={!activeId ? setPendingKnowledgeBaseId : undefined}
+        knowledgeState={settingsLoading.knowledge ? 'loading' : settingsLoadErrors.knowledge ? 'error' : 'ready'}
+        onRetryKnowledge={() => void refreshModelConfig('knowledge')}
         projectMode={Boolean(activeProject)}
         onSend={handleSend}
         onAbort={handleAbort}

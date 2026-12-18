@@ -125,6 +125,11 @@ interface Props {
   selectedProjectId?: string | null
   onSelectProject?: (id: string | null) => void
   onNewProject?: () => void
+  knowledgeBases?: Array<{ id: string; name: string }>
+  selectedKnowledgeBaseId?: string | null
+  onSelectKnowledgeBase?: (id: string | null) => void
+  knowledgeState?: 'loading' | 'error' | 'ready'
+  onRetryKnowledge?: () => void
 
   welcome?: boolean
   projectMode?: boolean
@@ -277,6 +282,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
 
 const InputBar: React.FC<Props> = ({
   inputRef, draft: externalDraft, onDraftChange, projects = [], selectedProjectId = null, onSelectProject, onNewProject,
+  knowledgeBases, selectedKnowledgeBaseId, onSelectKnowledgeBase, knowledgeState, onRetryKnowledge,
   welcome = false,
   projectMode = false,
   onSend,
@@ -699,7 +705,18 @@ const InputBar: React.FC<Props> = ({
         <div className={styles.composer}>
           <div className={styles.inputStage} ref={inputStageRef}>
             <div className={styles.inputShell}>
-              {onSelectProject && <ProjectSelect projects={projects} value={selectedProjectId} onChange={onSelectProject} onCreate={onNewProject} disabled={isBusy} />}
+              {onSelectProject && <ProjectSelect
+                projects={projects}
+                projectId={selectedProjectId}
+                onSelectProject={onSelectProject}
+                onCreate={onNewProject}
+                knowledgeBases={knowledgeBases}
+                knowledgeBaseId={selectedKnowledgeBaseId}
+                onSelectKnowledgeBase={onSelectKnowledgeBase}
+                knowledgeState={knowledgeState}
+                onRetryKnowledge={onRetryKnowledge}
+                disabled={isBusy}
+              />}
 
               {selectedSkills.length > 0 && (
                 <div className={styles.selectedSkillRow}>

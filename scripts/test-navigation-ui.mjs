@@ -140,7 +140,7 @@ async function check(url, output) {
     assert.equal(await active(), '消息输入框')
     assert.ok(await js('document.activeElement.value.includes("下一步行动")'))
     await js('window.store.update(prev => ({...prev, input:""}))')
-    await click('选择项目')
+    await click('选择项目/知识库')
     assert.equal(await active(), '搜索项目')
     await checkBorders()
     await key('ArrowDown', 40)
