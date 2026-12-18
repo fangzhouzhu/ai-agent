@@ -350,21 +350,24 @@ const Sidebar: React.FC<Props> = ({
                     {collapsed && <span className={styles.navIcon}><AppIcon name="folder" /></span>}
                     <span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
-                  {!collapsed && <ProjectMenu
-                    ref={element => { if (element) projectMenus.current.set(project.id, element); else projectMenus.current.delete(project.id) }}
-                    name={project.name}
-                    pinned={pinnedProjects.includes(project.id)}
-                    onPin={() => togglePin(project.id)}
-                    onOpenFolder={() => void openProjectFolder(project)}
-                    onEdit={() => onEditProject(project)}
-                    onRemove={() => void removeProject(project)}
-                  />}
+                  {!collapsed && <>
+                    <button type="button" className={`${styles.projectToggle} ${styles.projectRowAction}`} title="新建对话" aria-label={`在 ${project.name} 中新建对话`}
+                      onClick={() => onNewInProject(project.id)}>
+                      <AppIcon name="compose" size={16} />
+                    </button>
+                    <ProjectMenu
+                      ref={element => { if (element) projectMenus.current.set(project.id, element); else projectMenus.current.delete(project.id) }}
+                      name={project.name}
+                      pinned={pinnedProjects.includes(project.id)}
+                      onPin={() => togglePin(project.id)}
+                      onOpenFolder={() => void openProjectFolder(project)}
+                      onEdit={() => onEditProject(project)}
+                      onRemove={() => void removeProject(project)}
+                    />
+                  </>}
                 </div>
                 {!collapsed && expanded && <div id={`project-chats-${project.id}`} className={styles.projectChats}>
-                  {chats.map(conv => renderConversation(conv, true))}
-                  <button type="button" className={`${styles.navItem} ${styles.newChatRow}`} onClick={() => onNewInProject(project.id)}>
-                    <AppIcon name="plus" size={15} /><span>新建对话</span>
-                  </button>
+                  {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => renderConversation(conv, true))}
                 </div>}
               </div>
             })}

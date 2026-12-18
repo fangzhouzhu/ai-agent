@@ -34,7 +34,7 @@ const ProjectMenu = React.forwardRef<ProjectMenuHandle, Props>(function ProjectM
     { label: '移除项目', icon: 'close', onSelect: onRemove },
   ]
   return <>
-    <button ref={trigger} type="button" className={`${styles.projectToggle} ${styles.projectMenuTrigger} ${anchor ? styles.projectMenuOpen : ''}`} aria-label={`项目 ${name} 的选项`} aria-haspopup="menu" aria-expanded={!!anchor}
+    <button ref={trigger} type="button" className={`${styles.projectToggle} ${styles.projectRowAction} ${anchor ? styles.projectRowActionOpen : ''}`} aria-label={`项目 ${name} 的选项`} aria-haspopup="menu" aria-expanded={!!anchor}
       onClick={() => anchor ? setAnchor(null) : openFromTrigger()}
       onKeyDown={event => {
         if (event.key === 'ArrowDown') { event.preventDefault(); openFromTrigger() }
