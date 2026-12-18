@@ -453,7 +453,6 @@ textarea.textarea:enabled:is(:hover, :focus) {
   .starters { margin-top: 8px; }
 }
 .welcome:has(.fileList, .imagePreviewRow, .selectedSkillRow) { padding-block: 8px; }
-.welcome:has(.fileList, .imagePreviewRow, .selectedSkillRow) :is(.heading, .starters) { display: none; }
 .container:has(.fileList, .imagePreviewRow, .selectedSkillRow) textarea.textarea { max-height: min(140px, 18vh); }
 .fileList, .imagePreviewRow, .selectedSkillRow { max-height: min(14vh, 112px); overflow-y: auto; }
 @media (max-height: 680px) {
