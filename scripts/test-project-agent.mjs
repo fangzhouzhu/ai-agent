@@ -45,7 +45,12 @@ function environment(replies = [], overrides = {}) {
     })
     return { answer, changes: [...currentProjectChanges().values()] }
   })
-  return { project, file, approvals, requests, events, modelEvents, load, execute, run }
+  const logs = () => {
+    const directory = path.join(dir, 'data', 'ai-agent', 'logs')
+    return fs.readdirSync(directory).flatMap(name =>
+      fs.readFileSync(path.join(directory, name), 'utf8').trim().split('\n').map(line => JSON.parse(line)))
+  }
+  return { project, file, approvals, requests, events, modelEvents, load, execute, run, logs }
 }
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
@@ -116,6 +121,36 @@ test('a disconnected stream never returns an executable partial response', async
     settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' }, model: 'mock',
     messages: [{ role: 'user', content: '读取目录' }], onProjectProgress: () => {},
   }), /中断/)
+})
+
+test('project completions collect the routed model and the usage frame after finish_reason', async () => {
+  const usage = { prompt_tokens: 120, completion_tokens: 8192, total_tokens: 8312, completion_tokens_details: { reasoning_tokens: 8190 } }
+  const end = { finish_reason: 'length', native_finish_reason: 'MAX_TOKENS' }
+  const packets = [
+    { id: 'gen-test', model: 'vendor/actual-model', provider: 'Upstream', choices: [{ delta: { reasoning: 'hidden' } }] },
+    { choices: [end] },
+    { choices: [], usage },
+  ]
+  const requests = []
+  const body = [...packets.map(packet => JSON.stringify(packet)), '[DONE]'].map(data => 'data: ' + data + '\n\n').join('')
+  const load = createTsLoader({}, { TextDecoder, fetch: async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    if (requests.length === 1) return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+    return Response.json({ ...packets[0], choices: [{ ...end, message: { content: '' } }], usage })
+  } })
+  const invoke = load('src/main/openaiCompatible.ts').invokeOpenAICompatibleChat
+  for (let index = 0; index < 2; index++) {
+    const reply = await invoke({
+      settings: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'test' }, model: 'openrouter/auto-beta',
+      messages: [{ role: 'user', content: '继续' }], onProjectProgress: () => {},
+    })
+    assert.equal(reply.finishReason, 'length')
+    assert.deepEqual(JSON.parse(JSON.stringify(reply.metadata)), {
+      actualModel: 'vendor/actual-model', actualProvider: 'Upstream', responseId: 'gen-test', nativeFinishReason: 'MAX_TOKENS',
+      inputTokens: 120, outputTokens: 8192, reasoningTokens: 8190, totalTokens: 8312,
+    })
+  }
+  assert.deepEqual(requests[0].stream_options, { include_usage: true })
 })
 
 test('Windows runs literal Git queries directly and leaves PowerShell expressions to the shell', { skip: !windows }, async () => {
@@ -247,15 +282,51 @@ test('older file tool calls and paths outside the workspace are rejected before 
 })
 
 test('a truncated project response retains only visible text and never executes a partial tool batch', async () => {
-  const env = environment([{
+  const truncated = {
     ...commandReply('write', { command: setupFile, filePath: 'index.html' }, '<think>hidden</think>收到的正文'),
     finishReason: 'length',
-  }])
+  }
+  const env = environment([truncated, { ...truncated, content: '<think>hidden again</think>', finishReason: 'max_tokens' }])
   const { answer } = await env.run({ message: '新建一个 HTML' })
   assert.equal(answer, '收到的正文\n\n输出已截断，已保留收到的正文。')
-  assert.equal(env.requests.length, 1)
+  assert.deepEqual(env.requests.map(request => request.maxTokens), [8192, 16384])
   assert.equal(env.approvals.length, 0)
   assert.equal(fs.existsSync(path.join(env.project, 'index.html')), false)
+})
+
+test('a length retry keeps completed tool results and logs both model rounds', async () => {
+  const env = environment([
+    commandReply('read', { command: read }),
+    {
+      ...commandReply('partial', { command: setupFile, filePath: 'index.html' }),
+      finishReason: 'length',
+      metadata: { actualModel: 'vendor/actual', nativeFinishReason: 'MAX_TOKENS', inputTokens: 140, outputTokens: 8192, totalTokens: 8332 },
+    },
+    { ...commandReply('write', { command: setupFile, stdin: '<p>OK</p>', filePath: 'index.html' }), finishReason: 'tool_calls' },
+    { content: '已创建页面。', finishReason: 'stop' },
+  ])
+  const result = await env.run({ message: '新建一个 HTML' })
+  assert.equal(result.answer, '已创建页面。')
+  assert.equal(fs.readFileSync(path.join(env.project, 'index.html'), 'utf8').replace(/^\uFEFF/, ''), '<p>OK</p>')
+  assert.deepEqual(env.requests.map(request => request.maxTokens), [8192, 8192, 16384, 8192])
+  const retryMessages = env.requests[2].messages
+  assert.equal(retryMessages.filter(message => message.role === 'tool').length, 1)
+  assert.equal(retryMessages.find(message => message.role === 'tool').tool_call_id, 'read')
+  assert.ok(!retryMessages.some(message => message.tool_calls?.some(tool => tool.id === 'partial')))
+  assert.deepEqual(env.events.filter(([kind]) => kind === 'call').map(([, , input]) => input.command), [read, setupFile])
+  const logs = env.logs().filter(entry => entry.scope === 'project-model')
+  assert.equal(logs.length, 4)
+  assert.equal(new Set(logs.map(entry => entry.extra.runId)).size, 1)
+  const { level, extra: truncated } = logs[1]
+  assert.equal(level, 'warn')
+  assert.equal(truncated.actualModel, 'vendor/actual')
+  assert.equal(truncated.requestedMaxOutputTokens, 8192)
+  assert.equal(truncated.outputTokens, 8192)
+  assert.equal(truncated.finishReason, 'length')
+  assert.equal(truncated.nativeFinishReason, 'MAX_TOKENS')
+  assert.equal(truncated.willRetry, true)
+  assert.equal(logs[2].extra.isTruncationRetry, true)
+  assert.equal(logs[3].extra.finishReason, 'stop')
 })
 
 test('declining shell approval stops the rest of a batch', async () => {

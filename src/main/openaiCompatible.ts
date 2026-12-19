@@ -917,19 +917,63 @@ export function assertCompatibleToolHistory(messages: CompatibleMessage[]): void
 
 type ProjectProgress = (characters: number) => void;
 
-async function readProjectStream(response: Response, progress: ProjectProgress, onContent?: (text: string) => void) {
+export type CompatibleResponseMetadata = {
+  actualModel?: string;
+  actualProvider?: string;
+  responseId?: string;
+  nativeFinishReason?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+  totalTokens?: number;
+};
+
+type CompletionMetadata = {
+  id?: string;
+  model?: string;
+  provider?: string;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+    completion_tokens_details?: { reasoning_tokens?: number };
+  } | null;
+};
+
+function readCompletionMetadata(event: CompletionMetadata, nativeFinishReason?: string): CompatibleResponseMetadata {
+  return {
+    actualModel: event.model,
+    actualProvider: event.provider,
+    responseId: event.id,
+    nativeFinishReason,
+    inputTokens: event.usage?.prompt_tokens,
+    outputTokens: event.usage?.completion_tokens,
+    reasoningTokens: event.usage?.completion_tokens_details?.reasoning_tokens,
+    totalTokens: event.usage?.total_tokens,
+  };
+}
+
+async function readProjectStream(
+  response: Response, progress: ProjectProgress, onContent?: (text: string) => void, collectMetadata = false,
+) {
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '', content = '';
   let reasoningContent = '', argumentLength = 0;
+  let finishReason: string | undefined;
+  const metadata: CompatibleResponseMetadata = {};
+  let usageDeadline: ReturnType<typeof setTimeout> | undefined;
   const calls = new Map<number, CompatibleToolCall>();
-  const complete = (finishReason?: string) => ({
-    content, finishReason, reasoningContent,
+  const complete = () => ({
+    content, finishReason, reasoningContent, metadata,
     toolCalls: [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call),
   });
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch(error => {
+        if (!finishReason) throw error;
+        return { done: true, value: undefined };
+      });
       buffer += decoder.decode(value, { stream: !done });
       const lines = buffer.split(/\r?\n/);
       buffer = done ? '' : lines.pop() ?? '';
@@ -939,8 +983,21 @@ async function readProjectStream(response: Response, progress: ProjectProgress, 
         if (!payload) continue;
         if (payload === '[DONE]') return complete();
         const event = JSON.parse(payload);
-        if (event.error) throw new Error('模型服务在生成中返回错误，请检查服务状态。');
         const choice = event.choices?.[0];
+        if (event.error || choice?.finish_reason === 'error') {
+          throw new ModelTransportError('模型服务在生成中返回错误，请检查服务状态。', false, 'STREAM_ERROR');
+        }
+        if (collectMetadata) {
+          const reported = readCompletionMetadata(event, choice?.native_finish_reason);
+          for (const key of Object.keys(reported) as Array<keyof CompatibleResponseMetadata>) {
+            const value = reported[key];
+            if (typeof value === 'string' || Number.isSafeInteger(value)) Object.assign(metadata, { [key]: value });
+          }
+        }
+        if (finishReason) {
+          if (event.usage) return complete();
+          continue;
+        }
         const delta = choice?.delta;
         for (const fragment of delta?.tool_calls ?? []) {
           const index = fragment.index ?? 0;
@@ -959,11 +1016,20 @@ async function readProjectStream(response: Response, progress: ProjectProgress, 
         }
         reasoningContent += delta?.reasoning_content || delta?.reasoning || '';
         if (delta?.content || delta?.reasoning_content || delta?.reasoning || delta?.tool_calls?.length) progress(content.length + argumentLength);
-        if (choice?.finish_reason) return complete(choice.finish_reason);
+        if (choice?.finish_reason) {
+          finishReason = choice.finish_reason;
+          if (!collectMetadata || event.usage) return complete();
+          // Some providers send usage in a separate SSE frame after finish_reason.
+          usageDeadline = setTimeout(() => { void reader.cancel().catch(() => undefined); }, 1500);
+        }
       }
-      if (done) throw new Error('模型连接在输出完成前中断。');
+      if (done) {
+        if (finishReason) return complete();
+        throw new ModelTransportError('模型连接在输出完成前中断。', false, 'STREAM_DISCONNECTED');
+      }
     }
   } finally {
+    clearTimeout(usageDeadline);
     void reader.cancel().catch(() => undefined);
   }
 }
@@ -979,7 +1045,7 @@ export async function invokeOpenAICompatibleChat(options: {
   onProjectProgress?: ProjectProgress;
   onRetry?: (notice: ModelRetryNotice) => void;
   signal?: AbortSignal;
-}): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string; reasoningContent?: string }> {
+}): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string; reasoningContent?: string; metadata?: CompatibleResponseMetadata }> {
   const { settings, model, messages, tools, signal } = options;
   assertCompatibleToolHistory(messages);
   const resolved = ensureOnlineSettings(settings, model);
@@ -1020,6 +1086,9 @@ export async function invokeOpenAICompatibleChat(options: {
         ? resolveZhipuThinking(resolved.model, options.thinkingLevel)
         : (directProject || undefined),
       stream: Boolean(options.onProjectProgress),
+      stream_options: options.onProjectProgress && /^https:\/\/(?:openrouter\.ai|api\.openai\.com)(?:\/|$)/i.test(resolved.baseUrl)
+        ? { include_usage: true }
+        : undefined,
       ...(/^(?:o[134]|gpt-5)(?:-|$)/i.test(resolved.model)
         ? { max_completion_tokens: maxTokens }
         : { max_tokens: maxTokens, temperature: 0.2 }),
@@ -1040,11 +1109,12 @@ export async function invokeOpenAICompatibleChat(options: {
   }
 
   if (options.onProjectProgress && response.body && response.headers.get('content-type')?.includes('text/event-stream')) {
-    return readProjectStream(response, options.onProjectProgress);
+    return readProjectStream(response, options.onProjectProgress, undefined, true);
   }
-  const data = (await response.json()) as {
+  const data = (await response.json()) as CompletionMetadata & {
     choices?: Array<{
       finish_reason?: string;
+      native_finish_reason?: string;
       message?: {
         content?: string | null;
         reasoning_content?: string;
@@ -1062,6 +1132,7 @@ export async function invokeOpenAICompatibleChat(options: {
     content: parsed.sanitizedContent,
     reasoningContent: message?.reasoning_content,
     finishReason: data.choices?.[0]?.finish_reason,
+    metadata: options.onProjectProgress ? readCompletionMetadata(data, data.choices?.[0]?.native_finish_reason) : undefined,
     toolCalls:
       message?.tool_calls && message.tool_calls.length > 0
         ? message.tool_calls
