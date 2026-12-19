@@ -327,11 +327,15 @@ async function check(url, output) {
   await click('搜索定位')
   await checkWindow('q0')
   assert.ok(await js('document.querySelector("[data-message-id=q0]").getBoundingClientRect().top >= 0'))
+  win.setContentSize(1000, 600)
   await click('项目执行测试')
   const projectPanel = 'details[aria-label="项目执行过程"]'
   assert.ok(await js(`document.querySelector('${projectPanel}').open`))
-  assert.ok(await js('document.body.innerText.includes("正在理解需求")'))
+  assert.ok(await js('document.body.innerText.includes("正在理解需求") && document.body.innerText.includes("我先检查页面的光照配置。")'))
   assert.ok(await js('!document.querySelector("[aria-label=文件改动], a[href=\\"#preview\\"]")'))
+  await capture('project-in-progress')
+  await js("document.querySelector('[aria-label=项目执行过程] details summary').click()")
+  assert.ok(await js('!document.body.innerText.includes("我先检查页面的光照配置。")'))
   await click('完成项目执行')
   assert.ok(await js(`(() => {
     const link = document.querySelector('a[href="#preview"]')
@@ -357,10 +361,10 @@ async function check(url, output) {
       return {open:panel.open, focus:summary.matches(':focus-visible'), outline:getComputedStyle(summary).outlineStyle,
         stages:groups.map(group => group.querySelector('summary').textContent), hidden:groups.every(group => !group.open)}
     })()`)
-    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['已查看项目1 项', '文件编辑1 项', '运行了 2 条命令', '变更检查1 项'], hidden: true })
+    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['已读取underwater.html12 毫秒', '已修改underwater.html12 毫秒', '运行了 2 条命令', '已回读变更文件12 毫秒'], hidden: true })
     await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
     assert.ok(await js('document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
-    assert.ok(await js('document.body.innerText.includes("思考 · 第 1 轮") && document.body.innerText.includes("1.2 秒")'))
+    assert.ok(await js('!document.body.innerText.includes("思考 · 第") && document.body.innerText.includes("模型响应 1.2 秒")'))
     await capture('project-execution-' + theme)
     await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
     await js(`document.querySelector('${projectPanel} > summary').click()`)
@@ -369,8 +373,8 @@ async function check(url, output) {
   win.webContents.debugger.detach()
   await js(`document.querySelector('${projectPanel} > summary').click();
     const groups = document.querySelectorAll('${projectPanel} details');
-    const check = Array.from(groups).find(item => item.querySelector('summary').textContent.includes('变更检查'));
-    check.querySelector(':scope > summary').click(); check.querySelector(':scope > ol > li > details > summary').click()`)
+    const check = Array.from(groups).find(item => item.querySelector('summary').textContent.includes('已回读变更文件'));
+    check.querySelector(':scope > summary').click()`)
   await settle()
   assert.ok(await js('document.body.innerText.includes("输出仅在展开后可见")'))
   await click('模型错误测试')
@@ -472,7 +476,7 @@ try {
         run('run_project_command','git status -sb'),run('verify_command','git diff --check'),run('verify_changes')]
       const assistant = { id:'project-answer',role:'assistant',isStreaming:running,durationMs:2400,
         content:running ? '' : '已更新海底页面。\\n<||DSML||calls><||DSML||invoke name="run_project_command">内部命令</||DSML||invoke></||DSML||calls>',
-        toolCalls:[{toolName:'project_model_round',input:{phase:'正在理解需求',startedAt:Date.now()}},...(!running ? calls : [])],
+        toolCalls:[{toolName:'project_model_round',input:{phase:'正在理解需求',startedAt:Date.now(),preview:running?'我先检查页面的光照配置。':undefined}},...(!running ? calls : [])],
         toolResults:running ? [] : [{toolName:'project_model_round',result:JSON.stringify({status:'completed',durationMs:1200,output:'返回 5 个工具调用'})},result('原文件内容'),result('已保存'),result('命令详细结果'),result(''),result('输出仅在展开后可见')],
         fileChanges:[projectChange]
       }

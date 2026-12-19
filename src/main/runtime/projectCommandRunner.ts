@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { TextDecoder } from 'node:util';
+import { randomUUID } from 'node:crypto';
+import { prepareFileOperation, validateFileOperation } from './fileOperations';
+import { readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { currentProjectRoot } from './projectContext';
 import { assertWorkspaceAccess } from './workspaces';
 import { assertToolAllowed } from './toolPermissions';
@@ -26,7 +29,7 @@ function installedProgram(name: string) {
 
 function directWindowsCommand(command: string) {
   // Only literal arguments. Pipelines, expansion and compound commands need PowerShell.
-  if (!/^(?:git +(?:status|diff|log|show|rev-parse)|rg)(?: +(?:[\w./:\\=-]+|'[^'\r\n"]+'))*$/.test(command)) return;
+  if (!/^(?:git +(?:status|diff|log|show|rev-parse)|rg|node +(?:--check|--version|--test))(?: +(?:[\w./:\\=-]+|'[^'\r\n"]+'))*$/.test(command)) return;
   const [name, ...args] = command.match(/'[^']+'|[^ ]+/g)!.map(arg => arg.replace(/^'|'$/g, ''));
   const executable = installedProgram(name);
   if (executable) return { executable, args };
@@ -45,7 +48,7 @@ export function projectShell(command: string) {
 
 // Both direct and shell commands use the same approval and cancellation path.
 export async function runProjectCommand(command: string, options: {
-  native?: { action: 'create_file' | 'read_text' | 'list_files'; target: string };
+  native?: { action: 'create_file' | 'read_text' | 'list_files' | 'replace_text'; target: string; search?: string };
   protectExisting?: boolean;
   stdin?: string;
   signal?: AbortSignal;
@@ -65,10 +68,22 @@ export async function runProjectCommand(command: string, options: {
   if (options.stdin !== undefined && (typeof options.stdin !== 'string' || Buffer.byteLength(options.stdin) > 1_000_000)) throw new Error('命令输入必须是不超过 1 MB 的文本。');
 
   const native = options.native;
-  const requireReview = options.protectExisting && !native;
-  const warning = native ? '项目文件操作：' + native.action + ' ' + native.target
-    : requireReview ? '新建任务中的自定义命令可能覆盖或删除已有文件，请核对后再执行。' : '命令拥有本机终端进程可访问的权限。';
-  let approved = !requireReview && !resolveApprovalRequirement(toolPolicies.run_project_command.risk, true);
+  let replacement: { content: string; plan: NonNullable<ReturnType<typeof prepareFileOperation>> } | undefined;
+  if (native?.action === 'replace_text') {
+    const file = assertWorkspaceAccess(native.target, 'write');
+    if (!native.search || options.stdin === undefined) throw new Error('精确替换需要 search 和 stdin。');
+    const stat = statSync(file);
+    if (!stat.isFile() || stat.size > 1_000_000) throw new Error('只允许编辑不超过 1 MiB 的文本文件。');
+    const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(file));
+    const start = source.indexOf(native.search);
+    if (start < 0 || start !== source.lastIndexOf(native.search)) throw new Error('旧代码没有唯一匹配，请重新读取并补充上下文。');
+    const content = source.slice(0, start) + options.stdin + source.slice(start + native.search.length);
+    if (content === source) throw new Error('替换前后内容相同。');
+    replacement = { content, plan: prepareFileOperation('write_file', { filePath: file, content, existingOnly: true })! };
+  }
+  const warning = replacement?.plan.preview ?? (native ? '项目文件操作：' + native.action + ' ' + native.target
+    : options.protectExisting ? '新建任务中的自定义命令可能覆盖或删除已有文件，请核对后再执行。' : '命令拥有本机终端进程可访问的权限。');
+  let approved = !resolveApprovalRequirement(toolPolicies.run_project_command.risk, true);
   if (!approved) {
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');
     approved = await runWithSignal(() => options.confirm!({
@@ -91,9 +106,19 @@ export async function runProjectCommand(command: string, options: {
     const executionStarted = Date.now();
     if (native) {
       const { action, target } = native;
-      const file = assertWorkspaceAccess(target, action === 'create_file' ? 'write' : 'read');
+      const file = assertWorkspaceAccess(target, action === 'create_file' || replacement ? 'write' : 'read');
       let output: string;
-      if (action === 'create_file') {
+      if (replacement) {
+        const temp = join(dirname(file), '.sage-' + randomUUID() + '.tmp');
+        try {
+          writeFileSync(temp, replacement.content, { flag: 'wx', mode: statSync(file).mode });
+          validateFileOperation(replacement.plan);
+          renameSync(temp, file);
+        } finally {
+          rmSync(temp, { force: true });
+        }
+        output = '已精确替换 ' + target + ' 中的一处代码。';
+      } else if (action === 'create_file') {
         if (!options.stdin) throw new Error('新建文件需要通过 stdin 提供完整正文。');
         writeFileSync(file, options.stdin, { flag: 'wx', encoding: 'utf8' });
         output = '已新建 ' + target + '，后续请使用此路径。';

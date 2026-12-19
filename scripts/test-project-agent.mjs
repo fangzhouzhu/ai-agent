@@ -156,6 +156,8 @@ test('project completions collect the routed model and the usage frame after fin
 test('Windows runs literal Git queries directly and leaves PowerShell expressions to the shell', { skip: !windows }, async () => {
   const env = environment()
   const { projectShell } = env.load('src/main/runtime/projectCommandRunner.ts')
+  assert.match(projectShell('node --check calc.js').executable, /node\.exe$/i)
+  assert.match(projectShell('node --check calc.js; echo done').executable, /powershell\.exe$/i)
   const direct = projectShell("git log -1 -- 'file name.txt'")
   assert.match(direct.executable, /git\.exe$/i)
   assert.deepEqual([...direct.args], ['log', '-1', '--', 'file name.txt'])
@@ -213,12 +215,13 @@ test('real shell commands create, read, edit and verify HTML with an execution r
   for (const request of env.requests) assert.deepEqual(Array.from(request.tools, tool => tool.function.name), ['run_project_command'])
   definitions.assertCompatibleToolHistory(env.requests.at(-1).messages)
   const calls = env.events.filter(([kind]) => kind === 'call').map(([, , input]) => input)
-  assert.deepEqual(calls.map(input => input.command), [setupFile, readFile, editFile, checkFile])
+  assert.deepEqual(calls.map(input => input.command), [setupFile, undefined, readFile, editFile, undefined, checkFile])
+  assert.equal(calls.filter(item => item.operation === 'verify_changes').length, 2)
   assert.ok(!Object.hasOwn(calls[0], 'stdin'))
   const results = env.events.filter(([kind]) => kind === 'result').map(([, , result]) => result)
-  assert.ok(results.every(result => result.status === 'completed' && result.durationMs >= 0 && result.exitCode === 0))
-  assert.match(results[1].output, /雪山/)
-  assert.match(results[3].output, /HTML closing tag found/)
+  assert.ok(results.every(result => result.status === 'completed' && result.durationMs >= 0 && (result.exitCode == null || result.exitCode === 0)))
+  assert.match(results[2].output, /雪山/)
+  assert.match(results[5].output, /HTML closing tag found/)
   assert.equal(results[0].filePath, artifact)
 })
 
@@ -235,11 +238,12 @@ test('new pages preserve originals, report the actual filename and allow fast re
   assert.deepEqual(changes.map(change => change.relativePath), ['index-3.html'])
   const outputs = env.events.filter(([kind]) => kind === 'result').map(event => event[2].output)
   assert.match(outputs[0], /index-3.html/)
-  assert.match(outputs[1], /index-3.html/)
-  assert.equal(outputs[2], '<p>new</p>')
+  assert.match(outputs[1], /已核对/)
+  assert.match(outputs[2], /index-3.html/)
+  assert.equal(outputs[3], '<p>new</p>')
 })
 
-test('exclusive creation survives approval races and untracked shell commands require review in full mode', async () => {
+test('exclusive creation survives approval races and rejected writes never ask again in full mode', async () => {
   const env = environment([
     commandReply('create', { command: 'create_file', filePath: 'race.txt', stdin: 'new' }),
     commandReply('overwrite', { command: 'echo danger > input.css', filePath: 'input.css' }),
@@ -247,16 +251,15 @@ test('exclusive creation survives approval races and untracked shell commands re
   ])
   const mode = env.load('src/main/runtime/approvalMode.ts')
   let reviews = 0
-  await env.run({ message: '创建一个文件', confirmTool: async request => {
+  await assert.rejects(env.run({ message: '创建一个文件', confirmTool: async request => {
     if (++reviews === 1) {
       fs.writeFileSync(path.join(env.project, 'race.txt'), 'original')
       mode.setApprovalMode('full')
       return true
     }
-    assert.match(request.preview, /覆盖或删除/)
-    return false
-  } })
-  assert.equal(reviews, 2)
+    assert.fail('full mode must not prompt')
+  } }), /未声明目标/)
+  assert.equal(reviews, 1)
   assert.equal(fs.readFileSync(path.join(env.project, 'race.txt'), 'utf8'), 'original')
   assert.match(fs.readFileSync(env.file, 'utf8'), /50px/)
 })
@@ -273,14 +276,89 @@ test('unsupported tools only fall back for chat and cannot run commands in the f
 
 test('round updates expose counts without reasoning or partial calls', async () => {
   const env = environment([options => {
-    options.onProjectProgress(123)
+    options.onProjectProgress(123, '<think>hidden</think>正在检查源文件。<tool_call>partial')
     return { content: '<think>hidden</think>回复' }
   }])
   await env.run({ message: '你好' })
   const progress = env.events.find(event => event[1] === 'project_model_progress')[2]
   assert.equal(progress.characters, 123)
+  assert.equal(progress.preview, '正在检查源文件。')
   assert.equal(progress.startedAt, env.modelEvents[0][2].startedAt)
   assert.doesNotMatch(JSON.stringify(env.events), /hidden/)
+})
+
+test('full mode inspects the project, recovers a failed tool and verifies multiple edits without approval', async () => {
+  const fail = commandReply('first', { command: windows ? "Write-Output 'Invalid name: demo'; exit 1" : "echo 'Invalid name: demo'; exit 1" })
+  const env = environment([
+    commandReply('list', { command: 'dir', purpose: 'verify' }),
+    fail, { ...fail, toolCalls: [{ ...fail.toolCalls[0], id: 'again' }] },
+    { content: '我会沿用现有配置，创建源码和测试。', toolCalls: ['main.ts', 'test.ts'].map(filePath =>
+      call(filePath, 'run_project_command', { command: 'create_file', filePath, stdin: 'export const ok = true' })) },
+    commandReply('verify', { command: 'node --version', purpose: 'verify' }),
+    '已完成。',
+  ])
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  fs.writeFileSync(path.join(env.project, 'AGENTS.md'), 'use typescript')
+  fs.writeFileSync(path.join(env.project, 'package.json'), '{"scripts":{"test":"node --test"}}')
+  const result = await env.run({ message: '创建一个项目文件并验证' })
+  assert.equal(env.approvals.length, 0)
+  assert.equal(result.changes.length, 2)
+  const context = env.requests[0].messages.at(-2).content
+  assert.match(context, /use typescript/)
+  assert.match(context, /node --test/)
+  assert.match(env.requests[2].messages.at(-1).content, /默认包名/)
+  assert.match(env.requests[3].messages.at(-1).content, /已跳过重复/)
+  assert.match(env.requests[4].messages.at(-1).content, /main.ts 语法检查通过/)
+  assert.match(env.requests[4].messages.at(-1).content, /test.ts 语法检查通过/)
+  assert.equal(env.events.filter(e => e[0] === 'call' && e[2].command?.includes('Invalid name')).length, 1)
+  assert.ok(env.events.some(e => e[2]?.command === 'dir' && e[2].operation === 'list_directory'))
+  definitions.assertCompatibleToolHistory(env.requests.at(-1).messages)
+})
+
+test('Chinese project names recover from npm init without launching it or overwriting the original', async () => {
+  const command = windows ? 'npm.cmd init -y' : 'npm init -y'
+  const env = environment([
+    commandReply('init', { command, purpose: 'verify' }),
+    commandReply('retry', { command, progress: '重试初始化' }),
+    commandReply('write', { command: 'create_file', filePath: 'index.html', stdin: '<html><script>const scene = 1</script></html>' }),
+    '已另存。',
+  ])
+  const root = path.join(env.project, '测试工程能力')
+  fs.mkdirSync(root)
+  fs.writeFileSync(path.join(root, 'index.html'), 'original')
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  const { changes } = await env.run({ root, message: '在这个项目下创建一个HTML，然后使用three.JS生成一个森林场景' })
+  assert.equal(env.approvals.length, 0)
+  assert.equal(env.events.filter(e => e[0] === 'call' && e[2].command === command).length, 1)
+  assert.match(env.requests[1].messages.at(-1).content, /默认包名/)
+  assert.match(env.requests[2].messages.at(-1).content, /已跳过重复/)
+  assert.match(env.requests[3].messages.at(-1).content, /静态语法检查/)
+  assert.equal(fs.existsSync(path.join(root, 'package.json')), false)
+  assert.equal(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), 'original')
+  assert.equal(changes[0].relativePath, 'index-2.html')
+})
+
+test('an edit can recover from static failure and run an actual project check', async () => {
+  const env = environment([
+    commandReply('write', { command: 'create_file', filePath: 'calc.js', stdin: 'const value = ;' }),
+    commandReply('repair', { command: 'replace_text', filePath: 'calc.js', search: 'value = ;', stdin: 'value = 42;' }),
+    commandReply('verify', { command: 'node --check calc.js', purpose: 'verify' }),
+    '修复并验证完成。',
+  ])
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  const result = await env.run({ message: '创建 calc.js 文件并验证' })
+  assert.equal(result.changes.length, 1)
+  assert.equal(fs.readFileSync(path.join(env.project, 'calc.js'), 'utf8'), 'const value = 42;')
+  assert.match(env.requests[1].messages.at(-1).content, /语法校验失败/)
+  assert.match(env.requests[2].messages.at(-1).content, /语法检查通过/)
+  assert.match(env.requests[3].messages.at(-1).content, /退出码 0/)
+  assert.equal(env.approvals.length, 0)
+})
+
+test('a failed static check cannot be reported as successful', async () => {
+  const env = environment([commandReply('create', { command: 'create_file', filePath: 'bad.ts', stdin: 'const x = ;' }), '已完成', '已完成'])
+  await assert.rejects(env.run({ message: '新建一个 bad.ts 文件' }), /语法校验失败/)
+  assert.match(env.requests[1].messages.at(-1).content, /修复后重新检查/)
 })
 
 const createPageRequest = '帮我在这个项目下创建一个 HTML，用 Three.js 做一个海边场景'
@@ -374,7 +452,7 @@ test('a length retry keeps completed tool results and logs both model rounds', a
   assert.equal(retryMessages.filter(message => message.role === 'tool').length, 1)
   assert.equal(retryMessages.find(message => message.role === 'tool').tool_call_id, 'read')
   assert.ok(!retryMessages.some(message => message.tool_calls?.some(tool => tool.id === 'partial')))
-  assert.deepEqual(env.events.filter(([kind]) => kind === 'call').map(([, , input]) => input.command), [read, setupFile])
+  assert.deepEqual(env.events.filter(([kind]) => kind === 'call').map(([, , input]) => input.command), [read, setupFile, undefined])
   const logs = env.logs().filter(entry => entry.scope === 'project-model')
   assert.equal(logs.length, 4)
   assert.equal(new Set(logs.map(entry => entry.extra.runId)).size, 1)

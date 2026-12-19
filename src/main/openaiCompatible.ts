@@ -916,7 +916,7 @@ export function assertCompatibleToolHistory(messages: CompatibleMessage[]): void
   if (pending.size) throw new Error('工具历史无效：工具调用与结果不完整。');
 }
 
-type ProjectProgress = (characters: number) => void;
+type ProjectProgress = (characters: number, publicContent?: string) => void;
 
 export type CompatibleResponseMetadata = {
   actualModel?: string;
@@ -1016,7 +1016,7 @@ async function readProjectStream(
           onContent?.(delta.content);
         }
         reasoningContent += delta?.reasoning_content || delta?.reasoning || '';
-        if (delta?.content || delta?.reasoning_content || delta?.reasoning || delta?.tool_calls?.length) progress(content.length + argumentLength);
+        if (delta?.content || delta?.reasoning_content || delta?.reasoning || delta?.tool_calls?.length) progress(content.length + argumentLength, content);
         if (choice?.finish_reason) {
           finishReason = choice.finish_reason;
           if (!collectMetadata || event.usage) return complete();

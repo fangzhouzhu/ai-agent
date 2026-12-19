@@ -990,6 +990,12 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
 })
 
 function modelFailure(text: string) {
+  if (/npm 拒绝了默认包名|Invalid name:/i.test(text))
+    return ['项目初始化失败', '目录名不能直接作为 npm 包名。需要初始化时，请指定合法的英文包名。']
+  if (/代码语法校验失败|文件验证失败/.test(text))
+    return ['变更未通过检查', '请查看执行记录中的文件和报错位置。重试前可检查已保存的变更。']
+  if (/操作失败：|多次执行失败|无法继续执行/.test(text))
+    return ['项目操作未完成', '展开命令记录查看输出和退出码。重试前请核对已有变更。']
   if (lacksToolSupport(text) || text.includes('未返回可继续执行的工具调用'))
     return ['当前模型不支持或未能调用工具', '在输入框下方切换到支持工具调用的模型，再重试。']
   if (lacksModelCredit(text))
