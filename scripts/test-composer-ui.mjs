@@ -37,7 +37,7 @@ try {
   await server.listen();
   const url = `http://127.0.0.1:${server.httpServer.address().port}/${path.basename(html)}`;
   fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'))break;await new Promise(r=>setTimeout(r,50));}
-const js=code=>win.webContents.executeJavaScript(code); const wait=()=>new Promise(r=>setTimeout(r,100));
+const js=code=>win.webContents.executeJavaScript(code).catch(error=>{console.error(code,errors);throw error}); const wait=()=>new Promise(r=>setTimeout(r,100));
 await wait();
 assert.match(await js('document.querySelector("#weather0").textContent'),/明天有雨/);
 assert.doesNotMatch(await js('document.querySelector("#weather0").textContent'),/实时天气数据|4°C/);
@@ -108,11 +108,15 @@ const scrollModelMenu = async (role, horizontal) => {
   const selector = JSON.stringify(modelMenu+' [role='+role+']');
   if (horizontal) {
     assert.equal(await js('getComputedStyle(document.querySelector('+selector+')).scrollbarWidth'), 'none');
-    assert.ok(await js('document.querySelector('+JSON.stringify(modelMenu+' [aria-label="向右滚动配置"]')+')'), 'Expected a right tab navigation button');
+    const tabStrip = await js('(()=>{const list=document.querySelector('+selector+');return {width:list.clientWidth,scrollWidth:list.scrollWidth,shellWidth:list.parentElement.clientWidth,rightButton:!!list.nextElementSibling}})()');
+    assert.ok(tabStrip.rightButton, JSON.stringify(tabStrip));
     await js('document.querySelector('+JSON.stringify(modelMenu+' [aria-label="向右滚动配置"]')+').click()');
     await wait();
     assert.ok(await js('document.querySelector('+selector+').scrollLeft>0'), 'tabs should scroll with the right arrow');
     assert.equal(await js('Boolean(document.querySelector('+JSON.stringify(modelMenu)+'))'), true);
+    await js('document.querySelector('+JSON.stringify(modelMenu+' [aria-label="向左滚动配置"]')+').click()');
+    await wait();
+    assert.equal(await js('document.querySelector('+selector+').scrollLeft'),0);
     return;
   }
   const bar = await js('(()=>{const el=document.querySelector('+selector+');const r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:el.clientWidth,h:el.clientHeight,right:r.right,bottom:r.bottom}})()');
@@ -130,6 +134,10 @@ const scrollModelMenu = async (role, horizontal) => {
 };
 const headerBounds = () => js('(()=>{const menu=document.querySelector('+JSON.stringify(modelMenu)+');return Array.from(menu.querySelectorAll("[role=tablist], [data-select-search], [role=listbox]"),el=>el.getBoundingClientRect().toJSON())})()');
 win.webContents.focus();
+const resizeModelMenu = width => js('document.querySelector('+JSON.stringify(modelMenu)+').style.width='+JSON.stringify(width)+';window.dispatchEvent(new Event("resize"))');
+await resizeModelMenu('700px');await wait();
+assert.equal(await js('Boolean(document.querySelector('+JSON.stringify(modelMenu+' [aria-label="向右滚动配置"]')+'))'),false);
+await resizeModelMenu('270px');await wait();
 const headerBeforeScroll = await headerBounds();
 await scrollModelMenu('tablist',true);
 await scrollModelMenu('listbox',false);
@@ -188,6 +196,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('getComputedStyle(document.activeElement).borderTopWidth'),'1px');
     assert.equal(await js('getComputedStyle(document.activeElement).boxShadow'),'none');
     const selectModelTab = label => js('Array.from(document.querySelectorAll("[aria-label=聊天模型] [role=tab]")).find(tab=>tab.textContent==='+JSON.stringify(label)+').click()');
+    await resizeModelMenu('270px');await wait();
     const freeSwitch = '[aria-label=聊天模型] [role=switch]';
     await win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
     assert.equal(await js('document.activeElement.matches('+JSON.stringify(freeSwitch)+')'),true);
@@ -202,6 +211,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await pressModelKey('End');await wait();
     assert.equal(await js('document.activeElement.textContent'),'OpenRouter');
     assert.equal(await js('document.activeElement.getAttribute("aria-selected")'),'true');
+    assert.equal(await js('(()=>{const tab=document.activeElement.getBoundingClientRect();const strip=document.activeElement.parentElement.getBoundingClientRect();return tab.left>=strip.left-1&&tab.right<=strip.right+1})()'),true);
     assert.deepEqual(await modelOptions(),['openrouter/free免费','example/model:free免费']);
     await pressModelKey('ArrowDown');await wait();
     await win.webContents.insertText('example');await wait();
@@ -217,11 +227,15 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await pressModelKey('Enter');
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab',modifiers:['shift']});await wait();
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'向右滚动配置');
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab',modifiers:['shift']});await wait();
     assert.equal(await js('document.activeElement.getAttribute("role")'),'tab');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab',modifiers:['shift']});await wait();
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'聊天模型');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
     assert.equal(await js('document.activeElement.getAttribute("role")'),'tab');
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'向右滚动配置');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
     await pressModelKey('Escape');

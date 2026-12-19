@@ -153,14 +153,33 @@
   height: 32px;
   background: var(--ui-surface-card);
   border-bottom: 1px solid var(--ui-border);
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.tabs::-webkit-scrollbar { display: none; }
-.tabsShell { display: flex; align-items: stretch; min-width: 0; background: var(--ui-surface-card); border-bottom: 1px solid var(--ui-border); }
-.tabsShell .tabs { border-bottom: 0; }
-.tabsArrow { flex: 0 0 24px; border: 0; background: var(--ui-surface-card); color: var(--ui-color-muted); font-size: 21px; line-height: 1; cursor: pointer; }
+.tabsShell { display: contents; }
+.tabsArrow {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-card);
+  color: var(--ui-color-body);
+  cursor: pointer;
+}
+.tabsArrow:first-child svg { transform: rotate(180deg); }
+.tabsArrow:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset-block: 0 3px;
+  width: 6px;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+  background: color-mix(in srgb, var(--ui-surface-card) 60%, transparent);
+}
+.tabsArrow:first-child::after { left: 100%; mask-image: linear-gradient(to right, black, transparent); }
+.tabsArrow:last-child::after { right: 100%; mask-image: linear-gradient(to left, black, transparent); }
 .tabsArrow:hover:not(:disabled) { background: var(--ui-hover); color: var(--ui-color-body); }
 .tabsArrow:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: -2px; }
 .tabsArrow:disabled { color: var(--ui-border-strong); cursor: default; }
@@ -181,7 +200,9 @@
 .menu[data-fixed-header] { display: flex; flex-direction: column; overflow: hidden; }
 .menu[data-fixed-header] .tabs,
 .menu[data-fixed-header] .search { position: static; flex-shrink: 0; }
-.menu[data-fixed-header] .tabsShell { flex-shrink: 0; }
+.menu[data-fixed-header] .tabsShell { display: flex; flex-shrink: 0; min-width: 0; border-bottom: 1px solid var(--ui-border); }
+.menu[data-fixed-header] .tabsShell .tabs { flex: 1; min-width: 0; border-bottom: 0; overflow-x: auto; scrollbar-width: none; }
+.menu[data-fixed-header] .tabs::-webkit-scrollbar { display: none; }
 .menu[data-fixed-header] .tabPanel { display: flex; flex-direction: column; min-height: 0; }
 .optionList { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .optionList .groupHeading { top: 0; }

@@ -86,7 +86,6 @@
   white-space: nowrap;
 }
 .modelMenu [data-select-search] { padding: 8px 0; border-bottom: 1px solid var(--ui-border); }
-.modelMenu [role='tablist']::-webkit-scrollbar-thumb { background-color: var(--ui-border-strong); }
 .modelFilters { display: flex; align-items: center; gap: 8px; }
 .modelSearch { display: block; position: relative; flex: 1; min-width: 0; }
 .modelFreeFilter { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; color: var(--ui-color-body); font-size: 12px; }

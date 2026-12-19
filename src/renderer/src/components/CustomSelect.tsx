@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import AppIcon from './AppIcon'
 import styles from './CustomSelect.module.css'
@@ -90,7 +90,22 @@ const CustomSelect: React.FC<Props> = ({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const optionListRef = useRef<HTMLDivElement | null>(null)
   const tabListRef = useRef<HTMLDivElement | null>(null)
-  const [tabScroll, setTabScroll] = useState({ left: false, right: false })
+  const [tabScroll, setTabScroll] = useState({ overflow: false, left: false, right: false })
+  const updateTabScroll = useCallback(() => {
+    const tabList = tabListRef.current
+    const shell = tabList?.parentElement
+    if (!tabList || !shell) return
+    const overflow = tabList.scrollWidth > shell.clientWidth
+    const left = overflow && tabList.scrollLeft > 0
+    const right = overflow && tabList.scrollLeft + tabList.clientWidth < tabList.scrollWidth - 1
+    setTabScroll(previous => previous.overflow === overflow && previous.left === left && previous.right === right
+      ? previous
+      : { overflow, left, right })
+  }, [])
+  const scrollTabs = (distance: number) => {
+    tabListRef.current?.scrollBy({ left: distance, behavior: 'instant' })
+    updateTabScroll()
+  }
   const scrollContainer = () => optionListRef.current ?? menuRef.current
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuId = useId()
@@ -124,36 +139,42 @@ const CustomSelect: React.FC<Props> = ({
     if (!isOpen || disabled) return
     const menu = menuRef.current
     const selectedTab = menu?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
-    const tabList = selectedTab?.parentElement
-    if (fixedHeader && selectedTab && tabList) {
-      const tab = selectedTab.getBoundingClientRect()
-      const strip = tabList.getBoundingClientRect()
-      tabList.scrollLeft += Math.max(0, tab.right - strip.right) + Math.min(0, tab.left - strip.left)
-    }
     const input = menu?.querySelector('input')
     if (input) { input.focus({ preventScroll: true }); return }
     if (selectedTab) { selectedTab.focus({ preventScroll: true }); return }
     const option = menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)')
       ?? menu?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
     focusOption(option)
-  }, [isOpen, disabled, fixedHeader, tabs?.value])
+  }, [isOpen, disabled])
 
   useLayoutEffect(() => {
-    if (!isOpen || !fixedHeader || !tabs) return
     const tabList = tabListRef.current
-    if (!tabList) return
-    const update = () => setTabScroll({
-      left: tabList.scrollLeft > 0,
-      right: tabList.scrollLeft + tabList.clientWidth < tabList.scrollWidth - 1,
-    })
-    update()
-    tabList.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
+    const selectedTab = tabList?.querySelector('[aria-selected="true"]')
+    if (!isOpen || !fixedHeader || !tabList || !selectedTab) return
+    const tab = selectedTab.getBoundingClientRect()
+    const strip = tabList.getBoundingClientRect()
+    tabList.scrollLeft += Math.max(0, tab.right - strip.right) + Math.min(0, tab.left - strip.left)
+    updateTabScroll()
+  }, [fixedHeader, isOpen, tabs?.value, tabScroll.overflow, updateTabScroll])
+
+  useLayoutEffect(() => {
+    if (!isOpen || !fixedHeader) return
+    const tabList = tabListRef.current
+    const shell = tabList?.parentElement
+    if (!tabList || !shell) return
+    updateTabScroll()
+    tabList.addEventListener('scroll', updateTabScroll, { passive: true })
+    window.addEventListener('resize', updateTabScroll)
+    const observer = new ResizeObserver(updateTabScroll)
+    observer.observe(shell)
+    observer.observe(tabList)
+    for (const tab of tabList.children) observer.observe(tab)
     return () => {
-      tabList.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
+      tabList.removeEventListener('scroll', updateTabScroll)
+      window.removeEventListener('resize', updateTabScroll)
+      observer.disconnect()
     }
-  }, [fixedHeader, isOpen, tabs?.items.length])
+  }, [fixedHeader, isOpen, tabs?.items, updateTabScroll])
 
   const selectedOption = useMemo(
     () => options.find((option) => option.value === value) ?? options[0] ?? null,
@@ -409,13 +430,13 @@ const CustomSelect: React.FC<Props> = ({
           }}
         >
           {tabs && <div className={styles.tabsShell}>
-            {fixedHeader && <button
+            {fixedHeader && tabScroll.overflow && <button
               type="button"
               className={styles.tabsArrow}
               aria-label="向左滚动配置"
               disabled={!tabScroll.left}
-              onClick={() => tabListRef.current?.scrollBy({ left: -144, behavior: 'smooth' })}
-            ><AppIcon name="arrowLeft" size={14} /></button>}
+              onClick={() => scrollTabs(-144)}
+            ><AppIcon name="chevronRight" size={22} /></button>}
             <div ref={tabListRef} className={styles.tabs} role="tablist" aria-label={ariaLabel} tabIndex={fixedHeader ? -1 : undefined}>
             {tabs.items.map((tab, index) => (
               <button
@@ -435,18 +456,18 @@ const CustomSelect: React.FC<Props> = ({
                   if (next === undefined) return
                   event.preventDefault()
                   changeTab(tabs.items[next].value)
-                  event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
+                  event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus({ preventScroll: fixedHeader })
                 }}
               >{tab.label}</button>
             ))}
             </div>
-            {fixedHeader && <button
+            {fixedHeader && tabScroll.overflow && <button
               type="button"
               className={styles.tabsArrow}
               aria-label="向右滚动配置"
               disabled={!tabScroll.right}
-              onClick={() => tabListRef.current?.scrollBy({ left: 144, behavior: 'smooth' })}
-            ><AppIcon name="arrow" size={14} /></button>}
+              onClick={() => scrollTabs(144)}
+            ><AppIcon name="chevronRight" size={22} /></button>}
           </div>}
           <div
             className={tabs ? styles.tabPanel : undefined}
