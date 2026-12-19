@@ -31,7 +31,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
   toolResults:activity==='done'?[{toolName:'get_weather_current',result:'位置: 北京'}]:[]}}
   isLoading={activity!=='done'} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 </React.Profiler></div>
-<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
+<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','custom/example:free','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'or',name:'OpenRouter',provider:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1/',apiKey:'fixture-or',models:['openrouter/auto','openrouter/free','example/model:free']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 try {
   await server.listen();
@@ -97,7 +97,7 @@ assert.equal(await js('document.querySelector("textarea").getBoundingClientRect(
 assert.equal(await js('(()=>{const scroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)scroll.push(el.scrollTop);return JSON.stringify(scroll)===JSON.stringify(window.beforeScroll)})()'),true);
 assert.equal(await js('(()=>{const menu=document.querySelector("[role=dialog][aria-label=聊天模型]").getBoundingClientRect();return menu.top>=0&&menu.bottom<=document.querySelector("button[aria-label=聊天模型]").getBoundingClientRect().top})()'),true);
 assert.equal(await js('Array.from(document.querySelectorAll("[role=option]")).some(el=>/blocked|hidden|停用 API/.test(el.textContent))'),false);
-assert.equal(await js('document.querySelectorAll("[role=listbox] [role=group]").length'),4);
+assert.equal(await js('document.querySelectorAll("[role=listbox] [role=group]").length'),5);
 assert.equal(await js('document.querySelector("[role=listbox]").textContent.includes("在线预设")'),false);
 assert.equal(await js('document.querySelectorAll("[role=listbox] [aria-selected=true]").length'),1);
 assert.equal(await js('Array.from(document.querySelectorAll("[role=group] img")).every(img=>img.complete&&img.naturalWidth>0)'),true);
@@ -125,6 +125,11 @@ assert.equal(await billingFor('硅基流动 · BAAI/bge-m3'),'免费');
 assert.equal(await billingFor('硅基流动 · Pro/BAAI/bge-m3'),'收费');
 assert.equal(await billingFor('硅基流动 · deepseek-ai/DeepSeek-V3'),'收费');
 assert.equal(await billingFor('DeepSeek 工作 · deepseek-ai/DeepSeek-V3'),null);
+assert.equal(await billingFor('本地模型 · test'),'免费');
+assert.equal(await billingFor('OpenRouter · example/model:free'),'免费');
+assert.equal(await billingFor('OpenRouter · openrouter/free'),'免费');
+assert.equal(await billingFor('OpenRouter · openrouter/auto'),null);
+assert.equal(await billingFor('DeepSeek 工作 · custom/example:free'),null);
 await win.webContents.insertText('DeepSeek 工作 allowed');await wait();
 await pressModelKey('ArrowDown');await pressModelKey('Enter');await wait();
 assert.deepEqual(await js('window.applied'),{id:'api',model:'allowed'});
@@ -150,13 +155,41 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
     assert.equal(await js('getComputedStyle(document.activeElement).borderTopWidth'),'1px');
     assert.equal(await js('getComputedStyle(document.activeElement).boxShadow'),'none');
+    const selectModelTab = label => js('Array.from(document.querySelectorAll("[aria-label=聊天模型] [role=tab]")).find(tab=>tab.textContent==='+JSON.stringify(label)+').click()');
+    const freeSwitch = '[aria-label=聊天模型] [role=switch]';
+    await win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
+    assert.equal(await js('document.activeElement.matches('+JSON.stringify(freeSwitch)+')'),true);
+    await win.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});await wait();
+    await win.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});await wait();
+    assert.equal(await js('document.activeElement.checked'),true);
+    assert.deepEqual(await modelOptions(),['test免费','BAAI/bge-m3免费','openrouter/free免费','example/model:free免费']);
+    await selectModelTab('DeepSeek 工作');await wait();
+    assert.deepEqual(await modelOptions(),[]);
+    assert.equal(await js('document.querySelector("[aria-label=聊天模型] [role=status]").textContent'),'未找到匹配的免费模型');
+    await js('document.querySelector("[aria-label=聊天模型] [role=tab][aria-selected=true]").focus()');
+    await pressModelKey('End');await wait();
+    assert.equal(await js('document.activeElement.textContent'),'OpenRouter');
+    assert.equal(await js('document.activeElement.getAttribute("aria-selected")'),'true');
+    assert.deepEqual(await modelOptions(),['openrouter/free免费','example/model:free免费']);
+    await pressModelKey('ArrowDown');await wait();
+    await win.webContents.insertText('example');await wait();
+    assert.deepEqual(await modelOptions(),['example/model:free免费']);
+    await selectModelTab('硅基流动');await wait();
+    assert.deepEqual(await modelOptions(),[]);
+    await js('document.querySelector('+JSON.stringify(freeSwitch)+').click()');
+    await selectModelTab('全部');await wait();
+    await js('document.querySelector("[aria-label=聊天模型] input[type=search]").focus();document.activeElement.select()');
     await win.webContents.insertText('没有此模型');await wait();
     assert.deepEqual(await modelOptions(),[]);
     assert.equal(await js('document.querySelector("[aria-label=聊天模型] [role=status]").textContent'),'未找到匹配的模型');
     await pressModelKey('Enter');
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab',modifiers:['shift']});await wait();
+    assert.equal(await js('document.activeElement.getAttribute("role")'),'tab');
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab',modifiers:['shift']});await wait();
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'聊天模型');
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
+    assert.equal(await js('document.activeElement.getAttribute("role")'),'tab');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});await wait();
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
     await pressModelKey('Escape');

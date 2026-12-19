@@ -55,6 +55,7 @@ type ModelOption = {
   model?: string
   profileId?: string
   brand?: string
+  free?: boolean
   disabled?: boolean
   group?: CustomSelectGroup
   siliconFlow?: { info?: SiliconFlowModelInfo; billing: ReturnType<typeof siliconFlowBilling> }
@@ -81,6 +82,10 @@ function SiliconFlowDetails({ info, billing }: NonNullable<ModelOption['siliconF
       {info?.capabilities?.length && <><dt>能力</dt><dd>{info.capabilities.join('、')}</dd></>}
     </dl>
   )
+}
+
+function modelConfigTab(option: ModelOption): string {
+  return option.provider === 'ollama' ? 'ollama' : `profile-${option.profileId}`
 }
 
 function modelBrand(model: string, provider?: string): string | undefined {
@@ -363,6 +368,8 @@ const InputBar: React.FC<Props> = ({
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
   const [modelQuery, setModelQuery] = useState('')
+  const [modelTab, setModelTab] = useState('all')
+  const [freeModelsOnly, setFreeModelsOnly] = useState(false)
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const addMenuRef = useRef<HTMLDivElement>(null)
   const localRef = useRef<HTMLTextAreaElement>(null)
@@ -473,22 +480,25 @@ const InputBar: React.FC<Props> = ({
     }
   }, [skillQueryContext, suggestedSkills.length, input, selectedSkills.length])
 
-  const { normalizedOptions, currentValue, modelOptionByValue } = useMemo(() => {
+  const { normalizedOptions, currentValue, modelOptionByValue, modelTabs } = useMemo(() => {
     const localGroup: CustomSelectGroup = { id: 'ollama', label: 'Ollama', description: '本地模型', icon: <ProviderIcon provider="ollama" /> }
     const modelOptions: ModelOption[] = [
       ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map(model => {
         const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
-        return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, brand: modelBrand(model, 'ollama'), group: localGroup }
+        return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, brand: modelBrand(model, 'ollama'), group: localGroup, free: true }
       }),
       ...modelConfig.onlineProfiles.flatMap(profile => {
         const siliconFlowChina = isSiliconFlowChina(profile.baseUrl)
+        const openRouter = profile.baseUrl?.trim().replace(/\/+$/, '') === 'https://openrouter.ai/api/v1'
         return enabledProfileModels(profile).map(model => {
           const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
           const info = siliconFlowChina ? siliconFlowModelInfo(model) : undefined
+          const billing = siliconFlowChina ? siliconFlowBilling(info) : undefined
           return {
             ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`, brand: modelBrand(model, profile.provider),
             group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
-            siliconFlow: siliconFlowChina ? { info, billing: siliconFlowBilling(info) } : undefined,
+            siliconFlow: billing ? { info, billing } : undefined,
+            free: billing === 'free' || (openRouter && (model.endsWith(':free') || model === 'openrouter/free')),
           }
         })
       }),
@@ -520,16 +530,27 @@ const InputBar: React.FC<Props> = ({
         ]
 
     const modelOptionByValue = new Map<string, ModelOption>(normalizedOptions.map(option => [option.value, option]))
-    return { normalizedOptions, currentValue, modelOptionByValue }
+    const tabs = new Map([['all', '全部']])
+    for (const option of modelOptions) {
+      if (option.group) tabs.set(modelConfigTab(option), option.group.label)
+    }
+    const modelTabs = Array.from(tabs, ([value, label]) => ({ value, label }))
+    return { normalizedOptions, currentValue, modelOptionByValue, modelTabs }
   }, [modelConfig, localModels, activeOnlineProfile, unifiedRoute])
 
-  const modelSearchTerms = modelQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const matchingModels = modelSearchTerms.length ? normalizedOptions.filter(option => {
-    const brand = option.brand && getModelProvider(option.brand)
-    const billing = option.siliconFlow && billingLabels[option.siliconFlow.billing]
-    const searchable = [option.label, option.group?.description, option.brand, brand && brand.label, billing, option.siliconFlow?.info?.type].filter(Boolean).join(' ').toLowerCase()
-    return modelSearchTerms.every(term => searchable.includes(term))
-  }) : normalizedOptions
+  const activeModelTab = modelTabs.some(tab => tab.value === modelTab) ? modelTab : 'all'
+  const matchingModels = useMemo(() => {
+    const searchTerms = modelQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return normalizedOptions.filter(option => {
+      if (activeModelTab !== 'all' && modelConfigTab(option) !== activeModelTab) return false
+      if (freeModelsOnly && !option.free) return false
+      if (!searchTerms.length) return true
+      const brand = option.brand && getModelProvider(option.brand)
+      const billing = option.free ? billingLabels.free : option.siliconFlow && billingLabels[option.siliconFlow.billing]
+      const searchable = [option.label, option.group?.description, option.brand, brand && brand.label, billing, option.siliconFlow?.info?.type].filter(Boolean).join(' ').toLowerCase()
+      return searchTerms.every(term => searchable.includes(term))
+    })
+  }, [activeModelTab, freeModelsOnly, modelQuery, normalizedOptions])
 
   const handleModelChange = async (value: string) => {
     const selected = JSON.parse(value) as {
@@ -937,20 +958,27 @@ const InputBar: React.FC<Props> = ({
                   const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
                   return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
                 }}
+                tabs={{ items: modelTabs, value: activeModelTab, onChange: setModelTab }}
                 search={{
                   reset: () => setModelQuery(''),
                   options: matchingModels,
                   field: (
-                    <label className={styles.modelSearch}>
-                      <AppIcon name="search" size={15} />
-                      <FormInput search aria-label="搜索模型" placeholder="搜索模型或厂商" value={modelQuery} onChange={event => setModelQuery(event.target.value)} />
-                    </label>
+                    <div className={styles.modelFilters}>
+                      <label className={styles.modelSearch}>
+                        <AppIcon name="search" size={15} />
+                        <FormInput search aria-label="搜索模型" placeholder="搜索模型或厂商" value={modelQuery} onChange={event => setModelQuery(event.target.value)} />
+                      </label>
+                      <label className={styles.modelFreeFilter}>
+                        <input type="checkbox" role="switch" checked={freeModelsOnly} onChange={event => setFreeModelsOnly(event.target.checked)} />
+                        <span>仅免费</span>
+                      </label>
+                    </div>
                   ),
-                  empty: !matchingModels.length && <p className={styles.modelSearchEmpty} role="status">未找到匹配的模型</p>,
+                  empty: !matchingModels.length && <p className={styles.modelSearchEmpty} role="status">{freeModelsOnly ? '未找到匹配的免费模型' : '未找到匹配的模型'}</p>,
                 }}
                 renderOption={option => {
                   const model = modelOptionByValue.get(option.value)
-                  const billing = model?.siliconFlow?.billing
+                  const billing = model?.free ? 'free' : model?.siliconFlow?.billing
                   return (
                     <>
                       <ProviderIcon provider={model?.brand} size={14} />

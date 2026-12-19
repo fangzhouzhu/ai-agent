@@ -276,6 +276,12 @@ const CustomSelect: React.FC<Props> = ({
     }
   }, [isOpen, visibleOptions, tabs?.value, Boolean(search?.empty)])
 
+  const changeTab = (nextValue: string) => {
+    tabs?.onChange(nextValue)
+    setHighlightValue(null)
+    if (menuRef.current) menuRef.current.scrollTop = 0
+  }
+
   const handleSelect = (nextValue: string) => {
     closeAndFocus()
     void onChange(nextValue)
@@ -341,6 +347,7 @@ const CustomSelect: React.FC<Props> = ({
               detailRef.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus()
               return
             }
+            if (event.target instanceof HTMLInputElement && event.target.type === 'checkbox') return
             const inSearch = event.target instanceof HTMLInputElement
             if (inSearch && event.key === 'Enter') {
               event.preventDefault()
@@ -374,14 +381,15 @@ const CustomSelect: React.FC<Props> = ({
                 aria-controls={tab.value === tabs.value ? `${menuId}-panel` : undefined}
                 aria-selected={tab.value === tabs.value}
                 tabIndex={tab.value === tabs.value ? 0 : -1}
-                onClick={() => tabs.onChange(tab.value)}
+                title={tab.label}
+                onClick={() => changeTab(tab.value)}
                 onKeyDown={event => {
                   const last = tabs.items.length - 1
                   const destinations: Record<string, number> = { ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last }
                   const next = destinations[event.key]
                   if (next === undefined) return
                   event.preventDefault()
-                  tabs.onChange(tabs.items[next].value)
+                  changeTab(tabs.items[next].value)
                   event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
                 }}
               >{tab.label}</button>
