@@ -118,6 +118,17 @@ test('network inference retries are bounded, redact endpoints, and do not retry 
   assert.equal((await authFetch('https://example.org', {})).status, 401);
   assert.equal(auth, 1);
 });
+test('quota errors keep the original response and skip automatic retries', async () => {
+  let calls = 0
+  const { fetchModelResponse } = createTsLoader({}, { fetch: async () => {
+    calls++
+    return Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 })
+  } })('src/main/runtime/modelTransport.ts')
+  const response = await fetchModelResponse('https://example.org', {})
+  assert.equal((await response.json()).error.code, 'insufficient_quota')
+  assert.equal(calls, 1)
+})
+
 test('aborting during retry wait prevents another request', async () => {
   let requests = 0; const controller = new AbortController();
   const { fetchModelResponse } = createTsLoader({}, { fetch: async () => { requests++; throw new TypeError('fetch failed'); } })('src/main/runtime/modelTransport.ts');

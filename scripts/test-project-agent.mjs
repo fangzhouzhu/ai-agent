@@ -222,6 +222,67 @@ test('real shell commands create, read, edit and verify HTML with an execution r
   assert.equal(results[0].filePath, artifact)
 })
 
+test('new pages preserve originals, report the actual filename and allow fast reads', async () => {
+  const env = environment([
+    commandReply('create', { command: setupFile, filePath: 'index.html', stdin: '<p>new</p>' }),
+    commandReply('list', { command: 'list_files' }),
+    commandReply('read', { command: 'read_text', filePath: 'index-3.html' }),
+    '已完成。',
+  ])
+  for (const name of ['index.html', 'index-2.html']) fs.writeFileSync(path.join(env.project, name), 'original')
+  const { changes } = await env.run({ message: '在这个项目下创建一个 HTML' })
+  for (const name of ['index.html', 'index-2.html']) assert.equal(fs.readFileSync(path.join(env.project, name), 'utf8'), 'original')
+  assert.deepEqual(changes.map(change => change.relativePath), ['index-3.html'])
+  const outputs = env.events.filter(([kind]) => kind === 'result').map(event => event[2].output)
+  assert.match(outputs[0], /index-3.html/)
+  assert.match(outputs[1], /index-3.html/)
+  assert.equal(outputs[2], '<p>new</p>')
+})
+
+test('exclusive creation survives approval races and untracked shell commands require review in full mode', async () => {
+  const env = environment([
+    commandReply('create', { command: 'create_file', filePath: 'race.txt', stdin: 'new' }),
+    commandReply('overwrite', { command: 'echo danger > input.css', filePath: 'input.css' }),
+    commandReply('shell', { command: 'echo danger > input.css' }),
+  ])
+  const mode = env.load('src/main/runtime/approvalMode.ts')
+  let reviews = 0
+  await env.run({ message: '创建一个文件', confirmTool: async request => {
+    if (++reviews === 1) {
+      fs.writeFileSync(path.join(env.project, 'race.txt'), 'original')
+      mode.setApprovalMode('full')
+      return true
+    }
+    assert.match(request.preview, /覆盖或删除/)
+    return false
+  } })
+  assert.equal(reviews, 2)
+  assert.equal(fs.readFileSync(path.join(env.project, 'race.txt'), 'utf8'), 'original')
+  assert.match(fs.readFileSync(env.file, 'utf8'), /50px/)
+})
+
+test('unsupported tools only fall back for chat and cannot run commands in the fallback', async () => {
+  const unsupported = () => { throw new Error('model does not support tools') }
+  const env = environment([unsupported, commandReply('bad', { command: 'echo danger' }, '普通回复'), unsupported])
+  assert.equal((await env.run({ message: '你好' })).answer, '普通回复')
+  assert.equal(env.requests[1].tools, undefined)
+  await assert.rejects(env.run({ message: '创建一个 HTML' }), /does not support tools/)
+  assert.equal(env.requests.length, 3)
+  assert.equal(env.approvals.length, 0)
+})
+
+test('round updates expose counts without reasoning or partial calls', async () => {
+  const env = environment([options => {
+    options.onProjectProgress(123)
+    return { content: '<think>hidden</think>回复' }
+  }])
+  await env.run({ message: '你好' })
+  const progress = env.events.find(event => event[1] === 'project_model_progress')[2]
+  assert.equal(progress.characters, 123)
+  assert.equal(progress.startedAt, env.modelEvents[0][2].startedAt)
+  assert.doesNotMatch(JSON.stringify(env.events), /hidden/)
+})
+
 const createPageRequest = '帮我在这个项目下创建一个 HTML，用 Three.js 做一个海边场景'
 const useOnlineLibrary = '使用在线的threejs库就行'
 

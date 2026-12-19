@@ -1,3 +1,4 @@
+import { lacksModelCredit } from '../../shared/modelErrors';
 import { redactDiagnosticText } from './diagnostics';
 
 export type ModelRetryNotice = { attempt: number; limit: number; delayMs: number; reason: string; endpoint: string };
@@ -33,6 +34,8 @@ export async function fetchModelResponse(url: string, init: RequestInit, onRetry
       }
       code = `HTTP_${response.status}`; reason = `HTTP ${response.status}`;
       if (attempt === 3) return response;
+      // Providers also use 429 for exhausted credit. Waiting cannot restore it.
+      if (response.status === 429 && lacksModelCredit(await response.clone().text())) return response;
       const retryAfter = response.headers.get('retry-after');
       if (retryAfter) {
         const parsed = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();

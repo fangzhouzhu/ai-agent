@@ -14,6 +14,7 @@ import CodeChangesCard from './CodeChangesCard'
 import { previewKindOf } from '../../../shared/preview'
 import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
+import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
 import { cleanScene, pairToolRuns, readResultContent, toolRunState, toolTarget } from '../messagePresentation'
@@ -988,6 +989,22 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
   )
 })
 
+function modelFailure(text: string) {
+  if (lacksToolSupport(text) || text.includes('未返回可继续执行的工具调用'))
+    return ['当前模型不支持或未能调用工具', '在输入框下方切换到支持工具调用的模型，再重试。']
+  if (lacksModelCredit(text))
+    return ['账户余额或额度不足', '检查服务商的余额和用量上限，或切换到有可用额度的模型。']
+  if (/unsupported_country|(?:country|region|territory).{0,60}(?:unavailable|not supported|restricted|blocked)|(?:not available|not supported|unsupported|restricted).{0,50}(?:country|region|territory)|地区|区域限制/i.test(text))
+    return ['当前地区无法使用此服务', '请确认服务商的可用地区，或切换到当地可用的服务或本地模型。']
+  if (/invalid[_ ]api[_ ]key|unauthorized|authentication|HTTP[_ ]401|密钥无效/i.test(text))
+    return ['模型身份验证失败', '在模型设置中检查 API 密钥和服务地址。']
+  if (/rate.limit|too many requests|HTTP[_ ]429|限流|请求过于频繁/i.test(text))
+    return ['请求过于频繁', '请稍后重试，或切换到其他可用模型。']
+  if (/fetch failed|econnrefused|连接失败|超时|timed? ?out/i.test(text))
+    return ['模型服务连接失败或超时', '请检查本地服务是否已启动，或确认网络和服务地址。']
+  return ['本次请求未完成', '展开详情查看原因。若已有文件变更，请先核对再重试。']
+}
+
 const MessageBubble: React.FC<Props> = ({
   message,
   isLoading,
@@ -1090,6 +1107,8 @@ const MessageBubble: React.FC<Props> = ({
 
   const reply = splitTruncatedReply(message.content)
   const displayContent = isUser ? message.content : linkifyLocalFilePaths(stripToolMarkup(stripPrivateReasoning(reply.text)))
+  const failure = !isUser && (message.isError || /^本轮未成功执行命令。模型未返回/.test(displayContent))
+    ? modelFailure(displayContent) : null
   const hasTextContent = Boolean(displayContent?.trim())
   const promotedToolResult =
     !hasTextContent && !message.task && !isUser && !message.isStreaming
@@ -1130,10 +1149,23 @@ const MessageBubble: React.FC<Props> = ({
         {!isUser && (hasTextContent || attachments.length > 0 || message.isError) && (
         <div
           className={`${styles.bubble} ${styles.aiBubble} ${
-            message.isError ? styles.errorBubble : ''
+            failure ? styles.errorBubble : ''
           } ${isImageOnlyBubble ? styles.imageOnlyBubble : ''}`}
         >
-          {message.isStreaming ? (
+          {failure ? (
+            <>
+              <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
+              <div role="alert"><strong>{failure[0]}</strong><p>{failure[1]}</p></div>
+              <div className={styles.errorActions}>
+                <details>
+                  <summary>错误详情</summary>
+                  <pre>{stripPrivateReasoning(reply.text)}</pre>
+                </details>
+                {!readOnly && !message.task && isLast &&
+                  <button type="button" disabled={isLoading} onClick={() => onRegenerate(message.id)}>使用当前模型重试</button>}
+              </div>
+            </>
+          ) : message.isStreaming ? (
             <>
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
               <pre className={styles.assistantText}>
@@ -1242,7 +1274,7 @@ const MessageBubble: React.FC<Props> = ({
               </>
             ) : (
               <>
-                {!message.task && isLast && (
+                {!failure && !message.task && isLast && (
                   <button className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading} title="使用当前模型配置重新生成" aria-label="重新生成">
                     <RegenerateIcon />
                   </button>

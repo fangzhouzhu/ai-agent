@@ -758,10 +758,11 @@ async function extractErrorMessage(response: Response): Promise<string> {
   const raw = await response.text();
   try {
     const data = JSON.parse(raw) as {
-      error?: { message?: string };
+      error?: { message?: string; code?: string };
       message?: string;
     };
-    return data.error?.message || data.message || `HTTP ${response.status}`;
+    const detail = data.error?.message || data.message;
+    return ['HTTP ' + response.status, data.error?.code, detail].filter(Boolean).join(' · ');
   } catch {
     return raw || `HTTP ${response.status}`;
   }
@@ -1084,7 +1085,7 @@ export async function invokeOpenAICompatibleChat(options: {
       tool_choice: hasTools ? "auto" : undefined,
       thinking: isZhipu
         ? resolveZhipuThinking(resolved.model, options.thinkingLevel)
-        : (directProject || undefined),
+        : directProject ? { type: 'disabled' } : undefined,
       stream: Boolean(options.onProjectProgress),
       stream_options: options.onProjectProgress && /^https:\/\/(?:openrouter\.ai|api\.openai\.com)(?:\/|$)/i.test(resolved.baseUrl)
         ? { include_usage: true }

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { currentProjectRoot } from './projectContext';
 import { assertWorkspaceAccess } from './workspaces';
@@ -44,7 +44,15 @@ export function projectShell(command: string) {
 }
 
 // Both direct and shell commands use the same approval and cancellation path.
-export async function runProjectCommand(command: string, options: { stdin?: string; signal?: AbortSignal; confirm?: (request: ToolApprovalRequest) => Promise<boolean>; timeoutMs?: number; wrapExecution?: (run: () => Promise<ProjectCommandResult>) => Promise<ProjectCommandResult> }): Promise<ProjectCommandResult> {
+export async function runProjectCommand(command: string, options: {
+  native?: { action: 'create_file' | 'read_text' | 'list_files'; target: string };
+  protectExisting?: boolean;
+  stdin?: string;
+  signal?: AbortSignal;
+  confirm?: (request: ToolApprovalRequest) => Promise<boolean>;
+  timeoutMs?: number;
+  wrapExecution?: (run: () => Promise<ProjectCommandResult>) => Promise<ProjectCommandResult>;
+}): Promise<ProjectCommandResult> {
   const started = Date.now();
   const root = currentProjectRoot();
   if (!root) throw new Error('未选择代码项目。');
@@ -56,14 +64,18 @@ export async function runProjectCommand(command: string, options: { stdin?: stri
   if (typeof command !== 'string' || !command.trim() || Buffer.byteLength(command) > 16_384 || /[\x00]/.test(command)) throw new Error('命令不能为空或超过 16 KiB。');
   if (options.stdin !== undefined && (typeof options.stdin !== 'string' || Buffer.byteLength(options.stdin) > 1_000_000)) throw new Error('命令输入必须是不超过 1 MB 的文本。');
 
-  let approved = !resolveApprovalRequirement(toolPolicies.run_project_command.risk, true);
+  const native = options.native;
+  const requireReview = options.protectExisting && !native;
+  const warning = native ? '项目文件操作：' + native.action + ' ' + native.target
+    : requireReview ? '新建任务中的自定义命令可能覆盖或删除已有文件，请核对后再执行。' : '命令拥有本机终端进程可访问的权限。';
+  let approved = !requireReview && !resolveApprovalRequirement(toolPolicies.run_project_command.risk, true);
   if (!approved) {
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');
     approved = await runWithSignal(() => options.confirm!({
       toolName: 'run_project_command',
       args: { command, cwd },
       policy: toolPolicies.run_project_command,
-      preview: `工作目录：${cwd}\n\n命令拥有本机终端进程可访问的权限。\n\n${command}${options.stdin === undefined ? '' : `\n\n标准输入：${Buffer.byteLength(options.stdin)} 字节`}`,
+      preview: `工作目录：${cwd}\n\n${warning}\n\n${command}${options.stdin === undefined ? '' : `\n\n标准输入：${Buffer.byteLength(options.stdin)} 字节`}`,
     }), { signal: options.signal });
   }
   options.signal?.throwIfAborted();
@@ -77,6 +89,25 @@ export async function runProjectCommand(command: string, options: { stdin?: stri
     assertWorkspaceAccess(cwd, 'write');
     assertWorkspaceAccess(cwd, 'delete');
     const executionStarted = Date.now();
+    if (native) {
+      const { action, target } = native;
+      const file = assertWorkspaceAccess(target, action === 'create_file' ? 'write' : 'read');
+      let output: string;
+      if (action === 'create_file') {
+        if (!options.stdin) throw new Error('新建文件需要通过 stdin 提供完整正文。');
+        writeFileSync(file, options.stdin, { flag: 'wx', encoding: 'utf8' });
+        output = '已新建 ' + target + '，后续请使用此路径。';
+      } else if (action === 'read_text') {
+        const stat = statSync(file);
+        if (!stat.isFile() || stat.size > 65536) throw new Error('仅支持读取 64 KiB 以内的文本，请用终端分段读取。');
+        output = readFileSync(file, 'utf8');
+      } else {
+        const entries = readdirSync(file, { withFileTypes: true });
+        output = entries.slice(0, 200).map(entry => entry.name + (entry.isDirectory() ? '/' : '')).join('\n');
+        if (entries.length > 200) output += '\n…仅列出前 200 项';
+      }
+      return { status: 'completed' as const, output, durationMs: Date.now() - executionStarted, exitCode: 0 };
+    }
     const controller = new AbortController();
     const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 120_000);

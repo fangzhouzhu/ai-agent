@@ -49,14 +49,14 @@ async function openResult(filePath: string, reveal = false) {
   if (error) window.alert(error)
 }
 
-function ModelWait({ phase, startedAt }: { phase: string; startedAt: number }) {
+function Timer({ startedAt }: { startedAt: number }) {
   const age = () => Math.floor(Math.max(0, Date.now() - startedAt) / 1000)
   const [seconds, setSeconds] = useState(age)
   useEffect(() => {
     const interval = setInterval(() => setSeconds(age()), 1000)
     return () => clearInterval(interval)
   }, [startedAt])
-  return <p className={styles.wait} role="status">{phase} <span className={styles.meta} aria-hidden="true">{seconds} 秒</span></p>
+  return <span className={styles.meta} aria-hidden="true">{seconds} 秒</span>
 }
 
 export const hasProjectActivity = (message: Message) => message.toolCalls?.some(({ toolName }) =>
@@ -65,8 +65,13 @@ export const hasProjectActivity = (message: Message) => message.toolCalls?.some(
 const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const streaming = Boolean(message.isStreaming)
   const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-  const model = activity.filter(run => run.toolName === 'project_model_round' && run.result === undefined).at(-1)
-    ?.input as { phase: string; startedAt: number } | undefined
+  const rounds = activity.flatMap((run, index) => {
+    if (run.toolName !== 'project_model_round' || !run.input) return []
+    const input = run.input as { phase: string; startedAt: number; characters?: number }
+    return [{ ...input, index, result: run.result === undefined ? undefined : readCommandResult(run.result) }]
+  })
+  const model = rounds.at(-1)
+  const pendingModel = streaming && model && !model.result ? model : undefined
   const runs = activity.flatMap((run, index) => {
     if (run.toolName !== 'run_project_command' && run.toolName !== 'run_project_script') return []
     const input = run.input as ProjectCommandInput | undefined
@@ -84,10 +89,15 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const groups: { phase: keyof typeof phases; runs: typeof runs }[] = []
   for (const run of runs) {
     const last = groups.at(-1)
-    if (last?.phase === run.operation.phase && !run.input?.note) last.runs.push(run)
+    if (last?.phase === run.operation.phase && !run.input?.note && last.runs.at(-1)!.index === run.index - 1) last.runs.push(run)
     else groups.push({ phase: run.operation.phase, runs: [run] })
   }
-  if (!runs.length && (!streaming || !model)) return null
+  if (!runs.length && !rounds.length) return null
+
+  const timeline = [
+    ...groups.map(group => ({ index: group.runs[0].index, group })),
+    ...rounds.map((round, i) => ({ index: round.index, round, number: i + 1 })),
+  ].sort((a, b) => a.index - b.index)
 
   const failedCount = runs.filter(run => run.result?.status === 'failed').length
   const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
@@ -96,14 +106,39 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
       <details className={styles.panel} aria-label="项目执行过程" open={streaming}>
         <summary className={styles.summary}>
           <AppIcon name="activity" size={15} />
-          <span>{streaming ? '正在执行' : '项目执行过程'}</span>
+          <span>{streaming ? pendingModel ? '正在思考' : '正在执行' : message.isStopped ? '已停止' : message.isError ? '执行中断' : '项目执行过程'}</span>
+          {streaming && rounds.length > 0 && <Timer startedAt={rounds[0].startedAt} />}
           {!!runs.length && <span className={styles.meta}>{runs.length} 步</span>}
           {!streaming && message.durationMs !== undefined && <span className={styles.meta}>用时 {elapsedLabel(message.durationMs)}</span>}
           {failedCount > 0 && <span className={styles.failure}>{failedCount} 步失败</span>}
           <span className={styles.arrow} aria-hidden="true" />
         </summary>
         <div className={styles.timeline}>
-          {groups.map(({ phase, runs: steps }) => {
+          {timeline.map(item => {
+            if ('round' in item) {
+              const { round, number } = item
+              const result = round.result
+              const active = pendingModel === round
+              const label = result ? statusLabels[result.status] : active ? round.phase : message.isStopped ? '已停止' : '未记录结果'
+              return (
+                <details key={round.index} className={styles.thought} open={active}>
+                  <summary className={styles.summary}>
+                    <AppIcon name="activity" size={14} />
+                    <span>思考 · 第 {number} 轮</span>
+                    <span className={result?.status === 'failed' ? styles.failure : styles.meta}>{label}</span>
+                    {result ? <span className={styles.meta}>{elapsedLabel(result.durationMs)}</span>
+                      : active && <Timer startedAt={round.startedAt} />}
+                    <span className={styles.arrow} aria-hidden="true" />
+                  </summary>
+                  <p className={styles.wait} role={active ? 'status' : undefined}>
+                    {number === 1 ? '分析需求与项目上下文' : '结合已有执行结果继续处理'}
+                    {!!round.characters && <> · 已生成 {round.characters} 字符</>}
+                    {result?.output && <> · {result.output}</>}
+                  </p>
+                </details>
+              )
+            }
+            const { phase, runs: steps } = item.group
             const stage = phases[phase]
             const pending = streaming && steps.some(step => !step.result)
             const failed = steps.some(step => step.result?.status === 'failed')
@@ -115,7 +150,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
             return (
               <div className={styles.stage} key={steps[0].index}>
                 {note && <p className={styles.note}>{note}</p>}
-                <details className={styles.group}>
+                <details className={styles.group} open={pending || failed}>
                   <summary className={styles.summary}>
                     <AppIcon name={stage.icon} size={15} />
                     <span>{title}</span>
@@ -151,7 +186,6 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
               </div>
             )
           })}
-          {streaming && model && <ModelWait key={model.startedAt} {...model} />}
         </div>
       </details>
       {!streaming && files.map(filePath => (
