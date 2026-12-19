@@ -168,6 +168,13 @@
 .tabs button:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: -1px; }
 .tabPanel .search { top: 26px; }
 
+.menu[data-fixed-header] { display: flex; flex-direction: column; overflow: hidden; }
+.menu[data-fixed-header] .tabs,
+.menu[data-fixed-header] .search { position: static; flex-shrink: 0; }
+.menu[data-fixed-header] .tabPanel { display: flex; flex-direction: column; min-height: 0; }
+.optionList { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.optionList .groupHeading { top: 0; }
+
 .optionHighlighted { background: var(--ui-hover); }
 
 .detailFlyout {

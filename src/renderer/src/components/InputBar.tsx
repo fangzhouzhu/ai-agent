@@ -958,6 +958,7 @@ const InputBar: React.FC<Props> = ({
                   const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
                   return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
                 }}
+                fixedHeader
                 tabs={{ items: modelTabs, value: activeModelTab, onChange: setModelTab }}
                 search={{
                   reset: () => setModelQuery(''),

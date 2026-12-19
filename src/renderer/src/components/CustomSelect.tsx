@@ -25,6 +25,7 @@ interface Props {
   triggerClassName?: string
   menuClassName?: string
   optionClassName?: string
+  fixedHeader?: boolean
   tabs?: {
     items: { value: string; label: string }[]
     value: string
@@ -62,6 +63,7 @@ const CustomSelect: React.FC<Props> = ({
   triggerClassName,
   menuClassName,
   optionClassName,
+  fixedHeader = false,
   tabs,
   search,
   renderValue,
@@ -86,6 +88,8 @@ const CustomSelect: React.FC<Props> = ({
   const [menuMaxHeight, setMenuMaxHeight] = useState<number>()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const optionListRef = useRef<HTMLDivElement | null>(null)
+  const scrollContainer = () => optionListRef.current ?? menuRef.current
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuId = useId()
   const visibleOptions = search?.options ?? options
@@ -100,7 +104,7 @@ const CustomSelect: React.FC<Props> = ({
   }, [visibleOptions])
 
   const focusOption = (option?: HTMLButtonElement | null) => {
-    const menu = menuRef.current
+    const menu = scrollContainer()
     if (!option || !menu) return
     option.focus({ preventScroll: true })
     const top = option.offsetTop
@@ -117,14 +121,20 @@ const CustomSelect: React.FC<Props> = ({
     if (disabled) setIsOpen(false)
     if (!isOpen || disabled) return
     const menu = menuRef.current
+    const selectedTab = menu?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
+    const tabList = selectedTab?.parentElement
+    if (fixedHeader && selectedTab && tabList) {
+      const tab = selectedTab.getBoundingClientRect()
+      const strip = tabList.getBoundingClientRect()
+      tabList.scrollLeft += Math.max(0, tab.right - strip.right) + Math.min(0, tab.left - strip.left)
+    }
     const input = menu?.querySelector('input')
     if (input) { input.focus({ preventScroll: true }); return }
-    const tab = menu?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
-    if (tab) { tab.focus({ preventScroll: true }); return }
+    if (selectedTab) { selectedTab.focus({ preventScroll: true }); return }
     const option = menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)')
       ?? menu?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
     focusOption(option)
-  }, [isOpen, disabled])
+  }, [isOpen, disabled, fixedHeader])
 
   const selectedOption = useMemo(
     () => options.find((option) => option.value === value) ?? options[0] ?? null,
@@ -137,6 +147,7 @@ const CustomSelect: React.FC<Props> = ({
 
   // The settings flyout is portaled to <body> and positioned next to the highlighted row.
   // When it would overflow the viewport, the menu itself shifts left to make room.
+  // A menu with a fixed header prefers opening the flyout to the left to keep its scrollbars in place.
   const detailRef = useRef<HTMLDivElement | null>(null)
   const menuShiftRef = useRef(0)
   const [menuShift, setMenuShift] = useState(0)
@@ -170,19 +181,22 @@ const CustomSelect: React.FC<Props> = ({
       const menuRect = menu.getBoundingClientRect()
       const naturalRight = menuRect.right + menuShiftRef.current
       const naturalLeft = menuRect.left + menuShiftRef.current
-      const shift = Math.max(0, Math.min(naturalRight + DETAIL_GAP + DETAIL_WIDTH + 8 - window.innerWidth, naturalLeft - 8))
+      const openDetailOnLeft = fixedHeader
+        && window.innerWidth - naturalRight < DETAIL_WIDTH + DETAIL_GAP + 8
+        && naturalLeft >= DETAIL_WIDTH + DETAIL_GAP + 8
+      const shift = openDetailOnLeft ? 0 : Math.max(0, Math.min(naturalRight + DETAIL_GAP + DETAIL_WIDTH + 8 - window.innerWidth, naturalLeft - 8))
       menuShiftRef.current = shift
       setMenuShift(shift)
       const row = option.getBoundingClientRect()
       const height = detailRef.current?.offsetHeight ?? 0
       const next = {
-        left: Math.max(8, naturalRight - shift + DETAIL_GAP),
+        left: openDetailOnLeft ? naturalLeft - DETAIL_WIDTH - DETAIL_GAP : Math.max(8, naturalRight - shift + DETAIL_GAP),
         top: Math.max(8, Math.min(row.top, window.innerHeight - height - 8)),
       }
       setDetailStyle(previous => previous && previous.left === next.left && previous.top === next.top ? previous : next)
     }
     update()
-    const menu = menuRef.current
+    const menu = scrollContainer()
     menu?.addEventListener('scroll', update)
     window.addEventListener('resize', update)
     return () => {
@@ -260,7 +274,9 @@ const CustomSelect: React.FC<Props> = ({
       }
       const spaceBelow = Math.max(0, bottom - rootRect.bottom - 8)
       const spaceAbove = Math.max(0, rootRect.top - top - 8)
-      const desiredHeight = Math.min(menu.scrollHeight, 360, window.innerHeight * .6)
+      const list = optionListRef.current
+      const listOverflow = list ? list.scrollHeight - list.clientHeight : 0
+      const desiredHeight = Math.min(menu.scrollHeight + listOverflow, 360, window.innerHeight * .6)
       const above = spaceBelow < desiredHeight && spaceAbove > spaceBelow
       setMenuPlacement(above ? 'above' : 'below')
       setMenuMaxHeight(Math.min(desiredHeight, above ? spaceAbove : spaceBelow))
@@ -279,7 +295,8 @@ const CustomSelect: React.FC<Props> = ({
   const changeTab = (nextValue: string) => {
     tabs?.onChange(nextValue)
     setHighlightValue(null)
-    if (menuRef.current) menuRef.current.scrollTop = 0
+    const list = scrollContainer()
+    if (list) list.scrollTop = 0
   }
 
   const handleSelect = (nextValue: string) => {
@@ -327,6 +344,7 @@ const CustomSelect: React.FC<Props> = ({
         <div
           ref={menuRef}
           className={`${styles.menu} ${menuPlacement === 'above' ? styles.menuAbove : ''} ${menuClassName ?? ''}`.trim()}
+          data-fixed-header={fixedHeader || undefined}
           role={search || tabs ? 'dialog' : 'listbox'}
           id={menuId}
           aria-label={ariaLabel ?? title}
@@ -371,7 +389,7 @@ const CustomSelect: React.FC<Props> = ({
             focusOption(items[next])
           }}
         >
-          {tabs && <div className={styles.tabs} role="tablist" aria-label={ariaLabel}>
+          {tabs && <div className={styles.tabs} role="tablist" aria-label={ariaLabel} tabIndex={fixedHeader ? -1 : undefined}>
             {tabs.items.map((tab, index) => (
               <button
                 key={tab.value}
@@ -407,11 +425,18 @@ const CustomSelect: React.FC<Props> = ({
             onFocus={() => setHighlightValue(null)}
             onChange={() => {
               setHighlightValue(null)
-              if (menuRef.current) menuRef.current.scrollTop = 0
+              const list = scrollContainer()
+              if (list) list.scrollTop = 0
             }}
           >{search.field}</div>}
           {search?.empty}
-          <div role={search || tabs ? 'listbox' : undefined} aria-label={search || tabs ? ariaLabel : undefined}>
+          <div
+            ref={fixedHeader ? optionListRef : undefined}
+            className={fixedHeader ? styles.optionList : undefined}
+            role={search || tabs ? 'listbox' : undefined}
+            aria-label={search || tabs ? ariaLabel : undefined}
+            tabIndex={fixedHeader ? -1 : undefined}
+          >
             {sections.map((section, index) => <div key={section.group?.id ?? `ungrouped-${index}`} role={section.group ? 'group' : undefined} aria-label={section.group?.label}>
               {section.group && <div className={styles.groupHeading} data-select-group-heading aria-hidden="true">
                 {section.group.icon && <span className={styles.groupIcon}>{section.group.icon}</span>}
