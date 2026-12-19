@@ -89,6 +89,8 @@ const CustomSelect: React.FC<Props> = ({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const optionListRef = useRef<HTMLDivElement | null>(null)
+  const tabListRef = useRef<HTMLDivElement | null>(null)
+  const [tabScroll, setTabScroll] = useState({ left: false, right: false })
   const scrollContainer = () => optionListRef.current ?? menuRef.current
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuId = useId()
@@ -134,7 +136,24 @@ const CustomSelect: React.FC<Props> = ({
     const option = menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)')
       ?? menu?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
     focusOption(option)
-  }, [isOpen, disabled, fixedHeader])
+  }, [isOpen, disabled, fixedHeader, tabs?.value])
+
+  useLayoutEffect(() => {
+    if (!isOpen || !fixedHeader || !tabs) return
+    const tabList = tabListRef.current
+    if (!tabList) return
+    const update = () => setTabScroll({
+      left: tabList.scrollLeft > 0,
+      right: tabList.scrollLeft + tabList.clientWidth < tabList.scrollWidth - 1,
+    })
+    update()
+    tabList.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      tabList.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [fixedHeader, isOpen, tabs?.items.length])
 
   const selectedOption = useMemo(
     () => options.find((option) => option.value === value) ?? options[0] ?? null,
@@ -389,7 +408,15 @@ const CustomSelect: React.FC<Props> = ({
             focusOption(items[next])
           }}
         >
-          {tabs && <div className={styles.tabs} role="tablist" aria-label={ariaLabel} tabIndex={fixedHeader ? -1 : undefined}>
+          {tabs && <div className={styles.tabsShell}>
+            {fixedHeader && <button
+              type="button"
+              className={styles.tabsArrow}
+              aria-label="向左滚动配置"
+              disabled={!tabScroll.left}
+              onClick={() => tabListRef.current?.scrollBy({ left: -144, behavior: 'smooth' })}
+            ><AppIcon name="arrowLeft" size={14} /></button>}
+            <div ref={tabListRef} className={styles.tabs} role="tablist" aria-label={ariaLabel} tabIndex={fixedHeader ? -1 : undefined}>
             {tabs.items.map((tab, index) => (
               <button
                 key={tab.value}
@@ -412,6 +439,14 @@ const CustomSelect: React.FC<Props> = ({
                 }}
               >{tab.label}</button>
             ))}
+            </div>
+            {fixedHeader && <button
+              type="button"
+              className={styles.tabsArrow}
+              aria-label="向右滚动配置"
+              disabled={!tabScroll.right}
+              onClick={() => tabListRef.current?.scrollBy({ left: 144, behavior: 'smooth' })}
+            ><AppIcon name="arrow" size={14} /></button>}
           </div>}
           <div
             className={tabs ? styles.tabPanel : undefined}

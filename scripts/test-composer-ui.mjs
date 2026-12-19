@@ -106,6 +106,15 @@ fs.writeFileSync(path.join(path.dirname(app.getPath('userData')),'model-groups.p
 const modelMenu = '[role=dialog][aria-label=聊天模型]';
 const scrollModelMenu = async (role, horizontal) => {
   const selector = JSON.stringify(modelMenu+' [role='+role+']');
+  if (horizontal) {
+    assert.equal(await js('getComputedStyle(document.querySelector('+selector+')).scrollbarWidth'), 'none');
+    assert.ok(await js('document.querySelector('+JSON.stringify(modelMenu+' [aria-label="向右滚动配置"]')+')'), 'Expected a right tab navigation button');
+    await js('document.querySelector('+JSON.stringify(modelMenu+' [aria-label="向右滚动配置"]')+').click()');
+    await wait();
+    assert.ok(await js('document.querySelector('+selector+').scrollLeft>0'), 'tabs should scroll with the right arrow');
+    assert.equal(await js('Boolean(document.querySelector('+JSON.stringify(modelMenu)+'))'), true);
+    return;
+  }
   const bar = await js('(()=>{const el=document.querySelector('+selector+');const r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:el.clientWidth,h:el.clientHeight,right:r.right,bottom:r.bottom}})()');
   const gutter = horizontal ? bar.bottom-bar.y-bar.h : bar.right-bar.x-bar.w;
   assert.ok(gutter>=4, 'Expected a scrollbar for '+role);

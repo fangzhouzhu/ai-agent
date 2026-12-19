@@ -153,7 +153,17 @@
   height: 32px;
   background: var(--ui-surface-card);
   border-bottom: 1px solid var(--ui-border);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.tabs::-webkit-scrollbar { display: none; }
+.tabsShell { display: flex; align-items: stretch; min-width: 0; background: var(--ui-surface-card); border-bottom: 1px solid var(--ui-border); }
+.tabsShell .tabs { border-bottom: 0; }
+.tabsArrow { flex: 0 0 24px; border: 0; background: var(--ui-surface-card); color: var(--ui-color-muted); font-size: 21px; line-height: 1; cursor: pointer; }
+.tabsArrow:hover:not(:disabled) { background: var(--ui-hover); color: var(--ui-color-body); }
+.tabsArrow:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: -2px; }
+.tabsArrow:disabled { color: var(--ui-border-strong); cursor: default; }
 .tabs button {
   flex: 1;
   border: 0;
@@ -171,6 +181,7 @@
 .menu[data-fixed-header] { display: flex; flex-direction: column; overflow: hidden; }
 .menu[data-fixed-header] .tabs,
 .menu[data-fixed-header] .search { position: static; flex-shrink: 0; }
+.menu[data-fixed-header] .tabsShell { flex-shrink: 0; }
 .menu[data-fixed-header] .tabPanel { display: flex; flex-direction: column; min-height: 0; }
 .optionList { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .optionList .groupHeading { top: 0; }
