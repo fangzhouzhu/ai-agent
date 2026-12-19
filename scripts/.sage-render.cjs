@@ -1,0 +1,26 @@
+const {app,BrowserWindow}=require('electron'),fs=require('fs'),path=require('path')
+app.setPath('userData',fs.mkdtempSync(path.join(process.env.TEMP,'sage-render-')))
+app.whenReady().then(async()=>{
+const w=new BrowserWindow({show:false,width:1000,height:600,useContentSize:true,webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}})
+const wc=w.webContents
+wc.on('console-message',(_,level,msg)=>console.log(level,msg.slice(0,240)))
+wc.setWindowOpenHandler(()=>({action:'deny'}))
+wc.session.setPermissionRequestHandler((a,b,cb)=>cb(false))
+wc.session.webRequest.onBeforeRequest((d,cb)=>cb({cancel:d.resourceType!=='mainFrame'&&!d.url.startsWith('https://cdn.jsdelivr.net/npm/three@')&&!d.url.startsWith('https://unpkg.com/three@')&&!d.url.startsWith('file:///F:/learn/')}))
+const t=Date.now()
+await w.loadFile(path.join('F:\\learn\\测试工程能力',process.env.SCENE||'forest-play.html'))
+const snap=async i=>{
+await new Promise(r=>setTimeout(r,1700))
+console.log(Date.now()-t,await wc.executeJavaScript("JSON.stringify([window.THREE?.REVISION,document.querySelector('canvas')?.width,document.querySelector('canvas')?.height,document.body.innerText.slice(0,120)])"))
+const png=(await wc.capturePage()).toPNG()
+fs.writeFileSync(path.join(process.env.TEMP,'forest-check-'+i+'.png'),png)
+console.log(i,png.length)}
+await snap(1);await snap(2)
+wc.sendInputEvent({type:'mouseWheel',x:500,y:300,deltaX:0,deltaY:-170})
+wc.sendInputEvent({type:'mouseDown',x:400,y:300,button:'left',clickCount:1})
+wc.sendInputEvent({type:'mouseMove',x:630,y:340,modifiers:['leftButtonDown']})
+wc.sendInputEvent({type:'mouseUp',x:630,y:340,button:'left',clickCount:1})
+w.setContentSize(620,480)
+await snap(3)
+app.exit()
+}).catch(e=>{console.error(e);app.exit(1)})

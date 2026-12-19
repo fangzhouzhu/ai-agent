@@ -47,7 +47,7 @@ interface Props {
   detailLabel?: string
 }
 
-const DETAIL_WIDTH = 176
+const DETAIL_WIDTH = 248
 const DETAIL_GAP = 8
 
 const CustomSelect: React.FC<Props> = ({
@@ -191,7 +191,7 @@ const CustomSelect: React.FC<Props> = ({
   const detailRef = useRef<HTMLDivElement | null>(null)
   const menuShiftRef = useRef(0)
   const [menuShift, setMenuShift] = useState(0)
-  const [detailStyle, setDetailStyle] = useState<{ left: number; top: number }>()
+  const [detailStyle, setDetailStyle] = useState<{ left: number; top: number; width: number }>()
   const closeAndFocus = () => {
     window.clearTimeout(detailLeaveTimer.current)
     setIsOpen(false)
@@ -209,7 +209,7 @@ const CustomSelect: React.FC<Props> = ({
   useEffect(() => () => { window.clearTimeout(detailLeaveTimer.current) }, [])
 
   useLayoutEffect(() => {
-    if (!isOpen || !renderDetail) return
+    if (!showDetail) return
     const update = () => {
       const menu = menuRef.current
       const option = menu?.querySelector<HTMLElement>('[role="option"][data-highlighted="true"]')
@@ -221,19 +221,20 @@ const CustomSelect: React.FC<Props> = ({
       const menuRect = menu.getBoundingClientRect()
       const naturalRight = menuRect.right + menuShiftRef.current
       const naturalLeft = menuRect.left + menuShiftRef.current
+      const width = Math.min(DETAIL_WIDTH, Math.max(176, window.innerWidth - menuRect.width - DETAIL_GAP - 16), window.innerWidth - 16)
       const openDetailOnLeft = fixedHeader
-        && window.innerWidth - naturalRight < DETAIL_WIDTH + DETAIL_GAP + 8
-        && naturalLeft >= DETAIL_WIDTH + DETAIL_GAP + 8
-      const shift = openDetailOnLeft ? 0 : Math.max(0, Math.min(naturalRight + DETAIL_GAP + DETAIL_WIDTH + 8 - window.innerWidth, naturalLeft - 8))
+        && window.innerWidth - naturalRight < width + DETAIL_GAP + 8
+        && naturalLeft >= width + DETAIL_GAP + 8
+      const shift = openDetailOnLeft ? 0 : Math.max(0, Math.min(naturalRight + DETAIL_GAP + width + 8 - window.innerWidth, naturalLeft - 8))
       menuShiftRef.current = shift
       setMenuShift(shift)
       const row = option.getBoundingClientRect()
-      const height = detailRef.current?.offsetHeight ?? 0
       const next = {
-        left: openDetailOnLeft ? naturalLeft - DETAIL_WIDTH - DETAIL_GAP : Math.max(8, naturalRight - shift + DETAIL_GAP),
-        top: Math.max(8, Math.min(row.top, window.innerHeight - height - 8)),
+        width,
+        left: openDetailOnLeft ? naturalLeft - width - DETAIL_GAP : Math.max(8, Math.min(naturalRight - shift + DETAIL_GAP, window.innerWidth - width - 8)),
+        top: row.top,
       }
-      setDetailStyle(previous => previous && previous.left === next.left && previous.top === next.top ? previous : next)
+      setDetailStyle(previous => previous && previous.left === next.left && previous.top === next.top && previous.width === next.width ? previous : next)
     }
     update()
     const menu = scrollContainer()
@@ -543,7 +544,11 @@ const CustomSelect: React.FC<Props> = ({
         <div
           ref={detailRef}
           className={styles.detailFlyout}
-          style={detailStyle}
+          style={{
+            left: detailStyle.left,
+            width: detailStyle.width,
+            transform: `translateY(clamp(8px, ${detailStyle.top}px, calc(100vh - 100% - 8px)))`,
+          }}
           role="group"
           aria-label={detailLabel}
           onMouseEnter={keepDetail}

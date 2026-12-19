@@ -990,13 +990,17 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
 })
 
 function modelFailure(text: string) {
+  if (/新建任务不能覆盖已有文件/.test(text))
+    return ['已保留原文件', '操作被文件保护拦截。可指定新文件名后重试。']
+  if (/未返回可继续执行的工具调用|反复查看相同目录|新建文件需要通过 stdin/.test(text))
+    return ['模型未完成操作', '模型没有提供可执行的下一步。可以重试，或在输入框下方更换模型。']
   if (/npm 拒绝了默认包名|Invalid name:/i.test(text))
     return ['项目初始化失败', '目录名不能直接作为 npm 包名。需要初始化时，请指定合法的英文包名。']
   if (/代码语法校验失败|文件验证失败/.test(text))
     return ['变更未通过检查', '请查看执行记录中的文件和报错位置。重试前可检查已保存的变更。']
   if (/操作失败：|多次执行失败|无法继续执行/.test(text))
     return ['项目操作未完成', '展开命令记录查看输出和退出码。重试前请核对已有变更。']
-  if (lacksToolSupport(text) || text.includes('未返回可继续执行的工具调用'))
+  if (lacksToolSupport(text))
     return ['当前模型不支持或未能调用工具', '在输入框下方切换到支持工具调用的模型，再重试。']
   if (lacksModelCredit(text))
     return ['账户余额或额度不足', '检查服务商的余额和用量上限，或切换到有可用额度的模型。']
@@ -1161,14 +1165,18 @@ const MessageBubble: React.FC<Props> = ({
           {failure ? (
             <>
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
-              <div role="alert"><strong>{failure[0]}</strong><p>{failure[1]}</p></div>
+              <div role="alert" className={styles.errorText}>
+                <AppIcon name="activity" size={16} />
+                <strong>{failure[0]}</strong>
+                <p>{failure[1]}</p>
+              </div>
               <div className={styles.errorActions}>
                 <details>
                   <summary>错误详情</summary>
                   <pre>{stripPrivateReasoning(reply.text)}</pre>
                 </details>
                 {!readOnly && !message.task && isLast &&
-                  <button type="button" disabled={isLoading} onClick={() => onRegenerate(message.id)}>使用当前模型重试</button>}
+                  <button type="button" disabled={isLoading} onClick={() => onRegenerate(message.id)} aria-label="使用当前模型重试"><AppIcon name="refresh" size={14} />重试</button>}
               </div>
             </>
           ) : message.isStreaming ? (

@@ -311,8 +311,33 @@ test('full mode inspects the project, recovers a failed tool and verifies multip
   assert.match(env.requests[4].messages.at(-1).content, /main.ts 语法检查通过/)
   assert.match(env.requests[4].messages.at(-1).content, /test.ts 语法检查通过/)
   assert.equal(env.events.filter(e => e[0] === 'call' && e[2].command?.includes('Invalid name')).length, 1)
-  assert.ok(env.events.some(e => e[2]?.command === 'dir' && e[2].operation === 'list_directory'))
+  assert.equal(env.events.filter(e => e[2]?.operation === 'list_directory').length, 1)
+  assert.match(env.requests[1].messages.at(-1).content, /不要重复列目录/)
   definitions.assertCompatibleToolHistory(env.requests.at(-1).messages)
+})
+
+test('literal PowerShell reads with filePath stay read-only during new tasks and never launch a shell', async () => {
+  const commands = ['Get-Content -LiteralPath input.css -TotalCount 100', 'Get-Content -LiteralPath ./input.css -TotalCount 1', "Get-Content -LiteralPath 'input.css' -TotalCount 1 | Out-String"]
+  const env = environment([
+    ...commands.map((command, index) => commandReply('read' + index, { command, filePath: 'input.css' })),
+    commandReply('write', { command: 'create_file', filePath: 'other.css', stdin: 'p{}' }),
+    '完成',
+  ])
+  fs.appendFileSync(env.file, 'second line')
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  const { changes } = await env.run({ message: '创建一个 CSS 文件', settings: {baseUrl:'https://api.deepseek.com/v1'}, model: 'deepseek-flash' })
+  assert.equal(env.requests[0].maxTokens, 16384)
+  assert.equal(env.approvals.length, 0)
+  assert.equal(env.events.filter(e => e[2]?.operation === 'read_file').length, 3)
+  assert.match(env.requests[1].messages.at(-1).content, /second line/)
+  assert.doesNotMatch(env.requests[3].messages.at(-1).content, /second line/)
+  assert.deepEqual(changes.map(c => c.relativePath), ['other.css'])
+  assert.equal(fs.readFileSync(env.file, 'utf8'), '.thumbnail { width: 50px; }\nsecond line')
+  const { literalProjectRead } = env.load('src/main/runtime/projectWorkflow.ts')
+  assert.equal(literalProjectRead('Get-Content -LiteralPath .\\index.html -TotalCount 100').lines, 100)
+  for (const suffix of ['; Remove-Item input.css', ' > input.css', ' | Set-Content input.css', ' && echo bad']) {
+    assert.equal(literalProjectRead(commands[0] + suffix), undefined)
+  }
 })
 
 test('Chinese project names recover from npm init without launching it or overwriting the original', async () => {

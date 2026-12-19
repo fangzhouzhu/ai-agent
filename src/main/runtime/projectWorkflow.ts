@@ -11,6 +11,13 @@ export function publicPreview(content: string): string {
   return stripPrivateReasoning(content).split(/<|^\s*[\[{]|^\s*\x60{3}/m, 1)[0].trim().slice(0, 8000);
 }
 
+// Only translate complete literal reads. Never pass matched text to a shell.
+export function literalProjectRead(command: string) {
+  const match = /^Get-Content\s+(?:-(?:LiteralPath|Path)\s+)?(?:'([^'\r\n]+)'|"([^"$\x60\r\n]+)"|([^\s;&|<>$'"()\x60]+))(?:\s+-Encoding\s+utf-?8)?(?:\s+-TotalCount\s+(\d+)|\s+-Raw)?(?:\s*\|\s*Out-String)?$/i.exec(command.trim());
+  if (!match) return;
+  return { target: match[1] ?? match[2] ?? match[3], lines: match[4] === undefined ? undefined : Number(match[4]) };
+}
+
 type Inspect = (args: { command: string; filePath: string }, note: string) => Promise<ProjectCommandResult>;
 
 export async function inspectProject(run: Inspect): Promise<string> {

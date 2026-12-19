@@ -1127,6 +1127,19 @@ export async function fetchOllamaModels(): Promise<string[]> {
   }
 }
 
+export async function fetchOllamaModelDetails(model: string): Promise<unknown> {
+  const response = await fetchOllamaApi('/api/show', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }),
+    signal: AbortSignal.timeout(5000),
+    redirect: 'error',
+  });
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error('读取 Ollama 模型信息失败');
+  return response.json();
+}
+
 function stripReasoningContent(text: string): string {
   return stripPrivateReasoning(splitTruncatedReply(text).text).trim();
 }

@@ -50,9 +50,10 @@ async function openResult(filePath: string, reveal = false) {
 }
 
 function CommandOutput({ command, result }: { command?: string; result?: ProjectCommandResult }) {
+  const native = /^(?:list_files|read_text|create_file|replace_text)$/.test(command ?? '')
   return <>
-    {command && <pre className={styles.preview}>{command}</pre>}
-    {result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
+    {!native && command && <pre className={styles.preview}>{command}</pre>}
+    {!native && result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
     <pre className={styles.preview} data-failed={result?.status === 'failed'}>
       {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出'}
     </pre>
@@ -93,13 +94,14 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
     const result = run.result === undefined ? undefined : readCommandResult(run.result)
     const range = name === 'read_file' && result?.output?.match(/^文件读取成功[^\n]*?(第 \d+–\d+ 行)/)?.[1]
     const filename = target?.split(/[\\/]/).filter(Boolean).at(-1)
-    const label = filename ? [filename, range].filter(Boolean).join(' · ') : command
+    const label = name === 'list_directory' && target === '.' ? '项目根目录' : filename ? [filename, range].filter(Boolean).join(' · ') : command
     return [{ index, input, command, operation, label, result }]
   })
   const groups: { phase: keyof typeof phases; runs: typeof runs }[] = []
   for (const run of runs) {
     const last = groups.at(-1)
-    if (last?.phase === run.operation.phase && !run.input?.note && last.runs.at(-1)!.index === run.index - 1) last.runs.push(run)
+    const repeatedNote = run.input?.note && run.input.note === last?.runs[0].input?.note
+    if (last?.phase === run.operation.phase && (repeatedNote || run.operation.phase === 'inspect' || (!run.input?.note && last.runs.at(-1)!.index === run.index - 1))) last.runs.push(run)
     else groups.push({ phase: run.operation.phase, runs: [run] })
   }
   if (!runs.length && !rounds.length) return null
@@ -116,19 +118,21 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
   return (
     <>
-      <details className={styles.panel} aria-label="项目执行过程" open={streaming || Boolean(message.isError && failedCount)}>
+      <details className={styles.panel} aria-label="项目执行过程" open={streaming}>
         <summary className={styles.summary}>
-          <AppIcon name="activity" size={15} />
+          <AppIcon name={streaming ? 'activity' : 'clock'} size={14} />
           <span role={streaming ? 'status' : undefined}>{streaming ? pendingModel ? '处理中' : status : message.isStopped ? '已停止' : message.isError ? '执行中断' : message.durationMs === undefined ? '执行记录' : '已用时'}</span>
           {streaming && rounds.length > 0 && <Timer startedAt={rounds[0].startedAt} />}
           {!streaming && message.durationMs !== undefined && <span>{elapsedLabel(message.durationMs)}</span>}
-          {!!runs.length && <span className={styles.meta}>{runs.length} 步</span>}
-          {!streaming && modelMs > 0 && <span className={styles.meta}>模型响应 {elapsedLabel(modelMs)}</span>}
-          {!streaming && verification && <span className={styles.verified}>{verification}</span>}
-          {failedCount > 0 && <span className={styles.failure}>{failedCount} 步失败</span>}
+          {!!runs.length && <span className={styles.meta}>· {runs.length} 步</span>}
+          {failedCount > 0 && <span className={message.isError ? styles.failure : styles.meta}>· {failedCount} 步失败</span>}
           <span className={styles.arrow} aria-hidden="true" />
         </summary>
         <div className={styles.timeline}>
+          {!streaming && modelMs > 0 && <div className={styles.breakdown}>
+            <span>模型响应 {elapsedLabel(modelMs)}</span>
+            {verification && <span className={styles.verified}><AppIcon name="check" size={13} /> {verification}</span>}
+          </div>}
           {groups.map(({ phase, runs: steps }) => {
             const stage = phases[phase]
             const pending = streaming && steps.some(step => !step.result)
@@ -144,7 +148,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
               <div className={styles.stage} key={steps[0].index}>
                 {note && <p className={styles.note}>{note}</p>}
                 {single ? (
-                  <details className={styles.run} open={failed}>
+                  <details className={styles.run}>
                     <summary className={styles.summary}>
                       <AppIcon name={single.operation.icon} size={15} />
                       <span>{pending ? stage.active : single.result?.status === 'completed' ? '已' + single.operation.title : single.operation.title}</span>
@@ -158,7 +162,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
                     <CommandOutput command={single.command} result={single.result} />
                   </details>
                 ) : (
-                <details className={styles.group} open={pending || failed}>
+                <details className={styles.group} open={pending}>
                   <summary className={styles.summary}>
                     <AppIcon name={stage.icon} size={15} />
                     <span>{title}</span>
@@ -209,7 +213,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
           )}
         </div>
       </details>
-      {!streaming && files.map(filePath => (
+      {!streaming && !message.fileChanges?.length && files.map(filePath => (
           <div key={filePath} className={styles.fileActions}>
             <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>
             <button type="button" onClick={() => void openResult(filePath, true)}>打开所在目录</button>

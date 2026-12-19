@@ -627,6 +627,8 @@ const api = {
   },
 
   listModels: () => ipcRenderer.invoke("models:list"),
+  getModelDetails: (request: import('../shared/modelMetadata').ModelMetadataRequest): Promise<import('../shared/modelMetadata').ModelMetadata | undefined> =>
+    ipcRenderer.invoke('models:details', request),
   setModel: (modelName: string) => ipcRenderer.invoke("models:set", modelName),
   getModel: () => ipcRenderer.invoke("models:get"),
   setChatModel: (modelName: string) =>

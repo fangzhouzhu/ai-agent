@@ -21,7 +21,7 @@ import type { ThinkingLevel } from '../shared/modelAvailability';
 import type { ProjectCommandInput, ProjectCommandResult } from '../shared/projectCommands';
 import { parseProjectToolMarkup, stripProjectToolMarkup } from '../shared/projectToolMarkup';
 import { getApprovalMode } from './runtime/approvalMode';
-import { inspectProject, verifyEdits, failureAdvice, publicPreview } from './runtime/projectWorkflow';
+import { inspectProject, verifyEdits, failureAdvice, publicPreview, literalProjectRead } from './runtime/projectWorkflow';
 import { wantsConversationCommands, wantsNewArtifact } from './runtime/commandRouting';
 import { writeAppLog } from './runtime/logger';
 import { ModelTransportError } from './runtime/modelTransport';
@@ -38,6 +38,8 @@ const commandTool: CompatibleToolDefinition = {
         command: { type: 'string', description: '内置命令 create_file、replace_text、read_text、list_files 或当前平台的完整 Shell 命令。' },
         stdin: { type: 'string', description: '可选的原始 UTF-8 标准输入。写较长文件时将内容放在这里。' },
         filePath: { type: 'string', description: '内置命令的相对路径，或 Shell 写入和编辑的主要目标。' },
+        startLine: { type: 'integer', minimum: 1, description: 'read_text 起始行，默认第 1 行。' },
+        lineCount: { type: 'integer', minimum: 1, description: 'read_text 读取行数，长文件按段读取。' },
         search: { type: 'string', description: 'replace_text 要求唯一匹配的旧代码，替换后的代码放到 stdin。' },
         progress: { type: 'string', description: '向用户说明已确认的事实和接下来这一步的目的，不含内部推理。' },
         purpose: { type: 'string', enum: ['verify'] },
@@ -85,7 +87,7 @@ function unusedTarget(target: string): string {
 function commandResultText(result: ProjectCommandResult): string {
   const { status, output, error, exitCode } = result;
   const body = output.length > 12_000
-    ? output.slice(0, 8_000) + '\n…（中段省略，可缩小命令范围）…\n' + output.slice(-4_000)
+    ? output.slice(0, 8_000) + '\n…（中段省略，请用 read_text 的 startLine、lineCount 分段读取）…\n' + output.slice(-4_000)
     : output;
   return [status, exitCode == null ? undefined : '退出码 ' + exitCode, body, error].filter(Boolean).join('\n');
 }
@@ -128,18 +130,20 @@ export async function chatWithProjectAgent(options: {
   const runCommand = async (call: CompatibleToolCall, note: string): Promise<ProjectCommandResult> => {
     const started = Date.now();
     const raw = call.function.arguments;
-    let args: { command?: unknown; stdin?: unknown; filePath?: unknown; purpose?: unknown; progress?: unknown; search?: unknown } | undefined;
+    let args: { command?: unknown; stdin?: unknown; filePath?: unknown; purpose?: unknown; progress?: unknown; search?: unknown; startLine?: number; lineCount?: number } | undefined;
     try {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
     } catch { /* Return the invalid arguments as a tool result. */ }
     const command = typeof args?.command === 'string' ? args.command : undefined;
     let target = typeof args?.filePath === 'string' && args.filePath.trim() ? args.filePath : undefined;
+    const read = command && !args?.stdin ? literalProjectRead(command) : undefined;
+    if (read) target = read.target;
     const legacyCreate = protectExisting && target && (windows
       ? command === "Set-Content -LiteralPath '" + target + "' -NoNewline -Encoding UTF8 -Value ([Console]::In.ReadToEnd())"
       : command === 'cat > ' + target);
-    const listRoot = !target && args?.stdin === undefined && /^(?:dir|ls|get-childitem)(?:\s+\.)?$/i.test(command?.trim() ?? '');
-    const action = listRoot ? 'list_files' : legacyCreate || command === 'create_file' ? 'create_file'
+    const listRoot = (!target || target === '.') && args?.stdin === undefined && /^(?:dir|ls|get-childitem)(?:\s+\.)?$/i.test(command?.trim() ?? '');
+    const action = read ? 'read_text' : listRoot ? 'list_files' : legacyCreate || command === 'create_file' ? 'create_file'
       : command === 'read_text' || command === 'list_files' || command === 'replace_text' ? command : undefined;
     const operation = action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command' : commandName;
@@ -161,6 +165,9 @@ export async function chatWithProjectAgent(options: {
         || (args?.purpose !== undefined && args.purpose !== 'verify')) {
         throw new Error('命令工具或参数无效。');
       }
+      if (action === 'read_text' && [args?.startLine, args?.lineCount].some(value => value !== undefined && (!Number.isSafeInteger(value) || value < 1))) {
+        throw new Error('读取起始行和行数必须为正整数。');
+      }
       if (targetError) throw targetError;
       if (target && path.isAbsolute(target)) throw new Error('filePath 必须是工作目录内的相对路径。');
       if (action && !target) throw new Error('内置命令需要 filePath。');
@@ -178,7 +185,7 @@ export async function chatWithProjectAgent(options: {
         throw new Error('Invalid name: npm 无法用当前目录名生成默认包名。');
       }
       result = await runProjectCommand(action || command, {
-        native: action && target ? { action, target, search: typeof args?.search === 'string' ? args.search : undefined } : undefined,
+        native: action && target ? { action, target, lines: read?.lines ?? args?.lineCount, startLine: args?.startLine, search: typeof args?.search === 'string' ? args.search : undefined } : undefined,
         protectExisting,
         stdin: typeof args?.stdin === 'string' ? args.stdin : undefined,
         signal: options.signal, confirm: options.confirmTool,
@@ -209,12 +216,15 @@ export async function chatWithProjectAgent(options: {
 
   const failed = new Map<string, string>();
   const expectsCommands = wantsConversationCommands(options.message, options.history, { inProject: true });
+  let context = '';
   if (expectsCommands && getApprovalMode() === 'full') {
-    const context = await inspectProject((args, note) => runCommand({
+    context = await inspectProject((args, note) => runCommand({
       id: randomUUID(), type: 'function', function: { name: commandName, arguments: JSON.stringify(args) },
     }, note));
     messages.splice(-1, 0, { role: 'user', content: context });
   }
+  const longGeneration = protectExisting && options.model === 'deepseek-flash'
+    && /^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(options.settings.baseUrl ?? '');
   const needsNewFile = protectExisting && !/目录|文件夹|directory|folder/i.test(options.message);
   let completedCommands = 0;
   let lastFailure = '';
@@ -222,6 +232,7 @@ export async function chatWithProjectAgent(options: {
   let verificationError = '';
   const failedChecks = new Map<string, string>();
   let retriedWithoutCommand = false;
+  let repeatedListing = false;
   const runId = randomUUID();
   let retriedTruncation = false;
   let previousPartial: string | undefined;
@@ -229,7 +240,7 @@ export async function chatWithProjectAgent(options: {
     options.signal?.throwIfAborted();
     const startedAt = Date.now();
     const retrying = previousPartial !== undefined;
-    const maxTokens = llm ? undefined : retrying ? 16_384 : 8192;
+    const maxTokens = llm ? undefined : (retrying || longGeneration) ? 16_384 : 8192;
     const roundInfo = { runId, round: round + 1, provider: options.provider, requestedModel: options.model,
       requestedMaxOutputTokens: maxTokens ?? null, isTruncationRetry: retrying };
     const requestMessages: CompatibleMessage[] = answerOnly ? [
@@ -351,7 +362,7 @@ export async function chatWithProjectAgent(options: {
           continue;
         }
         if (completedCommands && needsNewFile) return finish('本轮只完成了部分操作，未记录到新建文件。请核对命令记录后重试。');
-        return finish('本轮未成功执行命令。模型未返回可继续执行的工具调用，可以重试或切换支持工具调用的模型。');
+        return finish('本轮未成功执行命令。模型未返回可继续执行的工具调用，已停止重试。');
       }
       return finish(answer || '模型未返回可显示的结果。');
     }
@@ -366,11 +377,20 @@ export async function chatWithProjectAgent(options: {
       options.signal?.throwIfAborted();
       let key = call.function.arguments;
       let isCheck = false;
+      let listsRoot = false;
       try {
-        const { command, filePath, stdin, search, purpose } = JSON.parse(key);
+        const { command, filePath, stdin, search, purpose, startLine, lineCount } = JSON.parse(key);
         isCheck = purpose === 'verify';
-        key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search]);
+        listsRoot = call.function.name === commandName && (!filePath || filePath === '.') && !stdin
+          && /^(?:list_files|dir|ls|get-childitem)$/i.test(command?.trim());
+        key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount]);
       } catch { /* Invalid arguments are handled by runCommand. */ }
+      if (listsRoot && context && needsNewFile && !completedCommands) {
+        if (repeatedListing && calls.length === 1) throw new Error('模型反复查看相同目录，尚未完成任务。请换用适合代码生成的模型后重试。');
+        repeatedListing = true;
+        messages.push({ role: 'tool', tool_call_id: call.id, content: context + '\n已提供根目录内容，期间没有文件变更。不要重复列目录，请按需用 read_text 读取具体文件或用 create_file 写入完整正文。' });
+        continue;
+      }
       const prior = failed.get(key);
       if (prior) {
         if (repeated) throw new Error('无法继续执行。' + prior);

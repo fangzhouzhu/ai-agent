@@ -48,7 +48,7 @@ export function projectShell(command: string) {
 
 // Both direct and shell commands use the same approval and cancellation path.
 export async function runProjectCommand(command: string, options: {
-  native?: { action: 'create_file' | 'read_text' | 'list_files' | 'replace_text'; target: string; search?: string };
+  native?: { action: 'create_file' | 'read_text' | 'list_files' | 'replace_text'; target: string; lines?: number; startLine?: number; search?: string };
   protectExisting?: boolean;
   stdin?: string;
   signal?: AbortSignal;
@@ -126,6 +126,10 @@ export async function runProjectCommand(command: string, options: {
         const stat = statSync(file);
         if (!stat.isFile() || stat.size > 65536) throw new Error('仅支持读取 64 KiB 以内的文本，请用终端分段读取。');
         output = readFileSync(file, 'utf8');
+        if (native.lines !== undefined || native.startLine !== undefined) {
+          const start = (native.startLine ?? 1) - 1;
+          output = output.split(/\r?\n/).slice(start, native.lines === undefined ? undefined : start + native.lines).join('\n');
+        }
       } else {
         const entries = readdirSync(file, { withFileTypes: true });
         output = entries.slice(0, 200).map(entry => entry.name + (entry.isDirectory() ? '/' : '')).join('\n');

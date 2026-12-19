@@ -1,12 +1,15 @@
 import { searchInWorker } from '../runtime/maintenanceClient'
 import type { MessagePatch } from '../../shared/messagePatch'
-import { assertModelAvailable } from '../../shared/modelAvailability';
+import { assertModelAvailable, enabledProfileModels } from '../../shared/modelAvailability';
+import type { ModelMetadataRequest } from '../../shared/modelMetadata';
+import { loadOnlineModelMetadata, readOllamaMetadata } from '../modelMetadata';
 import { ipcMain, shell, dialog, app, clipboard, nativeImage } from "electron";
 import { searchConversations } from '../conversationSearch';
 import { checkCapability } from '../runtime/capabilities';
 import type { CapabilityKind } from '../../shared/capabilities';
 import {
   fetchOllamaModels,
+  fetchOllamaModelDetails,
   applyModelSettings,
   getModelSettingsSnapshot,
   getChatModel,
@@ -77,6 +80,22 @@ export function registerAppIpcHandlers(): void {
   });
   ipcMain.handle("models:list", async () => {
     return fetchOllamaModels();
+  });
+
+  ipcMain.handle('models:details', async (_event, request: ModelMetadataRequest) => {
+    const model = request?.model;
+    const profileId = request?.profileId;
+    if (typeof model !== 'string' || !model.trim() || model.length > 512 ||
+        (profileId !== undefined && (typeof profileId !== 'string' || !profileId))) return undefined;
+    const config = getModelSettingsSnapshot();
+    if (profileId === undefined) {
+      if (config.localEnabled === false || config.localDisabledModels?.includes(model)) return undefined;
+      return readOllamaMetadata(await fetchOllamaModelDetails(model));
+    }
+
+    const profile = config.onlineProfiles?.find(item => item.id === profileId);
+    if (!profile || !enabledProfileModels(profile).includes(model)) return undefined;
+    return loadOnlineModelMetadata(profile, model);
   });
 
   ipcMain.handle("settings:get-model-config", async () => {

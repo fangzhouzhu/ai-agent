@@ -14,7 +14,15 @@ const electronFile = path.join(output, 'capture.cjs');
 fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`);
 fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import MessageBubble from '../src/renderer/src/components/MessageBubble'; import {ChatComposer,createComposerDraft} from '../src/renderer/src/components/InputBar'; import Dialog from '../src/renderer/src/components/AppDialogProvider'; import '../src/renderer/src/styles/global.css';
 window.modes={regular:'auto',task:'full'};
-window.electronAPI={approvalMode:{getSettings:async()=>({...window.modes}),set:async(mode,scope)=>window.modes[scope]=mode}};
+window.electronAPI={
+  approvalMode:{getSettings:async()=>({...window.modes}),set:async(mode,scope)=>window.modes[scope]=mode},
+  getModelDetails:async ({model,profileId})=>{
+    if(model==='test'&&!profileId)return {type:'对话',quantization:'Q4_K_M',context:8192};
+    if(model!=='allowed'||profileId!=='api')return undefined;
+    if(window.failModelDetails){window.failModelDetails=false;throw new Error('fixture failure')}
+    return {name:'DeepSeek 测试模型',context:131072,maxOutput:16384,capabilities:['视觉输入','工具调用']};
+  },
+};
 function Fixture(){const [activity,setActivity]=useState(null);window.setActivity=setActivity;const [project,setProject]=useState(null);const [kb,setKb]=useState(null);const [sent,setSent]=useState(false);window.resetSent=()=>setSent(false);const [kbState,setKbState]=useState('loading');window.setKbState=setKbState;const [store]=useState(()=>{const draft=createComposerDraft();draft.update(prev=>({...prev,input:'第一行\\n第二行'}));return draft});
 const source='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(120)+'~~~';
 const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(300)+'~~~';
@@ -100,7 +108,7 @@ assert.equal(await js('Array.from(document.querySelectorAll("[role=option]")).so
 assert.equal(await js('document.querySelectorAll("[role=listbox] [role=group]").length'),5);
 assert.equal(await js('document.querySelector("[role=listbox]").textContent.includes("在线预设")'),false);
 assert.equal(await js('document.querySelectorAll("[role=listbox] [aria-selected=true]").length'),1);
-assert.equal(await js('Array.from(document.querySelectorAll("[role=group] img")).every(img=>img.complete&&img.naturalWidth>0)'),true);
+await js('Promise.all(Array.from(document.querySelectorAll("[role=group] img"),img=>img.decode()))');
 await win.webContents.capturePage();await wait();
 fs.writeFileSync(path.join(path.dirname(app.getPath('userData')),'model-groups.png'),(await win.webContents.capturePage()).toPNG());
 const modelMenu = '[role=dialog][aria-label=聊天模型]';
@@ -192,6 +200,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('document.activeElement.getAttribute("aria-expanded")'),'false');
     await js('window.setActivity(null)');await wait();
     await js('window.thinking=null;document.querySelector("[aria-label=聊天模型]").click()');await wait();
+    for(let i=0;i<5;i++){if(await js('document.activeElement.getAttribute("aria-label")==="搜索模型"'))break;await wait()}
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
     assert.equal(await js('getComputedStyle(document.activeElement).borderTopWidth'),'1px');
     assert.equal(await js('getComputedStyle(document.activeElement).boxShadow'),'none');
@@ -247,7 +256,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     if(width===1000) assert.equal((await headerBounds())[0].left,menuLeftBeforeDetail);await wait();await pressModelKey('ArrowRight');
     assert.equal(await js('document.activeElement.textContent'),'查看官方价格');
     assert.equal(await js('document.activeElement.href'),'https://www.siliconflow.cn/models/BAAI%2Fbge-m3');
-    assert.match(await js('document.querySelector("[aria-label=模型配置]").textContent'),/免费.*向量嵌入.*8,192 tokens/);
+    assert.match(await js('document.querySelector("[aria-label=模型配置]").textContent'),/向量嵌入.*8,192 tokens.*免费/);
     assert.ok(await js('(()=>{const r=document.querySelector("[aria-label=模型配置]").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()'));
     await pressModelKey('ArrowLeft');
     assert.equal(await js('document.activeElement.getAttribute("role")'),'option');
@@ -260,9 +269,26 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.match(paidDetails,/163,840 tokens.*工具调用/);
     await pressModelKey('Escape');
     await js('document.querySelector("button[aria-label=聊天模型]").click()');await wait();
-    await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title.endsWith(" · allowed")).focus()');await wait();
-    assert.deepEqual(await js('Array.from(document.querySelectorAll("[aria-label=模型配置] button"),el=>el.textContent)'),['自动','关闭','低','高','极高']);
-    assert.ok(await js('(()=>{const panel=document.querySelector("[aria-label=模型配置]");const bounds=panel.getBoundingClientRect();const [first,...rest]=Array.from(panel.querySelectorAll("button"),button=>button.getBoundingClientRect());return first.left>=bounds.left&&rest.every((rect,i)=>rect.top===first.top&&rect.left>=(i===0?first:rest[i-1]).right&&rect.right<=bounds.right)})()'));
+    await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title==="本地模型 · test").focus()');
+    for(let i=0;i<10;i++){if(await js('document.querySelector("[aria-label=模型配置]")?.textContent.includes("Q4_K_M")'))break;await wait()}
+    assert.match(await js('document.querySelector("[aria-label=模型配置]").textContent'),/8,192 tokens.*Q4_K_M/);
+    await js('window.failModelDetails=true;Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title.endsWith(" · allowed")).focus()');
+    assert.equal(await js('document.querySelector("[aria-label=模型配置] [role=status]").textContent'),'正在读取模型信息…');
+    for(let i=0;i<10;i++){if(await js('document.querySelector("[aria-label=模型配置] [role=status]")?.textContent.includes("读取失败")'))break;await wait()}
+    assert.equal(await js('document.querySelector("[aria-label=模型配置] [role=status]").textContent'),'模型信息读取失败');
+    await js('(()=>{const retry=Array.from(document.querySelectorAll("[aria-label=模型配置] button")).find(button=>button.textContent==="重试");retry.focus();retry.click()})()');
+    for(let i=0;i<10;i++){if(await js('document.querySelector("[aria-label=模型配置]")?.textContent.includes("16,384 tokens")'))break;await wait()}
+    await wait();
+    assert.match(await js('document.querySelector("[aria-label=模型配置]").textContent'),/DeepSeek 测试模型.*131,072 tokens.*16,384 tokens.*视觉输入.*工具调用/);
+    assert.equal(await js('Boolean(document.activeElement.closest("[aria-label=模型配置]"))'),true);
+    assert.deepEqual(await js('Array.from(document.querySelectorAll("[aria-label=思考级别] button"),el=>el.textContent)'),['自动','关闭','低','高','极高']);
+    const layout=await js('(()=>{const panel=document.querySelector("[aria-label=模型配置]");return {bounds:panel.getBoundingClientRect().toJSON(),levels:Array.from(panel.querySelectorAll("[aria-label=思考级别] button"),button=>button.getBoundingClientRect().toJSON()),height:innerHeight,width:innerWidth}})()');
+    assert.ok(layout.bounds.top>=0&&layout.bounds.bottom<=layout.height&&layout.bounds.left>=0&&layout.bounds.right<=layout.width,JSON.stringify(layout));
+    assert.ok(layout.levels.every((rect,i,rows)=>rect.top===rows[0].top&&rect.left>=(rows[i-1]?.right??layout.bounds.left)&&rect.right<=layout.bounds.right),JSON.stringify(layout));
+    if((width===1000&&theme==='light')||(width===560&&theme==='dark')){
+      await win.webContents.capturePage();await wait();
+      fs.writeFileSync(path.join(path.dirname(app.getPath('userData')),'model-detail-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
+    }
     await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.title.endsWith("glm-5.3-flash")).focus()');await wait();
     await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))');
     assert.equal(await js('document.activeElement.textContent'),'自动');

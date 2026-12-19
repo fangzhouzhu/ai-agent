@@ -1222,6 +1222,37 @@ export function buildCompatibleUserContent(
   return parts;
 }
 
+export async function readCompatibleModelList(
+  endpoint: string,
+  firstPage: Response,
+  init: RequestInit,
+): Promise<Map<string, Record<string, unknown>>> {
+  const models = new Map<string, Record<string, unknown>>();
+  const cursors = new Set<string>();
+  let page = firstPage;
+  for (let index = 0; ; index++) {
+    const payload = await page.json();
+    const data = (Array.isArray(payload) ? { data: payload } : payload) as {
+      data?: Array<Record<string, unknown>>;
+      has_more?: boolean;
+      last_id?: unknown;
+    };
+    if (!data || !Array.isArray(data.data)) throw new Error('接口未返回有效的模型列表。');
+    for (const item of data.data) {
+      const id = typeof item?.id === 'string' ? item.id.trim() : '';
+      if (id && !models.has(id)) models.set(id, item);
+    }
+    if (data.has_more !== true) return models;
+    const cursor = typeof data.last_id === 'string' ? data.last_id : data.data.at(-1)?.id;
+    if (typeof cursor !== 'string' || !cursor || cursors.has(cursor) || index >= 99) throw new Error('模型列表分页未能完整读取，请重试或检查接口的分页响应。');
+    cursors.add(cursor);
+    const nextPage = new URL(endpoint);
+    nextPage.searchParams.set('after', cursor);
+    page = await fetch(nextPage.toString(), init);
+    if (!page.ok) throw new Error(`获取后续模型列表失败（HTTP ${page.status}）：${await extractErrorMessage(page)}`);
+  }
+}
+
 export async function testOpenAICompatibleApi(options: {
   settings: OnlineProviderSettings;
   model?: string;
@@ -1257,27 +1288,7 @@ export async function testOpenAICompatibleApi(options: {
     const latencyMs = Date.now() - startedAt;
 
     if (response.ok) {
-      const models: string[] = [];
-      const seenModels = new Set<string>();
-      const cursors = new Set<string>();
-      let page = response;
-      for (let index = 0; ; index++) {
-        const payload = await page.json();
-        const data = (Array.isArray(payload) ? { data: payload } : payload) as { data?: Array<{ id?: unknown }>; has_more?: boolean; last_id?: unknown };
-        if (!data || !Array.isArray(data.data)) throw new Error('接口未返回有效的模型列表。');
-        for (const item of data.data) {
-          const id = typeof item?.id === 'string' ? item.id.trim() : '';
-          if (id && !seenModels.has(id)) { models.push(id); seenModels.add(id); }
-        }
-        if (data.has_more !== true) break;
-        const cursor = typeof data.last_id === 'string' ? data.last_id : data.data.at(-1)?.id;
-        if (typeof cursor !== 'string' || !cursor || cursors.has(cursor) || index >= 99) throw new Error('模型列表分页未能完整读取，请重试或检查接口的分页响应。');
-        cursors.add(cursor);
-        const nextPage = new URL(`${baseUrl}/models`);
-        nextPage.searchParams.set('after', cursor);
-        page = await fetch(nextPage.toString(), { headers, method: 'GET', signal });
-        if (!page.ok) throw new Error(`获取后续模型列表失败（HTTP ${page.status}）：${await extractErrorMessage(page)}`);
-      }
+      const models = [...(await readCompatibleModelList(`${baseUrl}/models`, response, { headers, method: 'GET', signal })).keys()];
 
       return {
         ok: true,

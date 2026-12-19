@@ -211,8 +211,8 @@
 
 .detailFlyout {
   position: fixed;
+  top: 0;
   z-index: 2601;
-  width: 176px;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   box-sizing: border-box;
