@@ -28,6 +28,7 @@
 
 .meta, .failure { font-size: 12px; font-weight: 400; }
 .meta { color: var(--ui-color-muted); }
+.verified { font-size: 12px; color: var(--ui-color-success); }
 .failure, .preview[data-failed='true'] { color: var(--ui-color-danger); }
 
 .arrow {
@@ -44,19 +45,17 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 
 .timeline {
   display: grid;
-  gap: 7px;
-  margin: 4px 0 1px 12px;
-  padding-left: 10px;
-  border-left: 1px solid var(--ui-border);
+  gap: 8px;
+  margin: 6px 0;
 }
 
-.thought { border-radius: 8px; }
-.thought[open] { background: var(--ui-surface-card-soft); padding: 4px; }
-.thought .wait { padding-inline-start: 27px; color: var(--ui-color-muted); font-size: 12px; }
+.thought { padding: 8px 12px; border-radius: 10px; background: var(--ui-surface-card-soft); }
+.thought .wait, .thought .note { padding: 5px 6px; }
+.thought .wait { color: var(--ui-color-muted); }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .timeline > *, .runs > li { min-width: 0; }
 .note, .wait { margin: 0; padding: 3px 6px; line-height: 1.65; overflow-wrap: anywhere; }
-.note { color: var(--ui-color-body); }
-.wait .meta { margin-inline-start: 5px; }
+.note { color: var(--ui-color-body); font-size: 14px; white-space: pre-wrap; }
 .runs { margin: 1px 0 3px 12px; padding-left: 8px; border-left: 1px solid var(--ui-border); list-style: none; }
 .run[open] { background: var(--ui-surface-card-soft); border-radius: 8px; }
 .run .summary { font-size: 13px; color: var(--ui-color-muted); }

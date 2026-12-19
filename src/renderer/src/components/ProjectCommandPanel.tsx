@@ -49,6 +49,16 @@ async function openResult(filePath: string, reveal = false) {
   if (error) window.alert(error)
 }
 
+function CommandOutput({ command, result }: { command?: string; result?: ProjectCommandResult }) {
+  return <>
+    {command && <pre className={styles.preview}>{command}</pre>}
+    {result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
+    <pre className={styles.preview} data-failed={result?.status === 'failed'}>
+      {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出'}
+    </pre>
+  </>
+}
+
 function Timer({ startedAt }: { startedAt: number }) {
   const age = () => Math.floor(Math.max(0, Date.now() - startedAt) / 1000)
   const [seconds, setSeconds] = useState(age)
@@ -67,7 +77,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
   const rounds = activity.flatMap((run, index) => {
     if (run.toolName !== 'project_model_round' || !run.input) return []
-    const input = run.input as { phase: string; startedAt: number; characters?: number }
+    const input = run.input as { phase: string; startedAt: number; characters?: number; preview?: string }
     return [{ ...input, index, result: run.result === undefined ? undefined : readCommandResult(run.result) }]
   })
   const model = rounds.at(-1)
@@ -94,51 +104,32 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   }
   if (!runs.length && !rounds.length) return null
 
-  const timeline = [
-    ...groups.map(group => ({ index: group.runs[0].index, group })),
-    ...rounds.map((round, i) => ({ index: round.index, round, number: i + 1 })),
-  ].sort((a, b) => a.index - b.index)
-
+  const modelMs = rounds.reduce((total, round) => total + (round.result?.durationMs ?? 0), 0)
+  const last = runs.at(-1)
+  const activeStep = last?.result ? undefined : last
+  const checks = runs.filter(run => run.input?.operation === 'verify_changes' || run.input?.operation === 'verify_command')
+  const latestCheck = checks.at(-1)
+  const verification = latestCheck?.result?.status === 'completed' && !message.isError && !message.isStopped
+    ? latestCheck.input?.operation === 'verify_changes' ? '已回读变更' : '验证命令通过' : undefined
+  const status = pendingModel?.phase ?? (activeStep ? phases[activeStep.operation.phase].active : '正在整理结果')
   const failedCount = runs.filter(run => run.result?.status === 'failed').length
   const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
   return (
     <>
-      <details className={styles.panel} aria-label="项目执行过程" open={streaming}>
+      <details className={styles.panel} aria-label="项目执行过程" open={streaming || Boolean(message.isError && failedCount)}>
         <summary className={styles.summary}>
           <AppIcon name="activity" size={15} />
-          <span>{streaming ? pendingModel ? '正在思考' : '正在执行' : message.isStopped ? '已停止' : message.isError ? '执行中断' : '项目执行过程'}</span>
+          <span role={streaming ? 'status' : undefined}>{streaming ? pendingModel ? '处理中' : status : message.isStopped ? '已停止' : message.isError ? '执行中断' : message.durationMs === undefined ? '执行记录' : '已用时'}</span>
           {streaming && rounds.length > 0 && <Timer startedAt={rounds[0].startedAt} />}
+          {!streaming && message.durationMs !== undefined && <span>{elapsedLabel(message.durationMs)}</span>}
           {!!runs.length && <span className={styles.meta}>{runs.length} 步</span>}
-          {!streaming && message.durationMs !== undefined && <span className={styles.meta}>用时 {elapsedLabel(message.durationMs)}</span>}
+          {!streaming && modelMs > 0 && <span className={styles.meta}>模型响应 {elapsedLabel(modelMs)}</span>}
+          {!streaming && verification && <span className={styles.verified}>{verification}</span>}
           {failedCount > 0 && <span className={styles.failure}>{failedCount} 步失败</span>}
           <span className={styles.arrow} aria-hidden="true" />
         </summary>
         <div className={styles.timeline}>
-          {timeline.map(item => {
-            if ('round' in item) {
-              const { round, number } = item
-              const result = round.result
-              const active = pendingModel === round
-              const label = result ? statusLabels[result.status] : active ? round.phase : message.isStopped ? '已停止' : '未记录结果'
-              return (
-                <details key={round.index} className={styles.thought} open={active}>
-                  <summary className={styles.summary}>
-                    <AppIcon name="activity" size={14} />
-                    <span>思考 · 第 {number} 轮</span>
-                    <span className={result?.status === 'failed' ? styles.failure : styles.meta}>{label}</span>
-                    {result ? <span className={styles.meta}>{elapsedLabel(result.durationMs)}</span>
-                      : active && <Timer startedAt={round.startedAt} />}
-                    <span className={styles.arrow} aria-hidden="true" />
-                  </summary>
-                  <p className={styles.wait} role={active ? 'status' : undefined}>
-                    {number === 1 ? '分析需求与项目上下文' : '结合已有执行结果继续处理'}
-                    {!!round.characters && <> · 已生成 {round.characters} 字符</>}
-                    {result?.output && <> · {result.output}</>}
-                  </p>
-                </details>
-              )
-            }
-            const { phase, runs: steps } = item.group
+          {groups.map(({ phase, runs: steps }) => {
             const stage = phases[phase]
             const pending = streaming && steps.some(step => !step.result)
             const failed = steps.some(step => step.result?.status === 'failed')
@@ -146,10 +137,27 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
             const terminal = phase === 'terminal'
             const title = terminal && !pending && !cancelled ? `运行了 ${steps.length} 条命令` : pending ? stage.active : stage.past
             const summary = failed ? '有失败记录' : cancelled ? '已取消' : terminal ? '' : pending ? '进行中' : `${steps.length} 项`
+            const single = steps.length === 1 ? steps[0] : undefined
             const note = steps[0].input?.note
+            const elapsed = single?.result?.durationMs ?? 0
             return (
               <div className={styles.stage} key={steps[0].index}>
                 {note && <p className={styles.note}>{note}</p>}
+                {single ? (
+                  <details className={styles.run} open={failed}>
+                    <summary className={styles.summary}>
+                      <AppIcon name={single.operation.icon} size={15} />
+                      <span>{pending ? stage.active : single.result?.status === 'completed' ? '已' + single.operation.title : single.operation.title}</span>
+                      {single.label && <code className={styles.command}>{terminal ? single.command : single.label}</code>}
+                      <span className={failed ? styles.failure : styles.meta}>
+                        {failed ? '失败 · ' : cancelled ? '已取消 · ' : ''}
+                        {single.result ? elapsedLabel(elapsed) : pending ? '执行中' : '未记录结果'}
+                      </span>
+                      <span className={styles.arrow} aria-hidden="true" />
+                    </summary>
+                    <CommandOutput command={single.command} result={single.result} />
+                  </details>
+                ) : (
                 <details className={styles.group} open={pending || failed}>
                   <summary className={styles.summary}>
                     <AppIcon name={stage.icon} size={15} />
@@ -173,19 +181,32 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
                             </span>
                             <span className={styles.arrow} aria-hidden="true" />
                           </summary>
-                          {command && <pre className={styles.preview}>{command}</pre>}
-                          {result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
-                          <pre className={styles.preview} data-failed={result?.status === 'failed'}>
-                            {result ? [result.output, result.error].filter(Boolean).join('\n') || statusLabels[result.status] : '暂无输出'}
-                          </pre>
+                          <CommandOutput command={command} result={result} />
                         </details>
                       </li>
                     ))}
                   </ol>
                 </details>
+                )}
               </div>
             )
           })}
+          {pendingModel && (
+            <details key={pendingModel.index} className={styles.thought} open>
+              <summary className={styles.summary}>
+                <AppIcon name="activity" size={14} />
+                <span>{pendingModel.phase}</span>
+                <Timer startedAt={pendingModel.startedAt} />
+                {!!pendingModel.characters && <span className={styles.meta}>已生成 {pendingModel.characters} 字符</span>}
+                <span className={styles.arrow} aria-hidden="true" />
+              </summary>
+              {pendingModel.preview ? <p className={styles.note}>{pendingModel.preview}</p> : (
+                <p className={styles.wait}>{last?.result?.status === 'failed'
+                  ? '正在分析失败原因并调整方案'
+                  : last ? '正在核对操作结果' : '正在分析请求'}</p>
+              )}
+            </details>
+          )}
         </div>
       </details>
       {!streaming && files.map(filePath => (
