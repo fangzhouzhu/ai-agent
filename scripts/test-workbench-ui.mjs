@@ -360,6 +360,7 @@ async function check(url, output) {
     assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['已查看项目1 项', '文件编辑1 项', '运行了 2 条命令', '变更检查1 项'], hidden: true })
     await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
     assert.ok(await js('document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
+    assert.ok(await js('document.body.innerText.includes("思考 · 第 1 轮") && document.body.innerText.includes("1.2 秒")'))
     await capture('project-execution-' + theme)
     await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
     await js(`document.querySelector('${projectPanel} > summary').click()`)
@@ -372,6 +373,24 @@ async function check(url, output) {
     check.querySelector(':scope > summary').click(); check.querySelector(':scope > ol > li > details > summary').click()`)
   await settle()
   assert.ok(await js('document.body.innerText.includes("输出仅在展开后可见")'))
+  await click('模型错误测试')
+  for (const [theme, width] of [['light', 1000], ['dark', 460]]) {
+    win.setContentSize(width, 600)
+    await js("document.documentElement.dataset.theme = '" + theme + "'")
+    await settle()
+    assert.ok(await js('document.body.innerText.includes("当前模型不支持") && !document.body.innerText.includes("does not support tools")'))
+    await js('document.querySelector("[role=alert]").nextElementSibling.querySelector("summary").focus()')
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'})
+    win.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'})
+    await settle()
+    assert.equal(await js('document.activeElement.textContent'), '使用当前模型重试')
+    await js('document.querySelector("[role=alert]").nextElementSibling.querySelector("summary").click()')
+    assert.ok(await js('document.body.innerText.includes("does not support tools") && document.body.scrollWidth <= innerWidth'))
+    await capture('model-error-' + theme)
+    await js('document.querySelector("[role=alert]").nextElementSibling.querySelector("summary").click()')
+  }
+  await click('使用当前模型重试')
+  assert.equal(await js('window.retried'), 'failed')
   assert.deepEqual(errors, [])
   console.log('Workbench integration checks passed', output)
   app.exit(0)
@@ -454,7 +473,7 @@ try {
       const assistant = { id:'project-answer',role:'assistant',isStreaming:running,durationMs:2400,
         content:running ? '' : '已更新海底页面。\\n<||DSML||calls><||DSML||invoke name="run_project_command">内部命令</||DSML||invoke></||DSML||calls>',
         toolCalls:[{toolName:'project_model_round',input:{phase:'正在理解需求',startedAt:Date.now()}},...(!running ? calls : [])],
-        toolResults:running ? [] : [result('原文件内容'),result('已保存'),result('命令详细结果'),result(''),result('输出仅在展开后可见')],
+        toolResults:running ? [] : [{toolName:'project_model_round',result:JSON.stringify({status:'completed',durationMs:1200,output:'返回 5 个工具调用'})},result('原文件内容'),result('已保存'),result('命令详细结果'),result(''),result('输出仅在展开后可见')],
         fileChanges:[projectChange]
       }
       return <><button onClick={()=>setRunning(false)}>完成项目执行</button>
@@ -464,9 +483,10 @@ try {
       const [tab,set]=React.useState('工作区')
       const [view,setView]=React.useState('chat')
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
-        <div>{['工作区','无项目工作区','文件预览测试','插件','成果','侧栏测试',...chatTabs,'项目执行测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
+        <div>{['工作区','无项目工作区','文件预览测试','插件','成果','侧栏测试',...chatTabs,'项目执行测试','模型错误测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
         {tab==='项目执行测试' && <ProjectRun/>}
+        {tab==='模型错误测试' && <ChatArea messages={[{id:'failed',role:'assistant',isError:true,content:'错误：'+'model'.repeat(80)+' does not support tools'}]} isLoading={false} onRegenerateMessage={id=>window.retried=id}/>}
         {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>

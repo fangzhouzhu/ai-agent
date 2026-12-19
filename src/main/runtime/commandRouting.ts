@@ -14,6 +14,15 @@ function explicitCommandRequest(text: string): boolean {
       && (shellCommand.test(clause) || (operation.test(clause) && localTarget.test(clause))));
 }
 
+export function wantsNewArtifact(message: string, history: ChatMessage[]): boolean {
+  const text = message.trim();
+  const previous = history.filter(item => item.role === 'user').at(-1)?.content ?? '';
+  const request = /^(继续|接着|重试|再试|(?:直接)?(?:使用|用)\s*(?:在线|CDN)|continue\b|retry\b)/i.test(text)
+    ? previous + '\n' + text : text;
+  const intent = request.replace(/(?:不要|无需|不用|不必|禁止|已(?:经)?|刚才|之前)(?:再|重新)?(?:新建|创建)|(?:新建|创建)(?:的|过的)/g, '');
+  return /新建|创建|另存|重新生成|再(?:写|做|生成)|(?:写|做|生成)(?:一|另|个|新)|\b(?:create|new file|save as)\b/i.test(intent);
+}
+
 export function wantsConversationCommands(message: string, history: ChatMessage[], { inProject = false } = {}): boolean {
   const text = message.trim();
   if (explicitCommandRequest(text)) return true;
