@@ -55,6 +55,23 @@ function environment(replies = [], overrides = {}) {
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 
+test('a project stream failure keeps the partial answer and does not replay completed commands', async () => {
+  const env = environment([
+    { content: '', toolCalls: [call('write', 'run_project_command', { command: 'create_file', filePath: 'network.txt', stdin: 'created once' })] },
+    options => {
+      options.onProjectProgress(25, '文件已创建，正在整理结果。<think>private');
+      const { ModelTransportError } = env.load('src/main/runtime/modelTransport.ts');
+      throw new ModelTransportError('模型连接在输出完成前中断。', false, 'STREAM_DISCONNECTED');
+    },
+  ])
+  await assert.rejects(env.run(), { code: 'STREAM_DISCONNECTED' })
+  assert.equal(env.requests.length, 2)
+  assert.equal(fs.readFileSync(path.join(env.project, 'network.txt'), 'utf8'), 'created once')
+  assert.equal(env.events.filter(([type, name, input]) =>
+    type === 'call' && name === 'run_project_command' && input.command === 'create_file').length, 1)
+  assert.deepEqual(env.events.filter(([type]) => type === 'token'), [['token', '文件已创建，正在整理结果。']])
+})
+
 test('only supported official DeepSeek project models opt out of default thinking', async () => {
   const requests = []
   const load = createTsLoader({}, { fetch: async (_url, init) => {
@@ -81,18 +98,28 @@ test('only supported official DeepSeek project models opt out of default thinkin
 test('GLM-5.3 requests always send a supported thinking effort', async () => {
   const requests = []
   const load = createTsLoader({}, { fetch: async (_url, init) => {
-    requests.push(JSON.parse(init.body))
+    const body = JSON.parse(init.body)
+    requests.push(body)
+    if (body.model.startsWith('glm-5.3') && (body.thinking?.type !== 'enabled' || !['low', 'high', 'max'].includes(body.reasoning_effort))) {
+      return Response.json({ error: { code: '1210', message: '该模型始终思考，不支持关闭思考' } }, { status: 400 })
+    }
     return Response.json({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] })
   } })
   const { invokeOpenAICompatibleChat, streamOpenAICompatibleChat } = load('src/main/openaiCompatible.ts')
-  const settings = { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', apiKey: 'fixture' }
+  const settings = { provider: 'zhipu', baseUrl: 'https://mock.invalid/v1', apiKey: 'fixture' }
   for (const send of [invokeOpenAICompatibleChat, streamOpenAICompatibleChat]) {
-    for (const model of ['glm-5.3', 'glm-5.3-flash', 'glm-4.7']) {
+    for (const model of ['glm-5.3', 'glm-5.3-flash', 'glm-5.3-flashx', 'glm-4.7']) {
       for (const thinkingLevel of [undefined, 'auto', 'disabled', 'low', 'high', 'max']) {
         await send({ settings, model, thinkingLevel, messages: [{ role: 'user', content: 'hi' }], onToken: () => {} })
       }
-      const fallback = model === 'glm-4.7' ? 'disabled' : 'low'
-      assert.deepEqual(requests.splice(0).map(r => r.thinking.type), [fallback, fallback, fallback, 'low', 'high', 'max'])
+      const sent = requests.splice(0)
+      if (model === 'glm-4.7') {
+        assert.deepEqual(sent.map(r => r.thinking.type), ['disabled', 'disabled', 'disabled', 'low', 'high', 'max'])
+        assert.ok(sent.every(r => r.reasoning_effort === undefined))
+      } else {
+        assert.ok(sent.every(r => r.thinking.type === 'enabled'))
+        assert.deepEqual(sent.map(r => r.reasoning_effort), ['low', 'low', 'low', 'low', 'high', 'max'])
+      }
     }
   }
 })

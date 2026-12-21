@@ -126,6 +126,7 @@ export interface StoredMessage {
   ragContextId?: string;
   durationMs?: number;
   isError?: boolean;
+  replyError?: import('../shared/assistantText').ReplyError;
   isStopped?: boolean;
   bookmarked?: boolean;
 }

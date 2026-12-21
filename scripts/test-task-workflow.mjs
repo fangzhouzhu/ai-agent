@@ -103,7 +103,7 @@ test('a failed checkpoint write prevents the external side effect', async () => 
 test('network inference retries are bounded, redact endpoints, and do not retry authentication responses', async () => {
   let requests = 0;
   const notices = [];
-  const loader = createTsLoader({}, { setTimeout: fn => { queueMicrotask(fn); return 0; }, clearTimeout: () => {}, fetch: async () => {
+  const loader = createTsLoader({}, { setTimeout: (fn, ms) => setTimeout(fn, ms < 2000 ? 0 : ms), fetch: async () => {
     requests++;
     if (requests < 3) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
     return new Response('{"ok":true}');

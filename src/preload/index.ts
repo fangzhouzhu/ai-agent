@@ -143,6 +143,7 @@ export type ChatDoneEvent = {
 export type ChatErrorEvent = {
   conversationId: string;
   error: string;
+  retryWithoutTools: boolean;
 };
 
 export type RagFileMeta = {
@@ -525,6 +526,7 @@ const api = {
       fallbackToChat?: boolean;
       citationRequired?: boolean;
     },
+    retryContext?: string,
   ) =>
     ipcRenderer.invoke("chat:send", {
       history,
@@ -534,6 +536,7 @@ const api = {
       fileIds,
       attachments,
       ...knowledgeOptions,
+      retryContext,
     }),
 
   onToken: (callback: (data: ChatTokenEvent) => void) => {

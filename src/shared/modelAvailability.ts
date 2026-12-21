@@ -30,7 +30,7 @@ export function profileModelConfigs(profile: AvailabilityProfile | undefined): R
 }
 
 export function requiresThinking(model: string): boolean {
-  return /^glm-5\.3(?:-flash)?$/i.test(model.trim())
+  return /^glm-5\.3(?:-flash(?:x(?:-legal)?)?)?$/i.test(model.trim())
 }
 
 export function modelThinkingLevel(profile: AvailabilityProfile | undefined, model: string): ThinkingLevel | undefined {

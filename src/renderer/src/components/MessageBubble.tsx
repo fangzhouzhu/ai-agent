@@ -6,7 +6,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import type { CodeChange, DocumentAttachment, ImageAttachment } from '../../../preload'
 import type { EvidenceSource } from '../../../shared/evidence'
-import type { Message } from '../types/conversation'
+import { shouldRetryWithoutTools, type Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
@@ -917,13 +917,6 @@ const EditIcon: React.FC = () => (
   </svg>
 )
 
-const RegenerateIcon: React.FC = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-    <path d="M21 3v6h-6" />
-  </svg>
-)
-
 const codeTheme = { ...oneDark, comment: { color: '#a0acbf', fontStyle: 'italic' } }
 
 const MarkdownPre: Components['pre'] = ({ node, children }) => {
@@ -990,6 +983,16 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
 })
 
 function modelFailure(text: string) {
+  if (/连接模型服务超时/.test(text))
+    return ['连接模型服务超时', '请检查网络、代理和模型服务地址。']
+  if (/等待模型首包超时/.test(text))
+    return ['等待模型首包超时', '服务未及时返回响应数据。可以稍后重试。']
+  if (/模型流式读取空闲超时/.test(text))
+    return ['模型流式读取空闲超时', '生成期间长时间未收到数据。']
+  if (/模型连接在输出完成前中断/.test(text))
+    return ['模型回复中断', '生成期间与模型服务的连接断开。']
+  if (/无法连接模型服务/.test(text))
+    return ['无法连接模型服务', '请检查网络、代理和模型服务地址。']
   if (/新建任务不能覆盖已有文件/.test(text))
     return ['已保留原文件', '操作被文件保护拦截。可指定新文件名后重试。']
   if (/未返回可继续执行的工具调用|反复查看相同目录|新建文件需要通过 stdin/.test(text))
@@ -1012,7 +1015,28 @@ function modelFailure(text: string) {
     return ['请求过于频繁', '请稍后重试，或切换到其他可用模型。']
   if (/fetch failed|econnrefused|连接失败|超时|timed? ?out/i.test(text))
     return ['模型服务连接失败或超时', '请检查本地服务是否已启动，或确认网络和服务地址。']
-  return ['本次请求未完成', '展开详情查看原因。若已有文件变更，请先核对再重试。']
+  return ['本次请求未完成', '若已有文件变更，请先核对再重试。']
+}
+
+function ErrorDetails({ diagnostic }: { diagnostic: string }) {
+  const text = diagnostic.trim()
+  const firstBreak = text.indexOf('\n')
+  const reason = firstBreak < 0 ? text : text.slice(0, firstBreak).trimEnd()
+  const context = firstBreak < 0 ? '' : text.slice(firstBreak + 1).trim()
+
+  return (
+    <details className={styles.errorDetails}>
+      <summary><AppIcon name="chevronRight" size={14} />错误详情</summary>
+      <dl>
+        <dt>错误消息</dt>
+        <dd>{reason || '没有可显示的诊断信息。'}</dd>
+        {context && <>
+          <dt>补充信息</dt>
+          <dd>{context}</dd>
+        </>}
+      </dl>
+    </details>
+  )
 }
 
 const MessageBubble: React.FC<Props> = ({
@@ -1116,10 +1140,14 @@ const MessageBubble: React.FC<Props> = ({
   }
 
   const reply = splitTruncatedReply(message.content)
-  const displayContent = isUser ? message.content : linkifyLocalFilePaths(stripToolMarkup(stripPrivateReasoning(reply.text)))
+  const visibleReply = isUser ? message.content : stripPrivateReasoning(reply.text)
+  const displayContent = isUser ? visibleReply : linkifyLocalFilePaths(stripToolMarkup(visibleReply))
+  const diagnostic = message.replyError ? stripPrivateReasoning(message.replyError.message) : visibleReply
   const failure = !isUser && (message.isError || /^本轮未成功执行命令。模型未返回/.test(displayContent))
-    ? modelFailure(displayContent) : null
+    ? modelFailure(diagnostic) : null
+  const retryWithoutTools = shouldRetryWithoutTools(message)
   const hasTextContent = Boolean(displayContent?.trim())
+  const showReplyBody = !failure || Boolean(message.replyError && hasTextContent)
   const promotedToolResult =
     !hasTextContent && !message.task && !isUser && !message.isStreaming
       ? getPromotedToolResult(message.toolResults)
@@ -1158,27 +1186,10 @@ const MessageBubble: React.FC<Props> = ({
         )}
         {!isUser && (hasTextContent || attachments.length > 0 || message.isError) && (
         <div
-          className={`${styles.bubble} ${styles.aiBubble} ${
-            failure ? styles.errorBubble : ''
-          } ${isImageOnlyBubble ? styles.imageOnlyBubble : ''}`}
+          className={`${styles.bubble} ${styles.aiBubble} ${isImageOnlyBubble ? styles.imageOnlyBubble : ''}`}
         >
-          {failure ? (
-            <>
-              <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
-              <div role="alert" className={styles.errorText}>
-                <AppIcon name="activity" size={16} />
-                <strong>{failure[0]}</strong>
-                <p>{failure[1]}</p>
-              </div>
-              <div className={styles.errorActions}>
-                <details>
-                  <summary>错误详情</summary>
-                  <pre>{stripPrivateReasoning(reply.text)}</pre>
-                </details>
-                {!readOnly && !message.task && isLast &&
-                  <button type="button" disabled={isLoading} onClick={() => onRegenerate(message.id)} aria-label="使用当前模型重试"><AppIcon name="refresh" size={14} />重试</button>}
-              </div>
-            </>
+          {!showReplyBody ? (
+            <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
           ) : message.isStreaming ? (
             <>
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
@@ -1243,6 +1254,16 @@ const MessageBubble: React.FC<Props> = ({
               </CitationContext.Provider>
             </div>
           )}
+          {failure && (
+            <div className={styles.errorBubble}>
+              <div role="alert" className={styles.errorText}>
+                <AppIcon name="activity" size={16} />
+                <strong>{failure[0]}</strong>
+                <p>{failure[1]}{showReplyBody && ' 已保留收到的正文。'}{retryWithoutTools && !readOnly && ' 仅重试回答时，工具调用会保持关闭。'}</p>
+              </div>
+              <ErrorDetails diagnostic={diagnostic} />
+            </div>
+          )}
         </div>
         )}
 
@@ -1271,33 +1292,28 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
-        {!isUser && !message.isStreaming && <ResponseDetails message={message} />}
+          {!isUser && !message.isStreaming && <ResponseDetails message={message} />}
 
-        {!isEditing && !readOnly && !message.isStreaming && (
-          <div className={styles.actions}>
-            <button className={styles.actionBtn} onClick={() => onCopy(isUser ? message : { ...message, content: stripToolMarkup(stripPrivateReasoning(reply.text)) })} title="复制消息" aria-label="复制消息">
-              <CopyIcon />
-            </button>
-            {isUser ? (
-              <>
-                {isLast && (
-                  <button className={styles.actionBtn} onClick={() => { setDraft(message.content); setIsEditing(true) }} disabled={isLoading} title="编辑消息" aria-label="编辑消息">
-                    <EditIcon />
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                {!failure && !message.task && isLast && (
-                  <button className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading} title="使用当前模型配置重新生成" aria-label="重新生成">
-                    <RegenerateIcon />
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
+          {!isEditing && !readOnly && !message.isStreaming && (
+            <div className={styles.actions}>
+              <button type="button" className={styles.actionBtn} title="复制消息" aria-label="复制消息"
+                onClick={() => onCopy(isUser ? message : { ...message, content: showReplyBody ? stripToolMarkup(visibleReply) : diagnostic })}>
+                <CopyIcon />
+              </button>
+              {isUser && isLast && (
+                <button type="button" className={styles.actionBtn} onClick={() => { setDraft(message.content); setIsEditing(true) }} disabled={isLoading} title="编辑消息" aria-label="编辑消息">
+                  <EditIcon />
+                </button>
+              )}
+              {!isUser && !message.task && (
+                <button type="button" className={`${styles.actionBtn} ${styles.retryBtn}`} onClick={() => onRegenerate(message.id)} disabled={isLoading}
+                  title={retryWithoutTools ? '重新生成回答，工具保持关闭' : '使用当前模型重试'}>
+                  <AppIcon name="refresh" size={14} />
+                  {retryWithoutTools ? '仅重试回答' : '重试'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {false && activeMarkdownImage && (

@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
-import type { DocumentAttachment, ImageAttachment, Task, CodeChange } from "../../../preload/index";
+import type { ChatErrorEvent, DocumentAttachment, ImageAttachment, Task, CodeChange } from "../../../preload/index";
+import { stripPrivateReasoning, type ReplyError } from "../../../shared/assistantText";
 
 export interface MessageModelInfo {
   evidence?: import('../../../shared/evidence').EvidenceSnapshot;
@@ -35,6 +36,7 @@ export interface Message {
   firstTokenMs?: number;
   isStreaming?: boolean;
   isError?: boolean;
+  replyError?: ReplyError;
   isStopped?: boolean;
   bookmarked?: boolean;
 }
@@ -106,7 +108,35 @@ export function toStoredMessage(m: Message) {
     durationMs: m.durationMs,
     firstTokenMs: m.firstTokenMs,
     isError: m.isError,
+    replyError: m.replyError,
     isStopped: m.isStopped,
     bookmarked: m.bookmarked,
   };
+}
+
+export function failedReplyUpdate({ error, retryWithoutTools }: ChatErrorEvent): Pick<Message, 'isError' | 'replyError'> {
+  return { isError: true, replyError: { message: error, retryWithoutTools } };
+}
+
+export function modelHistory(messages: Message[], ragContextId?: string) {
+  return messages
+    .filter(message => (!ragContextId || message.ragContextId === ragContextId)
+      && (!message.replyError || Boolean(message.content.trim())))
+    .map(({ role, content, attachments }) => ({ role, content, attachments }));
+}
+
+export function shouldRetryWithoutTools(message: Message): boolean {
+  if (message.replyError) return message.replyError.retryWithoutTools;
+  return Boolean(message.isError && message.toolCalls?.some(({ toolName }) =>
+    !['model_retry', 'model_without_tools', 'project_model_round', 'project_model_progress'].includes(toolName)));
+}
+
+export function interruptedReplyContext(message: Message): string | undefined {
+  if (!shouldRetryWithoutTools(message)) return undefined;
+  const reply = message.replyError ? stripPrivateReasoning(message.content).slice(-4000) : '';
+  const toolResults = (message.toolResults ?? [])
+    .filter(({ toolName }) => toolName !== 'project_model_round')
+    .slice(-8)
+    .map(({ toolName, result }) => [toolName, stripPrivateReasoning(result).slice(0, 1000)]);
+  return JSON.stringify({ reply, toolResults });
 }

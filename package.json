@@ -16,7 +16,7 @@
     "test:model-settings": "node scripts/test-model-settings.mjs && node --test scripts/test-model-discovery.mjs scripts/test-model-auto-save.mjs",
     "test:projects": "node --test scripts/test-projects.mjs scripts/test-project-agent.mjs",
     "test:changes": "node --test scripts/test-code-changes.mjs",
-    "test:messages": "node --test scripts/test-message-presentation.mjs",
+    "test:messages": "node --test scripts/test-message-presentation.mjs scripts/test-model-network.mjs",
     "test:search": "node --test scripts/test-chat-search.mjs",
     "test:image-routing": "node --test scripts/test-image-routing.mjs",
     "test:workbench": "node --test scripts/test-workbench.mjs scripts/test-mcp.mjs scripts/test-automation.mjs && node scripts/test-workbench-ui.mjs",

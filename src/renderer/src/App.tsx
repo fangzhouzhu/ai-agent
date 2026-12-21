@@ -40,7 +40,10 @@ import {
   type Message,
   createConversation,
   createMessage,
+  failedReplyUpdate,
   generateTitle,
+  interruptedReplyContext,
+  modelHistory,
   toStoredMessage,
 } from './types/conversation'
 import { v4 as uuidv4 } from 'uuid'
@@ -1711,13 +1714,7 @@ const App: React.FC = () => {
       markConversationLoading(convId)
 
       // 构建历史（截断到 user 消息之前）
-      const history = baseMessages
-        .filter((m) => (!targetRagContextId ? true : m.ragContextId === targetRagContextId))
-        .map((m) => ({
-          role: m.role as 'user' | 'assistant',
-          content: m.content,
-          attachments: m.attachments,
-        }))
+      const history = modelHistory(baseMessages, targetRagContextId)
 
       const removeToken = window.electronAPI.onToken(({ conversationId, token, isFirstToken, elapsedMs }) => {
         if (conversationId !== convId) return
@@ -1811,8 +1808,8 @@ const App: React.FC = () => {
         finalize()
       })
 
-      const removeError = window.electronAPI.onError(({ conversationId, error }) =>
-        conversationId === convId ? finalize({ content: `错误：${error}`, isError: true }) : undefined
+      const removeError = window.electronAPI.onError(event =>
+        event.conversationId === convId ? finalize(failedReplyUpdate(event)) : undefined
       )
 
       const cleanup = () => {
@@ -1829,7 +1826,7 @@ const App: React.FC = () => {
 
       try {
         const earlier = targetConv.historyBefore ? await readEarlierMessages(targetConv) : []
-        history.unshift(...earlier.filter((m) => !targetRagContextId || m.ragContextId === targetRagContextId).map((m) => ({ role: m.role, content: m.content, attachments: m.attachments })))
+        history.unshift(...modelHistory(earlier, targetRagContextId))
         await persistConversation({ ...targetConv, title: nextTitle, messages: [...baseMessages, editedUserMsg] })
         const activeAgent = targetConv.agentProfileId ? agents.find((a) => a.id === targetConv.agentProfileId) : null
         await window.electronAPI.sendMessage(
@@ -1850,36 +1847,51 @@ const App: React.FC = () => {
 
   const handleRegenerateMessage = useCallback(
     async (messageId: string) => {
-      if (activeIsLoading || isRagProcessing || !activeId) return
+      if (!activeId || isConversationLoading(activeId) || isRagProcessing) return
 
       const convId = activeId
-      const targetConv = conversations.find((c) => c.id === convId)
+      let targetConv = currentConversations.current.find((c) => c.id === convId)
       if (!targetConv) return
 
-      const aiIndex = targetConv.messages.findIndex(
-        (m) => m.id === messageId && m.role === 'assistant'
-      )
+      let aiIndex = targetConv.messages.findIndex(m => m.id === messageId && m.role === 'assistant')
       if (aiIndex < 0) return
 
-      let userIndex = -1
-      for (let i = aiIndex - 1; i >= 0; i--) {
-        if (targetConv.messages[i].role === 'user') {
-          userIndex = i
-          break
+      let preceding = targetConv.messages.slice(0, aiIndex)
+      let includesEarlierHistory = false
+      if (targetConv.historyBefore && !preceding.some(m => m.role === 'user')) {
+        // A paginated conversation may load a reply before its prompt.
+        try {
+          const earlier = await readEarlierMessages(targetConv)
+          const current = currentConversations.current.find(c => c.id === convId)
+          if (!current || isConversationLoading(convId)) return
+          targetConv = current
+          aiIndex = targetConv.messages.findIndex(m => m.id === messageId)
+          if (aiIndex < 0) return
+          preceding = [...earlier, ...preceding]
+          includesEarlierHistory = true
+        } catch (error) {
+          window.alert(`读取原消息失败：${error instanceof Error ? error.message : '请重试'}`)
+          return
         }
       }
-      if (userIndex < 0) return
 
-      const userMsg = targetConv.messages[userIndex]
-      const targetRagContextId = targetConv.messages[aiIndex].ragContextId
-      const baseMessages = targetConv.messages.slice(0, userIndex + 1)
-      const history = baseMessages.slice(0, -1)
-        .filter(m => !targetRagContextId || m.ragContextId === targetRagContextId)
-        .map((m) => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.content,
-        attachments: m.attachments,
-      }))
+      let userIndex = preceding.length - 1
+      while (userIndex >= 0 && preceding[userIndex].role !== 'user') userIndex--
+      if (userIndex < 0) {
+        window.alert('未找到这条回复对应的原消息。')
+        return
+      }
+
+      const originalPrompt = preceding[userIndex]
+      const targetReply = targetConv.messages[aiIndex]
+      const targetRagContextId = targetReply.ragContextId
+      const retryContext = interruptedReplyContext(targetReply)
+      // Replace the final prompt/reply pair in place; append a retry of an older turn.
+      const replaceLast = retryContext === undefined && aiIndex === targetConv.messages.length - 1
+        && targetConv.messages[aiIndex - 1]?.id === originalPrompt.id
+      const userMsg = replaceLast ? originalPrompt : { ...originalPrompt, id: uuidv4(), bookmarked: undefined }
+      const baseMessages = replaceLast ? targetConv.messages.slice(0, aiIndex) : [...targetConv.messages, userMsg]
+      const history = modelHistory(preceding.slice(0, userIndex), targetRagContextId)
 
       const aiMsgId = uuidv4()
       const responseStartedAt = Date.now()
@@ -2032,9 +2044,9 @@ const App: React.FC = () => {
         if (conversationId !== convId) return
         finalize(status === 'aborted' ? { isStopped: true } : undefined)
       })
-      const removeError = window.electronAPI.onError(({ conversationId, error }) =>
-        conversationId === convId
-          ? finalize({ content: `错误：${error}`, isError: true })
+      const removeError = window.electronAPI.onError(event =>
+        event.conversationId === convId
+          ? finalize(failedReplyUpdate(event))
           : undefined
       )
 
@@ -2051,9 +2063,8 @@ const App: React.FC = () => {
       }
 
       try {
-        const earlier = targetConv.historyBefore ? await readEarlierMessages(targetConv) : []
-        history.unshift(...earlier.filter(m => !targetRagContextId || m.ragContextId === targetRagContextId).map(m =>
-          ({ role: m.role, content: m.content, attachments: m.attachments })))
+        const earlier = targetConv.historyBefore && !includesEarlierHistory ? await readEarlierMessages(targetConv) : []
+        history.unshift(...modelHistory(earlier, targetRagContextId))
         await persistConversation({ ...targetConv, messages: baseMessages })
         await window.electronAPI.sendMessage(
           history,
@@ -2064,6 +2075,7 @@ const App: React.FC = () => {
           userMsg.documentAttachments?.map(file => file.id) ?? [],
           userMsg.attachments ?? [],
           buildKnowledgeOptions(activeConversationAgent),
+          retryContext,
         )
       } catch (error) {
         finalize({
@@ -2072,7 +2084,7 @@ const App: React.FC = () => {
         })
       }
     },
-    [activeConversationAgent, activeIsLoading, buildKnowledgeOptions, isRagProcessing, activeId, conversations, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, markConversationLoading, clearConversationLoading]
+    [activeConversationAgent, buildKnowledgeOptions, isRagProcessing, activeId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
   )
 
   // 发送消息
@@ -2197,13 +2209,7 @@ const App: React.FC = () => {
 
       markConversationLoading(convId)
 
-      const history = targetConv.messages
-        .filter((m) => (!activeRagContextId ? true : m.ragContextId === activeRagContextId))
-        .map((m) => ({
-          role: m.role as 'user' | 'assistant',
-          content: m.content,
-          attachments: m.attachments,
-        }))
+      const history = modelHistory(targetConv.messages, activeRagContextId)
 
       const removeToken = window.electronAPI.onToken(({ conversationId, token, isFirstToken, elapsedMs }) => {
         if (conversationId !== convId) return
@@ -2329,9 +2335,9 @@ const App: React.FC = () => {
         finalize(status === 'aborted' ? { isStopped: true } : undefined)
       })
 
-      const removeError = window.electronAPI.onError(({ conversationId, error }) =>
-        conversationId === convId
-          ? finalize({ content: `错误：${error}`, isError: true })
+      const removeError = window.electronAPI.onError(event =>
+        event.conversationId === convId
+          ? finalize(failedReplyUpdate(event))
           : undefined
       )
 
@@ -2351,8 +2357,7 @@ const App: React.FC = () => {
         // Commit the agent binding before main resolves permissions, including
         // the first message of a newly created conversation.
         const earlier = targetConv.historyBefore ? await readEarlierMessages(targetConv) : []
-        history.unshift(...earlier.filter(m => !activeRagContextId || m.ragContextId === activeRagContextId).map(m =>
-          ({ role: m.role, content: m.content, attachments: m.attachments })))
+        history.unshift(...modelHistory(earlier, activeRagContextId))
         await persistConversation({ ...targetConv, title: newTitle, messages: [...targetConv.messages, userMsg] })
         await window.electronAPI.sendMessage(
           history,

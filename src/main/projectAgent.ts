@@ -252,7 +252,9 @@ export async function chatWithProjectAgent(options: {
     }] : messages;
     options.onToolCall('project_model_round', { phase: answerOnly ? '改用普通对话' : retrying ? '输出截断，正在重试' : round ? '正在查看命令结果' : '正在准备', startedAt });
     let lastProgress = 0;
+    let partialContent = '';
     const progress = (characters: number, content = '', status?: string) => {
+      partialContent = content;
       const now = Date.now();
       if (!status && now - lastProgress < 100) return;
       lastProgress = now;
@@ -312,7 +314,12 @@ export async function chatWithProjectAgent(options: {
         answerOnly = true;
         continue;
       }
-      if (previousPartial !== undefined && status !== 'cancelled') return finish(truncatedAnswer(previousPartial));
+      if (status !== 'cancelled' && (partialContent || (error instanceof ModelTransportError && error.code.startsWith('STREAM_')))) {
+        const partial = visibleAnswer(partialContent) || previousPartial;
+        if (partial) options.onToken(partial);
+      } else if (previousPartial !== undefined && status !== 'cancelled') {
+        return finish(truncatedAnswer(previousPartial));
+      }
       throw error;
     }
     const durationMs = Date.now() - startedAt;

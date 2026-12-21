@@ -686,28 +686,16 @@ function getProviderHint(settings: OnlineProviderSettings): string {
   return `${settings.provider || ""} ${settings.baseUrl || ""}`.toLowerCase();
 }
 
-/**
- * Zhipu accepts `thinking: { type }` with disabled/low/high/max. Some newer
- * models (e.g. glm-*-flash) are forced-thinking and reject `disabled`, returning
- * "该模型始终思考，不支持关闭思考". The per-model `thinkingLevel` override
- * (set in model settings) wins; otherwise we disable thinking for known models
- * and leave forced-thinking models untouched ("auto").
- */
 function resolveZhipuThinking(
   model: string,
   thinkingLevel: ThinkingLevel | undefined,
-): { type: string } | undefined {
-  // GLM-5.3 requires a valid effort even for automatic or legacy disabled settings.
-  if (requiresThinking(model) && (!thinkingLevel || thinkingLevel === 'auto' || thinkingLevel === 'disabled')) {
-    return { type: 'low' };
+): { thinking?: { type: string }; reasoning_effort?: 'low' | 'high' | 'max' } {
+  if (requiresThinking(model)) {
+    const effort = thinkingLevel === 'high' || thinkingLevel === 'max' ? thinkingLevel : 'low';
+    return { thinking: { type: 'enabled' }, reasoning_effort: effort };
   }
-  if (thinkingLevel === 'disabled') return { type: 'disabled' };
-  if (thinkingLevel === 'low') return { type: 'low' };
-  if (thinkingLevel === 'high') return { type: 'high' };
-  if (thinkingLevel === 'max') return { type: 'max' };
-  // Auto: newer flash models are forced-thinking, let the server default apply.
-  if (/flash/i.test(model)) return undefined;
-  return { type: 'disabled' };
+  if (thinkingLevel && thinkingLevel !== 'auto') return { thinking: { type: thinkingLevel } };
+  return /flash/i.test(model) ? {} : { thinking: { type: 'disabled' } };
 }
 
 function ensureOnlineSettings(
@@ -846,7 +834,7 @@ function withProviderErrorHint(
 ): string {
   const providerHint = getProviderHint(settings);
   const isZhipu =
-    providerHint.includes("智谱") || providerHint.includes("bigmodel");
+    /智谱|zhipu|bigmodel/.test(providerHint);
   const balanceLikeError =
     /(余额不足|insufficient\s*balance|quota|bill|credit)/i.test(message);
 
@@ -983,7 +971,9 @@ async function readProjectStream(
         const payload = line.slice(5).trim();
         if (!payload) continue;
         if (payload === '[DONE]') return complete();
-        const event = JSON.parse(payload);
+        let event;
+        try { event = JSON.parse(payload); }
+        catch { throw new ModelTransportError('模型服务返回了无法读取的流式数据。', false, 'STREAM_INVALID_DATA'); }
         const choice = event.choices?.[0];
         if (event.error || choice?.finish_reason === 'error') {
           throw new ModelTransportError('模型服务在生成中返回错误，请检查服务状态。', false, 'STREAM_ERROR');
@@ -1083,9 +1073,9 @@ export async function invokeOpenAICompatibleChat(options: {
       messages: requestMessages,
       tools,
       tool_choice: hasTools ? "auto" : undefined,
-      thinking: isZhipu
+      ...(isZhipu
         ? resolveZhipuThinking(resolved.model, options.thinkingLevel)
-        : directProject ? { type: 'disabled' } : undefined,
+        : directProject ? { thinking: { type: 'disabled' } } : {}),
       stream: Boolean(options.onProjectProgress),
       stream_options: options.onProjectProgress && /^https:\/\/(?:openrouter\.ai|api\.openai\.com)(?:\/|$)/i.test(resolved.baseUrl)
         ? { include_usage: true }
@@ -1154,7 +1144,7 @@ export async function streamOpenAICompatibleChat(options: {
   const resolved = ensureOnlineSettings(settings, model);
   const providerHint = getProviderHint(settings);
   const isZhipu =
-    providerHint.includes("智谱") || providerHint.includes("bigmodel");
+    /智谱|zhipu|bigmodel/.test(providerHint);
   const trimmedMessages = limitMessages(messages, 10);
   const isReasoningModel = /^(?:o[134]|gpt-5)(?:-|$)/i.test(resolved.model);
   const maxTokens = isZhipu ? 4096 : 8192;
@@ -1165,9 +1155,7 @@ export async function streamOpenAICompatibleChat(options: {
     body: JSON.stringify({
       model: resolved.model,
       messages: trimmedMessages,
-      thinking: isZhipu
-        ? resolveZhipuThinking(resolved.model, options.thinkingLevel)
-        : undefined,
+      ...(isZhipu ? resolveZhipuThinking(resolved.model, options.thinkingLevel) : {}),
       stream: true,
       ...(isReasoningModel
         ? { max_completion_tokens: maxTokens }
@@ -1176,13 +1164,20 @@ export async function streamOpenAICompatibleChat(options: {
     signal,
   }, options.onRetry, true);
   if (!response.ok) {
-    throw new Error(withProviderErrorHint(await extractErrorMessage(response), settings, resolved.model));
+    throw new ModelTransportError(
+      withProviderErrorHint(await extractErrorMessage(response), settings, resolved.model), false, `HTTP_${response.status}`,
+    );
   }
 
   const text = createAssistantTextStream(onToken);
   let finishReason: string | undefined;
   if (!response.body || response.headers.get('content-type')?.includes('application/json')) {
-    const data = await response.json();
+    const data = await response.json().catch(error => {
+      if (error instanceof SyntaxError) {
+        throw new ModelTransportError('模型服务返回了无法读取的响应。', false, 'STREAM_INVALID_DATA');
+      }
+      throw error;
+    });
     const choice = data.choices?.[0];
     text.append(getCompatibleTextContent(choice?.message?.content));
     finishReason = choice?.finish_reason;

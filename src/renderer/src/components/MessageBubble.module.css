@@ -55,14 +55,36 @@
 .errorText svg { align-self: center; color: var(--ui-color-danger); }
 .errorText strong { color: var(--ui-color-primary); font-weight: 600; }
 .errorText p { grid-column: 2; margin: 3px 0 8px; }
-.errorActions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; padding-left: 24px; font-size: 13px; }
-.errorActions details { min-width: 0; max-width: 100%; color: var(--ui-color-muted); }
-.errorActions details[open] { flex-basis: 100%; }
-.errorActions pre { padding: 10px 12px; background: var(--ui-surface-card-soft); border-radius: 8px; font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; }
-.errorActions button, .errorActions summary { cursor: pointer; }
-.errorActions button { display: inline-flex; align-items: center; gap: 5px; background: var(--ui-surface-card-soft); border: 0; border-radius: 7px; padding: 5px 10px; color: var(--ui-color-body); }
-.errorActions button:hover { background: var(--ui-hover); }
-.errorActions :is(summary, button):focus-visible { outline: 2px solid var(--ui-color-accent); outline-offset: 2px; }
+.errorDetails {
+  margin-inline-start: 24px;
+  max-width: 68ch;
+  font-size: 13px;
+}
+
+.errorDetails summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 3px 6px;
+  margin-inline-start: -6px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--ui-color-body);
+}
+
+.errorDetails summary::-webkit-details-marker { display: none; }
+.errorDetails summary:hover { background: var(--ui-hover); }
+.errorDetails[open] summary svg { transform: rotate(90deg); }
+.errorDetails dl {
+  margin: 8px 0 0;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--ui-color-danger);
+}
+
+.errorDetails dt { font-size: 12px; font-weight: 600; color: var(--ui-color-primary); }
+.errorDetails dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.errorDetails dd + dt { margin-top: 12px; }
 
 .imageOnlyBubble {
   padding: 0;
@@ -976,12 +998,15 @@ ol.replyOperations { padding-left: 20px; }
 .diagnostics > div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 3px 0; font-size: 12px; color: var(--ui-color-body); }
 .diagnostics strong { font-weight: 500; color: var(--ui-color-body); overflow-wrap: anywhere; }
 
-.actions { display: flex; gap: 3px; align-items: center; opacity: 0; pointer-events: none; transition: opacity .14s ease; }
-.wrapper:hover .actions, .wrapper:focus-within .actions { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .actions { opacity: 1; pointer-events: auto; } }
+.actions { display: flex; gap: 3px; align-items: center; }
 
 .userWrapper .actions {
   justify-content: flex-end;
+}
+
+@media (hover: hover) {
+  .userWrapper .actions { opacity: 0; pointer-events: none; transition: opacity .14s ease; }
+  .userWrapper:hover .actions, .userWrapper:focus-within .actions { opacity: 1; pointer-events: auto; }
 }
 
 .assistantWrapper .actions {
@@ -1002,7 +1027,7 @@ ol.replyOperations { padding-left: 20px; }
   cursor: pointer;
 }
 
-.actionBtn:hover {
+.actionBtn:hover:not(:disabled) {
   background: light-dark(rgba(255, 255, 255, 0.9), color-mix(in srgb, var(--dark-surface-hover) 90%, transparent));
   border-color: light-dark(rgba(183, 183, 183, 0.58), color-mix(in srgb, var(--dark-border-strong) 58%, transparent));
   color: var(--ui-color-body);
@@ -1016,6 +1041,13 @@ ol.replyOperations { padding-left: 20px; }
 .actionBtn svg {
   width: 14px;
   height: 14px;
+}
+
+.retryBtn {
+  width: auto;
+  gap: 5px;
+  padding-inline: 7px;
+  font-size: 12px;
 }
 
 .editBarWrapper {

@@ -40,6 +40,7 @@ export function createTsLoader(mocks = {}, globals = {}) {
     }
     vm.runInNewContext(code, { module, exports: module.exports, require: localRequire,
       console, process, Buffer, URL, AbortController, AbortSignal, DOMException,
+      Response, ReadableStream,
       setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, fetch: globalThis.fetch, ...globals,
     }, { filename: absolute })
     return module.exports

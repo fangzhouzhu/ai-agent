@@ -38,6 +38,12 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
   toolCalls:activity==='waiting'?[]:[{toolName:'get_weather_current',input:{location:'北京'}}],
   toolResults:activity==='done'?[{toolName:'get_weather_current',result:'位置: 北京'}]:[]}}
   isLoading={activity!=='done'} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
+<section id="interrupted-reply" hidden style={{width:280,maxWidth:'100%'}}>
+  <MessageBubble message={{id:'interrupted',role:'assistant',content:'已收到的正文。',isError:true,
+    replyError:{message:'模型流式读取空闲超时。\\n诊断 '+ 'x'.repeat(160),retryWithoutTools:true}}}
+    isLoading={false} isLast={false} onCopy={message=>window.copiedReply=message.content} onEdit={()=>{}}
+    onRegenerate={id=>window.retriedReply=id} />
+</section>
 </React.Profiler></div>
 <ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','custom/example:free','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'or',name:'OpenRouter',provider:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1/',apiKey:'fixture-or',models:['openrouter/auto','openrouter/free','example/model:free']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
@@ -89,8 +95,8 @@ await js('document.querySelector("[role=tab][aria-selected=true]").focus();docum
 assert.equal(await js('document.activeElement.textContent'),'知识库');
 assert.match(await js('document.querySelector("[role=tabpanel]").textContent'),/正在读取知识库/);
 await js('window.setKbState("error")');await wait();
-assert.match(await js('document.querySelector("[role=alert]").textContent'),/读取知识库失败/);
-await click('重试');
+assert.match(await js('document.querySelector("[role=tabpanel] [role=alert]").textContent'),/读取知识库失败/);
+await js('document.querySelector("[role=tabpanel] [role=alert] + button").click()');await wait();
 await js('document.querySelector("[role=tab][aria-selected=true]").focus();document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}))');
 assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索知识库');
 await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();
@@ -335,7 +341,28 @@ for (const theme of ['light','dark']) {
   if(theme==='light')assert.equal(shell.bg,'rgb(255, 255, 255)');
   assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
 }
-assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project and knowledge tabs, selection, loading and retry, new chats only, draft preservation, keyboard and theme checks.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
+win.setContentSize(1000,600);
+for (const theme of ['light','dark']) {
+  await js('(()=>{document.documentElement.dataset.theme="'+theme+'";const section=document.querySelector("#interrupted-reply");section.hidden=false;section.querySelector("summary").focus();window.copiedReply=null;window.retriedReply=null})()');
+  assert.equal(await js('document.querySelector("#interrupted-reply .markdown-body").textContent.trim()'),'已收到的正文。');
+  assert.match(await js('document.querySelector("#interrupted-reply [role=alert]").textContent'),/流式读取空闲超时.*已保留收到的正文.*工具调用会保持关闭/);
+  for (const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});
+  await wait();
+  assert.equal(await js('document.querySelector("#interrupted-reply details").open'),true);
+  assert.equal(await js('document.querySelector("#interrupted-reply").scrollWidth'),280);
+  for (const [label, result, value] of [['复制消息','copiedReply','已收到的正文。'], ['仅重试回答','retriedReply','interrupted']]) {
+    for (const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
+    await wait();
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")||document.activeElement.textContent.trim()'),label);
+    const focus = await js('(()=>{const s=getComputedStyle(document.activeElement); return [s.outlineWidth,s.boxShadow]})()');
+    assert.deepEqual(focus,['1px','none']);
+    for (const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});
+    await wait();
+    assert.equal(await js('window.'+result),value);
+  }
+  await js('document.querySelector("#interrupted-reply details").open=false');
+}
+assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project and knowledge tabs, selection, loading and retry, interrupted replies, draft preservation, keyboard and theme checks.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });
   if (code !== 0) throw new Error(`UI verification failed: ${code}`);

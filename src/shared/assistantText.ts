@@ -1,4 +1,5 @@
 export const truncatedReplyNotice = '输出已截断，已保留收到的正文。'
+export type ReplyError = { message: string; retryWithoutTools: boolean }
 const truncatedReplySuffix = '\n\n' + truncatedReplyNotice
 
 export function markTruncatedReply(text: string): string {

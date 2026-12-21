@@ -1659,8 +1659,9 @@ export async function chatStream(
   skill?: SkillConfig | null,
   attachments: ImageAttachment[] = [],
   onRetry?: (notice: ModelRetryNotice) => void,
+  allowRealtimeTools = true,
 ): Promise<string> {
-  if (shouldPreCallWebSearch(userMessage)) {
+  if (allowRealtimeTools && shouldPreCallWebSearch(userMessage)) {
     return chatWithAgent(
       history,
       userMessage,

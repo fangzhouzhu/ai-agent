@@ -477,6 +477,34 @@ for (const raw of ['null', '[]', '"上海"', '42', 'true', '{broken', '']) {
   })
 }
 
+test('safe answer retry bypasses the realtime tool route', async () => {
+  let modelCalls = 0
+  const { load } = environment({
+    '@langchain/ollama': {}, '@langchain/core/messages': {}, './rag': {},
+    './tools': { allTools: [{ name: 'get_weather_current' }] },
+    './tools/policy': { summarizeToolPolicies: () => '' },
+    './runtime/ToolExecutor': { executeTool: () => assert.fail('answer retry attempted to run a tool') },
+    './openaiCompatible': {
+      OPENAI_COMPATIBLE_TOOLS: [], buildCompatibleUserContent: text => text,
+      invokeOpenAICompatibleChat: () => assert.fail('answer retry took the Agent route'),
+      streamOpenAICompatibleChat: async options => {
+        modelCalls++
+        assert.match(options.messages.at(-1).content, /上海天气/)
+        assert.equal(options.tools, undefined)
+        options.onToken('已有天气结果。')
+        return '已有天气结果。'
+      },
+    },
+  })
+  const agent = load('src/main/agent.ts')
+  const tokens = []
+  const result = await agent.chatStream([], '上海天气', token => tokens.push(token), undefined,
+    'test', 'openai-compatible', undefined, [], undefined, false)
+  assert.equal(result, '已有天气结果。')
+  assert.deepEqual(tokens, ['已有天气结果。'])
+  assert.equal(modelCalls, 1)
+})
+
 for (const stage of ['pre-call', 'model-call', 'tool-call']) {
   for (const rejects of [false, true]) {
     test(`cancellation during ${stage} stops responses and subsequent work (rejects=${rejects})`, async () => {
