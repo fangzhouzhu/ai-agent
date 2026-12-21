@@ -35,6 +35,7 @@ const turns = [
   command({ operation: 'search_file_content', command: 'rg -n value ' + longPath }),
   command({ operation: 'read_file', command: 'read_text', target: longPath }),
   command({ operation: 'read_file', command: 'read_text', target: 'src/fix.ts', phase: 'recover', note: '换用已确认的路径。' }),
+  command({ operation: 'read_file', command: 'read_text', target: 'src/entry.ts', note: '核对项目入口。' }),
   command({ operation: 'verify_command', command: 'node --check src/fix.ts' }),
   model({ label: '总结已有结果', phase: '正在总结已有结果', startedAt: Date.now(), preview: '正在汇总证据', finalizing: true }),
 ]
@@ -44,6 +45,7 @@ const results = [
   result('run_project_command', failed),
   result('run_project_command', { ...completed, output: 'value = true\n'.repeat(100), readRange: { start: 9, end: 108 } }),
   result('run_project_command', { ...completed, readRange: { start: 1, end: 1 }, output: 'success' }),
+  result('run_project_command', completed),
   result('run_project_command', { ...completed, exitCode: 0 }),
 ]
 
@@ -121,11 +123,18 @@ app.whenReady().then(async () => {
     assert.equal(await visible('返回 2 个工具调用'), false)
     assert.deepEqual(await js('Array.from(document.querySelectorAll("ol[aria-label]"),list=>list.getAttribute("aria-label"))'),
       ['项目概况', '项目探索', '调整执行方案', '验证'])
-    assert.equal(await visible('先检查项目目录。'), true)
-    assert.equal(await visible('换用已确认的路径。'), true)
+    assert.match(await js(findSummary('项目探索') + '.textContent'), /3 项操作.*1 项失败/)
+    assert.equal(await visible('先检查项目目录。'), false)
+    assert.equal(await visible('换用已确认的路径。'), false)
+    assert.equal(await visible('rg -n value'), false)
     assert.equal(await visible('路径不存在'), false)
     await press('Tab', 9)
-    assert.match(await js('document.activeElement.textContent'), /查看目录/)
+    assert.match(await js('document.activeElement.textContent'), /项目概况/)
+    await press('Tab', 9)
+    assert.match(await js('document.activeElement.textContent'), /项目探索/)
+    await press('Enter', 13)
+    assert.equal(await visible('核对项目入口。'), true)
+    assert.equal(await visible('换用已确认的路径。'), false)
     await press('Tab', 9)
     assert.match(await js('document.activeElement.textContent'), /搜索内容/)
     await press('Enter', 13)
@@ -138,6 +147,7 @@ app.whenReady().then(async () => {
     assert.match(await js('document.activeElement.textContent'), /搜索内容/)
     await click('第 9–108 行')
     assert.equal(await visible('value = true'), true)
+    await click('验证')
     await click('node --check')
     assert.equal(await visible('无输出'), true)
 
@@ -158,6 +168,8 @@ app.whenReady().then(async () => {
     assert.equal(await js(panel + '.open'), false)
     assert.equal(await visible('正在总结已有结果'), true)
     await click('正在总结已有结果')
+    assert.equal(await visible('正在汇总证据'), false)
+    await click('当前进度')
     assert.equal(await visible('正在汇总证据'), true)
     await js('window.tick()')
     await paint()
@@ -169,14 +181,18 @@ app.whenReady().then(async () => {
     await mode('command-live')
     assert.equal(await js(panel + '.open'), true)
     assert.match(await js(panel + '.firstElementChild.textContent'), /正在验证/)
-    assert.equal(await visible('node --check'), true)
+    assert.equal(await visible('node --check'), false)
+    assert.match(await js('document.querySelector("ol[aria-label=验证]").parentElement.firstElementChild.textContent'), /进行中/)
 
     await mode('legacy')
     assert.equal(await js(panel + '.open'), false)
     await click('已停止')
+    assert.equal(await visible('第 2–4 行'), false)
+    await click('项目探索')
     assert.equal(await visible('第 2–4 行'), true)
     await click('src/old.ts')
     assert.equal(await visible('旧记录'), true)
+    await click('终端命令')
     await click('old-command')
     assert.equal(await visible('旧版错误详情'), true)
     assert.equal(await visible('已停止'), true)
@@ -185,7 +201,7 @@ app.whenReady().then(async () => {
     assert.equal(await js(panel), null)
 
     assert.deepEqual(errors, [])
-    console.log('Project activity UI passed: chronological tool records, progress notes, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
+    console.log('Project activity UI passed: collapsed phases, grouped tools, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
     app.exit(0)
   } catch (error) {
     console.error(error)

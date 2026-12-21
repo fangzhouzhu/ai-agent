@@ -331,8 +331,10 @@ async function check(url, output) {
   await click('项目执行测试')
   const projectPanel = 'details[aria-label="项目执行过程"]'
   assert.ok(await js(`document.querySelector('${projectPanel}').open`))
-  assert.ok(await js('document.body.innerText.includes("正在理解需求") && document.body.innerText.includes("我先检查页面的光照配置。")'))
+  assert.ok(await js('document.body.innerText.includes("正在理解需求") && !document.body.innerText.includes("我先检查页面的光照配置。")'))
   assert.ok(await js('!document.querySelector("[aria-label=文件改动], a[href=\\"#preview\\"]")'))
+  await js(`document.querySelector('${projectPanel} > div > details > summary').click()`)
+  assert.ok(await js('document.body.innerText.includes("我先检查页面的光照配置。")'))
   await capture('project-in-progress')
   await js(`document.querySelector('${projectPanel} > summary').click()`)
   assert.ok(await js('!document.body.innerText.includes("我先检查页面的光照配置。")'))
@@ -362,7 +364,7 @@ async function check(url, output) {
         stages:groups.map(group => group.getAttribute('aria-label')), hidden:[...panel.querySelectorAll('details')].every(item => !item.open)}
     })()`)
     assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['项目探索', '文件编辑', '终端命令', '验证'], hidden: true })
-    assert.ok(await js('document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
+    assert.ok(await js('!document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
     assert.ok(await js('!document.body.innerText.includes("模型响应") && document.body.innerText.includes("用时 2 秒")'))
     await capture('project-execution-' + theme)
     await js(`document.querySelector('${projectPanel} > summary').click()`)
@@ -370,8 +372,9 @@ async function check(url, output) {
   }
   win.webContents.debugger.detach()
   await js(`document.querySelector('${projectPanel} > summary').click();
-    const groups = document.querySelectorAll('${projectPanel} details');
-    const check = Array.from(groups).find(item => item.querySelector('summary').textContent.includes('回读变更文件'));
+    const list = document.querySelector('${projectPanel} ol[aria-label=验证]');
+    list.parentElement.firstElementChild.click();
+    const check = Array.from(list.querySelectorAll('details')).find(item => item.querySelector('summary').textContent.includes('回读变更文件'));
     check.querySelector(':scope > summary').click()`)
   await settle()
   assert.ok(await js('document.body.innerText.includes("输出仅在展开后可见")'))

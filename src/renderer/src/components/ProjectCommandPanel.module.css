@@ -23,7 +23,7 @@
 .summary::-webkit-details-marker { display: none; }
 .summary:hover { background: var(--ui-hover); }
 .summary:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: 2px; }
-.summary svg, .overview svg, .stageTitle svg { flex: none; }
+.summary svg, .overview svg { flex: none; }
 
 .meta, .failure { font-size: 12px; font-weight: 400; }
 .meta { color: var(--ui-color-muted); }
@@ -43,16 +43,17 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 
 .timeline {
   display: grid;
-  gap: 16px;
-  margin: 8px 0;
+  gap: 4px;
+  margin: 6px 0;
 }
 
 .panel > .summary, .overview { color: var(--ui-color-body); font-weight: 500; font-variant-numeric: tabular-nums; }
 .stage { min-width: 0; }
-.stageTitle { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding-inline: 6px; color: var(--ui-color-body); font-weight: 500; }
-.stageTitle svg { color: var(--ui-color-accent); }
-.note { margin: 0 0 8px; padding-inline: 6px; line-height: 1.65; color: var(--ui-color-body); overflow-wrap: anywhere; white-space: pre-wrap; }
-.runs { margin: 0 0 0 12px; padding-inline-start: 8px; border-inline-start: 1px solid var(--ui-border); list-style: none; }
+.stage > .summary { color: var(--ui-color-body); font-weight: 500; }
+.stage > .summary svg { color: var(--ui-color-accent); }
+.note { margin: 0; padding: 4px 6px; line-height: 1.65; color: var(--ui-color-body); overflow-wrap: anywhere; white-space: pre-wrap; }
+.stage > .note { margin-inline-start: 12px; }
+.runs { margin: 4px 0 4px 12px; padding-inline-start: 8px; border-inline-start: 1px solid var(--ui-border); list-style: none; }
 .run[open] { background: var(--ui-surface-card-soft); border-radius: 8px; }
 .run .summary { flex-wrap: nowrap; width: 100%; font-size: 13px; color: var(--ui-color-secondary); }
 .run .summary:hover, .run[open] > .summary { color: var(--ui-color-primary); }

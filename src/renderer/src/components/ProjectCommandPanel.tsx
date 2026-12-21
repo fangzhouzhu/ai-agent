@@ -104,12 +104,11 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
       ? command + ' ' + target : command
     return [{ index, input, command: detailCommand, operation, phase, label, range, result }]
   })
-  const groups: { phase: keyof typeof phases; note?: string; runs: typeof runs }[] = []
+  const groups = new Map<keyof typeof phases, typeof runs>()
   for (const run of runs) {
-    const last = groups.at(-1)
-    const note = run.input?.note?.trim()
-    if (last?.phase === run.phase && (!note || last.note === note)) last.runs.push(run)
-    else groups.push({ phase: run.phase, note, runs: [run] })
+    const steps = groups.get(run.phase)
+    if (steps) steps.push(run)
+    else groups.set(run.phase, [run])
   }
   const hasDetails = Boolean(runs.length || pendingModel?.preview)
   useLayoutEffect(() => {
@@ -150,36 +149,55 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
             <span className={styles.arrow} aria-hidden="true" />
           </summary>
           <div className={styles.timeline}>
-            {groups.map(({ phase, note, runs: steps }) => (
-              <div key={steps[0].index} className={styles.stage}>
-                {note && <p className={styles.note}>{note}</p>}
-                <div className={styles.stageTitle}>
-                  <AppIcon name={phases[phase].icon} size={14} />
-                  {phases[phase].title}
-                </div>
-                <ol className={styles.runs} aria-label={phases[phase].title}>
-                  {steps.map(({ index, command, operation, label, range, result }) => {
-                    const state = statusLabel(result)
-                    return (
-                      <li key={index}>
-                        <details className={styles.run}>
-                          <summary className={styles.summary}>
-                            <AppIcon name={operation.icon} size={14} />
-                            <span>{operation.title}</span>
-                            {label && <code className={styles.command} title={label}>{label}</code>}
-                            {range && <span className={styles.meta}>{range}</span>}
-                            {state && <span className={result?.status === 'failed' ? styles.failure : styles.meta}>{state}</span>}
-                            <span className={styles.arrow} aria-hidden="true" />
-                          </summary>
-                          <CommandOutput command={command} result={result} />
-                        </details>
-                      </li>
-                    )
-                  })}
-                </ol>
-              </div>
-            ))}
-            {pendingModel?.preview && <p className={styles.note}>{pendingModel.preview}</p>}
+            {[...groups].map(([phase, steps]) => {
+              const { title, icon } = phases[phase]
+              const failed = steps.filter(step => step.result?.status === 'failed').length
+              const pending = streaming && steps.some(step => !step.result)
+              return (
+                <details key={phase} className={styles.stage}>
+                  <summary className={styles.summary}>
+                    <AppIcon name={icon} size={14} />
+                    <span>{title}</span>
+                    <span className={styles.meta}>{steps.length} 项操作</span>
+                    {failed > 0 && <span className={styles.failure}>{failed} 项失败</span>}
+                    {pending && <span className={styles.meta}>进行中</span>}
+                    <span className={styles.arrow} aria-hidden="true" />
+                  </summary>
+                  <ol className={styles.runs} aria-label={title}>
+                    {steps.map(({ index, input, command, operation, label, range, result }) => {
+                      const state = statusLabel(result)
+                      const note = input?.note?.trim()
+                      return (
+                        <li key={index}>
+                          {note && <p className={styles.note}>{note}</p>}
+                          <details className={styles.run}>
+                            <summary className={styles.summary}>
+                              <AppIcon name={operation.icon} size={14} />
+                              <span>{operation.title}</span>
+                              {label && <code className={styles.command} title={label}>{label}</code>}
+                              {range && <span className={styles.meta}>{range}</span>}
+                              {state && <span className={result?.status === 'failed' ? styles.failure : styles.meta}>{state}</span>}
+                              <span className={styles.arrow} aria-hidden="true" />
+                            </summary>
+                            <CommandOutput command={command} result={result} />
+                          </details>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </details>
+              )
+            })}
+            {pendingModel?.preview && (
+              <details className={styles.stage}>
+                <summary className={styles.summary}>
+                  <AppIcon name="activity" size={14} />
+                  <span>当前进度</span>
+                  <span className={styles.arrow} aria-hidden="true" />
+                </summary>
+                <p className={styles.note}>{pendingModel.preview}</p>
+              </details>
+            )}
           </div>
         </details>
       ) : <div className={styles.overview}>{overview}</div>}
