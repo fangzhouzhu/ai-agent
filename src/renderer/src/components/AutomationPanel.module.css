@@ -8,8 +8,7 @@
 }
 .head { justify-content:space-between; }
 .head h1 { margin:0; font-size:var(--ui-page-title-size); font-weight:var(--ui-page-title-weight); }
-.actions { gap:8px; }
-.actions button { display:inline-flex; align-items:center; gap:6px; }
+.actions { gap:7px; }
 .meta,.note,.empty { color:var(--ui-color-secondary); }
 .meta { margin-top:-6px; }
 .meta strong,.runStatus { display:inline-flex; gap:5px; align-items:center; vertical-align:middle; }

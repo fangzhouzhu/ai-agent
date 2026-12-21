@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import type { Task } from '../../../preload'
 import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/automation'
 import AppIcon from './AppIcon'
-import { ActionMenu } from './TaskAction'
+import { ActionMenu, TaskAction } from './TaskAction'
 import { FormButton, FormInput, FormNumberInput, FormSelect, FormTextarea, FormTimeInput } from './FormField'
 import { useAppDialog } from './AppDialogProvider'
 import panelStyles from './Workbench.module.css'
@@ -152,11 +152,10 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
     {!draft && item && <>
       <div className={styles.head}>
         <h1>{item.name}</h1>
-        <div className={styles.actions}>
-          <FormButton variant="outline" disabled={busy} onClick={() => active ? openTask(active) : apply({ action: 'run', id: item.id })}>
-            <AppIcon name="play" size={16} />{active ? '查看本次运行' : '立即执行'}
-          </FormButton>
-          <FormButton variant="outline" id="schedule-edit" aria-label="编辑" title="编辑" disabled={busy} onClick={() => openEditor(item)}><AppIcon name="edit" /></FormButton>
+        <div className={styles.actions} role="group" aria-label="计划操作">
+          <TaskAction icon={active ? 'activity' : 'play'} label={active ? '查看本次运行' : '立即执行'}
+            disabled={busy} onClick={() => active ? openTask(active) : apply({ action: 'run', id: item.id })} />
+          <TaskAction icon="edit" id="schedule-edit" label="编辑" disabled={busy} onClick={() => openEditor(item)} />
           <ActionMenu icon="more" label="更多计划操作" disabled={busy} items={[
             { label: item.enabled ? '暂停计划' : '启用计划', icon: item.enabled ? 'pause' : 'power', onSelect: () => apply({action:'toggle', id:item.id}) },
             { label:'删除计划', icon:'trash', danger:true, onSelect: () => apply({action:'delete', id:item.id}) }

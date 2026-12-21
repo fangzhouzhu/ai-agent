@@ -3,7 +3,7 @@ import AppIcon, { type IconName } from './AppIcon'
 import AppMenu, { type AppMenuItem } from './AppMenu'
 import styles from './TaskAction.module.css'
 
-type Props = Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'onClick'> & {
+type Props = Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'id' | 'disabled' | 'onClick'> & {
   icon: IconName
   label: string
   hint?: string

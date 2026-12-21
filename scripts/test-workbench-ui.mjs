@@ -108,6 +108,13 @@ async function check(url, output, automationOnly) {
       win.setContentSize(width,600)
       await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
       await wait(300)
+      const actions = await js(`Array.from(document.querySelectorAll('[aria-label="计划操作"] button'), button => {
+        const rect = button.getBoundingClientRect()
+        const icon = button.querySelector('svg').getBoundingClientRect()
+        return [button.getAttribute('aria-label'), button.textContent.trim(), rect.width, rect.height,
+          getComputedStyle(button).borderRadius, icon.x + icon.width / 2 === rect.x + rect.width / 2]
+      })`)
+      assert.deepEqual(actions, ['立即执行', '编辑', '更多计划操作'].map(label => [label, '', 32, 32, '50%', true]))
       await capture('automation-history-'+theme+'-'+width)
       assert.ok(await js('document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth'))
     }
