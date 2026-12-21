@@ -22,7 +22,7 @@ import type { ThinkingLevel } from '../shared/modelAvailability';
 import type { ProjectCommandInput, ProjectCommandResult } from '../shared/projectCommands';
 import { parseProjectToolMarkup, stripProjectToolMarkup } from '../shared/projectToolMarkup';
 import { getApprovalMode } from './runtime/approvalMode';
-import { inspectProject, verifyEdits, failureAdvice, publicPreview, literalProjectRead, literalProjectReadBatch } from './runtime/projectWorkflow';
+import { inspectProject, verifyEdits, failureAdvice, publicPreview, literalProjectRead, literalProjectReadBatch, literalProjectReadList } from './runtime/projectWorkflow';
 import { wantsConversationCommands, wantsNewArtifact } from './runtime/commandRouting';
 import { writeAppLog } from './runtime/logger';
 import { ModelTransportError } from './runtime/modelTransport';
@@ -119,10 +119,10 @@ function excerpt(text: string, limit: number): string {
 
 type Evidence = { label: string; result: ProjectCommandResult };
 
-function summaryEvidence(evidence: Evidence[]): string[] {
+function summaryEvidence(evidence: Evidence[], budget: number): string[] {
   const outputs = evidence.map(({ result }) => commandResultText(result));
   // Preserve short results in full and share the remaining context among longer results.
-  let remaining = 48_000 - evidence.reduce((size, { label }) => size + label.length + 3, 0);
+  let remaining = budget - evidence.reduce((size, { label }) => size + label.length + 3, 0);
   let count = outputs.length;
   for (const length of outputs.map(output => output.length).sort((a, b) => a - b)) {
     if (length > remaining / count) break;
@@ -133,14 +133,20 @@ function summaryEvidence(evidence: Evidence[]): string[] {
   return evidence.map(({ label }, index) => label + '\n' + excerpt(outputs[index], limit));
 }
 
-function boundedProjectHistory(messages: CompatibleMessage[]): CompatibleMessage[] {
+function boundedProjectHistory(messages: CompatibleMessage[], budget: number, reusedCalls: Set<string>): CompatibleMessage[] {
   // Preserve tool-call/result pairs for providers. Keep recent output intact first.
-  let remaining = 36_000;
+  let remaining = budget;
+  const total = messages.reduce((size, message) => message.role === 'tool' && typeof message.content === 'string'
+    ? size + message.content.length : size, 0);
+  if (total <= budget) return messages.slice();
   return messages.slice().reverse().map(message => {
     if (message.role !== 'tool' || typeof message.content !== 'string') return message;
-    remaining -= message.content.length;
-    if (remaining >= 0 || message.content.length <= 700) return message;
-    return { ...message, content: excerpt(message.content, 700) };
+    if (message !== messages.at(-1) && message.tool_call_id && reusedCalls.has(message.tool_call_id) && message.content.length > 700) {
+      return { ...message, content: '已复用先前读取的文件，原始结果见对应读取记录。' };
+    }
+    const content = excerpt(message.content, Math.max(700, remaining));
+    remaining -= content.length;
+    return content === message.content ? message : { ...message, content };
   }).reverse();
 }
 
@@ -183,10 +189,13 @@ export async function chatWithProjectAgent(options: {
   let answerOnly = false;
   const evidence: Evidence[] = [];
   const fileReads = new ProjectReadCache();
+  const reusedCalls = new Set<string>();
+  const evidenceBudget = /^deepseek-(?:flash|v4-(?:flash|pro))$/i.test(options.model) ? 224_000 : 48_000;
   const reads = new Map<string, { signature: string; result: ProjectCommandResult }>();
   let commands = 0;
 
-  const runCommand = async (call: CompatibleToolCall, note: string, phase?: ProjectCommandInput['phase']) => {
+  const runCommand = async (call: CompatibleToolCall, note: string, phase?: ProjectCommandInput['phase']):
+    Promise<{ result: ProjectCommandResult; reused: boolean }> => {
     options.signal?.throwIfAborted();
     const started = Date.now();
     const raw = call.function.arguments;
@@ -202,6 +211,30 @@ export async function chatWithProjectAgent(options: {
       }
     } catch { /* Return the invalid arguments as a tool result. */ }
     const command = typeof args?.command === 'string' ? args.command : undefined;
+    const paths = command && call.function.name === commandName && args?.stdin === undefined
+      && (args?.filePath === undefined || args.filePath === '')
+      && args?.startLine === undefined && args?.lineCount === undefined && Buffer.byteLength(command) <= 16_384
+      ? literalProjectReadList(command) : undefined;
+    if (paths) {
+      const sections: string[] = [];
+      let reused = true;
+      let error: string | undefined;
+      for (const filePath of paths) {
+        if (commands >= commandLimit) {
+          error = '已达到命令预算，剩余文件未读取。';
+          break;
+        }
+        const input = { ...args, command: 'read_text', filePath };
+        const part = await runCommand({ ...call, function: { ...call.function, arguments: JSON.stringify(input) } },
+          sections.length ? '' : note, phase);
+        if (part.result.status === 'cancelled') return part;
+        reused &&= part.reused;
+        if (part.result.status === 'failed') error = part.result.error ?? '读取文件失败。';
+        sections.push(filePath + '\n' + commandResultText(part.result));
+      }
+      return { reused: reused && !error, result: { status: error ? 'failed' : 'completed', error,
+        output: sections.join('\n\n'), durationMs: Date.now() - started } };
+    }
     let target = typeof args?.filePath === 'string' && args.filePath.trim() ? args.filePath : undefined;
     const read = command && !args?.stdin ? literalProjectRead(command) : undefined;
     if (read) target = read.target;
@@ -384,7 +417,7 @@ export async function chatWithProjectAgent(options: {
         role: 'user' as const, content: item.content,
       })),
       originalRequest,
-      { role: 'user', content: [stopReason, missingArtifact(), unresolved(), coverage, ...summaryEvidence(evidence)].filter(Boolean).join('\n\n') },
+      { role: 'user', content: [stopReason, missingArtifact(), unresolved(), coverage, ...summaryEvidence(evidence, evidenceBudget)].filter(Boolean).join('\n\n') },
     ] : answerOnly ? [
       { role: 'system', content: options.systemPrompt + '\n本次只能文字回答，不可调用工具或声称已经执行操作。' },
       ...messages.slice(1),
@@ -392,7 +425,7 @@ export async function chatWithProjectAgent(options: {
       role: 'user',
       content: '上一轮生成达到长度上限，截断的调用未执行。请根据现有工具结果继续，并保留已完成的操作。待完成的操作每轮只提交一个完整的工具调用，将长文件写入拆成较小步骤。任务已完成时简短汇报。',
     }] : messages;
-    const modelMessages = textOnly ? requestMessages : boundedProjectHistory(requestMessages);
+    const modelMessages = textOnly ? requestMessages : boundedProjectHistory(requestMessages, evidenceBudget, reusedCalls);
     if (round > 0 && !textOnly && coverage) {
       modelMessages.splice(modelMessages.indexOf(originalRequest) + 1, 0, { role: 'user',
         content: '当前探索进度。已读取的范围不必重读，优先补齐用户要求中尚未核实的调用关系。证据充足就直接回答。\n' + coverage });
@@ -610,7 +643,7 @@ export async function chatWithProjectAgent(options: {
         isCheck = purpose === 'verify';
         isEdit = command === 'create_file' || command === 'replace_text' || (protectExisting && isLegacyCreate(command, filePath));
         knownRead = typeof command === 'string' && (/^(?:list_files|read_text|(?:dir|ls|get-childitem)(?:\s+\.)?)$/i.test(command.trim())
-          || Boolean(literalProjectRead(command)));
+          || Boolean(literalProjectRead(command) || literalProjectReadList(command)));
         key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount]);
       } catch { /* Invalid arguments are handled by runCommand. */ }
       if (seenCalls.has(call.id) || completedEdits.has(key) || (!knownRead && batchOperations.has(key))) {
@@ -629,12 +662,13 @@ export async function chatWithProjectAgent(options: {
       if (reused) {
         reusedRead = true;
         commandSucceeded = true;
-        sendResult(call, excerpt(commandResultText(result), 12_000) + '\n已复用本次执行中的读取结果。不要重复列目录或读取相同范围，请检查尚未覆盖的文件或直接汇报。');
+        reusedCalls.add(call.id);
+        sendResult(call, commandResultText(result) + '\n已复用本次执行中的读取结果。不要重复列目录或读取相同范围，请检查尚未覆盖的文件或直接汇报。');
         continue;
       }
       madeProgress = true;
       const advice = result.status === 'failed' ? failureAdvice(result, command) : '';
-      sendResult(call, [excerpt(commandResultText(result), 12_000), advice].filter(Boolean).join('\n'));
+      sendResult(call, [commandResultText(result), advice].filter(Boolean).join('\n'));
       if (result.status === 'cancelled') return finish('命令已取消。');
       if (result.status === 'failed') {
         lastFailure = advice;

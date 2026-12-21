@@ -15,16 +15,35 @@ export function publicPreview(content: string): string {
 const lineNumbers = /\s*\|\s*ForEach-Object\s+-Begin\s*\{\s*\$(\w+)\s*=\s*(\d+)\s*\}\s+-Process\s*\{\s*\$\1\+\+\s*;\s*"\$\1\x60:\s*\$_"\s*\}\s*$/i;
 
 export function literalProjectRead(command: string) {
+  command = command.trim().replace(/^Get-Content\s+-Encoding\s+utf-?8\s+/i, 'Get-Content ');
   const numbering = lineNumbers.exec(command);
   if (numbering) command = command.slice(0, numbering.index);
   const match = /^Get-Content\s+(?:-(?:LiteralPath|Path)\s+)?(?:'([^'\r\n]+)'|"([^"$\x60\r\n]+)"|([^\s;&|<>$'"()\x60]+))(?:\s+-Encoding\s+utf-?8)?(?:\s+-TotalCount\s+(\d+)|\s+-Raw|\s*\|\s*Select-Object\s+-Skip\s+(\d+)(?:\s+-First\s+([1-9]\d*))?|\s*\|\s*Select-Object\s+-First\s+([1-9]\d*))?(?:\s*\|\s*Out-String)?$/i.exec(command.trim());
   if (!match) return;
   const count = match[4] ?? match[6] ?? match[7];
   const target = match[1] ?? match[2] ?? match[3];
+  if (match[3] && target.includes(',')) return;
   if (numbering && (Number(numbering[2]) !== Number(match[5] ?? 0) || /[*?\[\]]/.test(target))) return;
   return { target,
     startLine: match[5] === undefined ? undefined : Number(match[5]) + 1,
     lines: count === undefined ? undefined : Number(count) };
+}
+
+// A PowerShell path array is one tool call, but each file has its own
+// authorization, cache entry, source line numbers and evidence record.
+export function literalProjectReadList(command: string) {
+  const match = /^Get-Content[ \t]+(?:-Encoding[ \t]+utf-?8[ \t]+)?(?:-(?:LiteralPath|Path)[ \t]+)?(.+)$/i.exec(command.trim());
+  if (!match || !match[1].includes(',')) return;
+  const item = /(?:'([^'\r\n]+)'|"([^"$\x60\r\n]+)"|([\w./\\-]+))[ \t]*(?:,[ \t]*|$)/gy;
+  const paths: string[] = [];
+  while (item.lastIndex < match[1].length) {
+    const part = item.exec(match[1]);
+    if (!part || paths.length >= 48) return;
+    const file = part[1] ?? part[2] ?? part[3];
+    if (/[*?\[\]]/.test(file) || file.startsWith('-')) return;
+    paths.push(file);
+  }
+  if (paths.length > 1 && !match[1].endsWith(',')) return paths;
 }
 
 export function literalProjectReadBatch(command: string) {

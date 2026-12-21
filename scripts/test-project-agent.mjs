@@ -700,6 +700,41 @@ test('Windows batch reads reuse results across an intervening query and a rename
   assert.match(env.requests.at(-1).messages.at(-1).content, /collected data[\s\S]*已复用/)
 })
 
+test('encoding-first PowerShell arrays retain all source lines through exploration and summary', async () => {
+  const names = ['ViewReportCollectTask', 'ViewHistoryReportCollectTask', 'FailReportPushTask', 'COrderReportServiceImpl']
+    .map(name => 'src/main/java/' + name + '.java')
+  const read = paths => 'Get-Content -Encoding UTF8 ' + paths.join(', ')
+  const env = environment([
+    commandReply('tasks', { command: read(names.slice(0, 3)) }),
+    commandReply('service', { command: read(names.slice(3)) }),
+    commandReply('range', { command: read(names.slice(3)) + ' | Select-Object -Skip 125 -First 150' }),
+    commandReply('again', { command: read(names.slice(1, 3)) }),
+    '[COMPLETE]\n已核对调度与上报方法。',
+  ])
+  fs.mkdirSync(path.join(env.project, 'src/main/java'), { recursive: true })
+  const sources = names.map((name, index) => {
+    const lines = Array.from({ length: 280 }, (_, line) => 'public void collect' + index + '_' + line + '() { reportService.push(data); }')
+    fs.writeFileSync(path.join(env.project, name), lines.join('\n'))
+    return lines.map((line, i) => (i + 1) + ': ' + line).join('\n')
+  })
+  await env.run({ message: '只读分析项目采集流程', model: 'deepseek-flash' })
+  assert.equal(env.approvals.length, 4)
+  assert.equal(env.requests.at(-1).tools, undefined)
+  const exploration = env.requests[2].messages.filter(m => m.role === 'tool').map(m => m.content).join('\n')
+  const summary = env.requests.at(-1).messages.at(-1).content
+  for (const source of sources) {
+    assert.ok(exploration.includes(source))
+    assert.ok(summary.includes(source))
+  }
+  assert.match(env.requests[3].messages.at(-1).content, /126: public void collect3_125[\s\S]*已复用/)
+  assert.match(summary, /已读 4 个文件，复用 3 次/)
+  assert.doesNotMatch(summary, /输出已省略/)
+  const { literalProjectReadList } = env.load('src/main/runtime/projectWorkflow.ts')
+  for (const suffix of ['; echo extra', ' | Set-Content x', ', $path', ', *.java', ', $(echo x)']) {
+    assert.equal(literalProjectReadList(read(names) + suffix), undefined)
+  }
+})
+
 test('the final summary receives the middle and end of source evidence within a shared budget', async () => {
   const env = environment([
     commandReply('short', { command: 'read_text', filePath: 'short.txt' }),
