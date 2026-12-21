@@ -403,10 +403,37 @@ async function check(url, output, automationOnly) {
   await click('保存')
   assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
   assert.equal(await js('window.savedSkills.find(skill => skill.name === "会议纪要").keywords[0]'), '会议记录')
+  assert.equal(await js('document.querySelector("article h2").textContent'), '会议纪要')
+  assert.equal(await js('document.querySelectorAll("article ol li").length'), 2)
+  for (const theme of ['dark', 'light']) {
+    await js(`document.documentElement.dataset.theme = '${theme}'`)
+    await settle()
+    for (const [width, height] of [[1000, 600], [1280, 800], [560, 600]]) {
+      win.setContentSize(width, height)
+      await capture('skill-detail-' + theme + '-' + width)
+      assert.ok(await js(`[...document.querySelectorAll('[role=tabpanel] div, article')].every(el => el.scrollWidth <= el.clientWidth + 1)`))
+    }
+  }
+  await click('源码')
+  assert.ok(await js('document.querySelector("article pre").textContent.startsWith("## 工作步骤")'))
+  await click('预览')
+  await input('搜索技能', '代码')
+  assert.equal(await js('document.querySelector("article h2").textContent'), '代码审查')
+  await input('搜索技能', '不存在')
+  await click('清除搜索')
+  assert.equal(await js('document.querySelector("article h2").textContent'), '会议纪要')
   await js("document.documentElement.dataset.theme='light'")
   win.setContentSize(1090, 780)
-  await click('MCP 服务')
+  await js(`document.querySelector('[role=tab][aria-selected=true]').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}))`)
+  await settle()
+  assert.equal(await js('document.activeElement.textContent'), 'MCP 服务')
   assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
+  await click('添加服务')
+  await input('服务名', 'local')
+  await click('取消')
+  await click('添加服务')
+  assert.equal(await js('document.querySelector("[aria-label=服务名]").value'), 'local')
+  await click('取消')
   await checkAutomation()
   await checkLibrary()
   for (const tab of ['已加载对话', '按需加载对话', '已加载对话']) {
@@ -559,7 +586,7 @@ try {
       importAgentSkill:async()=>({name:'ui-review',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
       generateSkillDraft:async request=>{
         if (request !== '整理会议记录' || ++generationAttempts === 1) throw new Error('模型暂不可用')
-        return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'列出决议、负责人和截止日期。',keywords:['会议记录']}
+        return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'## 工作步骤\\n\\n1. 识别会议主题。\\n2. 列出决议、负责人和截止日期。',keywords:['会议记录','行动项清单']}
       },
       listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
       task:{list:async()=>{

@@ -7,16 +7,38 @@ import AppIcon from './AppIcon'
 import styles from './ExtensionCenter.module.css'
 
 const tabs = [
-  { id: 'skills', label: '技能', description: '把常用指令保存成技能，在对话中用关键词或 #技能名 调用。' },
-  { id: 'mcp', label: 'MCP 服务', description: '连接本机 MCP 服务，在对话中输入 /mcp 服务名 请求 即可调用，每次调用需确认参数。' },
+  { id: 'skills', label: '技能', icon: 'skills' },
+  { id: 'mcp', label: 'MCP 服务', icon: 'server' },
 ] as const
+
+export type PanelProps = {
+  renderPanel: (parts: {
+    action: React.ReactNode
+    list: React.ReactNode
+    footer?: React.ReactNode
+    detailKey?: string
+    detail: React.ReactNode
+  }) => React.ReactNode
+}
+
 type TabId = (typeof tabs)[number]['id']
 
 export default function ExtensionCenter() {
   const [tab, setTab] = useState<TabId>('skills')
   const baseId = useId()
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({})
-  const current = tabs.find(item => item.id === tab)!
+  const focusTab = useRef(false)
+  React.useLayoutEffect(() => {
+    if (focusTab.current) tabRefs.current[tab]?.focus()
+    focusTab.current = false
+  }, [tab])
+
+  function selectTab(next: TabId) {
+    if (next === tab) return
+    focusTab.current = true
+    setTab(next)
+  }
+
   function onTabKey(event: React.KeyboardEvent) {
     const index = tabs.findIndex(item => item.id === tab)
     let next = index
@@ -26,15 +48,14 @@ export default function ExtensionCenter() {
     else if (event.key === 'End') next = tabs.length - 1
     else return
     event.preventDefault()
-    setTab(tabs[next].id)
-    tabRefs.current[tabs[next].id]?.focus()
+    selectTab(tabs[next].id)
   }
-  return (
-    <div className={styles.container}>
+  const renderPanel: PanelProps['renderPanel'] = ({ action, list, footer, detailKey, detail }) => (
+    <div className={styles.split}>
       <header className={styles.header}>
         <div className={styles.heading}>
           <h1>插件中心</h1>
-          <p>{current.description}</p>
+          {action}
         </div>
         <div role="tablist" aria-label="插件类型" className={styles.tabs} onKeyDown={onTabKey}>
           {tabs.map(item => {
@@ -49,23 +70,30 @@ export default function ExtensionCenter() {
                 aria-selected={selected}
                 aria-controls={`${baseId}-panel-${item.id}`}
                 tabIndex={selected ? 0 : -1}
-                className={styles.tab}
-                onClick={() => setTab(item.id)}
+                onClick={() => selectTab(item.id)}
               >
-                {item.label}
+                <AppIcon name={item.icon} size={16} />{item.label}
               </button>
             )
           })}
         </div>
       </header>
-      <div role="tabpanel" id={`${baseId}-panel-${tab}`} aria-labelledby={`${baseId}-tab-${tab}`} tabIndex={0} className={styles.panel}>
-        {tab === 'skills' ? <SkillsPanel /> : <McpPanel />}
+      <div role="tabpanel" id={`${baseId}-panel-${tab}`} aria-labelledby={`${baseId}-tab-${tab}`} className={styles.panel}>
+        <div className={styles.rail}>
+          <div className={styles.list}>{list}</div>
+          {footer && <div className={styles.footer}>{footer}</div>}
+        </div>
+        <div key={detailKey} className={styles.detail}>{detail}</div>
       </div>
     </div>
   )
+
+  const Panel = tab === 'skills' ? SkillsPanel : McpPanel
+  return <div className={styles.container}><Panel renderPanel={renderPanel} /></div>
 }
 
-function McpPanel() {
+function McpPanel({ renderPanel }: PanelProps) {
+  const [selected, setSelected] = useState('')
   const { confirm } = useAppDialog()
   const [servers, setServers] = useState<McpConnection[] | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -95,6 +123,7 @@ function McpPanel() {
       const next = await window.electronAPI.extensions.change(request)
       setServers(next)
       if (request.action === 'connect') {
+        setSelected(request.name.trim())
         setName(''); setUrl(''); setAdding(null)
         setNotice(`已连接 ${request.name.trim()}，读取到 ${next.find(server => server.name === request.name.trim())?.tools.length ?? 0} 个工具。`)
       } else if (request.action === 'refresh') {
@@ -124,36 +153,38 @@ function McpPanel() {
       await navigator.clipboard.writeText(`/mcp ${server.name} `)
       setCopied(server.name)
       setTimeout(() => setCopied(current => (current === server.name ? '' : current)), 1500)
-    } catch { /* 剪贴板不可用时保持原状 */ }
+    } catch { setError('复制失败，请手动复制命令。') }
   }
 
   const formOpen = adding ?? servers?.length === 0
-  return (
-    <section aria-label="本机 MCP 服务">
-      <div className={styles.sectionHead}>
-        <div>
-          <h2>本机 MCP 服务</h2>
-          <p>所用 Agent 模型需支持工具调用。</p>
-        </div>
-        {!!servers?.length && (
-          <FormButton onClick={() => { setAdding(!formOpen); setError('') }} aria-expanded={formOpen}>
-            <AppIcon name="plus" size={16} />
-            {formOpen ? '收起' : '添加服务'}
-          </FormButton>
-        )}
-      </div>
-
+  const server = servers?.find(item => item.name === selected) ?? servers?.[0]
+  return renderPanel({
+    action: server && (
+      <FormButton variant="primary" disabled={!!pending} onClick={() => { setAdding(!formOpen); setError('') }} aria-expanded={formOpen}>
+        <AppIcon name={formOpen ? 'close' : 'plus'} size={16} />
+        {formOpen ? '取消' : '添加服务'}
+      </FormButton>
+    ),
+    list: <>
       {servers === null && !loadError && <p role="status" className={styles.status}>正在读取 MCP 服务…</p>}
-      {loadError && (
-        <div role="alert" className={styles.alert}>
-          <span>{loadError}</span>
-          <FormButton onClick={() => void load()}>重试</FormButton>
-        </div>
-      )}
-
+      {loadError && <div role="alert" className={styles.alert}>
+        <span>{loadError}</span>
+        <FormButton onClick={() => void load()}>重试</FormButton>
+      </div>}
+      {servers && <p className={styles.status}>{servers.length} 个服务 · {servers.filter(item => item.enabled).length} 个已启用</p>}
+      {servers?.map(item => (
+        <button key={item.name} className={styles.row} type="button" disabled={!!pending}
+          aria-current={!formOpen && item === server}
+          onClick={() => { setSelected(item.name); setAdding(false); setNotice(''); setError('') }}>
+          <AppIcon name="server" size={24} />
+          <span><strong>{item.name}</strong><small>{item.enabled ? '已启用' : '已停用'} · {item.tools.length} 个工具</small></span>
+        </button>
+      ))}
+    </>,
+    detailKey: formOpen ? undefined : server?.name,
+    detail: <section aria-label="本机 MCP 服务">
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
-
       {formOpen && servers !== null && (
         <form className={styles.form} onSubmit={event => { event.preventDefault(); void change({ action: 'connect', name: name.trim(), url }) }}>
           <div className={styles.formHead}>
@@ -161,8 +192,8 @@ function McpPanel() {
             <p>仅连接你信任的本机服务。请求、工具定义和调用结果会发给所选模型。</p>
           </div>
           <div className={styles.formFields}>
-            <label>服务名<FormInput placeholder="例如 docs" value={name} required disabled={pending !== null} maxLength={32} onChange={e => setName(e.target.value)} /></label>
-            <label>MCP 地址<FormInput placeholder="http://127.0.0.1:端口/mcp" value={url} required disabled={pending !== null} type="url" onChange={e => setUrl(e.target.value)} /></label>
+            <label>服务名<FormInput aria-label="服务名" placeholder="例如 docs" value={name} required disabled={pending !== null} maxLength={32} onChange={e => setName(e.target.value)} /></label>
+            <label>MCP 地址<FormInput aria-label="MCP 地址" placeholder="http://127.0.0.1:端口/mcp" value={url} required disabled={pending !== null} type="url" onChange={e => setUrl(e.target.value)} /></label>
             <div className={styles.formButtons}>
               <FormButton type="submit" variant="primary" disabled={pending !== null || !name.trim() || !url.trim()}>
                 {pending === 'connect' ? '连接中…' : '连接并读取工具'}
@@ -172,49 +203,33 @@ function McpPanel() {
         </form>
       )}
 
-      {!!servers?.length && (
-        <ul className={styles.servers}>
-          {servers.map(server => {
-            const busy = pending === server.name
-            return (
-              <li key={server.name} className={styles.server} data-enabled={server.enabled}>
-                <div className={styles.serverHead}>
-                  <span className={styles.serverIcon} aria-hidden="true"><AppIcon name="server" size={18} /></span>
-                  <div className={styles.serverInfo}>
-                    <div className={styles.serverName}>
-                      <strong>{server.name}</strong>
-                      <span className={styles.badge} data-on={server.enabled}>{server.enabled ? '已启用' : '已停用'}</span>
-                      {busy && <span role="status" className={styles.busy}>处理中…</span>}
-                    </div>
-                    <span className={styles.serverUrl} title={server.url}>{server.url}</span>
-                  </div>
-                  <div className={styles.serverActions}>
-                    <FormButton disabled={pending !== null} onClick={() => change({ action: 'refresh', name: server.name })}>
-                      <AppIcon name="refresh" size={14} />刷新工具
-                    </FormButton>
-                    <FormButton disabled={pending !== null} onClick={() => change({ action: 'toggle', name: server.name })}>
-                      {server.enabled ? '停用' : '启用'}
-                    </FormButton>
-                    <FormButton className={styles.danger} disabled={pending !== null} onClick={() => void remove(server)}>
-                      移除
-                    </FormButton>
-                  </div>
-                </div>
-                <div className={styles.serverFoot}>
-                  <button type="button" className={styles.command} onClick={() => void copyCommand(server)} aria-label={`复制 /mcp ${server.name} 命令`}>
-                    <code>/mcp {server.name} </code>
-                    <span className={styles.commandLabel}>{copied === server.name ? '已复制' : '复制'}</span>
-                  </button>
-                  <span className={styles.toolCount}>{server.tools.length} 个工具</span>
-                  {server.tools.length === 0
-                    ? <span className={styles.toolHint}>{server.enabled ? '尚未读取到工具，可点击“刷新工具”重试。' : '启用后可读取工具。'}</span>
-                    : <div className={styles.tools}>{server.tools.map(tool => <span key={tool} className={styles.tool}>{tool}</span>)}</div>}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+      {!formOpen && server && (
+        <div>
+          <h2 className={styles.detailTitle}>{server.name}</h2>
+          <p className={styles.status}>{server.enabled ? '已启用' : '已停用'} · {server.url}</p>
+          {pending && <p role="status">处理中…</p>}
+          <div className={styles.serverActions}>
+            <FormButton disabled={pending !== null} onClick={() => change({ action: 'refresh', name: server.name })}>
+              <AppIcon name="refresh" size={14} />刷新工具
+            </FormButton>
+            <FormButton disabled={pending !== null} onClick={() => change({ action: 'toggle', name: server.name })}>
+              {server.enabled ? '停用' : '启用'}
+            </FormButton>
+            <FormButton className={styles.danger} disabled={pending !== null} onClick={() => void remove(server)}>
+              移除
+            </FormButton>
+          </div>
+          <button type="button" className={styles.command} onClick={() => void copyCommand(server)} aria-label={`复制 /mcp ${server.name} 命令`}>
+            <strong>/mcp {server.name}</strong>
+            <span role="status">{copied === server.name ? '已复制' : '复制'}</span>
+          </button>
+          <p>在对话中输入命令和请求，每次调用前需确认参数。所用模型需支持工具调用。</p>
+          <h3>可用工具（{server.tools.length}）</h3>
+          {server.tools.length === 0
+            ? <p>{server.enabled ? '尚未读取到工具，可点击“刷新工具”重试。' : '启用后可读取工具。'}</p>
+            : <div className={styles.tags}>{server.tools.map(tool => <span key={tool}>{tool}</span>)}</div>}
+        </div>
       )}
-    </section>
-  )
+    </section>,
+  })
 }
