@@ -1026,6 +1026,7 @@ async function readProjectStream(
 }
 
 export async function invokeOpenAICompatibleChat(options: {
+  onContent?: (text: string) => void;
   settings: OnlineProviderSettings;
   model: string;
   messages: CompatibleMessage[];
@@ -1061,7 +1062,9 @@ export async function invokeOpenAICompatibleChat(options: {
     : trimmedMessages;
   const isZhipu =
     providerHint.includes("智谱") || providerHint.includes("bigmodel");
-  const defaultMaxTokens = hasTools ? (isZhipu ? 1024 : 1400) : isZhipu ? 1200 : 1800;
+  const defaultMaxTokens = options.onContent
+    ? (isZhipu ? 4096 : 8192)
+    : hasTools ? (isZhipu ? 1024 : 1400) : isZhipu ? 1200 : 1800;
   const maxTokens = options.maxTokens === undefined || !Number.isFinite(options.maxTokens)
     ? defaultMaxTokens : Math.max(512, Math.min(16384, Math.floor(options.maxTokens)));
 
@@ -1076,7 +1079,7 @@ export async function invokeOpenAICompatibleChat(options: {
       ...(isZhipu
         ? resolveZhipuThinking(resolved.model, options.thinkingLevel)
         : directProject ? { thinking: { type: 'disabled' } } : {}),
-      stream: Boolean(options.onProjectProgress),
+      stream: Boolean(options.onProjectProgress || options.onContent),
       stream_options: options.onProjectProgress && /^https:\/\/(?:openrouter\.ai|api\.openai\.com)(?:\/|$)/i.test(resolved.baseUrl)
         ? { include_usage: true }
         : undefined,
@@ -1085,7 +1088,7 @@ export async function invokeOpenAICompatibleChat(options: {
         : { max_tokens: maxTokens, temperature: 0.2 }),
     }),
     signal,
-  }, options.onRetry, Boolean(options.onProjectProgress));
+  }, options.onRetry, Boolean(options.onProjectProgress || options.onContent));
 
   if (!response.ok) {
     throw new ModelTransportError(
@@ -1099,6 +1102,9 @@ export async function invokeOpenAICompatibleChat(options: {
     );
   }
 
+  if (options.onContent && response.body && response.headers.get('content-type')?.includes('text/event-stream')) {
+    return readProjectStream(response, () => {}, options.onContent);
+  }
   if (options.onProjectProgress && response.body && response.headers.get('content-type')?.includes('text/event-stream')) {
     return readProjectStream(response, options.onProjectProgress, undefined, true);
   }

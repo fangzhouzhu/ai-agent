@@ -410,6 +410,53 @@ test('read-only time and calculation requests use both built-in tools without te
   assert.match(partial, /^获取时间失败：.*\n\n计算结果：.* = 437$/)
 })
 
+test('ordinary chat lets the selected model decide when to search within network permissions', async () => {
+  const searches = [], tokens = [], events = []
+  const tools = [{ name: 'web_search', invoke: async args => { searches.push(args); return '官方通告' } }]
+  const policies = Object.fromEntries(['web_search', 'fetch_url', 'write_file'].map(name =>
+    [name, { name, risk: [name === 'write_file' ? 'write' : 'network'], requiresConfirmation: false }]))
+  const { load } = environment({
+    '@langchain/ollama': {}, '@langchain/core/messages': {},
+    './tools': { allTools: tools }, '../tools': { allTools: tools },
+    './tools/policy': { summarizeToolPolicies: () => '' },
+    '../tools/policy': { toolPolicies: policies }, './rag': {},
+    './openaiCompatible': {
+      OPENAI_COMPATIBLE_TOOLS: Object.keys(policies).map(name => ({ type: 'function', function: { name } })),
+      buildCompatibleUserContent: text => text,
+      streamOpenAICompatibleChat: async () => '无工具回答',
+      invokeOpenAICompatibleChat: async ({ model, messages, tools, onContent }) => {
+        assert.equal(model, 'deepseek-flash')
+        assert.deepEqual(tools.map(t => t.function.name), ['web_search', 'fetch_url'])
+        assert.match(messages[0].content, /主动调用 web_search/)
+        assert.match(messages[0].content, /Asia\/Shanghai/)
+        const last = messages.at(-1)
+        if (last.role === 'user' && last.content === '明天北京限号吗') {
+          assert.equal(searches.length, 0)
+          return { content: '', toolCalls: [{ id: 's1', type: 'function',
+            function: { name: 'web_search', arguments: '{"query":"北京交管通告"}' } }] }
+        }
+        if (last.role === 'tool') assert.match(last.content, /官方通告/)
+        const content = last.role === 'tool' ? '依据通告回答' : '直接回答'
+        onContent(content)
+        return { content, toolCalls: [] }
+      },
+    },
+  })
+  const agent = load('src/main/agent.ts')
+  const chat = message => agent.chatStream([], message, token => tokens.push(token), undefined,
+    'deepseek-flash', 'openai-compatible', undefined, [], undefined, {
+      onToolCall: name => events.push(name), onToolResult: name => events.push(name), confirmTool: async () => true,
+    })
+  assert.equal(await chat('什么是光合作用'), '直接回答')
+  assert.equal(await chat('明天北京限号吗'), '依据通告回答')
+  assert.deepEqual(tokens, ['直接回答', '依据通告回答'])
+  assert.deepEqual(events, ['web_search', 'web_search'])
+  const { withToolPermissions, defaultToolPermissions } = load('src/main/runtime/toolPermissions.ts')
+  assert.equal(await withToolPermissions({ ...defaultToolPermissions, allowNetwork: false },
+    () => chat('明天北京限号吗')), '无工具回答')
+  assert.equal(searches.length, 1)
+})
+
 test('chat pre-calls and model-proposed calls cannot bypass disabled network permissions', async () => {
   let calls = 0, responses = 0
   const requests = [], results = []

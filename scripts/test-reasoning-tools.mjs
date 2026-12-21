@@ -2,6 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTsLoader } from './lib/load-typescript.mjs';
 
+test('streaming ordinary chat collects search calls and only publishes visible content', async () => {
+  const chunks = []
+  const deltas = [
+    { reasoning_content: 'private' },
+    { tool_calls: [{ index: 0, id: 's1', function: { name: 'web_search', arguments: '{"query":' } }] },
+    { tool_calls: [{ index: 0, function: { arguments: '"通知"}' } }] },
+  ]
+  const load = createTsLoader({}, { TextDecoder, fetch: async (_url, init) => {
+    const request = JSON.parse(init.body)
+    assert.equal(request.stream, true)
+    assert.equal(request.tool_choice, 'auto')
+    const body = deltas.map(delta => 'data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n').join('')
+    return new Response(body + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+  } })
+  const { invokeOpenAICompatibleChat } = load('src/main/openaiCompatible.ts')
+  const invoke = () => invokeOpenAICompatibleChat({
+    settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'mock' }, model: 'deepseek-flash',
+    messages: [{ role: 'user', content: '还有余票吗' }],
+    tools: [{ type: 'function', function: { name: 'web_search', parameters: { type: 'object' } } }],
+    onContent: text => chunks.push(text),
+  })
+  const result = await invoke()
+  assert.deepEqual(chunks, [])
+  assert.equal(result.toolCalls[0].function.arguments, '{"query":"通知"}')
+  deltas.splice(0, deltas.length, { content: '第一段' }, { content: '第二段' })
+  assert.equal((await invoke()).content, '第一段第二段')
+  assert.deepEqual(chunks, ['第一段', '第二段'])
+})
+
 test('thinking tool requests retain reasoning and tolerate synthetic tool history', async () => {
   const requests = [];
   const call = { id: 'weather-1', type: 'function', function: { name: 'get_weather_current', arguments: '{"location":"北京"}' } };

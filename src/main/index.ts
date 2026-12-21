@@ -1200,6 +1200,9 @@ ipcMain.handle(
 
       const effectiveHistory = !currentProjectRoot() && useRealtimeTool ? [] : history;
       const activeAttachments = requestAttachments;
+      const webTools = isCasualChat(message) ? false : {
+        onToolCall: emitToolCall, onToolResult: emitToolResult, confirmTool: requestToolApproval,
+      };
       const runFallbackChat = async (reason: string) => {
         emitEvidence([], 'fallback');
         const fallbackModelInfo = {
@@ -1246,6 +1249,7 @@ ipcMain.handle(
           matchedSkill?.skill,
           activeAttachments,
           onModelRetry,
+          webTools,
         );
       };
 
@@ -1598,6 +1602,7 @@ ${context}
           matchedSkill?.skill,
           activeAttachments,
           onModelRetry,
+          webTools,
         );
       }
       publishDiagnostics({

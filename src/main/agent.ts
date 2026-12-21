@@ -5,7 +5,7 @@ import { prepareHistory } from '../shared/chatContext';
 import { createToolGuard } from './runtime/toolGuard';
 import { currentProjectRoot, contextNotes } from './runtime/projectContext';
 import { chatWithProjectAgent } from './projectAgent';
-import { filterAllowedTools, describeAllowedTools, isToolAllowed } from './runtime/toolPermissions';
+import { filterAllowedTools, describeAllowedTools, getToolPermissions, isToolAllowed, withToolPermissions } from './runtime/toolPermissions';
 import { createAssistantTextStream, markTruncatedReply, splitTruncatedReply, stripPrivateReasoning } from '../shared/assistantText';
 import { ChatOllama } from "@langchain/ollama";
 import {
@@ -37,6 +37,7 @@ import {
   BASE_CHAT_SYSTEM_PROMPT,
   RAG_CITATION_PROMPT,
   TOOL_SYSTEM_PROMPT,
+  WEB_SEARCH_PROMPT,
   buildRuntimeContextPrompt,
 } from "./prompts/agentPrompts";
 import { isRealtimeRecommendationQuery } from "./queryRouting";
@@ -1223,7 +1224,7 @@ export async function chatWithAgent(
   signal?: AbortSignal,
   skill?: SkillConfig | null,
   confirmTool?: (request: ToolApprovalRequest) => Promise<boolean>,
-  routeOverride?: Partial<RouteConfig>,
+  routeOverride?: Partial<RouteConfig> & { webOnly?: boolean },
   attachments: ImageAttachment[] = [],
 ): Promise<string> {
   const route: RouteConfig = {
@@ -1254,8 +1255,9 @@ export async function chatWithAgent(
     );
   }
 
+  const webOnly = routeOverride?.webOnly;
   const guard = createToolGuard({ repeatableTools: ["read_file"] });
-  const preResults = await preCallTools(
+  const preResults = webOnly ? [] : await preCallTools(
     history,
     userMessage,
     onToolCall,
@@ -1286,18 +1288,21 @@ export async function chatWithAgent(
   }
 
   history = prepareHistory(history).recent;
-  if (!hasUsableRecommendationEvidence(userMessage, preResults)) {
+  if (!webOnly && !hasUsableRecommendationEvidence(userMessage, preResults)) {
     const safeReply = buildWeakEvidenceRecommendationReply();
     onToken(safeReply);
     return safeReply;
   }
 
+  const toolPrompt = webOnly
+    ? [buildSystemPrompt(skill), WEB_SEARCH_PROMPT].join("\n\n")
+    : buildSystemPrompt(skill, { enableTools: true });
   if (route.provider === "openai-compatible") {
     const summaryInstruction = buildRecommendationSummaryInstructionV2(userMessage);
     const messages: CompatibleMessage[] = [
       {
         role: "system",
-        content: buildSystemPrompt(skill, { enableTools: true }),
+        content: toolPrompt,
       },
       ...history.map(toCompatibleMessage),
       {
@@ -1336,7 +1341,10 @@ export async function chatWithAgent(
     // 最多执行 8 轮工具调用，避免无限循环
     for (let i = 0; i < 8; i++) {
       signal?.throwIfAborted();
+      const stream = webOnly ? createAssistantTextStream(onToken) : undefined;
+      let streamed = false;
       const response = await invokeOpenAICompatibleChat({
+        onContent: stream ? chunk => { streamed = true; stream.append(chunk); } : undefined,
         settings: modelConfig.online,
         model: route.model,
         messages,
@@ -1376,12 +1384,15 @@ export async function chatWithAgent(
       }
       signal?.throwIfAborted();
 
+      if (stream && !streamed && !response.toolCalls.length) stream.append(response.content);
       if (response.finishReason === 'length' || response.finishReason === 'max_tokens') {
+        if (stream) return stream.finish(true);
         const partial = markTruncatedReply(response.content);
         onToken(partial);
         return partial;
       }
       if (response.toolCalls.length > 0) {
+        stream?.finish();
         messages.push({
           role: "assistant",
           content: response.content || "",
@@ -1457,6 +1468,7 @@ export async function chatWithAgent(
       // 模型返回了最终内容（不再调用工具）
       const finalContent = response.content?.trim();
       if (finalContent) {
+        if (stream) return stream.finish();
         onToken(finalContent);
         return finalContent;
       }
@@ -1523,7 +1535,7 @@ export async function chatWithAgent(
   const permittedTools = filterAllowedTools(allTools, tool => tool.name);
   const llmWithTools = permittedTools.length ? llm.bindTools(permittedTools) : llm;
   const messages = [
-    new SystemMessage(buildSystemPrompt(skill, { enableTools: true })),
+    new SystemMessage(toolPrompt),
     ...history.map(toLC),
     new HumanMessage(userMessage),
   ];
@@ -1531,7 +1543,14 @@ export async function chatWithAgent(
   for (let i = 0; i < 5; i++) {
     signal?.throwIfAborted();
 
-    const response = await llmWithTools.invoke(messages, { signal });
+    const response = await llmWithTools.invoke(messages, { signal }).catch((error: unknown) => {
+      if (webOnly && /does not support tools/i.test(String(error))) return null;
+      throw error;
+    });
+    if (!response) {
+      messages[0] = new SystemMessage(buildSystemPrompt(skill));
+      break;
+    }
 
     if (response.tool_calls && response.tool_calls.length > 0) {
       messages.push(response);
@@ -1558,6 +1577,11 @@ export async function chatWithAgent(
         } as any);
       }
     } else {
+      if (webOnly && typeof response.content === "string" && response.content.trim()) {
+        const text = createAssistantTextStream(onToken);
+        text.append(response.content);
+        return text.finish();
+      }
       break;
     }
   }
@@ -1648,7 +1672,13 @@ export async function draftWithChatModel(systemPrompt: string, request: string, 
   return text;
 }
 
-// 普通流式聊天（无工具）
+type ChatWebTools = {
+  onToolCall: (name: string, input: unknown) => void;
+  onToolResult: (name: string, result: string) => void;
+  confirmTool: (request: ToolApprovalRequest) => Promise<boolean>;
+};
+
+// 仅普通对话显式提供联网回调，文档问答和仅重试回答不开放工具。
 export async function chatStream(
   history: ChatMessage[],
   userMessage: string,
@@ -1659,21 +1689,16 @@ export async function chatStream(
   skill?: SkillConfig | null,
   attachments: ImageAttachment[] = [],
   onRetry?: (notice: ModelRetryNotice) => void,
-  allowRealtimeTools = true,
+  webTools?: ChatWebTools | false,
 ): Promise<string> {
-  if (allowRealtimeTools && shouldPreCallWebSearch(userMessage)) {
-    return chatWithAgent(
-      history,
-      userMessage,
-      onToken,
-      () => {},
-      () => {},
-      signal,
-      skill,
-      undefined,
-      undefined,
-      attachments,
-    );
+  if (webTools && !attachments.length && !currentProjectRoot()) {
+    const enabledToolNames = ["web_search", "fetch_url"].filter(isToolAllowed);
+    // 空列表在权限系统中表示不限制工具，必须单独处理。
+    if (enabledToolNames.includes("web_search")) {
+      return withToolPermissions({ ...getToolPermissions(), enabledToolNames }, () =>
+        chatWithAgent(history, userMessage, onToken, webTools.onToolCall, webTools.onToolResult,
+          signal, skill, webTools.confirmTool, { provider, model: modelName, webOnly: true }));
+    }
   }
 
   const route: RouteConfig = {
