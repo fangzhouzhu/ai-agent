@@ -334,7 +334,7 @@ async function check(url, output) {
   assert.ok(await js('document.body.innerText.includes("正在理解需求") && document.body.innerText.includes("我先检查页面的光照配置。")'))
   assert.ok(await js('!document.querySelector("[aria-label=文件改动], a[href=\\"#preview\\"]")'))
   await capture('project-in-progress')
-  await js("document.querySelector('[aria-label=项目执行过程] details summary').click()")
+  await js(`document.querySelector('${projectPanel} > summary').click()`)
   assert.ok(await js('!document.body.innerText.includes("我先检查页面的光照配置。")'))
   await click('完成项目执行')
   assert.ok(await js(`(() => {
@@ -357,23 +357,21 @@ async function check(url, output) {
     const state = await js(`(() => {
       const panel = document.querySelector('${projectPanel}')
       const summary = panel.querySelector('summary')
-      const groups = [...panel.querySelectorAll('details')].filter(item => item.parentElement.parentElement === panel.children[1])
+      const groups = [...panel.querySelectorAll('ol[aria-label]')]
       return {open:panel.open, focus:summary.matches(':focus-visible'), outline:getComputedStyle(summary).outlineStyle,
-        stages:groups.map(group => group.querySelector('summary').textContent), hidden:groups.every(group => !group.open)}
+        stages:groups.map(group => group.getAttribute('aria-label')), hidden:[...panel.querySelectorAll('details')].every(item => !item.open)}
     })()`)
-    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['已读取underwater.html12 毫秒', '已修改underwater.html12 毫秒', '运行了 2 条命令', '已回读变更文件12 毫秒'], hidden: true })
-    await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
+    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['项目探索', '文件编辑', '终端命令', '验证'], hidden: true })
     assert.ok(await js('document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
-    assert.ok(await js('!document.body.innerText.includes("思考 · 第") && document.body.innerText.includes("模型响应 1.2 秒")'))
+    assert.ok(await js('!document.body.innerText.includes("模型响应") && document.body.innerText.includes("用时 2 秒")'))
     await capture('project-execution-' + theme)
-    await js(`Array.from(document.querySelectorAll('${projectPanel} summary')).find(el => el.textContent.includes('运行了 2 条命令')).click()`)
     await js(`document.querySelector('${projectPanel} > summary').click()`)
     await settle()
   }
   win.webContents.debugger.detach()
   await js(`document.querySelector('${projectPanel} > summary').click();
     const groups = document.querySelectorAll('${projectPanel} details');
-    const check = Array.from(groups).find(item => item.querySelector('summary').textContent.includes('已回读变更文件'));
+    const check = Array.from(groups).find(item => item.querySelector('summary').textContent.includes('回读变更文件'));
     check.querySelector(':scope > summary').click()`)
   await settle()
   assert.ok(await js('document.body.innerText.includes("输出仅在展开后可见")'))

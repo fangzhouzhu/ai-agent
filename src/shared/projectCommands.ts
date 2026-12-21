@@ -5,6 +5,8 @@ export type ProjectCommandResult = {
   durationMs: number;
   exitCode?: number | null;
   filePath?: string;
+  readRange?: { start: number; end: number };
+  outputTruncated?: boolean;
 };
 
 export type ProjectCommandInput = {
@@ -13,4 +15,6 @@ export type ProjectCommandInput = {
   script?: string;
   note?: string;
   target?: string;
+  phase?: 'prepare' | 'inspect' | 'recover' | 'edit' | 'terminal' | 'verify';
+  startedAt?: number;
 };

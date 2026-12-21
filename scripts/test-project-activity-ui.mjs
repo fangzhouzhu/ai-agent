@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { createServer } from 'vite'
+import react from '@vitejs/plugin-react'
+
+const require = createRequire(import.meta.url)
+const root = process.cwd()
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-project-activity-'))
+const fixture = path.join(root, 'scripts', '.project-activity-' + process.pid + '.tsx')
+const html = path.join(root, '.project-activity-' + process.pid + '.html')
+const harness = path.join(temp, 'electron.cjs')
+let server
+
+try {
+  fs.writeFileSync(html, '<meta charset="utf-8"><div id="root"></div><script type="module" src="/scripts/' + path.basename(fixture) + '"></script>')
+  fs.writeFileSync(fixture, String.raw`
+import React, { useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import ProjectCommandPanel from '../src/renderer/src/components/ProjectCommandPanel'
+import '../src/renderer/src/styles/global.css'
+
+const command = input => ({ toolName: 'run_project_command', input })
+const model = input => ({ toolName: 'project_model_round', input })
+const result = (toolName, body) => ({ toolName, result: typeof body === 'string' ? body : JSON.stringify(body) })
+const completed = { status: 'completed', durationMs: 40, output: '' }
+const failed = { status: 'failed', durationMs: 260, exitCode: 2, output: '输出预览', error: '路径不存在' }
+const longPath = 'src/' + 'module/'.repeat(12) + 'very-long-filename'.repeat(8) + '.ts'
+const turns = [
+  command({ operation: 'list_directory', command: 'list_files', phase: 'prepare', target: '.', startedAt: Date.now(), note: '先检查项目目录。' }),
+  model({ label: '分析请求', startedAt: Date.now() }),
+  command({ operation: 'search_file_content', command: 'rg -n value ' + longPath }),
+  command({ operation: 'read_file', command: 'read_text', target: longPath }),
+  command({ operation: 'read_file', command: 'read_text', target: 'src/fix.ts', phase: 'recover', note: '换用已确认的路径。' }),
+  command({ operation: 'verify_command', command: 'node --check src/fix.ts' }),
+  model({ label: '总结已有结果', phase: '正在总结已有结果', startedAt: Date.now(), preview: '正在汇总证据', finalizing: true }),
+]
+const results = [
+  result('run_project_command', { ...completed, elapsedMs: 90, output: 'src/\npackage.json' }),
+  result('project_model_round', { ...completed, durationMs: 2200, output: '返回 2 个工具调用' }),
+  result('run_project_command', failed),
+  result('run_project_command', { ...completed, output: 'value = true\n'.repeat(100), readRange: { start: 9, end: 108 } }),
+  result('run_project_command', { ...completed, readRange: { start: 1, end: 1 }, output: 'success' }),
+  result('run_project_command', { ...completed, exitCode: 0 }),
+]
+
+function Fixture() {
+  const [mode, setMode] = useState('done')
+  const [, setRevision] = useState(0)
+  window.setMode = setMode
+  window.tick = () => setRevision(value => value + 1)
+  const runningCommand = mode === 'command-live'
+  const current = { id: 'current', role: 'assistant', content: '', timestamp: 0, durationMs: 55000,
+    toolCalls: runningCommand ? turns.slice(0, -1) : turns,
+    toolResults: runningCommand ? results.slice(0, -1) : mode.endsWith('live') ? results
+      : [...results, result('project_model_round', { ...completed, durationMs: 500, output: '收到模型回复' })],
+    isStreaming: mode.endsWith('live') }
+  const legacy = { id: 'legacy', role: 'assistant', content: '', timestamp: 0, isStopped: true,
+    toolCalls: [
+      { toolName: 'run_project_script', input: { script: 'read_file src/old.ts' } },
+      command({ command: 'old-command' }), command({ command: 'interrupted' }),
+    ],
+    toolResults: [result('run_project_script', { ...completed, output: '文件读取成功（第 2–4 行）\n旧记录' }), result('run_project_command', '旧版错误详情')] }
+  return <main style={{ width: 'min(100%, var(--fixture-width, 720px))', margin: '0 auto' }}>
+    <button id="before">前置按钮</button>
+    {mode !== 'empty' && <ProjectCommandPanel key={mode === 'legacy' ? 'legacy' : mode.startsWith('new-') ? 'new' : 'current'}
+      message={mode === 'legacy' ? legacy : current} />}
+    <button id="after">后续按钮</button>
+  </main>
+}
+createRoot(document.getElementById('root')).render(<Fixture />)
+`)
+  server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+  await server.listen()
+  const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)
+  fs.writeFileSync(harness, 'const url = ' + JSON.stringify(url) + '\n' + String.raw`
+const assert = require('node:assert/strict')
+const { app, BrowserWindow } = require('electron')
+const path = require('node:path')
+app.disableHardwareAcceleration()
+app.setPath('userData', path.join(__dirname, 'profile'))
+setTimeout(() => { console.error('Project activity UI timed out'); app.exit(1) }, 35000).unref()
+
+app.whenReady().then(async () => {
+  const win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { sandbox: true, backgroundThrottling: false } })
+  const errors = []
+  win.webContents.on('console-message', (_event, level, message) => { if (level >= 3) errors.push(message) })
+  const js = async code => win.webContents.executeJavaScript(code)
+  const panel = 'document.querySelector("details[aria-label]")'
+  const findSummary = text => 'Array.from(document.querySelectorAll("summary")).find(node => node.textContent.includes(' + JSON.stringify(text) + '))'
+  const click = text => js(findSummary(text) + '.click()')
+  const visible = text => js('document.body.innerText.includes(' + JSON.stringify(text) + ')')
+  const paint = () => new Promise(resolve => setTimeout(resolve, 30))
+  const mode = async value => { await js('window.setMode(' + JSON.stringify(value) + ')'); await paint() }
+  try {
+    await win.loadURL(url)
+    for (let i = 0; i < 100 && !(await js('Boolean(window.setMode)')); i++) await new Promise(resolve => setTimeout(resolve, 30))
+    win.webContents.debugger.attach('1.3')
+    const press = async (key, code, modifiers = 0) => {
+      for (const type of ['keyDown', 'keyUp']) await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+        type, key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers,
+        ...(key === 'Enter' && type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}),
+      })
+      await paint()
+    }
+
+    assert.equal(await js(panel + '.open'), false)
+    assert.equal(await visible('用时 55 秒'), true)
+    assert.equal(await visible('项目概况'), false)
+    await js('document.getElementById("before").focus()')
+    await press('Tab', 9)
+    assert.equal(await js('document.activeElement === ' + panel + '.firstElementChild'), true)
+    assert.equal(await js('getComputedStyle(document.activeElement).outlineWidth'), '1px')
+    await press('Enter', 13)
+    assert.equal(await js(panel + '.open'), true)
+    assert.equal(await visible('模型请求'), false)
+    assert.equal(await visible('操作用时'), false)
+    assert.equal(await visible('返回 2 个工具调用'), false)
+    assert.deepEqual(await js('Array.from(document.querySelectorAll("ol[aria-label]"),list=>list.getAttribute("aria-label"))'),
+      ['项目概况', '项目探索', '调整执行方案', '验证'])
+    assert.equal(await visible('先检查项目目录。'), true)
+    assert.equal(await visible('换用已确认的路径。'), true)
+    assert.equal(await visible('路径不存在'), false)
+    await press('Tab', 9)
+    assert.match(await js('document.activeElement.textContent'), /查看目录/)
+    await press('Tab', 9)
+    assert.match(await js('document.activeElement.textContent'), /搜索内容/)
+    await press('Enter', 13)
+    assert.equal(await visible('退出码 2'), true)
+    assert.equal(await visible('路径不存在'), true)
+    assert.equal(await visible('输出预览'), true)
+    await press('Tab', 9)
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '输出')
+    await press('Tab', 9, 8)
+    assert.match(await js('document.activeElement.textContent'), /搜索内容/)
+    await click('第 9–108 行')
+    assert.equal(await visible('value = true'), true)
+    await click('node --check')
+    assert.equal(await visible('无输出'), true)
+
+    for (const theme of ['light', 'dark']) {
+      await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
+      for (const [width, height, content] of [[1200, 800, '720px'], [1000, 600, '310px']]) {
+        win.setSize(width, height)
+        await js('document.documentElement.style.setProperty("--fixture-width", ' + JSON.stringify(content) + ')')
+        await paint()
+        assert.equal(await js('document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth'), false)
+        assert.equal(await js('document.documentElement.scrollWidth > innerWidth'), false)
+        assert.equal(await visible('路径不存在'), true)
+      }
+    }
+
+    await click('部分完成')
+    await mode('live')
+    assert.equal(await js(panel + '.open'), false)
+    assert.equal(await visible('正在总结已有结果'), true)
+    await click('正在总结已有结果')
+    assert.equal(await visible('正在汇总证据'), true)
+    await js('window.tick()')
+    await paint()
+    assert.equal(await js(panel + '.open'), true)
+    await mode('new-live')
+    assert.equal(await js(panel + '.open'), true)
+    await mode('new-done')
+    assert.equal(await js(panel + '.open'), false)
+    await mode('command-live')
+    assert.equal(await js(panel + '.open'), true)
+    assert.match(await js(panel + '.firstElementChild.textContent'), /正在验证/)
+    assert.equal(await visible('node --check'), true)
+
+    await mode('legacy')
+    assert.equal(await js(panel + '.open'), false)
+    await click('已停止')
+    assert.equal(await visible('第 2–4 行'), true)
+    await click('src/old.ts')
+    assert.equal(await visible('旧记录'), true)
+    await click('old-command')
+    assert.equal(await visible('旧版错误详情'), true)
+    assert.equal(await visible('已停止'), true)
+    assert.equal(await visible('NaN'), false)
+    await mode('empty')
+    assert.equal(await js(panel), null)
+
+    assert.deepEqual(errors, [])
+    console.log('Project activity UI passed: chronological tool records, progress notes, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
+    app.exit(0)
+  } catch (error) {
+    console.error(error)
+    app.exit(1)
+  }
+})
+`)
+
+  const env = { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  const code = await new Promise((resolve, reject) => {
+    const child = spawn(require('electron'), [harness], { env, windowsHide: true, stdio: 'inherit' })
+    child.on('error', reject)
+    child.on('exit', resolve)
+  })
+  assert.equal(code, 0)
+} finally {
+  await server?.close()
+  for (const file of [fixture, html]) fs.rmSync(file, { force: true })
+}
