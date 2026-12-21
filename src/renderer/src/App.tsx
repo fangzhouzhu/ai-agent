@@ -2551,7 +2551,10 @@ const App: React.FC = () => {
       />}
       <div ref={workspace} className={styles.main} role="region" aria-label={currentView === 'settings' ? '设置' : '工作区'} tabIndex={-1}>
         {currentView === 'outputs' ? (
-          <OutputCenter openSource={item => {
+          <OutputCenter onCreate={() => {
+            handleNew()
+            composerDraft.update(draft => draft.input ? draft : { ...draft, input: '请帮我创建一份' })
+          }} openSource={item => {
             if (item.taskId) { setActiveTaskId(item.taskId); setCurrentView('task') }
             if (item.conversationId && item.messageId) {
               handleSelect(item.conversationId)

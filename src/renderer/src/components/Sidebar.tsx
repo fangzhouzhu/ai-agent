@@ -270,9 +270,16 @@ const Sidebar: React.FC<Props> = ({
           <span>任务中心</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
+        <button type="button" aria-label="资料空间" title="资料空间"
+          aria-current={currentView === 'outputs' ? 'page' : undefined}
+          className={`${styles.navItem} ${currentView === 'outputs' ? styles.navItemActive : ''}`}
+          onClick={() => onViewChange('outputs')}>
+          <span className={styles.navIcon}><AppIcon name="document" size={17} /></span>
+          <span>资料空间</span>
+        </button>
         <button
           ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}
-          className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' || currentView === 'outputs' ? styles.navItemActive : ''}`}
+          className={`${styles.navItem} ${currentView === 'kb' || currentView === 'skills' || currentView === 'wechat' ? styles.navItemActive : ''}`}
           onMouseEnter={openMore} onMouseLeave={closeMoreSoon} onBlur={handleMoreBlur}
           onClick={event => { openMore(); if (event.detail === 0) focusMoreItem() }}
           onKeyDown={event => {
@@ -300,7 +307,7 @@ const Sidebar: React.FC<Props> = ({
                 items[next]?.focus()
               }
             }}>
-            {([{ view: 'outputs', icon: 'document', label: '成果中心' }, { view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'extensions', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
+            {([{ view: 'kb', icon: 'knowledge', label: '知识库' }, { view: 'skills', icon: 'extensions', label: '插件中心' }, { view: 'wechat', icon: 'wechat', label: '微信 ClawBot' }] as const).map(item => (
               <button key={item.view} type="button" role="menuitem" tabIndex={-1} aria-current={currentView === item.view ? 'page' : undefined} className={`${styles.moreMenuItem} ${currentView === item.view ? styles.moreMenuItemActive : ''}`} onClick={() => { keepMoreOpen(); setMoreOpen(false); onViewChange(item.view); moreTriggerRef.current?.focus() }}>
                 <span className={styles.navIcon}><AppIcon name={item.icon} size={17} /></span><span className={styles.moreMenuItemLabel}>{item.label}</span>{currentView === item.view && <span className={styles.moreMenuCheck} aria-hidden="true"><AppIcon name="check" size={16} /></span>}
               </button>

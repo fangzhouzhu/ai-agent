@@ -57,7 +57,7 @@ async function check(url, output, automationOnly) {
   async function checkAutomation() {
     await click('侧栏测试')
     if (automationOnly) await js('document.querySelector("#app-sidebar").parentElement.previousElementSibling.hidden=true')
-    assert.equal(await js('document.querySelector("#app-sidebar button[aria-label=成果中心]")'), null)
+    assert.ok(await js('!!document.querySelector("#app-sidebar [aria-label=任务中心] + [aria-label=资料空间]")'))
     await js('window.failHistoryOnce=true')
     await js("document.documentElement.style.setProperty('--appearance-accent','light-dark(#126851,#71d7b4)')")
     await click('任务中心')
@@ -145,10 +145,65 @@ async function check(url, output, automationOnly) {
     assert.ok(await js('!!document.querySelector("main dl")'))
     await js("document.documentElement.style.removeProperty('--appearance-accent')")
   }
+  async function checkLibrary() {
+    await click('资料空间')
+    assert.ok(await js('document.querySelector("main h1").textContent === "资料空间"'))
+    assert.ok(await js('!!document.querySelector("#app-sidebar [aria-label=资料空间][aria-current=page]")'))
+    await click('更多')
+    assert.ok(await js('!document.querySelector("#sidebar-more-menu").innerText.includes("资料空间")'))
+    await js('document.querySelector("#sidebar-more-menu").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape", bubbles:true}))')
+    await settle()
+    for (const theme of ['light','dark']) {
+      await js(`document.documentElement.dataset.theme='${theme}'`)
+      for (const width of [1500,1000,660]) {
+        win.setContentSize(width,600)
+        await capture('library-' + theme + width)
+        assert.ok(await js('document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth'))
+      }
+    }
+    await click('网格视图')
+    await click('文档')
+    await click('收藏 report.pdf')
+    await click('收藏')
+    assert.equal(await js('document.querySelectorAll("main li").length'), 1)
+    await click('取消收藏 report.pdf')
+    assert.ok(await js('document.body.innerText.includes("暂无收藏")'))
+    await click('清除筛选')
+    await capture('library-grid')
+    await click('列表视图')
+    await input('搜索资料', 'report')
+    assert.ok(await js('document.body.innerText.includes("report.pdf") && !document.body.innerText.includes("other.png")'))
+    await js('document.querySelector("main input").focus()')
+    for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:'Tab'})
+    await settle()
+    assert.equal(await js('document.activeElement.textContent'), '创建')
+    await js('document.querySelector("main li button").focus(); document.activeElement.click()')
+    await settle()
+    assert.ok(await js('document.body.innerText.includes("成果预览正文")'))
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '关闭预览')
+    for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:'Escape'})
+    await settle()
+    assert.ok(await js('document.activeElement === document.querySelector("main li button")'))
+    await js('document.activeElement.click()')
+    await settle()
+    await click('查看任务')
+    assert.equal(await js('window.opened.taskId'), 'one')
+    await js('window.electronAPI.automation.outputs = async () => { throw new Error("资料加载失败") }; void 0')
+    await click('刷新资料')
+    assert.ok(await js('document.body.innerText.includes("资料加载失败")'))
+    await js('window.electronAPI.automation.outputs = async () => []; void 0')
+    await click('重试')
+    assert.ok(await js('document.body.innerText.includes("暂无资料")'))
+    await click('创建')
+    assert.ok(await js('window.created'))
+    await js("document.documentElement.dataset.theme='light'")
+    win.setContentSize(1090,780)
+  }
   await win.loadURL(url)
   if (automationOnly) {
     for (let i = 0; i < 120 && !await js('!!document.querySelector("button")'); i++) await wait(50)
     await checkAutomation()
+    await checkLibrary()
     assert.deepEqual(errors, [])
     console.log('Isolated automation checks passed', output)
     return app.exit(0)
@@ -330,21 +385,7 @@ async function check(url, output, automationOnly) {
   await click('MCP 服务')
   assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
   await checkAutomation()
-  await click('更多')
-  assert.ok(await js('Array.from(document.querySelectorAll("[role=menuitem]")).some(item => item.textContent.trim() === "成果中心")'))
-  await click('成果中心')
-  assert.ok(await js('document.querySelector("main h1").textContent === "成果中心"'))
-  await click('更多')
-  assert.equal(await js('document.querySelector("[role=menuitem][aria-current=page]").textContent.trim()'), '成果中心')
-  await js('document.querySelector("#sidebar-more-menu").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape", bubbles:true}))')
-  await settle()
-  await input('搜索成果', 'report')
-  assert.ok(await js('document.body.innerText.includes("report.pdf") && !document.body.innerText.includes("other.png")'))
-  await click('预览')
-  assert.ok(await js('document.body.innerText.includes("成果预览正文")'))
-  await click('查看任务')
-  assert.equal(await js('window.opened.taskId'), 'one')
-  await capture('outputs')
+  await checkLibrary()
   for (const tab of ['已加载对话', '按需加载对话', '已加载对话']) {
     await js('window.firstGap = null')
     await click(tab)
@@ -513,7 +554,7 @@ try {
           return [{...window.plan}]
         },
         preview:async()=>({format:'text',content:'成果预览正文'}),
-        outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()}]
+        outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()},{title:'项目'.repeat(60)+'.xlsx',kind:'file',source:'来源'.repeat(60),path:'long.xlsx',updated:Date.now()}]
       }
     }
     const fence = String.fromCharCode(96).repeat(3)
@@ -572,9 +613,9 @@ try {
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
           {view==='task' && <TaskPanel onSelectedTaskIdChange={id=>window.historyTask=id}/>}
-          {view==='outputs' && <OutputCenter openSource={value=>window.opened=value}/>}
+          {view==='outputs' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
         </div>}
-        {tab==='成果' && <OutputCenter openSource={value=>window.opened=value}/>}
+        {tab==='成果' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
       </div></Dialog>
     }
     createRoot(document.getElementById('root')).render(<Demo/>)

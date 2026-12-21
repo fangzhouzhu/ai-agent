@@ -1,14 +1,62 @@
-import { FormInput, FormSelect } from './FormField'
-import React, { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Output, OutputPreview } from '../../../shared/automation'
+import { FormInput } from './FormField'
 import { Action } from './Workbench'
 import AppIcon, { type IconName } from './AppIcon'
 import layout from './OutputCenter.module.css'
 import styles from './Workbench.module.css'
 
-const kinds = { task: '任务结果', project: '项目变更', file: '生成文件', image: '生成图片' }
-const kindIcons: Record<Output['kind'], IconName> = { task: 'tasks', project: 'code', file: 'document', image: 'attach' }
+const formats = {
+  文档: ['doc', 'docx', 'pdf', 'md', 'txt', 'rtf', 'odt'],
+  幻灯片: ['ppt', 'pptx', 'odp'],
+  电子表格: ['xls', 'xlsx', 'csv', 'tsv', 'ods'],
+  图像: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'bmp', 'avif'],
+  网页: ['html', 'htm'],
+}
+const labels: Record<string, string> = { doc: 'Word', docx: 'Word', md: 'Markdown', xls: 'Excel', xlsx: 'Excel', pptx: 'PowerPoint' }
+const categories = ['最近', '全部', '收藏', ...Object.keys(formats), '任务结果', '项目变更', '其他']
+const icons: Record<string, IconName> = { 任务结果: 'tasks', 项目变更: 'code', 网页: 'globe', 图像: 'attach', 电子表格: 'apps' }
 const outputKey = (item: Output) => JSON.stringify([item.kind, item.taskId, item.conversationId, item.messageId, item.changeId, item.attachmentId, item.path])
+const bookmarkKey = 'sage.library.bookmarks'
+
+function describe(item: Output) {
+  const ext = /\.([a-z0-9]{1,10})$/i.exec(item.title)?.[1].toLowerCase()
+  const category = item.kind === 'task' ? '任务结果' : item.kind === 'project' ? '项目变更' : item.kind === 'image' ? '图像'
+    : Object.entries(formats).find(([, extensions]) => extensions.includes(ext ?? ''))?.[0] ?? '其他'
+  const format = ext && (item.kind === 'file' || item.kind === 'image') ? labels[ext] ?? ext.toUpperCase() : category
+  return { item, category, format, key: outputKey(item) }
+}
+
+function relativeTime(updated: number) {
+  const minutes = Math.floor((Date.now() - updated) / 60000)
+  if (minutes < 1) return '刚刚'
+  if (minutes < 60) return minutes + ' 分钟前'
+  if (minutes < 1440) return Math.floor(minutes / 60) + ' 小时前'
+  if (minutes < 10080) return Math.floor(minutes / 1440) + ' 天前'
+  return new Date(updated).toLocaleDateString()
+}
+
+function Thumbnail({ item, category, format }: Omit<ReturnType<typeof describe>, 'key'>) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    if (item.kind !== 'image' || !ref.current) return
+    let live = true
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      void window.electronAPI.automation.preview(item).then(value => {
+        if (live && value.format === 'image') setSrc(value.content)
+      }).catch(() => { /* Keep the format icon when the image is unavailable. */ })
+    })
+    observer.observe(ref.current)
+    return () => { live = false; observer.disconnect() }
+  }, [item])
+  return <span ref={ref} className={layout.thumb} data-kind={category} aria-hidden="true">
+    {src ? <img src={src} alt="" /> : <><AppIcon name={icons[category] ?? 'document'} size={22} />
+      {format !== category && <small>{format.length > 5 ? item.title.split('.').pop()?.toUpperCase() : format}</small>}</>}
+  </span>
+}
 
 function Preview({ item }: { item: Output }) {
   const [preview, setPreview] = useState<OutputPreview>()
@@ -32,88 +80,140 @@ function Preview({ item }: { item: Output }) {
   </>
 }
 
-export default function OutputCenter({ openSource }: { openSource: (item: Output) => void }) {
-  const [items, setItems] = useState<Output[]>([])
-  const [selected, setSelected] = useState<string>()
+function readBookmarks(): Set<string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(bookmarkKey) ?? '[]')
+    if (Array.isArray(saved)) return new Set(saved.filter(key => typeof key === 'string'))
+  } catch { /* Storage may be unavailable. */ }
+  return new Set()
+}
+
+export default function OutputCenter({ openSource, onCreate }: { openSource: (item: Output) => void; onCreate: () => void }) {
+  const [items, setItems] = useState<ReturnType<typeof describe>[]>([])
+  const [selected, setSelected] = useState<Output>()
+  const dialog = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
-  const [kind, setKind] = useState('all')
+  const [kind, setKind] = useState('全部')
+  const [grid, setGrid] = useState(false)
+  const [bookmarks, setBookmarks] = useState(readBookmarks)
   const [count, setCount] = useState(40)
   const [error, setError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [folderError, setFolderError] = useState('')
   const [busy, setBusy] = useState(true)
   const [revision, refresh] = useState(0)
   useEffect(() => {
     let live = true
-    setBusy(true); setError('')
+    setBusy(true)
+    setError('')
     void window.electronAPI.automation.outputs().then(rows => {
-      if (!live) return
-      setItems(rows)
-      setSelected(current => rows.some(item => outputKey(item) === current) ? current : undefined)
-    })
-      .catch(e => { if (live) setError(e.message) }).finally(() => { if (live) setBusy(false) })
+      if (live) setItems(rows.map(describe))
+    }).catch(e => { if (live) setError(e.message) }).finally(() => { if (live) setBusy(false) })
     return () => { live = false }
   }, [revision])
-  const matches = items.filter(item => (kind === 'all' || item.kind === kind) &&
-    [item.title,item.source,item.path].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
-  return <main className={styles.page}>
-    <header className={layout.heading}>
-      <h1>成果中心</h1>
-      <p>查找生成的成果，预览内容或回到来源。</p>
-    </header>
-    <div className={layout.toolbar}>
-      <div className={layout.search}>
-        <AppIcon name="search" size={16} />
-        <FormInput search aria-label="搜索成果" placeholder="搜索名称、路径或来源" value={query}
-          onChange={e => { setCount(40); setQuery(e.target.value) }}
-          onKeyDown={e => {
-            if (e.key === 'Escape' && !e.nativeEvent.isComposing && query) {
-              e.preventDefault()
-              setCount(40)
-              setQuery('')
-            }
-          }} />
-      </div>
-      <FormSelect ariaLabel="成果类型" value={kind} onChange={value => { setKind(value); setCount(40) }}
-        options={[{ value: 'all', label: '全部成果' }, ...Object.entries(kinds).map(([value,label]) => ({ value,label }))]} />
-      <Action icon="refresh" label="刷新成果" disabled={busy} onClick={() => refresh(n => n + 1)} />
-    </div>
-    <p className={layout.count} role="status">{busy ? '正在读取成果…' : !error && `${matches.length} 项成果`}</p>
-    {error && <div className={styles.row}><p role="alert" className={styles.error}>{error}</p><Action label="重试" onClick={() => refresh(n => n + 1)} /></div>}
-    {folderError && <p role="alert" className={styles.error}>{folderError}</p>}
-    {!busy && !error && matches.length === 0 && <section className={layout.empty}>
-      <AppIcon name={items.length ? 'search' : 'document'} size={24} />
-      <h2>{items.length ? '没有匹配的成果' : '暂无成果'}</h2>
-      {!items.length ? <p className={styles.muted}>任务结果、生成文件和项目变更会显示在这里。</p>
-        : <Action label="清除筛选" onClick={() => { setQuery(''); setKind('all'); setCount(40) }} />}
-    </section>}
-    {!!matches.length && <ul className={layout.list}>{matches.slice(0,count).map(item => {
-      const key = outputKey(item)
-      const expanded = selected === key
-      return <li key={key} className={layout.item} data-expanded={expanded}>
-        <div className={layout.itemRow}>
-          <span className={layout.icon}><AppIcon name={kindIcons[item.kind]} size={18} /></span>
-          <div className={layout.info}>
-            <div className={layout.itemHeading}>
-              <h2>{item.title}</h2>
-              <span>{kinds[item.kind]}</span>
-            </div>
-            <div className={layout.meta}>
-              <time dateTime={new Date(item.updated).toISOString()}>{new Date(item.updated).toLocaleString()}</time>
-              {item.source && item.source !== item.title && <span title={item.source}>{item.source}</span>}
-            </div>
-            {item.path && <p className={layout.path} title={item.path}>{item.path}</p>}
-          </div>
-          <div className={layout.actions}>
-            <Action className={layout.previewAction} label={expanded ? '收起' : '预览'} aria-expanded={expanded} onClick={() => setSelected(expanded ? undefined : key)} />
-            {(item.taskId || (item.conversationId && item.messageId)) && <Action label={item.taskId ? '查看任务' : '定位对话'} onClick={() => openSource(item)} />}
-            {item.path && <Action label="打开目录" icon="folder" onClick={async () => {
-              try { setFolderError(await window.electronAPI.revealInFolder(item.path!) || '') } catch (e) { setFolderError((e as Error).message) }
-            }} />}
-          </div>
+  useEffect(() => {
+    if (selected) dialog.current?.showModal()
+  }, [selected])
+
+  function toggleBookmark(key: string) {
+    const next = new Set(bookmarks)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    try {
+      localStorage.setItem(bookmarkKey, JSON.stringify([...next]))
+      setBookmarks(next)
+      setSaveError('')
+    } catch { setSaveError('未能保存收藏，请重试。') }
+  }
+
+  const search = query.trim().toLowerCase()
+  const since = Date.now() - 30 * 86400000
+  const matches = items.filter(({ item, key, category, format }) =>
+    (kind === '全部' || kind === category || (kind === '收藏' && bookmarks.has(key)) || (kind === '最近' && item.updated >= since)) &&
+    (!search || [item.title, item.source, item.path, format].join(' ').toLowerCase().includes(search)))
+  return <main className={layout.page}>
+    <div className={layout.content}>
+      <header className={layout.heading}>
+        <h1>资料空间</h1>
+        <div className={layout.search}>
+          <AppIcon name="search" size={16} />
+          <FormInput search aria-label="搜索资料" placeholder="搜索" value={query}
+            onChange={e => { setCount(40); setQuery(e.target.value) }}
+            onKeyDown={e => {
+              if (e.key === 'Escape' && !e.nativeEvent.isComposing && query) {
+                e.preventDefault()
+                setCount(40)
+                setQuery('')
+              }
+            }} />
         </div>
-        {expanded && <div className={layout.preview}><Preview key={item.updated} item={item} /></div>}
-      </li>
-    })}</ul>}
-    {matches.length > count && <Action label="加载更多" onClick={() => setCount(n => n + 40)} />}
+        <button className={layout.create} title="在新对话中创建资料" onClick={onCreate}><AppIcon name="plus" size={16} />创建</button>
+      </header>
+      <div className={layout.toolbar}>
+        <div className={layout.filters} role="group" aria-label="资料分类">
+          {categories.map(label => <button key={label} aria-pressed={kind === label}
+            title={label === '最近' ? '最近 30 天' : label}
+            onClick={() => { setKind(label); setCount(40) }}>{label}</button>)}
+        </div>
+        <div className={layout.tools}>
+          <Action icon="refresh" label="刷新资料" disabled={busy} onClick={() => refresh(n => n + 1)} />
+          <Action icon="apps" label="网格视图" aria-pressed={grid} onClick={() => setGrid(true)} />
+          <Action icon="list" label="列表视图" aria-pressed={!grid} onClick={() => setGrid(false)} />
+        </div>
+      </div>
+      {busy && <p role="status">正在读取资料…</p>}
+      {error && <div className={styles.row}>
+        <p role="alert" className={styles.error}>{error}</p><Action label="重试" onClick={() => refresh(n => n + 1)} />
+      </div>}
+      {saveError && <p role="alert" className={styles.error}>{saveError}</p>}
+      {!busy && !error && !matches.length && <section className={layout.empty} role="status">
+        <AppIcon name="folder" size={28} />
+        <h2>{!items.length ? '暂无资料' : query ? '没有匹配的资料' : kind === '收藏' ? '暂无收藏' : kind === '最近' ? '近 30 天暂无资料' : '此分类暂无资料'}</h2>
+        {!items.length ? <p>对话中生成的文件、图片、任务结果和项目变更会显示在这里。</p>
+          : <Action label="清除筛选" onClick={() => { setQuery(''); setKind('全部'); setCount(40) }} />}
+      </section>}
+      <ul className={grid ? layout.grid : layout.list} aria-label="资料">
+        {matches.slice(0, count).map(row => {
+          const { item, key, format } = row
+          const saved = bookmarks.has(key)
+          return <li key={key} className={layout.item}>
+            <button className={layout.open} title={item.path || item.title} aria-haspopup="dialog"
+              onClick={() => { setFolderError(''); setSelected(item) }}>
+              <Thumbnail item={item} category={row.category} format={format} />
+              <span className={layout.info}>
+                <span className={layout.title}>{item.title}</span>
+                <span>{format} · <time title={new Date(item.updated).toLocaleString()}>{relativeTime(item.updated)}</time></span>
+              </span>
+              {item.source !== item.title && <span className={layout.source} title={item.source}>{item.source}</span>}
+            </button>
+            <Action className={layout.star} icon="bookmark" label={(saved ? '取消收藏 ' : '收藏 ') + item.title}
+              aria-pressed={saved} onClick={() => toggleBookmark(key)} />
+          </li>
+        })}
+      </ul>
+      {matches.length > count && <Action label="加载更多" onClick={() => setCount(n => n + 40)} />}
+    </div>
+    <dialog ref={dialog} className={layout.dialog} aria-labelledby="preview-title" onClose={() => setSelected(undefined)}>
+      {selected && <>
+        <header className={layout.heading}>
+          <h2 id="preview-title">{selected.title}</h2>
+          <Action label="关闭预览" icon="close" onClick={() => dialog.current?.close()} />
+        </header>
+        <div className={layout.preview}>
+          <p>{selected.source}</p>
+          {selected.path && <p>{selected.path}</p>}
+          <Preview item={selected} />
+        </div>
+        {folderError && <p role="alert" className={styles.error}>{folderError}</p>}
+        <footer className={styles.row}>
+          {(selected.taskId || (selected.conversationId && selected.messageId)) &&
+            <Action label={selected.taskId ? '查看任务' : '定位对话'} onClick={() => { dialog.current?.close(); openSource(selected) }} />}
+          {selected.path && <Action label="打开目录" icon="folder" onClick={async () => {
+            try { setFolderError(await window.electronAPI.revealInFolder(selected.path!) || '') }
+            catch (e) { setFolderError((e as Error).message) }
+          }}>打开目录</Action>}
+        </footer>
+      </>}
+    </dialog>
   </main>
 }
