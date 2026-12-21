@@ -233,6 +233,7 @@ export type Task = {
   prompt: string;
   status: TaskStatus;
   steps: TaskStep[];
+  attempts?: import('../shared/taskWorkflow').TaskAttempt[];
   result: string;
   outputFiles: string[];
   artifactRequirements?: { requireFile: boolean; formats: string[] };

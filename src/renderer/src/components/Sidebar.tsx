@@ -9,7 +9,7 @@ import ProjectMenu, { type ProjectMenuHandle } from './ProjectMenu'
 import AppMenu, { type AppMenuItem } from './AppMenu'
 import { useAppDialog } from './AppDialogProvider'
 
-export type MainView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings' | 'automation' | 'outputs'
+export type MainView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings' | 'outputs'
 
 const CONV_MENU_WIDTH = 168
 
@@ -269,12 +269,6 @@ const Sidebar: React.FC<Props> = ({
           <span className={styles.navIcon}><AppIcon name="tasks" size={17} /></span>
           <span>任务中心</span>
           {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
-        </button>
-        <button type="button" aria-label="定时任务" title="定时任务"
-          aria-current={currentView === 'automation' ? 'page' : undefined}
-          className={`${styles.navItem} ${currentView === 'automation' ? styles.navItemActive : ''}`}
-          onClick={() => onViewChange('automation')}>
-          <span className={styles.navIcon}><AppIcon name="clock" size={17} /></span><span>定时任务</span>
         </button>
         <button
           ref={moreTriggerRef} type="button" aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? 'sidebar-more-menu' : undefined}

@@ -17,9 +17,16 @@ fs.writeFileSync(fixture, `import React from 'react'; import {createRoot} from '
 const task=${JSON.stringify(task)};
 const completed={...task,id:'done',status:'completed',title:'整理最近三个月各家手机厂商发布的新手机、主要参数和图片，并生成演示文稿',outputFiles:['report.pdf'],evidenceIssues:[],evidence:[]};
 let updateTask;
+const start=Date.now()-27000;
+window.showHistory=()=>updateTask({...task, title:'计算 17 + 25',prompt:'计算 17 + 25',workflow:undefined,status:'completed', result:'42', evidenceIssues:[], evidence:[], verification:undefined,
+  attempts:[{firstStep:1,startedAt:start+10000,endedAt:start+13000,resumed:false},{firstStep:2,startedAt:start+20000,endedAt:start+27000,resumed:true}],
+  steps:[{...task.steps[0],timestamp:start+2000},
+    {id:'error',type:'error',timestamp:start+12000,label:'任务执行失败',content:'HTTP 429'},
+    {id:'detail',type:'thinking',timestamp:start+24000,label:'核对中',content:'过程详情'},
+    {id:'answer',type:'output',timestamp:start+26000,label:'任务成果',content:'42'}]});
 window.reruns=[];
 window.finishRerun=()=>updateTask(completed);
-window.electronAPI={task:{list:async()=>[task,completed],onUpdate:fn=>{updateTask=fn;window.finishTask=()=>fn({...task,status:'completed'});return ()=>{}},create:async()=>task.id,resume:async()=>true,rerun:async id=>{
+window.electronAPI={automation:{list:async()=>[]},task:{list:async()=>[task,completed],onUpdate:fn=>{updateTask=fn;window.finishTask=()=>fn({...task,status:'completed'});return ()=>{}},create:async()=>task.id,resume:async()=>true,rerun:async id=>{
   window.reruns.push(id);
   if(window.rejectRerun)return false;
   updateTask({...completed,status:'pending',outputFiles:[],steps:[],result:''});
@@ -30,23 +37,23 @@ const server = await createServer({ configFile: false, root, plugins: [react()],
 try {
   await server.listen();
   const url = `http://127.0.0.1:${server.httpServer.address().port}/${path.basename(html)}`;
-  fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("nav"))'))break;await new Promise(r=>setTimeout(r,50));}const click=async text=>{await win.webContents.executeJavaScript('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+')?.click()');await new Promise(r=>setTimeout(r,80));};assert.ok(await win.webContents.executeJavaScript('document.body.textContent.includes("从断点继续")'));assert.equal(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'overview.png'),(await win.webContents.capturePage()).toPNG());await click('执行记录');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,100));assert.ok(await win.webContents.executeJavaScript('Boolean(document.querySelector("details svg"))'));fs.writeFileSync(path.join(${JSON.stringify(output)},'activity.png'),(await win.webContents.capturePage()).toPNG());await click('草稿与成果');assert.ok(await win.webContents.executeJavaScript('document.body.textContent.includes("尚未完成验收")'));await click('资料 1');assert.ok(await win.webContents.executeJavaScript('document.body.textContent.includes("政策原文与适用说明")'));
-  await click('完成');
+  fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("nav"))'))break;await new Promise(r=>setTimeout(r,50));}const click=async text=>{await win.webContents.executeJavaScript('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+')?.click()');await new Promise(r=>setTimeout(r,80));};assert.ok(await win.webContents.executeJavaScript('!!document.querySelector("button[aria-label=从断点继续] svg")'));assert.equal(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'overview.png'),(await win.webContents.capturePage()).toPNG());await click('执行记录');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,100));assert.ok(await win.webContents.executeJavaScript('Boolean(document.querySelector("details svg"))'));fs.writeFileSync(path.join(${JSON.stringify(output)},'activity.png'),(await win.webContents.capturePage()).toPNG());await click('草稿与成果');assert.ok(await win.webContents.executeJavaScript('document.body.textContent.includes("尚未完成验收")'));await win.webContents.executeJavaScript('document.querySelector("main details summary").click()');assert.ok(await win.webContents.executeJavaScript('document.body.textContent.includes("政策原文与适用说明")'));
+  await click('已完成');
   assert.ok(await win.webContents.executeJavaScript('document.querySelector("main").innerText.includes("report.pdf")'));
-  await win.webContents.executeJavaScript('document.querySelector("main button[title]").click()');
+  await win.webContents.executeJavaScript('document.querySelector("main [aria-label=生成文件] button").click()');
   assert.equal(await win.webContents.executeJavaScript('window.openedFile'),'report.pdf');
-  assert.equal(await win.webContents.executeJavaScript('document.querySelector("main details").open'),false);
-  await win.webContents.executeJavaScript('document.querySelector("main summary").click()');
-  assert.ok(await win.webContents.executeJavaScript('document.querySelector("main").innerText.includes("删除记录")'));
+  await click('任务详情');
+  assert.ok(await win.webContents.executeJavaScript('document.querySelector("main").innerText.includes("任务目标")'));
+  await click('任务结果');
   const js=async code=>{
     try{return await win.webContents.executeJavaScript(code)}
     catch(error){throw new Error('Renderer check failed: '+code,{cause:error})}
   };
   const settle=()=>new Promise(resolve=>setTimeout(resolve,100));
-  const headerButton='main header button.ui-btn-primary';
+  const headerButton='main header button[aria-label=重新执行]';
   const selector=JSON.stringify(headerButton);
   assert.equal(await js('document.querySelector('+selector+').textContent.trim()'),'重新执行');
-  assert.equal(await js('Array.from(document.querySelectorAll("main button")).filter(button=>button.textContent.trim()==="重新执行").length'),1);
+  assert.equal(await js('Array.from(document.querySelectorAll("main button")).filter(button=>button.getAttribute("aria-label")==="重新执行").length'),1);
   for(const theme of ['light','dark']){
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
     for(const width of [1000,500]){
@@ -104,9 +111,38 @@ try {
   await win.webContents.executeJavaScript('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
   await new Promise(r=>setTimeout(r,100));
   assert.equal(await win.webContents.executeJavaScript('document.querySelector("input[aria-label=搜索任务]").value'), '');
+  await js('window.showHistory()');
+  await settle();
+  assert.equal(await js('document.querySelector("article").innerText.trim()'),'42');
+  assert.ok(await js('document.querySelector("header").innerText.includes("本次耗时 7 秒")'));
+  await click('执行记录');
+  const timeline='section[aria-label=执行时间线]';
+  assert.ok(await js('document.querySelector("'+timeline+'").innerText.includes("未记录运行边界")'));
+  assert.deepEqual(await js('Array.from(document.querySelectorAll("'+timeline+' > details"),d=>[d.open,d.textContent.includes("HTTP 429"),!!d.querySelector("[data-kind=output]")])'),[[true,false,true],[false,true,false]]);
+  await click('只看关键事件');
+  assert.equal(await js('document.querySelector("[data-kind=thinking]")'),null);
+  assert.ok(await js('!!document.querySelector("[data-kind=error]")'));
+  await click('只看关键事件');
+  assert.ok(await js('!!document.querySelector("[data-kind=thinking]")'));
+  await js('document.querySelector("'+timeline+' > details:nth-of-type(2) summary").click();document.querySelector("[data-kind=error] summary").click()');
+  await settle();
+  assert.ok(await js('document.querySelector("main").innerText.includes("HTTP 429")'));
+  await win.webContents.capturePage();
+  await settle();
+  fs.writeFileSync(path.join(${JSON.stringify(output)},'history.png'),(await win.webContents.capturePage()).toPNG());
+  win.setContentSize(500,600);
+  await js('document.documentElement.dataset.theme="dark"');
+  await settle();
+  await settle();
+  await win.webContents.capturePage();
+  await settle();
+  fs.writeFileSync(path.join(${JSON.stringify(output)},'history-narrow-dark.png'),(await win.webContents.capturePage()).toPNG());
+  assert.deepEqual(await js('Array.from(document.querySelectorAll("main,main section,main details")).filter(el=>el.scrollWidth>el.clientWidth).map(el=>[el.className,el.scrollWidth,el.clientWidth])'),[]);
+  win.setContentSize(1120,840);
+  await js('document.documentElement.dataset.theme="light"');
   await click('进行中');
   assert.ok(await win.webContents.executeJavaScript('document.querySelector("main").innerText.includes("查看全部任务")'));
-  await win.webContents.executeJavaScript('document.querySelector("button[aria-label=新建任务]").click()');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.activeElement.id'),'task-goal');fs.writeFileSync(path.join(${JSON.stringify(output)},'create.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);win.setSize(720,900);await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'narrow.png'),(await win.webContents.capturePage()).toPNG());assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
+  await click('新建');await click('新建任务');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.activeElement.id'),'task-goal');fs.writeFileSync(path.join(${JSON.stringify(output)},'create.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);win.setSize(720,900);await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'narrow.png'),(await win.webContents.capturePage()).toPNG());assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });
   if (code !== 0) throw new Error(`UI verification failed: ${code}`);

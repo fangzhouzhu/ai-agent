@@ -15,7 +15,7 @@ const fixture = path.join(root, 'scripts', '.workbench-' + process.pid + '.tsx')
 const html = path.join(root, '.workbench-' + process.pid + '.html')
 const electronFile = path.join(output, 'check.cjs')
 
-async function check(url, output) {
+async function check(url, output, automationOnly) {
   const { app, BrowserWindow } = require('electron')
   const assert = require('node:assert/strict')
   const fs = require('node:fs')
@@ -54,7 +54,98 @@ async function check(url, output) {
     fs.writeFileSync(path.join(output, file + '.png'), (await win.webContents.capturePage()).toPNG())
     assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'))
   }
+  async function checkAutomation() {
+    await click('侧栏测试')
+    if (automationOnly) await js('document.querySelector("#app-sidebar").parentElement.previousElementSibling.hidden=true')
+    assert.equal(await js('document.querySelector("#app-sidebar button[aria-label=成果中心]")'), null)
+    await js('window.failHistoryOnce=true')
+    await js("document.documentElement.style.setProperty('--appearance-accent','light-dark(#126851,#71d7b4)')")
+    await click('任务中心')
+    await click('定时计划')
+    assert.ok(await js('document.querySelector("main").innerText.includes("无法读取完整执行记录")'))
+    await click('重试')
+    assert.ok(await js('!document.querySelector("main [role=alert]")'))
+    assert.ok(await js('document.querySelector("main").innerText.includes("还没有计划")'))
+    await click('新建')
+    await click('新建计划')
+    await input('计划名称', '周报')
+    await input('任务要求', '生成工作总结')
+    const timingWidth = () => js('document.querySelector("button[aria-label=执行频率]").offsetWidth')
+    assert.equal(await timingWidth(), 130)
+    await click('执行频率')
+    assert.ok(await js('[...document.querySelectorAll("[role=option] span")].every(el => el.scrollWidth <= el.clientWidth)'))
+    await click('每周')
+    assert.equal(await timingWidth(), 130)
+    assert.equal(await js('document.querySelector("button[aria-label=每周执行日]").offsetWidth'), 130)
+    await capture('automation-form')
+    win.setContentSize(640, 700)
+    await js("document.documentElement.dataset.theme='dark'; document.querySelector('button[aria-label=执行频率]').focus()")
+    win.webContents.debugger.attach()
+    await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
+    for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Tab' })
+    await settle()
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '每周执行日')
+    assert.equal(await timingWidth(), 130)
+    await capture('automation-narrow-dark')
+    win.webContents.debugger.detach()
+    await js("document.documentElement.dataset.theme='light'")
+    win.setContentSize(1090, 780)
+    await click('创建并启用')
+    assert.equal(await js('window.plan.frequency'), 'weekly')
+    assert.ok(await js('document.querySelector("main dl").innerText.includes("下次执行")'))
+    assert.ok(await js('document.querySelector("main table").innerText.includes("2分18秒")'))
+    await click('查看结果')
+    await capture('scheduled-task')
+    assert.equal(await js('window.historyTask'), 'new')
+    assert.ok(await js('document.querySelector("main article").innerText.includes("周报正文")'))
+    await js('document.querySelector("main header + button").click()')
+    await settle()
+    await click('查看记录')
+    assert.equal(await js('window.historyTask'), 'old')
+    assert.ok(await js('!!document.querySelector("[aria-label=执行时间线]")'))
+    await click('定时计划')
+    for (const [width, theme] of [[1000,'light'], [1000,'dark'], [640,'dark']]) {
+      win.setContentSize(width,600)
+      await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
+      await wait(300)
+      await capture('automation-history-'+theme+'-'+width)
+      assert.ok(await js('document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth'))
+    }
+    win.setContentSize(1090,780)
+    await js('document.documentElement.dataset.theme="light"')
+    await click('编辑')
+    await input('计划名称','保留修改')
+    await js('window.rejectSave=true')
+    await click('保存修改')
+    assert.equal(await js('document.querySelector("[aria-label=计划名称]").value'), '保留修改')
+    assert.ok(await js('document.querySelector("main").innerText.includes("模拟保存失败")'))
+    await click('取消')
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '编辑')
+    await click('暂停周报')
+    assert.ok(await js('document.body.innerText.includes("已暂停")'))
+    assert.ok(await js('document.querySelector("main dl").innerText.includes("暂停调度")'))
+    assert.ok(await js('document.body.innerText.includes("每周一 09:00")'))
+    await capture('automation')
+    await click('启用周报')
+    assert.ok(await js('!!document.querySelector("main dl > div:nth-child(2) time")'))
+    await click('立即执行')
+    assert.ok(await js('document.querySelector("main").innerText.includes("已提交本次运行")'))
+    await click('更多计划操作')
+    await click('删除计划')
+    assert.ok(await js('document.querySelector("dialog:modal").innerText.includes("周报")'))
+    await js('document.querySelector("dialog footer button:first-child").click()')
+    await settle()
+    assert.ok(await js('!!document.querySelector("main dl")'))
+    await js("document.documentElement.style.removeProperty('--appearance-accent')")
+  }
   await win.loadURL(url)
+  if (automationOnly) {
+    for (let i = 0; i < 120 && !await js('!!document.querySelector("button")'); i++) await wait(50)
+    await checkAutomation()
+    assert.deepEqual(errors, [])
+    console.log('Isolated automation checks passed', output)
+    return app.exit(0)
+  }
   for (let i = 0; i < 120 && !await js('!!document.querySelector("aside")'); i++) await wait(50)
   await settle()
   await js('document.querySelector("[role=separator]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}))')
@@ -231,39 +322,7 @@ async function check(url, output) {
   win.setContentSize(1090, 780)
   await click('MCP 服务')
   assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
-  await click('侧栏测试')
-  assert.equal(await js('document.querySelector("#app-sidebar button[aria-label=成果中心]")'), null)
-  await click('定时任务')
-  assert.ok(await js('document.querySelector("main h1").textContent.startsWith("定时任务")'))
-  await click('新建计划')
-  await input('计划名称', '周报')
-  await input('任务要求', '生成工作总结')
-  const timingWidth = () => js('document.querySelector("button[aria-label=执行频率]").offsetWidth')
-  assert.equal(await timingWidth(), 130)
-  await click('执行频率')
-  assert.ok(await js('[...document.querySelectorAll("[role=option] span")].every(el => el.scrollWidth <= el.clientWidth)'))
-  await click('每周')
-  assert.equal(await timingWidth(), 130)
-  assert.equal(await js('document.querySelector("button[aria-label=每周执行日]").offsetWidth'), 130)
-  await capture('automation-form')
-  win.setContentSize(640, 700)
-  await js("document.documentElement.dataset.theme='dark'; document.querySelector('button[aria-label=执行频率]').focus()")
-  win.webContents.debugger.attach()
-  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
-  for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Tab' })
-  await settle()
-  assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '每周执行日')
-  assert.equal(await timingWidth(), 130)
-  await capture('automation-narrow-dark')
-  win.webContents.debugger.detach()
-  await js("document.documentElement.dataset.theme='light'")
-  win.setContentSize(1090, 780)
-  await click('创建并启用')
-  assert.equal(await js('window.plan.frequency'), 'weekly')
-  await click('暂停')
-  assert.ok(await js('document.body.innerText.includes("已暂停")'))
-  assert.ok(await js('document.body.innerText.includes("每周一 09:00")'))
-  await capture('automation')
+  await checkAutomation()
   await click('更多')
   assert.ok(await js('Array.from(document.querySelectorAll("[role=menuitem]")).some(item => item.textContent.trim() === "成果中心")'))
   await click('成果中心')
@@ -416,7 +475,7 @@ try {
     import desk from '../src/renderer/src/components/Workbench.module.css'
     import Workbench from '../src/renderer/src/components/Workbench'
     import ExtensionCenter from '../src/renderer/src/components/ExtensionCenter'
-    import AutomationPanel from '../src/renderer/src/components/AutomationPanel'
+    import TaskPanel from '../src/renderer/src/components/TaskPanel'
     import OutputCenter from '../src/renderer/src/components/OutputCenter'
     import '../src/renderer/src/styles/global.css'
     const projectChange = {id:'change',filePath:'underwater.html',relativePath:'underwater.html',added:8,removed:2,reverted:false}
@@ -432,10 +491,16 @@ try {
         return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'列出决议、负责人和截止日期。',keywords:['会议记录']}
       },
       listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
-      task:{list:async()=>[], onUpdate:()=>()=>{}},
+      task:{list:async()=>{
+        if(window.failHistoryOnce){window.failHistoryOnce=false;throw Error('history unavailable')}
+        return [
+        {result:'周报正文',steps:[],prompt:'生成工作总结',updatedAt:Date.now(),outputFiles:[],scheduleId:'one',id:'old',createdAt:Date.now()-86400000,status:'failed',title:'较早记录'},
+        {result:'周报正文',steps:[],prompt:'生成工作总结',updatedAt:Date.now(),outputFiles:[],scheduleId:'one',id:'new',attempts:[{startedAt:1000,endedAt:139000,firstStep:0,resumed:false}],createdAt:Date.now()-60000,status:'completed',title:'工作总结'.repeat(40)}
+      ]}, onUpdate:()=>()=>{}},
       automation: {
-        list:async()=>[],
+        list:async()=>window.plan ? [{...window.plan}] : [],
         change:async change=>{
+          if (window.rejectSave && change.action==='save') throw Error('模拟保存失败')
           if (change.action==='save') window.plan={...change.plan,id:'one',enabled:true,next:Date.now()}
           if (change.action==='toggle') window.plan.enabled=!window.plan.enabled
           return [{...window.plan}]
@@ -499,7 +564,7 @@ try {
         {tab==='插件' && <ExtensionCenter/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
-          {view==='automation' && <AutomationPanel/>}
+          {view==='task' && <TaskPanel onSelectedTaskIdChange={id=>window.historyTask=id}/>}
           {view==='outputs' && <OutputCenter openSource={value=>window.opened=value}/>}
         </div>}
         {tab==='成果' && <OutputCenter openSource={value=>window.opened=value}/>}
@@ -509,7 +574,7 @@ try {
   `)
   await server.listen()
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)
-  fs.writeFileSync(electronFile, `(${check.toString()})(${JSON.stringify(url)},${JSON.stringify(output)}).catch(e=>{ console.error(e); require('electron').app.exit(1) })`)
+  fs.writeFileSync(electronFile, `(${check.toString()})(${JSON.stringify(url)},${JSON.stringify(output)},${process.argv.includes('--automation-only')}).catch(e=>{ console.error(e); require('electron').app.exit(1) })`)
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
   const code = await new Promise((resolve, reject) => {

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import type { Task } from '../../../preload'
 import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/automation'
 import AppIcon from './AppIcon'
+import { ActionMenu } from './TaskAction'
 import { FormButton, FormInput, FormNumberInput, FormSelect, FormTextarea, FormTimeInput } from './FormField'
 import { useAppDialog } from './AppDialogProvider'
 import panelStyles from './Workbench.module.css'
@@ -10,7 +11,7 @@ import styles from './AutomationPanel.module.css'
 const labels = { hourly: '每小时', daily: '每天', weekly: '每周' }
 const weekdays = Array.from('日一二三四五六', (day,i) => ({ value: String(i), label: '周' + day }))
 const blank: Plan = { name: '', prompt: '', frequency: 'daily', time: '09:00', weekday: 1 }
-function describe(plan: Plan) {
+export function describe(plan: Plan) {
   if (plan.frequency === 'weekly') return '每' + weekdays[plan.weekday].label + ' ' + plan.time
   if (plan.frequency === 'hourly') return '每小时 ' + plan.time.slice(3) + ' 分'
   return '每天 ' + plan.time
@@ -19,48 +20,67 @@ const taskStatusLabels: Record<Task['status'], string> = {
   completed: '已完成', running: '运行中', pending: '排队中', paused: '已暂停', blocked: '需要处理',
   cancelled: '已停止', failed: '执行中断', waiting_for_approval: '待确认', waiting_for_input: '待补充',
 }
+function RunTime({ value }: { value: number }) {
+  const date = new Date(value)
+  return <time dateTime={date.toISOString()}>{date.toLocaleString('zh-CN', {
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  })}</time>
+}
 function statusClass(status: Task['status']) {
-  return status === 'completed' ? styles.historyStatusCompleted : status === 'running' ? styles.historyStatusRunning : ''
+  return status === 'completed' ? styles.historyStatusCompleted : status === 'running' ? styles.historyStatusRunning : ['blocked', 'failed'].includes(status) ? styles.issue : ''
 }
 
-export default function AutomationPanel({ openTask }: { openTask: (id: string) => void }) {
+
+export function useSchedules() {
   const { confirm } = useAppDialog()
   const [items, setItems] = useState<Schedule[]>([])
-  const [tasks, setTasks] = useState<Task[]>([])
+  const [id, setId] = useState<string>()
   const [draft, setDraft] = useState<(Plan & { id?: string }) | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState('')
-  const [listRevision, setListRevision] = useState(0)
+  const [revision, refresh] = useState(0)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const editorTrigger = useRef<HTMLButtonElement | null>(null)
-  const api = window.electronAPI
+  const editorTrigger = useRef<HTMLElement | null>(null)
+  const generation = useRef(0)
+  const api = window.electronAPI.automation
   useEffect(() => {
-    let live = true
-    const refresh = () => api.automation.list()
-      .then(rows => { if (live) { setItems(rows); setListError('') } })
-      .catch(e => { if (live) setListError(e.message || '无法读取定时计划。') })
-      .finally(() => { if (live) setLoading(false) })
-    void refresh()
-    const timer = setInterval(refresh, 15000)
-    void api.task.list().then(rows => { if (live) setTasks(rows.filter(row => row.scheduleId)) }).catch(e => { if (live) setError(e.message) })
-    const off = api.task.onUpdate(task => {
-      if (task.scheduleId) setTasks(prev => [task, ...prev.filter(t => t.id !== task.id)])
-    })
-    return () => { live = false; clearInterval(timer); off() }
-  }, [api, listRevision])
-  function openEditor(plan: Plan & { id?: string }, trigger: HTMLButtonElement) {
-    editorTrigger.current = trigger
+    if (busy) return
+    const load = async () => {
+      const version = ++generation.current
+      try {
+        const rows = await api.list()
+        if (version === generation.current) { setItems(rows); setListError('') }
+      } catch {
+        if (version === generation.current) setListError('无法读取定时计划。')
+      } finally {
+        if (version === generation.current) setLoading(false)
+      }
+    }
+    void load()
+    const timer = setInterval(load, 15000)
+    return () => { generation.current++; clearInterval(timer) }
+  }, [api, revision, busy])
+
+  function choose(next?: string) {
+    setId(next)
     setError('')
     setNotice('')
-    setDraft(plan)
+  }
+  function openEditor(item?: Schedule) {
+    editorTrigger.current = item ? null : document.activeElement as HTMLElement
+    choose(item?.id ?? id)
+    setDraft(item ?? blank)
   }
   function closeEditor() {
     setDraft(null)
+    setError('')
     requestAnimationFrame(() => {
       const trigger = editorTrigger.current
       if (trigger?.isConnected) trigger.focus()
+      else document.getElementById('schedule-edit')?.focus()
     })
   }
   async function apply(request: ScheduleChange) {
@@ -69,25 +89,41 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
       const item = items.find(plan => plan.id === request.id)
       if (!item || !await confirm({ title: `删除计划“${item.name}”？`, message: '将停止后续调度。已创建的任务和成果会保留。', confirmText: '删除', tone: 'danger' })) return
     }
-    setBusy(true); setError(''); setNotice('')
+    generation.current++
+    setBusy(true)
+    setError('')
+    setNotice('')
     try {
-      setItems(await api.automation.change(request))
-      if (request.action === 'save') closeEditor()
-      if (request.action === 'run') setNotice('已提交本次运行，可在计划的执行记录中查看进度。')
+      const rows = await api.change(request)
+      setItems(rows)
+      setListError('')
+      if (request.action === 'save') {
+        choose(request.id ?? rows[0]?.id)
+        closeEditor()
+      }
+      if (request.action === 'run') setNotice('已提交本次运行。')
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
-  return <main className={panelStyles.page + ' ' + styles.page}>
-    <div className={styles.header}>
-      <div>
-        <h1 className={styles.title}>定时任务</h1>
-        <p className={styles.headerNote}>计划按本机时间执行。请保持 Sage 运行，可最小化到托盘。</p>
-      </div>
-      <FormButton variant="primary" className={styles.createBtn} disabled={!!draft || busy} onClick={event => openEditor(blank, event.currentTarget)}>
-        <AppIcon name="plus" size={16} />新建计划
-      </FormButton>
-    </div>
-    {listError && <div className={panelStyles.row}><p role="alert" className={panelStyles.error}>{listError}</p><FormButton onClick={() => setListRevision(value => value + 1)}>重试</FormButton></div>}
-    {error && <p role="alert" className={panelStyles.error}>{error}</p>}
+  return { items, id, draft, setDraft, error, loading, listError, busy, notice,
+    retry: () => refresh(value => value + 1), choose, openEditor, closeEditor, apply }
+}
+
+export default function AutomationPanel({ schedules, item, tasks, openTask, historyState, retryHistory }: {
+  schedules: ReturnType<typeof useSchedules>
+  item?: Schedule
+  tasks: Task[]
+  openTask: (task: Task) => void
+  historyState: 'loading' | 'ready' | 'error'
+  retryHistory: () => void
+}) {
+  const { draft, setDraft, error, loading, listError, busy, notice, retry, openEditor, closeEditor, apply } = schedules
+  const [limit, setLimit] = useState(5)
+  const runs = item ? tasks.filter(task => task.scheduleId === item.id) : []
+  const active = runs.find(task => !['completed', 'failed', 'cancelled'].includes(task.status))
+  return <main className={styles.page}>
+    {listError && <div role="alert">{listError} <FormButton onClick={retry}>重试</FormButton></div>}
+    {historyState === 'error' && <div role="alert">无法读取完整执行记录 <FormButton onClick={retryHistory}>重试</FormButton></div>}
+    {error && <p role="alert" className={styles.issue}>{error}</p>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
     {draft && <form className={styles.editor} onSubmit={e => { e.preventDefault(); void apply({ action: 'save', id: draft.id, plan: draft }) }}>
       <h3>{draft.id ? '编辑计划' : '新建计划'}</h3>
@@ -109,50 +145,58 @@ export default function AutomationPanel({ openTask }: { openTask: (id: string) =
         <FormButton disabled={busy} onClick={closeEditor}>取消</FormButton>
       </div>
     </form>}
-    {loading && <p role="status" className={panelStyles.muted}>正在读取定时计划…</p>}
-    {!loading && !listError && !items.length && !draft && <section className={styles.empty}>
-      <AppIcon name="clock" size={24} />
-      <h3>还没有计划</h3>
-      <p>可以从每天整理资料或每周生成工作简报开始。</p>
-    </section>}
-    {!!items.length && <div className={styles.plans}>{items.map(item => {
-      const runs = tasks.filter(t => t.scheduleId === item.id).sort((a,b) => b.createdAt - a.createdAt)
-      return <section className={styles.card} key={item.id}>
-        <div className={styles.cardHead}>
-          <span className={styles.planIcon}><AppIcon name="clock" size={18} /></span>
-          <div className={styles.planInfo}>
-            <div className={styles.planTitle}>
-              <h2 className={styles.cardTitle}>{item.name}</h2>
-              <span className={`${styles.badge} ${item.enabled ? styles.badgeEnabled : ''}`}>{item.enabled ? '已启用' : '已暂停'}</span>
-            </div>
-            <div className={styles.planTiming}>
-              <span>{describe(item)}</span>
-              {item.enabled && <time dateTime={new Date(item.next).toISOString()}>下次运行 {new Date(item.next).toLocaleString()}</time>}
-            </div>
-          </div>
-          <div className={styles.actions}>
-            <FormButton variant="outline" disabled={busy} onClick={() => apply({ action: 'run', id: item.id })}>立即运行</FormButton>
-            <FormButton disabled={busy} onClick={() => apply({ action: 'toggle', id: item.id })}>{item.enabled ? '暂停' : '启用'}</FormButton>
-            <FormButton disabled={busy || !!draft} onClick={event => openEditor(item, event.currentTarget)}>编辑</FormButton>
-            <FormButton className={styles.deleteAction} disabled={busy || !!draft} onClick={() => apply({ action: 'delete', id: item.id })}>删除</FormButton>
-          </div>
+
+    {!draft && !item && !listError && <div role="status" className={styles.empty}>
+      {loading ? '正在读取定时计划…' : schedules.items.length ? '没有匹配的计划' : '还没有计划'}
+    </div>}
+    {!draft && item && <>
+      <div className={styles.head}>
+        <h1>{item.name}</h1>
+        <div className={styles.actions}>
+          <FormButton variant="outline" disabled={busy} onClick={() => active ? openTask(active) : apply({ action: 'run', id: item.id })}>
+            <AppIcon name="play" size={16} />{active ? '查看本次运行' : '立即执行'}
+          </FormButton>
+          <FormButton variant="outline" id="schedule-edit" aria-label="编辑" title="编辑" disabled={busy} onClick={() => openEditor(item)}><AppIcon name="edit" /></FormButton>
+          <ActionMenu icon="more" label="更多计划操作" disabled={busy} items={[
+            { label: item.enabled ? '暂停计划' : '启用计划', icon: item.enabled ? 'pause' : 'power', onSelect: () => apply({action:'toggle', id:item.id}) },
+            { label:'删除计划', icon:'trash', danger:true, onSelect: () => apply({action:'delete', id:item.id}) }
+          ]} />
         </div>
-        <p className={styles.prompt}>{item.prompt}</p>
-        {item.issue && <p className={styles.issue}>{item.issue}</p>}
-        {runs.length > 0 && <details className={styles.history}>
-          <summary>执行记录 · {runs.length}</summary>
-          <div className={styles.historyList}>
-            {runs.map(task =>
-              <button className={styles.historyItem} key={task.id} onClick={() => openTask(task.id)} type="button">
-                <span className={styles.historyStatus + ' ' + statusClass(task.status)}>{taskStatusLabels[task.status]}</span>
-                <span className={styles.historyTime}>{new Date(task.createdAt).toLocaleString()}</span>
-                <span className={styles.historyArrow}>→</span>
-              </button>
-            )}
-          </div>
-        </details>}
-      </section>
-    })}</div>}
-    <p className={panelStyles.muted}>上次任务仍在运行时会跳过本次。离线错过超过 90 秒的计划不会补跑。</p>
+      </div>
+      <div className={styles.meta}><strong className={item.enabled ? styles.success : ''}>{item.enabled && <AppIcon name="check" size={15}/>}{item.enabled ? '已启用' : '已暂停'}</strong> · 按本机时间执行</div>
+      <p className={styles.prompt}>{item.prompt}</p>
+      <dl className={styles.timingGrid}>
+        <div><dt><AppIcon name="clock" size={16}/>执行频率</dt><dd>{describe(item)}</dd></div>
+        <div><dt><AppIcon name="tasks" size={16}/>下次执行</dt><dd>{item.enabled ? <RunTime value={item.next}/> : '暂停调度'}</dd></div>
+      </dl>
+      {item.issue && <p className={styles.issue} role="status">{item.issue}</p>}
+      <h2>执行历史</h2>
+      {historyState === 'loading' && <p role="status">正在读取执行记录…</p>}
+      {historyState === 'ready' && item.lastTask && !runs.some(task => task.id === item.lastTask) && <p>最近记录不可用</p>}
+      {!runs.length && !item.lastTask && historyState === 'ready' && <p>暂无执行记录</p>}
+      {!!runs.length && <table>
+        <thead><tr><th>执行时间</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead>
+        <tbody>{runs.slice(0, limit).map(task => {
+          const attempt = task.attempts?.at(-1)
+          const elapsed = attempt?.endedAt ? Math.max(1, Math.round((attempt.endedAt - attempt.startedAt) / 1000)) : null
+          return <tr key={task.id}>
+            <td><RunTime value={task.createdAt}/></td>
+            <td className={statusClass(task.status)}>
+              <span className={styles.runStatus}>
+                {task.status === 'completed' && <AppIcon name="check" size={15}/>}
+                {task.status === 'failed' && <AppIcon name="alert" size={15}/>}
+                {taskStatusLabels[task.status]}
+              </span>
+            </td>
+            <td>{elapsed ? (elapsed >= 60 ? Math.floor(elapsed / 60) + '分' : '') + elapsed % 60 + '秒' : '—'}</td>
+            <td><button className={styles.link} onClick={() => openTask(task)}>
+              {task.status === 'completed' ? '查看结果' : '查看记录'}<AppIcon name="openExternal" size={15}/>
+            </button></td>
+          </tr>
+        })}</tbody>
+      </table>}
+      {limit < runs.length && <button className={styles.link} onClick={() => setLimit(limit + 5)}>查看更多</button>}
+      <p className={styles.note}>请保持 Sage 运行，可最小化至托盘。上次任务未结束或离线超过 90 秒时会跳过本次执行。</p>
+    </>}
   </main>
 }

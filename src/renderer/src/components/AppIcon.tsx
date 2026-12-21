@@ -1,9 +1,17 @@
 import React from 'react'
 import brandLogo from '../assets/brand/sage.svg'
 
-export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash'
+export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
 
 const paths: Record<IconName, React.ReactNode> = {
+  play: <path d="M6 5.4a1 1 0 0 1 1.52-.86l11 6.6a1 1 0 0 1 0 1.72l-11 6.6A1 1 0 0 1 6 18.6Z" />,
+  pause: <path d="M8 5v14M16 5v14" strokeWidth="2.4" />,
+  stop: <rect x="5" y="5" width="14" height="14" rx="2" />,
+  restart: <path d="M4 4v5h5M4.3 9A8.3 8.3 0 1 1 4 14.3" />,
+  power: <path d="M12 2.75v9m-5.5-6a8.5 8.5 0 1 0 11 0" />,
+  openExternal: <path d="M6 18 18 6M7.5 6H18v10.5" />,
+  alert: <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16.5h.01" /></>,
+  list: <path d="M8 6h12M8 12h12M8 18h8M4 6h.01M4 12h.01M4 18h.01" />,
   check: <path d="m5 12 4.5 4.5L19 7" />,
   bookmark: <path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4Z" />,
   pin: <><path d="m16 3 5 5-4 2-3 5-2 1-4-4 1-2 5-3 2-4ZM8 16l-5 5" /></>,

@@ -13,3 +13,11 @@ export type TaskWorkflowView = {
   recoverable: boolean; updatedAt: number;
   failure?: { phase: TaskPhase; code: string; message: string; recoverable: boolean };
 };
+
+/** Queue entry to exit, including waits. Boundaries refer to the persisted step order. */
+export type TaskAttempt = {
+  firstStep: number;
+  startedAt: number;
+  endedAt?: number;
+  resumed: boolean;
+};

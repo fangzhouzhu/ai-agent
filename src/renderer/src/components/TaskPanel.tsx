@@ -1,9 +1,11 @@
-import AppIcon from './AppIcon'
+import AppIcon, { type IconName } from './AppIcon'
+import AutomationPanel, { describe, useSchedules } from "./AutomationPanel"
+import { ActionMenu, DisclosureChevron, TaskAction } from './TaskAction'
 import { FormButton, FormInput, FormSelect, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { Task } from '../../../preload/index';
+import type { Task, TaskStep } from '../../../preload/index';
 import { TASK_PHASES } from '../../../shared/taskWorkflow';
 import { useAppDialog } from './AppDialogProvider';
 import styles from './TaskPanel.module.css';
@@ -18,21 +20,96 @@ function matchesFilter(task: Task, filter: string) {
 }
 const time = (value: number) => new Date(value).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const phaseName = (task: Task) => TASK_PHASES.find(phase => phase.id === task.workflow?.phase)?.label || (task.status === 'completed' ? '验收完成' : task.status === 'pending' ? '等待调度' : '任务记录');
-function ActionIcon({ kind }: { kind: 'pause' | 'resume' | 'stop' | 'restart' | 'delete' }) {
-    const paths = { pause: 'M8 5v14M16 5v14', resume: 'm8 5 11 7-11 7V5Z', stop: 'M6 6h12v12H6Z', restart: 'M20 7v5h-5M20 12a8 8 0 1 0-2 5', delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5' };
-    return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[kind]} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
 const stepKinds = { plan: '计划', thinking: '进度', tool_call: '执行', tool_result: '返回', output: '成果', error: '异常' };
-function StepIcon({ type }: { type: keyof typeof stepKinds }) {
-    if (type === 'output') return <AppIcon name="check" size={16} />;
-    const paths = { plan: 'M8 6h12M8 12h12M8 18h8M4 6h.01M4 12h.01M4 18h.01', thinking: 'm12 3 2.8 6.2L21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8L12 3Z', tool_call: 'm8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16', tool_result: 'M14 3H5v18h14V8l-5-5ZM14 3v5h5M8 12h8M8 16h6', error: 'M12 8v5m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z' };
-    return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[type]} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
+const stepIcons: Record<TaskStep['type'], IconName> = {
+    plan: 'list', thinking: 'activity', tool_call: 'code', tool_result: 'document', output: 'check', error: 'alert',
+};
 function Markdown({ text }: {
     text: string;
 }) {
     return <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{text}</ReactMarkdown></div>;
 }
+type Attempt = NonNullable<Task['attempts']>[number];
+
+function duration(ms: number) {
+    if (ms < 1000) return '不足 1 秒';
+    const seconds = Math.floor(ms / 1000);
+    return [seconds >= 3600 && Math.floor(seconds / 3600) + ' 小时',
+        seconds >= 60 && Math.floor(seconds / 60) % 60 + ' 分', seconds % 60 + ' 秒'].filter(Boolean).join(' ');
+}
+
+function Elapsed({ attempt, live }: { attempt: Attempt; live: boolean }) {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        if (!live || attempt.endedAt != null) return;
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, [live, attempt.startedAt, attempt.endedAt]);
+    const end = attempt.endedAt ?? (live ? now : undefined);
+    if (end == null || end < attempt.startedAt) return null;
+    return <span title="从提交本次执行起计时，包含排队与暂停">本次耗时 {duration(end - attempt.startedAt)}</span>;
+}
+
+function EventList({ steps, highlights }: { steps: TaskStep[]; highlights: boolean }) {
+    const visible = highlights ? steps.filter((step, index) =>
+        (step.type !== 'tool_result' && step.type !== 'thinking') || index === steps.length - 1
+    ) : steps;
+    return <div className={styles.events}>
+      {visible.map(step => <details key={step.id} className={styles.event} data-kind={step.type}>
+        <summary>
+          <time dateTime={new Date(step.timestamp).toISOString()} title={new Date(step.timestamp).toLocaleString()}>
+            {new Date(step.timestamp).toLocaleTimeString('zh-CN', { hour12: false })}
+          </time>
+          <span className={styles.eventIcon}><AppIcon name={stepIcons[step.type]} size={16} /></span>
+          <strong>{step.label}</strong><small>{stepKinds[step.type]}</small><DisclosureChevron />
+        </summary>
+        <div className={styles.eventBody}>{step.type === 'plan' || step.type === 'output'
+          ? <Markdown text={step.content} /> : <pre>{step.content}</pre>}</div>
+      </details>)}
+    </div>;
+}
+
+function Activity({ task }: { task: Task }) {
+    const [highlights, setHighlights] = useState(false);
+    const attempts = task.attempts ?? [];
+    const legacy = task.steps.slice(0, attempts[0]?.firstStep ?? task.steps.length);
+    const calls = task.workflow?.calls ?? task.checkpoint?.toolCallCount;
+    return <section className={styles.activity} aria-label="执行时间线">
+      <div className={styles.timelineMeta}>
+        <strong>共 {task.steps.length} 条事件</strong>
+        <button type="button" aria-pressed={highlights} className={styles.highlightToggle}
+          title="显示计划、工具调用、成果、异常和每段的最后一条事件"
+          onClick={() => setHighlights(value => !value)}>只看关键事件</button>
+        {calls != null && <span>工具调用 {calls} 次</span>}
+        {task.checkpoint && <span>检查点 {time(task.checkpoint.updatedAt)} · 第 {task.checkpoint.round} 轮 · {phaseName(task)}</span>}
+      </div>
+      {attempts.map((attempt, index) => {
+        const steps = task.steps.slice(attempt.firstStep, attempts[index + 1]?.firstStep);
+        const errors = steps.filter(step => step.type === 'error').length;
+        const latest = index === attempts.length - 1;
+        return <details key={index} className={styles.run} open={latest}>
+          <summary>
+            <DisclosureChevron />
+            <strong>{attempt.resumed ? '断点继续' : '开始执行'}</strong>
+            <time>{new Date(attempt.startedAt).toLocaleString('zh-CN', {
+              month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+            })}</time>
+            <Elapsed attempt={attempt} live={latest && active.has(task.status)} />
+            {errors > 0 && <span className={styles.failure}>{errors} 条异常</span>}
+          </summary>
+          <EventList highlights={highlights} steps={steps} />
+        </details>;
+      }).reverse()}
+      {!!legacy.length && <section className={styles.legacy}>
+        <h3>历史事件</h3>
+        <p className={styles.muted}>未记录运行边界，按原顺序显示。{legacy.length > 1 && legacy.at(-1)!.timestamp >= legacy[0].timestamp &&
+          '首末事件相隔 ' + duration(legacy.at(-1)!.timestamp - legacy[0].timestamp)}</p>
+        <EventList highlights={highlights} steps={legacy} />
+      </section>}
+      {!task.steps.length && <p className={styles.muted}>暂无执行事件</p>}
+    </section>;
+}
+
 interface Props {
     selectedTaskId?: string | null;
     onSelectedTaskIdChange?: (id: string | null) => void;
@@ -41,10 +118,11 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const { confirm } = useAppDialog();
     const [tasks, setTasks] = useState<Task[]>([]);
     const [localId, setLocalId] = useState<string | null>(null);
+    const currentItem = React.useRef<HTMLButtonElement>(null);
     const [composing, setComposing] = useState(false);
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState('all');
-    const [requestedTab, setTab] = useState('result');
+    const [tab, setTab] = useState('result');
     const [goal, setGoal] = useState('');
     const [requirements, setRequirements] = useState('');
     const [format, setFormat] = useState('text');
@@ -52,13 +130,35 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const [error, setError] = useState('');
     const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading');
     const [listRevision, refreshList] = useState(0);
+    const schedules = useSchedules()
+    const [planning, setPlanning] = useState(false)
+    const [planQuery, setPlanQuery] = useState('')
+    const [enabled, setEnabled] = useState<boolean | null>(null)
+    const [ascending, setAscending] = useState(false)
+    const [byName, setByName] = useState(false)
+    const plans = schedules.items.filter(item =>
+        (enabled === null || item.enabled === enabled) && item.name.toLowerCase().includes(planQuery.trim().toLowerCase()))
+    if (byName) plans.sort((a,b) => a.name.localeCompare(b.name,'zh-CN'))
+    const schedule = plans.find(item => item.id === schedules.id) ?? plans[0]
+    const names = new Map(schedules.items.map(item => [item.id, item]))
+    const taskTitle = (task: Task) => (task.scheduleId && names.get(task.scheduleId)?.name) || task.title
+    function showPlans(id?: string) {
+        setPlanQuery('')
+        setEnabled(null)
+        schedules.choose(id)
+        setPlanning(true)
+    }
     const selectedId = selectedTaskId ?? localId;
     const sorted = [...tasks].sort((a, b) => b.createdAt - a.createdAt);
     const filtered = sorted.filter(task => matchesFilter(task, filter));
     const term = query.trim().toLocaleLowerCase();
-    const visible = term ? filtered.filter(task => task.title.toLocaleLowerCase().includes(term)) : filtered;
+    const visible = term ? filtered.filter(task => (taskTitle(task) + task.title).toLocaleLowerCase().includes(term)) : filtered;
     const selected = tasks.find(task => task.id === selectedId) ?? filtered[0];
-    const tab = requestedTab === 'sources' && !selected?.evidence?.length ? 'result' : requestedTab;
+    const source = selected?.scheduleId ? names.get(selected.scheduleId) : undefined
+    useEffect(() => {
+        currentItem.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [selected?.id, composing, filter, query, planning, schedule?.id, ascending]);
+
     const select = useCallback((id: string | null, createNew = false) => { setLocalId(id); onSelectedTaskIdChange?.(id); setComposing(createNew); setTab('result'); setError(''); }, [onSelectedTaskIdChange]);
     const changeFilter = (next: string) => {
         setQuery('');
@@ -72,24 +172,32 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     }, [selected, filter]);
     useEffect(() => {
         let disposed = false;
+        const updates = new Map<string, Task>();
+        let loading = true;
         void window.electronAPI.task.list().then(list => {
             if (disposed)
                 return;
-            setTasks(list);
+            loading = false;
+            setTasks([...updates.values(), ...list.filter(task => !updates.has(task.id))]);
+            updates.clear();
             setListState('ready');
             if (!selectedTaskId && list.length)
                 setLocalId(list[0].id);
-            if (!list.length)
-                setComposing(true);
-        }).catch(() => { if (!disposed) setListState('error'); });
-        const remove = window.electronAPI.task.onUpdate(updated => setTasks(current => current.some(task => task.id === updated.id) ? current.map(task => task.id === updated.id ? updated : task) : [updated, ...current]));
+        }).catch(() => { loading = false; if (!disposed) setListState('error'); });
+        const remove = window.electronAPI.task.onUpdate(updated => {
+            if (loading) updates.set(updated.id, updated)
+            setTasks(current => current.some(task => task.id === updated.id) ? current.map(task => task.id === updated.id ? updated : task) : [updated, ...current]);
+        });
         return () => { disposed = true; remove(); };
     }, [listRevision]);
-    useEffect(() => { if (selectedTaskId) {
-        setComposing(false);
-        setTab('result');
-        setError('');
-    } }, [selectedTaskId]);
+    function openRun(task: Task) {
+        setPlanning(false)
+        setQuery('')
+        setFilter('all')
+        select(task.id)
+        if (task.status !== 'completed') setTab('activity')
+    }
+    const retryHistory = () => { setListState('loading'); refreshList(value => value + 1) }
     const action = async (work: () => Promise<unknown>) => {
         if (busy)
             return;
@@ -125,48 +233,96 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             return;
         await action(() => window.electronAPI.task.rerun(id));
     };
-    const lastError = selected?.steps.filter(step => step.type === 'error').at(-1)?.content;
+    const attempt = selected?.attempts?.at(-1);
+    const latest = selected && selected.steps.length > (attempt?.firstStep ?? 0) ? selected.steps.at(-1) : undefined;
+    const lastError = latest?.type === 'error' ? latest.content : undefined;
     const recoverable = selected?.workflow?.recoverable && ['failed', 'blocked'].includes(selected.status);
     const plan = selected?.steps.filter(step => step.type === 'plan').at(-1)?.content;
-    const hasOutput = selected && (selected.result || selected.outputFiles.length > 0);
-    const resultLabel = selected?.status === 'completed' ? '成果' : hasOutput ? '草稿与成果' : '进度';
-    return <div className={styles.workspace}>
+    const hasOutput = selected && (selected.result.trim() || selected.outputFiles.length > 0);
+    const resultLabel = selected?.status === 'completed' ? '任务结果' : hasOutput ? '草稿与成果' : '进度';
+    const reason = selected?.inputRequest || selected?.workflow?.failure?.message || lastError;
+    return <div className={styles.workspace}><div className={styles.layout}>
     <aside className={styles.sidebar} aria-label="任务列表">
       <div className={styles.sidebarHeading}>
         <h2>任务中心</h2>
-        <FormButton variant="primary" className={styles.createButton} onClick={() => {
-          select(null, true)
-          requestAnimationFrame(() => document.getElementById('task-goal')?.focus())
-        }} aria-label="新建任务">
-          <AppIcon name="plus" size={15} />新建任务
-        </FormButton>
+        <ActionMenu label="新建" icon="plus" className={styles.create} disabled={busy || schedules.busy} items={[
+          { label:'新建任务', icon:'tasks', onSelect: () => {
+            setPlanning(false)
+            select(null, true)
+            requestAnimationFrame(() => document.getElementById('task-goal')?.focus())
+          }},
+          { label:'新建计划', icon:'clock', onSelect: () => {
+            if (schedules.draft) setPlanning(true)
+            else {
+              showPlans()
+              schedules.openEditor()
+            }
+          }}
+        ]}>新建<DisclosureChevron /></ActionMenu>
       </div>
-      {!!tasks.length && <div className={styles.search}>
-        <AppIcon name="search" size={16} aria-hidden="true" />
-        <FormInput search aria-label="搜索任务" placeholder="搜索任务标题" value={query}
-          onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key === 'Escape') setQuery('')
-            if (event.key === 'Enter' && visible.length) select(visible[0].id)
-          }} />
-      </div>}
-      {!!tasks.length && <div className={styles.filters} role="group" aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>}
-      <div className={styles.taskList}>
-      {listState === 'ready' && !visible.length && <p className={styles.listNote} role="status">{tasks.length ? '没有匹配的任务' : '暂无任务'}</p>}
-      {visible.map(task => <button type="button" key={task.id} aria-current={!composing && task.id === selected?.id ? 'true' : undefined} className={`${styles.taskCard} ${!composing && task.id === selected?.id ? styles.selected : ''}`} onClick={() => select(task.id)}>
-        <strong title={task.title}>{task.title.replace(/^>\s*/, '')}</strong>
-        <span className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{labels[task.status]}<time dateTime={new Date(task.updatedAt).toISOString()}>{time(task.updatedAt)}</time></span>
-      </button>)}</div>
-      {!!tasks.length && <div className={styles.queue}>
+      <div className={styles.mode} role="group" aria-label="任务中心视图">
+        <button aria-current={!planning ? 'page' : undefined} onClick={() => setPlanning(false)}><AppIcon name="tasks" size={17}/>任务</button>
+        <button aria-current={planning ? 'page' : undefined} onClick={() => setPlanning(true)}><AppIcon name="clock" size={17}/>定时计划</button>
+      </div>
+      <div className={styles.toolbar}>
+        <div className={styles.search}>
+          <AppIcon name="search" size={16}/>
+          <FormInput search aria-label={planning ? '搜索计划' : '搜索任务'} placeholder={planning ? '搜索计划' : '搜索任务'}
+            value={planning ? planQuery : query} onChange={event => (planning ? setPlanQuery : setQuery)(event.target.value)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return
+              if (event.key === 'Escape') (planning ? setPlanQuery : setQuery)('')
+              if (event.key === 'Enter') {
+                if (planning && plans.length && !schedules.draft) schedules.choose(plans[0].id)
+                if (!planning && visible.length) select(visible[ascending ? visible.length - 1 : 0].id)
+              }
+            }}/>
+        </div>
+        <ActionMenu label="列表排序" icon="sliders" className={styles.sort} items={planning ? [
+          {label:'默认顺序', onSelect:()=>setByName(false)}, {label:'按计划名称', onSelect:()=>setByName(true)}
+        ] : [
+          {label:'最新创建优先', onSelect:()=>setAscending(false)}, {label:'最早创建优先', onSelect:()=>setAscending(true)}
+        ]}/>
+      </div>
+      {planning ? <>
+        <div className={styles.filters} role="group" aria-label="筛选计划">
+          {([null,true,false] as const).map(value => <button key={String(value)} aria-pressed={enabled === value}
+            onClick={() => setEnabled(value)}>{value === null ? '全部' : value ? '已启用' : '已暂停'} {schedules.items.filter(item => value === null || item.enabled === value).length}</button>)}
+        </div>
+        <div className={styles.taskList}>
+          {plans.map(item => <div key={item.id} className={styles.planRow}>
+            <button className={styles.taskCard} disabled={!!schedules.draft || schedules.busy} onClick={() => schedules.choose(item.id)}
+              aria-current={item === schedule && !schedules.draft || undefined} ref={item === schedule ? currentItem : undefined}>
+              <AppIcon name="clock"/><strong title={item.name}>{item.name}</strong>
+              <span className={styles.cardMeta}>{describe(item)}{item.issue && <span title={item.issue} className={styles.failure}><AppIcon name="alert" size={14}/></span>}</span>
+            </button>
+            <button role="switch" aria-checked={item.enabled} aria-label={(item.enabled ? '暂停' : '启用') + item.name}
+              disabled={schedules.busy || !!schedules.draft} onClick={() => schedules.apply({action:'toggle', id:item.id})}/>
+          </div>)}
+        </div>
+      </> : <>
+        <div className={styles.filters} role="group" aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '已完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>
+        <div className={styles.taskList}>
+          {listState === 'ready' && !visible.length && <p className={styles.listNote} role="status">{tasks.length ? '没有匹配的任务' : '暂无任务'}</p>}
+          {(ascending ? [...visible].reverse() : visible).map(task => <button type="button" key={task.id} ref={!composing && task.id === selected?.id ? currentItem : undefined}
+            aria-current={!composing && task.id === selected?.id || undefined} className={styles.taskCard} onClick={() => select(task.id)}>
+            <AppIcon name={task.scheduleId ? 'clock' : 'document'}/>
+            <strong title={task.title}>{taskTitle(task).replace(/^>\s*/, '')}</strong>
+            <span className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{labels[task.status]}</span>
+            <time title={time(task.updatedAt)}>{new Date(task.updatedAt).toDateString() === new Date().toDateString() ? time(task.updatedAt).slice(-5) : new Date(task.updatedAt).toLocaleDateString('zh-CN',{month:'numeric', day:'numeric'})}</time>
+          </button>)}
+        </div>
+      </>}
+      {listState === 'ready' && <div className={styles.queue}>
         <AppIcon name="activity" size={15} />
         <span>执行 {tasks.filter(t => ['running', 'waiting_for_approval'].includes(t.status)).length}/2</span>
         <span>排队 {tasks.filter(t => t.status === 'pending').length}</span>
         <span>可恢复 {tasks.filter(t => ['blocked', 'failed'].includes(t.status) && t.workflow?.recoverable).length}</span>
       </div>}
     </aside>
-    <main className={styles.main}>
-      {error && <div className={styles.error} role="alert">{error}<button onClick={() => setError('')} aria-label="关闭提示">×</button></div>}
+    {planning ? <AutomationPanel key={schedule?.id} schedules={schedules} item={schedule} tasks={sorted}
+      openTask={openRun} historyState={listState} retryHistory={retryHistory}/> : <main className={styles.main}>
+      {error && <div className={styles.error} role="alert">{error}<button onClick={() => setError('')} aria-label="关闭提示"><AppIcon name="close" size={16} /></button></div>}
       {!composing && listState !== 'ready' ? <div className={styles.empty}>
         {listState === 'loading' ? <p role="status">正在读取任务…</p> : <>
           <h3 role="alert">无法读取任务</h3>
@@ -180,68 +336,97 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             event.preventDefault();
             void create();
         } }}/>
-          <details className={styles.extra}><summary>补充要求（选填）</summary>
+          <details className={styles.extra}><summary><DisclosureChevron />补充要求（选填）</summary>
           <FormTextarea id="task-scope" aria-label="范围与要求" spellCheck={false} value={requirements} maxLength={24000} onChange={event => setRequirements(event.target.value)} placeholder="时间、地区、已有资料、重点问题，或希望避开的内容" rows={3}/>
           </details>
           <div className={styles.composeBottom}><div><label htmlFor="task-delivery-format">交付方式</label><FormSelect id="task-delivery-format" ariaLabel="交付方式" className={styles.formatSelect} value={format} onChange={setFormat} options={[{value:"text",label:"按目标交付"},{value:"PDF",label:"PDF 报告"},{value:"Markdown",label:"Markdown 文档"},{value:"PPTX",label:"PPT 演示文稿"}]} /></div><button className={styles.primary} disabled={busy || !goal.trim()} type="submit" title="Ctrl / ⌘ + Enter 开始任务">{busy ? '正在创建…' : '开始任务'}</button></div>
         </form>
       </div> : <React.Fragment key={selected.id}>
         <header className={styles.header}>
-          <h1>{selected.title.replace(/^>\s*/, '')}</h1>
+          <h1 title={selected.title}>{taskTitle(selected).replace(/^>\s*/, '')}</h1>
           <div className={styles.meta}>
-            <span className={`${styles.status} ${styles[selected.status]}`}>{labels[selected.status]}</span>
+            <span className={`${styles.status} ${styles[selected.status]}`}>
+              {selected.status === 'completed' && <AppIcon name="check" size={16}/>}{labels[selected.status]}
+            </span>
             {selected.workflow && active.has(selected.status) && <span>{phaseName(selected)}</span>}
-            <time>创建于 {time(selected.createdAt)}</time>
+            <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
+            {selected.status === 'completed' && !!selected.evidenceIssues?.length && <span className={styles.failure}>有限交付</span>}
           </div>
-          {selected.status === 'completed' && <FormButton variant="primary" className={styles.controlButton} disabled={busy} onClick={() => void rerun(selected.id)}>
-            <ActionIcon kind="restart" />重新执行
-          </FormButton>}
-          <div className={styles.actions} aria-label="任务操作">
-            {selected.status === 'running' && <button className={styles.controlButton} title="暂停后保留进度，可随时继续" disabled={busy} onClick={() => void action(() => window.electronAPI.task.pause(selected.id))}><ActionIcon kind="pause" /><span>暂停任务</span></button>}
-            {(selected.status === 'paused' || recoverable) && <button className={`${styles.primary} ${styles.controlButton}`} title="继续处理，复用已完成的工作" disabled={busy} onClick={() => void action(() => window.electronAPI.task.resume(selected.id))}><ActionIcon kind="resume" /><span>{selected.status === 'paused' ? '继续任务' : '从断点继续'}</span></button>}
-            {['pending', 'running', 'paused', 'waiting_for_approval', 'waiting_for_input', 'blocked'].includes(selected.status) && <button className={`${styles.controlButton} ${styles.stopButton}`} title="结束本次执行，已有资料和文件会保留" disabled={busy} onClick={() => void action(async () => { if (await confirm({ title: '停止任务', message: '结束本次执行？已取得的资料和文件会保留；暂停可稍后继续。', confirmText: '停止执行' })) return window.electronAPI.task.cancel(selected.id); })}><ActionIcon kind="stop" /><span>停止执行</span></button>}
+          <div className={styles.actions} role="group" aria-label="任务操作">
+            {selected.status === 'completed' && <FormButton variant="outline" aria-label="重新执行" disabled={busy} onClick={() => void rerun(selected.id)}><AppIcon name="restart" size={16}/>重新执行</FormButton>}
+            {selected.status === 'running' && <TaskAction icon="pause" label="暂停任务" hint="保留进度，可随时继续"
+              disabled={busy} onClick={() => void action(() => window.electronAPI.task.pause(selected.id))} />}
+            {(selected.status === 'paused' || recoverable) && <TaskAction icon="play"
+              label={selected.status === 'paused' ? '继续任务' : '从断点继续'} hint="复用已完成的工作"
+              disabled={busy} onClick={() => void action(() => window.electronAPI.task.resume(selected.id))} />}
+            {['pending', 'running', 'paused', 'waiting_for_approval', 'waiting_for_input', 'blocked'].includes(selected.status) &&
+              <TaskAction icon="stop" label="停止执行" hint="保留已有资料和文件" disabled={busy} onClick={() => void action(async () => {
+                if (await confirm({ title: '停止任务', message: '结束本次执行？已取得的资料和文件会保留；暂停可稍后继续。', confirmText: '停止执行' }))
+                  return window.electronAPI.task.cancel(selected.id);
+              })} />}
+            <ActionMenu icon="more" label="更多任务操作" disabled={busy} items={[
+              { label:'删除记录', icon:'trash', danger:true, onSelect: () => void action(async () => {
+                  if (!await confirm({ message: '删除此任务记录？已生成的文件不会删除。', tone: 'danger' })) return;
+                  await window.electronAPI.task.delete(selected.id);
+                  setTasks(current => current.filter(task => task.id !== selected.id));
+                  select(filtered.find(task => task.id !== selected.id)?.id ?? null);
+                }) }
+            ]}/>
           </div>
         </header>
+        {source && <button className={styles.origin} onClick={() => showPlans(source.id)}>
+          <AppIcon name="clock" size={16}/><span>来自定时计划　{source.name} · {describe(source)}</span>
+          <strong>管理计划 <AppIcon name="openExternal" size={15}/></strong>
+        </button>}
+        {active.has(selected.status) && latest && <div role="status" className={styles.currentEvent}>
+          <AppIcon name="activity" size={15} />最近事件 <strong>{latest.label}</strong><time>{time(latest.timestamp)}</time>
+        </div>}
         <nav className={styles.tabs} aria-label="任务内容">
           <button aria-pressed={tab === 'result'} onClick={() => setTab('result')}>{resultLabel}</button>
-          {!!selected.evidence?.length && <button aria-pressed={tab === 'sources'} onClick={() => setTab('sources')}>资料 {selected.evidence.length}</button>}
           <button aria-pressed={tab === 'activity'} onClick={() => setTab('activity')}>执行记录</button>
+          <button aria-pressed={tab === 'details'} onClick={() => setTab('details')}>任务详情</button>
         </nav>
         <div className={styles.content} key={tab}>
         {selected.persistenceError && <div className={styles.notice} role="alert"><strong>进度尚未保存</strong><p>{selected.persistenceError}</p><button onClick={() => void action(() => window.electronAPI.task.retrySave())}>重试保存</button></div>}
-        {attention.has(selected.status) && <section className={styles.notice} role="status"><strong>{selected.status === 'waiting_for_input' ? '旧任务已暂停' : selected.status === 'waiting_for_approval' ? '等待工具操作确认' : `${phaseName(selected)}阶段需要处理`}</strong><p>{selected.inputRequest || selected.workflow?.failure?.message || lastError || '执行遇到异常，已有进度已保留。'}</p>{recoverable && <small>已完成的资料与工具结果已保存，继续时将复用。</small>}</section>}
-        {selected.status === 'completed' && !!selected.evidenceIssues?.length && <section className={styles.notice} role="status"><strong>已交付有限范围结果</strong><p>自动补查后仍有无法核实的事项，成果已列明缺口，未核实草稿未作为结论。无需补充输入。</p></section>}
+        {attention.has(selected.status) && <section className={styles.attention} role="status">
+          <div>
+            <strong>{selected.status === 'waiting_for_input' ? '旧任务已暂停'
+              : selected.status === 'waiting_for_approval' ? '等待工具操作确认'
+              : selected.workflow ? phaseName(selected) + '阶段需要处理' : labels[selected.status]}</strong>
+            {recoverable && <span>可从最近的检查点继续</span>}
+          </div>
+          {reason && <details><summary><DisclosureChevron />查看原因</summary><p>{reason}</p></details>}
+        </section>}
           {tab === 'result' && <>
-            {selected.status !== 'completed' && selected.result && <p className={styles.draftNote}>以下是尚未完成验收的草稿，请结合资料与待核对事项查看。</p>}
-            {selected.outputFiles.length > 0 && <section className={styles.section}>{selected.outputFiles.map(file => <button key={file} title={file} className={styles.file} onClick={() => void action(async () => { const failure = await window.electronAPI.openPath(file); if (failure)
+            {selected.status !== 'completed' && selected.result && <p className={styles.draftNote}>草稿尚未完成验收。</p>}
+            {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => <button key={file} title={file} className={styles.file} onClick={() => void action(async () => { const failure = await window.electronAPI.openPath(file); if (failure)
                 throw new Error(failure); })}><AppIcon name="document" size={22} /><div><strong>{file.split(/[\\/]/).at(-1)}</strong></div><span>打开</span></button>)}</section>}
-            {selected.result && <section className={styles.section}><Markdown text={selected.result}/></section>}
+            {selected.result.trim() && <article aria-label="任务正文" className={styles.answer} data-short={selected.result.trim().length <= 24}><Markdown text={selected.result}/></article>}
             {!hasOutput && active.has(selected.status) && plan && <section className={styles.section}><h3>执行计划</h3><Markdown text={plan} /></section>}
             {!hasOutput && !(plan && active.has(selected.status)) && !attention.has(selected.status) && <p className={styles.muted}>
-              {selected.status === 'completed' ? '这条记录没有保存成果。' : selected.status === 'cancelled' ? '任务已停止。' : selected.status === 'paused' ? '继续任务后将恢复执行。' : selected.steps.at(-1)?.label || '正在准备任务…'}
+              {selected.status === 'completed' ? '这条记录没有保存成果。' : selected.status === 'cancelled' ? '任务已停止。' : selected.status === 'paused' ? '继续任务后将恢复执行。' : latest?.label || '正在准备任务…'}
             </p>}
             {!!selected.evidenceIssues?.length && <section className={styles.section}><h3>待核对事项</h3><ul>{selected.evidenceIssues.map(issue => <li key={issue}>{issue}</li>)}</ul></section>}
-            {selected.verification && <section className={styles.section}><h3>{selected.verification.passed ? '成果验收通过' : '成果尚未通过验收'}</h3>{selected.verification.checks.map((check, index) => <p key={index}>{check.ok ? <AppIcon name="check" size={14} /> : '·'} {check.message}</p>)}</section>}
-            <details className={styles.extra}>
-              <summary>任务详情</summary>
-              <h3>任务目标</h3>
+            {!!selected.evidence?.length && <details className={styles.extra}>
+              <summary><DisclosureChevron />参考来源（{selected.evidence.length}）</summary>
+              {selected.evidence.map(source => <article className={styles.source} key={source.url}><div className={styles.sourceMeta}><span>{source.authority === 'official-candidate' ? '官方来源候选' : '网页来源'}</span><time>抓取于 {time(source.fetchedAt)}</time></div><h3><a href={source.url} target="_blank" rel="noreferrer">{source.title} <AppIcon name="openExternal" size={14} /></a></h3><small>{source.host} · 发布日期未核实</small><p>{source.excerpt.slice(0, 420)}</p></article>)}
+            </details>}
+            {selected.verification && <details className={styles.extra}><summary><DisclosureChevron />成果验收
+              <span className={selected.verification.passed ? styles.completed : styles.failure}>{selected.verification.passed ? '已通过' : '尚未通过'}</span></summary>{selected.verification.checks.map((check, index) => <p key={index}>{check.ok ? <AppIcon name="check" size={14} /> : '·'} {check.message}</p>)}</details>}
+          </>}
+          {tab === 'details' && <section className={styles.extra}>
+              <time>创建于 {time(selected.createdAt)}</time><h3>任务目标</h3>
               <p className={styles.request}>{selected.prompt}</p>
               {plan && (hasOutput || !active.has(selected.status)) && <><h3>执行计划</h3><Markdown text={plan} /></>}
               <div className={styles.actions} aria-label="管理任务">
-            {selected.status !== 'completed' && !active.has(selected.status) && <button type="button" className={styles.controlButton} title="从头执行，重新建立执行记录" disabled={busy} onClick={() => void rerun(selected.id)}><ActionIcon kind="restart" /><span>重新执行</span></button>}
-            <button className={`${styles.quiet} ${styles.deleteButton}`} title="仅删除任务记录，保留已生成文件" disabled={busy} onClick={() => void action(async () => { if (!await confirm({ message: '删除此任务记录？已生成的文件不会删除。', tone: 'danger' }))
-            return; await window.electronAPI.task.delete(selected.id); setTasks(current => current.filter(task => task.id !== selected.id)); select(filtered.find(task => task.id !== selected.id)?.id ?? null); })}><ActionIcon kind="delete" /><span>删除记录</span></button>
+                {selected.status !== 'completed' && !active.has(selected.status) &&
+                  <TaskAction icon="restart" label="重新执行" hint="从头执行，重新建立执行记录"
+                    disabled={busy} onClick={() => void rerun(selected.id)} />}
               </div>
-            </details>
-          </>}
-          {tab === 'sources' && <><p className={styles.muted}>这里只收录提取到正文的来源。搜索摘要和检索接口不计为原文证据；发布日期仍需核对。</p>{selected.evidence?.length ? selected.evidence.map(source => <article className={styles.source} key={source.url}><div className={styles.sourceMeta}><span>{source.authority === 'official-candidate' ? '官方来源候选' : '网页来源'}</span><time>抓取于 {time(source.fetchedAt)}</time></div><h3><a href={source.url} target="_blank" rel="noreferrer">{source.title} ↗</a></h3><small>{source.host} · 发布日期未核实</small><p>{source.excerpt.slice(0, 420)}</p></article>) : <div className={styles.empty}><h3>暂无原文资料</h3><p>无需外部研究的任务可以直接交付；研究任务会在此保留抓取的来源。</p></div>}</>}
-          {tab === 'activity' && <div className={styles.activity}>
-            {selected.checkpoint && <p className={styles.muted}>最近检查点 · {time(selected.checkpoint.updatedAt)} · 第 {selected.checkpoint.round} 轮 · {phaseName(selected)}</p>}<p className={styles.muted}>工具调用 {selected.workflow?.calls ?? selected.checkpoint?.toolCallCount ?? 0} 次</p>{selected.steps.map((step, index) => <details key={step.id} className={`${styles.activityStep} ${step.type === 'error' ? styles.activityError : ''} ${step.type === 'output' ? styles.activitySuccess : ''}`}>
-              <summary><span className={styles.eventIcon}><StepIcon type={step.type} /></span><div className={styles.eventTitle}><small>步骤 {String(index + 1).padStart(2, '0')} · {stepKinds[step.type]}</small><strong>{step.label}</strong></div><time>{time(step.timestamp)}</time><svg className={styles.chevron} viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
-              <div className={styles.eventBody}>{step.type === 'plan' || step.type === 'output' ? <Markdown text={step.content} /> : <pre>{step.content}</pre>}</div>
-          </details>)}{!selected.steps.length && <p className={styles.muted}>任务正在准备中。</p>}</div>}
+            </section>}
+          {tab === 'activity' && <Activity task={selected} />}
         </div>
       </React.Fragment>}
-    </main>
-  </div>;
+    </main>}
+  </div></div>;
 }

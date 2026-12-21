@@ -18,7 +18,6 @@ import { useMemo } from 'react'
 import ChatArea from './components/ChatArea'
 import { ChatComposer, createComposerDraft } from './components/InputBar'
 import KnowledgeBasePanel from './components/KnowledgeBase'
-import AutomationPanel from './components/AutomationPanel'
 import OutputCenter from './components/OutputCenter'
 import type { MainView } from './components/Sidebar'
 import ExtensionCenter from './components/ExtensionCenter'
@@ -2551,9 +2550,7 @@ const App: React.FC = () => {
         unreadConversationIds={unreadConversationIds}
       />}
       <div ref={workspace} className={styles.main} role="region" aria-label={currentView === 'settings' ? '设置' : '工作区'} tabIndex={-1}>
-        {currentView === 'automation' ? (
-          <AutomationPanel openTask={id => { setActiveTaskId(id); setCurrentView('task') }} />
-        ) : currentView === 'outputs' ? (
+        {currentView === 'outputs' ? (
           <OutputCenter openSource={item => {
             if (item.taskId) { setActiveTaskId(item.taskId); setCurrentView('task') }
             if (item.conversationId && item.messageId) {

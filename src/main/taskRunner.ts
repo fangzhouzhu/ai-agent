@@ -3,7 +3,7 @@ import type { ApprovalScope } from '../shared/approvalMode';
 import { withApprovalScope } from './runtime/approvalMode';
 import { createTaskScheduler } from './runtime/taskScheduler';
 import { runWorkflow, newWorkflow, WorkflowBlockedError, type WorkflowState } from './runtime/taskWorkflow';
-import type { TaskWorkflowView } from '../shared/taskWorkflow';
+import type { TaskAttempt, TaskWorkflowView } from '../shared/taskWorkflow';
 /**
  * taskRunner.ts — 独立的后台任务执行引擎
  *
@@ -69,6 +69,7 @@ export type Task = {
   prompt: string;
   status: TaskStatus;
   steps: TaskStep[];
+  attempts?: TaskAttempt[];
   result: string; // 最终输出（Markdown）
   outputFiles: string[]; // 生成的文件路径
   artifactRequirements?: ArtifactRequirements;
@@ -258,7 +259,7 @@ function pushUpdate(task: Task): void {
 
 function toTaskSnapshot(task: Task): Task {
   const { _workflow, ...publicTask } = task;
-  return { ...publicTask, steps: [...task.steps], evidence: task.evidence?.map(item => ({ ...item })), evidenceIssues: task.evidenceIssues ? [...task.evidenceIssues] : undefined };
+  return { ...publicTask, steps: [...task.steps], attempts: task.attempts?.map(attempt => ({ ...attempt })), evidence: task.evidence?.map(item => ({ ...item })), evidenceIssues: task.evidenceIssues ? [...task.evidenceIssues] : undefined };
 }
 
 function addStep(
@@ -445,6 +446,7 @@ export function rerunTask(id: string): boolean {
   delete task._workflow;
   delete task.workflow;
   task.steps = [];
+  delete task.attempts;
   task.result = "";
   task.outputFiles = [];
   task.artifactRequirements = resolveArtifactRequirements(task.prompt);
@@ -592,6 +594,9 @@ async function runTask(task: Task): Promise<void> {
   }
   delete task.inputRequest;
   delete task.verification;
+  // Workflow IDs survive checkpoint recovery. Record each dispatch separately.
+  const attempt: TaskAttempt = { firstStep: task.steps.length, startedAt: Date.now(), resumed: !!task._workflow };
+  (task.attempts ??= []).push(attempt);
   updateCheckpoint(task, { node: "queued", canResume: true });
   pushUpdate(task);
   saveTasks();
@@ -640,6 +645,7 @@ async function runTask(task: Task): Promise<void> {
       addStep(task, { type: 'error', label: err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
     }
   } finally {
+    attempt.endedAt = Date.now();
     releaseSlot(task.id);
     if (activeRuns.get(task.id) === controller) activeRuns.delete(task.id);
     saveTasks();

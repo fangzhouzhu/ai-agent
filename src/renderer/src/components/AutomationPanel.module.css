@@ -1,76 +1,45 @@
-.page { display:flex; flex-direction:column; gap:16px; }
-.page > * { width:100%; flex:none; }
-
-/* 头部 */
-.header { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:12px; }
-.page .title { margin:0 0 5px; }
-.headerNote { margin:0; color:var(--ui-color-muted); font-size:12.5px; line-height:1.6; }
-.createBtn { flex:none; }
-
-.plans { border-block:1px solid var(--ui-border); }
-/* 卡片 */
-.card {
-  padding:16px 4px;
+.page {
+  container-type:inline-size; flex:1; min-width:0; overflow:auto; padding:24px 28px;
+  display:flex; flex-direction:column; gap:15px; overflow-wrap:anywhere;
 }
-.card + .card { border-top:1px solid var(--ui-border); }
-
-/* 卡片头部：名称 + 状态徽标 + 下次执行 */
-.cardHead { display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap; }
-.planIcon { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:9px; background:var(--ui-surface-card-soft); color:var(--ui-color-secondary); }
-.planInfo { flex:1 1 220px; min-width:0; }
-.planTitle, .planTiming { display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 10px; }
-.planTiming { margin-top:4px; color:var(--ui-color-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
-.cardTitle { font-size:15px; font-weight:600; color:var(--ui-color-primary); margin:0; }
-.cardTitle, .issue { overflow-wrap:anywhere; }
-
-.badge {
-  display:inline-flex; align-items:center; gap:5px;
-  padding:2px 9px; border-radius:999px; font-size:11.5px; line-height:1.7;
-  border:1px solid var(--ui-border); color:var(--ui-color-muted);
-  background:var(--ui-surface-card-soft);
+.page > * { flex:none; }
+.head,.actions,.timingGrid,.timingGrid div,.timingGrid dt,.link {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
 }
-.badge::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.8; }
-.badgeEnabled { color:var(--ui-color-success); border-color:color-mix(in srgb,var(--ui-color-success) 35%,transparent); background:color-mix(in srgb,var(--ui-color-success) 8%,transparent); }
-
-/* prompt 摘要 */
-.prompt {
-  margin:8px 0 0 48px; font-size:13px; line-height:1.65; color:var(--ui-color-body);
-  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
-  overflow-wrap:anywhere; white-space:pre-line;
+.head { justify-content:space-between; }
+.head h1 { margin:0; font-size:var(--ui-page-title-size); font-weight:var(--ui-page-title-weight); }
+.actions { gap:8px; }
+.actions button { display:inline-flex; align-items:center; gap:6px; }
+.meta,.note,.empty { color:var(--ui-color-secondary); }
+.meta { margin-top:-6px; }
+.meta strong,.runStatus { display:inline-flex; gap:5px; align-items:center; vertical-align:middle; }
+.success,.notice,.historyStatusCompleted { color:var(--ui-color-success); }
+.issue,.page [role=alert] { color:var(--ui-color-danger); }
+.historyStatusRunning { color:var(--ui-color-accent); }
+.prompt { white-space:pre-wrap; font-size:14px; line-height:1.75; }
+.timingGrid {
+  padding:10px 15px; background:color-mix(in srgb,var(--ui-color-accent) 7%,var(--ui-bg-page));
+  border-radius:7px; gap:10px 20px;
 }
-
-.issue { margin:8px 0 0; color:var(--ui-color-danger); font-size:12.5px; }
-
-/* 操作按钮行 */
-.actions { display:flex; align-items:center; gap:3px; flex-wrap:wrap; }
-.actions button { white-space:nowrap; padding-inline:10px; }
-.actions .deleteAction:hover:not(:disabled) { color:var(--ui-color-danger); background:var(--ui-surface-danger); }
-.notice { color:var(--ui-color-success); }
-
-/* 执行记录 */
-.history { margin:8px 0 0 48px; }
-.history summary { cursor:pointer; color:var(--ui-color-muted); font-size:12px; user-select:none; }
-.history summary:hover { color:var(--ui-color-primary); }
-.historyList { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
-.historyItem {
-  display:flex; align-items:center; gap:8px; width:100%; text-align:left;
-  padding:7px 11px; border:1px solid var(--ui-border); border-radius:8px;
-  background:var(--ui-surface-card); color:var(--ui-color-body); font:inherit; font-size:12.5px; cursor:pointer;
-  transition:background .12s ease, border-color .12s ease;
+.timingGrid div { flex:1 1 185px; }
+.timingGrid dt { color:var(--ui-color-secondary); gap:7px; }
+.page h2 { font-size:19px; margin:26px 0 2px; }
+.page table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.page th,.page td { text-align:left; padding:9px 12px; }
+.page th { background:var(--ui-surface-card-soft); font-weight:500; }
+.page td { border-bottom:1px solid var(--ui-border); }
+.link { background:none; border:0; color:var(--ui-color-accent); width:fit-content; gap:4px; }
+.link:hover { text-decoration:underline; }
+.note { margin-top:auto; padding-top:16px; font-size:12px; }
+@container (max-width:440px) {
+  .page th,.page td { padding:8px 3px; font-size:12px; }
+  .link svg { display:none; }
 }
-.historyItem:hover { background:var(--ui-surface-card-soft); border-color:var(--ui-border-strong); }
-.historyStatus { flex:none; font-size:11.5px; padding:1px 7px; border-radius:999px; border:1px solid var(--ui-border); color:var(--ui-color-muted); }
-.historyStatusCompleted { color:var(--ui-color-success); border-color:color-mix(in srgb,var(--ui-color-success) 35%,transparent); background:color-mix(in srgb,var(--ui-color-success) 8%,transparent); }
-.historyStatusRunning { color:var(--ui-color-accent); border-color:color-mix(in srgb,var(--ui-color-accent) 35%,transparent); background:color-mix(in srgb,var(--ui-color-accent) 8%,transparent); }
-.historyTime { color:var(--ui-color-muted); font-size:12px; }
-.historyArrow { margin-left:auto; color:var(--ui-color-muted); }
-
-/* 空状态 */
-.empty { padding:42px 20px; text-align:center; color:var(--ui-color-secondary); background:var(--ui-surface-card-soft); border-radius:12px; }
-.empty > svg { margin-bottom:10px; }
-.empty h3 { color:var(--ui-color-primary); font-size:14.5px; margin:0 0 6px; }
-
-/* "第 X 分" 行内输入框的辅助文案 */
+@container (max-width:330px) {
+  .page thead { display:none; }
+  .page tr { display:grid; grid-template-columns:1fr auto; border-bottom:1px solid var(--ui-border); }
+  .page td { border:0; }
+}
 .timeLabel { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--ui-color-muted); }
 
 .editor { display:grid; gap:16px; padding:16px 0 24px; border-bottom:1px solid var(--ui-border); }
