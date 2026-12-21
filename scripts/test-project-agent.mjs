@@ -197,6 +197,28 @@ test('Windows runs literal Git queries directly and leaves PowerShell expression
   assert.match(result.output, /not a git repository/i)
 })
 
+test('Windows uses PowerShell for Java searches when rg is absent', { skip: !windows }, async () => {
+  const env = environment([], { 'node:fs': { ...fs, statSync: (file, options) =>
+    typeof file === 'string' && /[\\/]rg\.exe$/i.test(file) ? undefined : fs.statSync(file, options) } })
+  const source = path.join(env.project, 'src', 'nested')
+  fs.mkdirSync(source, { recursive: true })
+  fs.writeFileSync(path.join(source, 'Task Name.java'), 'class Task {}\n// 采集 [job]')
+  fs.writeFileSync(path.join(source, 'Other.java'), '// other')
+  fs.writeFileSync(path.join(source, 'ignored.txt'), '// 采集 [job]')
+  const files = await env.execute('rg --files src -g "*.java" -g "!Other.java"')
+  assert.equal(files.status, 'completed', files.output)
+  assert.equal(files.fallback, 'powershell')
+  assert.equal(files.output, 'src/nested/Task Name.java')
+  const match = await env.execute('rg -nF "采集 [job]" src -g "*.java"')
+  assert.equal(match.status, 'completed', match.output)
+  assert.equal(match.output, 'src/nested/Task Name.java:2:// 采集 [job]')
+  const noMatch = await env.execute('rg -n "missing" src -g "*.java"')
+  assert.equal(noMatch.exitCode, 1)
+  assert.equal(noMatch.output, '')
+  const { projectShell } = env.load('src/main/runtime/projectCommandRunner.ts')
+  assert.equal(projectShell('rg --files src | Select-Object -First 1').fallback, undefined)
+})
+
 test('runner captures UTF-8, exit code, approval denial and timeout', async () => {
   const env = environment()
   const denied = await env.execute(read, { confirm: async () => false })
@@ -355,13 +377,16 @@ test('literal PowerShell reads with filePath stay read-only during new tasks and
   const { changes } = await env.run({ message: '创建一个 CSS 文件', settings: {baseUrl:'https://api.deepseek.com/v1'}, model: 'deepseek-flash' })
   assert.equal(env.requests[0].maxTokens, 16384)
   assert.equal(env.approvals.length, 0)
-  assert.equal(env.events.filter(e => e[2]?.operation === 'read_file').length, 3)
+  assert.equal(env.events.filter(e => e[2]?.operation === 'read_file').length, 2)
   assert.match(env.requests[1].messages.at(-1).content, /second line/)
   assert.doesNotMatch(env.requests[3].messages.at(-1).content, /second line/)
+  assert.match(env.requests[3].messages.at(-1).content, /已复用/)
   assert.deepEqual(changes.map(c => c.relativePath), ['other.css'])
   assert.equal(fs.readFileSync(env.file, 'utf8'), '.thumbnail { width: 50px; }\nsecond line')
   const { literalProjectRead } = env.load('src/main/runtime/projectWorkflow.ts')
   assert.equal(literalProjectRead('Get-Content -LiteralPath .\\index.html -TotalCount 100').lines, 100)
+  assert.deepEqual({ ...literalProjectRead("Get-Content -LiteralPath 'input.css' -Encoding UTF8 | Select-Object -Skip 1 -First 2 | Out-String") },
+    { target: 'input.css', startLine: 2, lines: 2 })
   for (const suffix of ['; Remove-Item input.css', ' > input.css', ' | Set-Content input.css', ' && echo bad']) {
     assert.equal(literalProjectRead(commands[0] + suffix), undefined)
   }
@@ -570,6 +595,9 @@ test('ordinary file requests reuse an isolated conversation workspace while norm
   assert.equal(wantsConversationCommands(useOnlineLibrary, [{ role: 'user', content: '如何创建 HTML？' }], { inProject: true }), false)
   assert.equal(wantsConversationCommands('读取 index.html', []), true)
   assert.equal(wantsConversationCommands('如何创建 HTML 文件？', []), false)
+  assert.equal(wantsConversationCommands('分析下这个项目', [], { inProject: true }), true)
+  assert.equal(wantsConversationCommands('不要分析这个项目', [], { inProject: true }), false)
+  assert.equal(wantsConversationCommands("Don't review this repository", [], { inProject: true }), false)
   assert.equal(wantsConversationCommands('你好', []), false)
   const first = conversationWorkspace('first')
   assert.equal(first, conversationWorkspace('first'))
@@ -579,4 +607,236 @@ test('ordinary file requests reuse an isolated conversation workspace while norm
   await env.run({ root: first, message: request })
   assert.match(fs.readFileSync(path.join(first, 'index.html'), 'utf8'), /<html><\/html>/)
   assert.equal(fs.existsSync(path.join(second, 'index.html')), false)
+})
+
+
+test('project analysis prepares context, batches distinct files and reuses the authorized root listing', async () => {
+  const env = environment([{
+    content: '',
+    toolCalls: [
+      call('list', 'run_project_command', { command: 'list_files' }),
+      call('style', 'run_project_command', { command: 'read_text', filePath: 'input.css' }),
+      call('entry', 'run_project_command', { command: 'read_text', filePath: 'main.js' }),
+    ],
+  }, '入口在 main.js:1，样式在 input.css:1。'])
+  fs.writeFileSync(path.join(env.project, 'main.js'), 'export const main = true;\n')
+  fs.writeFileSync(path.join(env.project, 'AGENTS.md'), 'project conventions')
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  const { answer } = await env.run({ message: '分析下这个项目' })
+  assert.match(answer, /main\.js:1/)
+  assert.equal(env.requests.length, 2)
+  assert.match(env.requests[0].messages.at(-2).content, /project conventions/)
+  assert.equal(env.events.filter(([kind, , item]) => kind === 'call' && item.operation === 'list_directory').length, 1)
+  assert.match(env.requests[1].messages.find(item => item.tool_call_id === 'list').content, /已复用/)
+  assert.match(env.requests[1].messages.at(-1).content, /1: export const main/)
+  assert.equal(env.approvals.length, 0)
+  definitions.assertCompatibleToolHistory(env.requests[1].messages)
+})
+
+test('15 exploring rounds reserve a text-only summary with confirmed evidence', async () => {
+  const replies = Array.from({ length: 15 }, (_, index) =>
+    commandReply('read-' + index, { command: 'read_text', filePath: 'notes.txt', startLine: index + 1, lineCount: 1 }))
+  const env = environment([...replies, '已读 notes.txt:15。其余范围待核实。'])
+  fs.writeFileSync(path.join(env.project, 'notes.txt'), Array.from({ length: 20 }, (_, index) => 'line-' + (index + 1)).join('\n'))
+  const { answer } = await env.run({ message: '分析下这个项目' })
+  assert.match(answer, /部分工作.*探索轮次/)
+  assert.match(answer, /notes\.txt:15/)
+  assert.equal(env.requests.length, 16)
+  assert.equal(env.requests.at(-1).tools, undefined)
+  assert.match(env.requests.at(-1).messages.at(-1).content, /15: line-15/)
+  assert.ok(env.requests.at(-1).messages.every(item => !item.tool_calls && item.role !== 'tool'))
+  assert.equal(env.approvals.length, 15)
+})
+
+test('a repeated read at the exploration limit leaves room for new evidence and the normal answer', async () => {
+  const file = index => ({ command: 'read_text', filePath: `note-${index}.txt` })
+  const replies = Array.from({ length: 13 }, (_, index) => commandReply(`read-${index}`, file(index)))
+  const env = environment([...replies,
+    commandReply('repeat', { ...file(0), filePath: './note-0.txt', startLine: 2, lineCount: 1 }),
+    commandReply('unread', file(14)),
+    commandReply('repeat-at-limit', file(14)),
+    '已核对。',
+  ])
+  for (let index = 0; index <= 14; index++) fs.writeFileSync(path.join(env.project, file(index).filePath), 'first\nsecond\n')
+  const { answer } = await env.run({ message: '分析下这个项目' })
+  assert.equal(answer, '已核对。')
+  assert.equal(env.approvals.length, 14)
+  assert.match(env.requests[14].messages.at(-1).content, /2: second[\s\S]*已复用/)
+  assert.ok(env.requests[16].tools?.length)
+})
+
+test('Windows batch reads reuse results across an intervening query and a renamed separator', { skip: !windows }, async () => {
+  const batch = label => `Get-Content -LiteralPath input.css -Encoding UTF8; "${label}"; Get-Content -LiteralPath data.txt -Encoding UTF8`
+  const env = environment([
+    commandReply('batch', { command: batch('===== second') }),
+    commandReply('query', { command: 'Get-ChildItem -LiteralPath . -Filter *.txt' }),
+    commandReply('repeat', { command: batch('===== data') }),
+    '已核对。',
+  ])
+  fs.writeFileSync(path.join(env.project, 'data.txt'), 'collected data')
+  await env.run({ message: '读取 input.css 和 data.txt' })
+  assert.equal(env.approvals.length, 2)
+  assert.match(env.requests.at(-1).messages.at(-1).content, /collected data[\s\S]*已复用/)
+})
+
+test('the final summary receives the middle and end of source evidence within a shared budget', async () => {
+  const env = environment([
+    commandReply('short', { command: 'read_text', filePath: 'short.txt' }),
+    commandReply('long', { command: 'read_text', filePath: 'long.txt' }),
+    commandReply('repeat-one', { command: 'read_text', filePath: 'long.txt' }),
+    commandReply('repeat-two', { command: 'read_text', filePath: 'long.txt' }),
+    '已根据证据汇总。',
+  ])
+  fs.writeFileSync(path.join(env.project, 'short.txt'), 'line\n'.repeat(400) + 'methodAfterFirstThousand\n' + 'line\n'.repeat(400))
+  fs.writeFileSync(path.join(env.project, 'long.txt'), 'firstEvidence\n' + 'long line\n'.repeat(6000) + 'lastEvidence\n')
+  await env.run({ message: '分析下这个项目' })
+  const input = env.requests.at(-1).messages.at(-1).content
+  assert.equal(env.requests.at(-1).tools, undefined)
+  assert.match(input, /401: methodAfterFirstThousand/)
+  assert.match(input, /1: firstEvidence[\s\S]*中间部分输出已省略[\s\S]*6002: lastEvidence/)
+  assert.ok(input.length < 49_000)
+})
+
+test('large read batches stop at the command budget and a failed summary request keeps a local result', async () => {
+  const reads = Array.from({ length: 48 }, (_, index) => call('read-' + index, 'run_project_command', {
+    command: 'read_text', filePath: 'notes.txt', startLine: index + 1, lineCount: 1,
+  }))
+  const env = environment([{
+    content: '', toolCalls: [...reads, call('late', 'run_project_command', { command: 'create_file', filePath: 'late.txt', stdin: 'do not write' })],
+  }, () => { throw new Error('summary transport unavailable') }])
+  fs.writeFileSync(path.join(env.project, 'notes.txt'), 'line\n'.repeat(50))
+  const { answer } = await env.run({ message: '分析下这个项目' })
+  assert.match(answer, /命令执行预算/)
+  assert.match(answer, /已完成 48 项/)
+  assert.match(answer, /notes\.txt.*48–48/)
+  assert.equal(env.requests.length, 2)
+  assert.equal(env.requests[1].tools, undefined)
+  assert.equal(env.approvals.length, 48)
+  assert.equal(fs.existsSync(path.join(env.project, 'late.txt')), false)
+})
+
+test('a failed read can be corrected and an earlier failure does not block a later independent recovery', async () => {
+  const bad = { command: 'read_text', filePath: 'missing.css' }
+  const env = environment([
+    commandReply('missing', bad),
+    commandReply('repeat', bad),
+    commandReply('recover', { command: 'read_text', filePath: 'input.css' }),
+    '确认 input.css:1。',
+  ])
+  const { answer } = await env.run({ message: '分析下这个项目' })
+  assert.equal(answer, '确认 input.css:1。')
+  assert.equal(env.approvals.length, 2)
+  assert.match(env.requests[1].messages.at(-1).content, /确认相对路径/)
+  assert.match(env.requests[2].messages.at(-1).content, /已跳过重复失败/)
+  assert.equal(env.events.find(([kind, , item]) => kind === 'call' && item.target === 'input.css')[2].phase, 'recover')
+})
+
+test('a read cache does not hide a file updated between model rounds', async () => {
+  const args = { command: 'read_text', filePath: 'input.css' }
+  const env = environment([
+    commandReply('original', args),
+    () => {
+      fs.appendFileSync(env.file, '/* external update */\n')
+      return commandReply('updated', args)
+    },
+    '已核对。',
+  ])
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  await env.run({ message: '读取 input.css' })
+  assert.match(env.requests[2].messages.at(-1).content, /external update/)
+  assert.equal(env.events.filter(([kind, , input]) => kind === 'call' && input.operation === 'read_file').length, 2)
+})
+
+test('bounded ranged reads can recover from a file over 64 KiB and preserve the original line numbers', async () => {
+  const env = environment([
+    commandReply('too-large', { command: 'read_text', filePath: 'long.txt' }),
+    commandReply('range', windows
+      ? { command: "Get-Content -LiteralPath long.txt | Select-Object -Skip 3000 -First 1" }
+      : { command: 'read_text', filePath: 'long.txt', startLine: 3001, lineCount: 1 }),
+    '已定位。',
+  ])
+  fs.writeFileSync(path.join(env.project, 'long.txt'), 'item that fills the file\n'.repeat(3000) + 'target line\n')
+  await env.run({ message: '读取 long.txt' })
+  assert.match(env.requests[1].messages.at(-1).content, /超过 64 KiB/)
+  assert.match(env.requests[2].messages.at(-1).content, /3001: target line/)
+  assert.deepEqual(env.events.filter(([kind]) => kind === 'result').at(-1)[2].readRange, { start: 3001, end: 3001 })
+})
+
+test('duplicate writes and tool calls returned by the text-only model never replay a side effect', async () => {
+  const write = { command: 'create_file', filePath: 'once.txt', stdin: 'written once' }
+  const env = environment([
+    { content: '', toolCalls: ['first', 'same-batch'].map(id => call(id, 'run_project_command', write)) },
+    commandReply('first', { ...write, filePath: 'different.txt' }),
+    commandReply('new-id', write),
+    commandReply('bad-final', { ...write, filePath: 'late.txt' }),
+  ])
+  const { answer, changes } = await env.run({ message: '创建一个文件' })
+  assert.match(answer, /连续两轮只收到重复操作/)
+  assert.match(answer, /未能生成进一步总结/)
+  assert.deepEqual(changes.map(change => change.relativePath), ['once.txt'])
+  assert.equal(fs.readFileSync(path.join(env.project, 'once.txt'), 'utf8'), 'written once')
+  assert.deepEqual(fs.readdirSync(env.project).sort(), ['input.css', 'once.txt'])
+  assert.equal(env.approvals.length, 1)
+  assert.equal(env.requests.at(-1).tools, undefined)
+})
+
+test('cancelling during approval stops the batch without a summary request or file changes', async () => {
+  const controller = new AbortController()
+  const env = environment([{
+    content: '',
+    toolCalls: ['a', 'b'].map(id => call(id, 'run_project_command', {
+      command: 'create_file', filePath: id + '.txt', stdin: id,
+    })),
+  }])
+  await assert.rejects(env.run({ message: '创建两个文件', signal: controller.signal, confirmTool: async () => {
+    controller.abort(new Error('stop in approval'))
+    return true
+  } }), /stop in approval/)
+  assert.equal(env.requests.length, 1)
+  assert.deepEqual(fs.readdirSync(env.project), ['input.css'])
+  assert.equal(env.events.find(([kind]) => kind === 'result')[2].status, 'cancelled')
+})
+
+test('cancelling the final model request never emits a fallback or runs more tools', async () => {
+  const controller = new AbortController()
+  const args = { command: 'read_text', filePath: 'input.css' }
+  const env = environment([
+    commandReply('read', args),
+    commandReply('read', args),
+    commandReply('read', args),
+    () => { controller.abort(new Error('stop in summary')); return { content: 'late' } },
+  ])
+  await assert.rejects(env.run({ message: '分析下这个项目', signal: controller.signal }), /stop in summary/)
+  assert.equal(env.requests.length, 4)
+  assert.equal(env.approvals.length, 1)
+  assert.equal(env.events.filter(([kind]) => kind === 'token').length, 0)
+  assert.equal(env.modelEvents.at(-1)[2].status, 'cancelled')
+})
+
+test('a shell command that mutates files before failing is not replayed after a different edit', async () => {
+  const command = windows ? "Add-Content -LiteralPath 'effects.txt' -Value once; exit 1" : "echo once >> effects.txt; exit 1"
+  const env = environment([
+    commandReply('failed-shell', { command }),
+    commandReply('native-edit', { command: 'create_file', filePath: 'other.txt', stdin: 'other' }),
+    commandReply('repeat-shell', { command, progress: 'try again' }),
+    '已记录另一个文件，先前命令失败。',
+  ])
+  const { changes } = await env.run({ message: '运行命令并修改文件' })
+  assert.equal(fs.readFileSync(path.join(env.project, 'effects.txt'), 'utf8').trim(), 'once')
+  assert.equal(env.events.filter(([kind, , input]) => kind === 'call' && input.command === command).length, 1)
+  assert.deepEqual(changes.map(change => change.relativePath), ['other.txt'])
+  assert.match(env.requests.at(-1).messages.at(-1).content, /已跳过重复失败/)
+})
+
+test('an invalid model batch is rejected as a whole before recovery', async () => {
+  const env = environment([{
+    content: '',
+    toolCalls: ['a.txt', 'b.txt'].map(filePath => call('duplicate', 'run_project_command', {
+      command: 'create_file', filePath, stdin: 'data',
+    })),
+  }, commandReply('valid', { command: 'create_file', filePath: 'c.txt', stdin: 'ok' }), '已创建 c.txt。'])
+  await env.run({ message: '创建一个文件' })
+  assert.match(env.requests[1].messages.at(-1).content, /调用不完整/)
+  assert.deepEqual(fs.readdirSync(env.project).sort(), ['c.txt', 'input.css'])
+  assert.equal(env.approvals.length, 1)
 })

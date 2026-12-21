@@ -4,6 +4,7 @@ export type ProjectCommandResult = {
   error?: string;
   durationMs: number;
   exitCode?: number | null;
+  fallback?: 'powershell';
   filePath?: string;
   readRange?: { start: number; end: number };
   outputTruncated?: boolean;

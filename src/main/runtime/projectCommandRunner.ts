@@ -13,6 +13,7 @@ import { runWithSignal } from './async';
 import { isRestorePending } from '../storage';
 import type { ToolApprovalRequest } from './ToolExecutor';
 import type { ProjectCommandResult } from '../../shared/projectCommands';
+import { windowsProjectSearch } from './windowsProjectSearch';
 
 // Resolve only installed executables. A bare spawn on Windows also searches cwd.
 function installedProgram(name: string) {
@@ -35,14 +36,16 @@ function directWindowsCommand(command: string) {
   if (executable) return { executable, args };
 }
 
-export function projectShell(command: string) {
+export function projectShell(command: string): { executable: string; args: string[]; fallback?: ProjectCommandResult['fallback'] } {
   if (process.platform !== 'win32') return { executable: '/bin/sh', args: ['-c', command] };
   const direct = directWindowsCommand(command);
   if (direct) return direct;
+  const search = /^\s*rg\s/i.test(command) && !installedProgram('rg') ? windowsProjectSearch(command) : undefined;
   const root = process.env.SystemRoot;
   return {
     executable: root ? `${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe` : 'powershell.exe',
-    args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `[Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ${command}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }`],
+    args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `[Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ${search ?? command}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }`],
+    fallback: search ? 'powershell' : undefined,
   };
 }
 
@@ -108,6 +111,8 @@ export async function runProjectCommand(command: string, options: {
       const { action, target } = native;
       const file = assertWorkspaceAccess(target, action === 'create_file' || replacement ? 'write' : 'read');
       let output: string;
+      let readRange: ProjectCommandResult['readRange'];
+      let outputTruncated: boolean | undefined;
       if (replacement) {
         const temp = join(dirname(file), '.sage-' + randomUUID() + '.tmp');
         try {
@@ -124,18 +129,36 @@ export async function runProjectCommand(command: string, options: {
         output = '已新建 ' + target + '，后续请使用此路径。';
       } else if (action === 'read_text') {
         const stat = statSync(file);
-        if (!stat.isFile() || stat.size > 65536) throw new Error('仅支持读取 64 KiB 以内的文本，请用终端分段读取。');
-        output = readFileSync(file, 'utf8');
-        if (native.lines !== undefined || native.startLine !== undefined) {
-          const start = (native.startLine ?? 1) - 1;
-          output = output.split(/\r?\n/).slice(start, native.lines === undefined ? undefined : start + native.lines).join('\n');
+        const ranged = native.lines !== undefined || native.startLine !== undefined;
+        if (!stat.isFile()) throw new Error('此路径不是文件。');
+        if (stat.size > (ranged ? 1_048_576 : 65_536)) throw new Error(ranged
+          ? '文件超过 1 MiB，请用 rg 定位关键内容。'
+          : '文件超过 64 KiB，请指定 startLine 和 lineCount 分段读取。');
+        const source = readFileSync(file, 'utf8');
+        const lines = source ? source.replace(/\r?\n$/, '').split(/\r?\n/) : [];
+        const start = (native.startLine ?? 1) - 1;
+        const selected = lines.slice(start, native.lines === undefined ? undefined : start + native.lines);
+        if (ranged) {
+          let remaining = 65_536;
+          for (const [index, line] of selected.entries()) {
+            if (index) remaining--;
+            if (line.length > remaining) {
+              if (remaining > 0) selected[index] = line.slice(0, remaining);
+              selected.length = index + (remaining > 0 ? 1 : 0);
+              outputTruncated = true;
+              break;
+            }
+            remaining -= line.length;
+          }
         }
+        if (selected.length) readRange = { start: start + 1, end: start + selected.length };
+        output = ranged ? selected.join('\n') : source;
       } else {
         const entries = readdirSync(file, { withFileTypes: true });
         output = entries.slice(0, 200).map(entry => entry.name + (entry.isDirectory() ? '/' : '')).join('\n');
         if (entries.length > 200) output += '\n…仅列出前 200 项';
       }
-      return { status: 'completed' as const, output, durationMs: Date.now() - executionStarted, exitCode: 0 };
+      return { status: 'completed' as const, output, readRange, outputTruncated, durationMs: Date.now() - executionStarted, exitCode: 0 };
     }
     const controller = new AbortController();
     const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
@@ -144,7 +167,7 @@ export async function runProjectCommand(command: string, options: {
     try {
       return await new Promise<ProjectCommandResult>(resolve => {
         const windows = process.platform === 'win32';
-        const { executable, args } = projectShell(command);
+        const { executable, args, fallback } = projectShell(command);
         const child = spawn(executable, args, { cwd, detached: !windows, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
         child.stdin.on('error', () => { /* A process may exit without consuming input. */ });
         child.stdin.end(options.stdin, 'utf8');
@@ -181,7 +204,7 @@ export async function runProjectCommand(command: string, options: {
           const error = cancelled ? '命令已停止。' : timedOut ? '命令执行超时，进程已终止。' : launchError || (code === 0 ? undefined : `命令退出码：${String(code)}`);
           const errorOutput = Buffer.concat(stderr).toString('utf8').trimEnd();
           const output = [Buffer.concat(stdout).toString('utf8').trimEnd(), errorOutput && `stderr:\n${errorOutput}`, truncated && '…（输出超过 64 KiB，已截断）'].filter(Boolean).join('\n');
-          resolve({ status: cancelled ? 'cancelled' : code === 0 && !launchError && !timedOut ? 'completed' : 'failed', output, error, durationMs: Date.now() - executionStarted, exitCode: code });
+          resolve({ status: cancelled ? 'cancelled' : code === 0 && !launchError && !timedOut ? 'completed' : 'failed', output, error, durationMs: Date.now() - executionStarted, exitCode: code, fallback });
         });
       });
     } finally {
