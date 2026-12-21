@@ -57,6 +57,7 @@ async function openResult(filePath: string, reveal = false) {
 function CommandOutput({ command, result }: { command?: string; result?: ProjectCommandResult }) {
   return <>
     {command && <pre className={styles.preview} aria-label="命令">{command}</pre>}
+    {result?.fallback === 'powershell' && <p className={styles.exitCode}>已使用 PowerShell 搜索</p>}
     {result?.exitCode != null && <p className={styles.exitCode}>退出码 {result.exitCode}</p>}
     {result?.output && <pre className={styles.preview} tabIndex={0} aria-label="输出">{result.output}</pre>}
     {result?.outputTruncated && <p className={styles.exitCode}>输出已截断</p>}
@@ -110,18 +111,25 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
     if (steps) steps.push(run)
     else groups.set(run.phase, [run])
   }
-  const hasDetails = Boolean(runs.length || pendingModel?.preview)
+  const hasDetails = Boolean(runs.length)
   useLayoutEffect(() => {
     const details = panel.current
     if (!details || userToggled.current) return
     const focused = document.activeElement
-    if (streaming || !details.contains(focused) || focused === details.firstElementChild) details.open = streaming
+    if (!details.contains(focused) || focused === details.firstElementChild) details.open = false
   }, [hasDetails, streaming])
 
   if (!runs.length && (!model || (!streaming && !modelInput?.finalizing && !message.isError && !message.isStopped))) return null
 
   const activeStep = runs.at(-1)
-  const status = pendingModel?.phase ?? (activeStep && !activeStep.result ? `正在${activeStep.operation.title}` : '正在整理结果')
+  const writing = Boolean(message.content || pendingModel?.preview)
+  const status = pendingModel?.finalizing ? '正在总结已有结果'
+    : writing ? '正在回复' : activeStep && !activeStep.result ? `正在${activeStep.operation.title}`
+    : pendingModel?.phase === '处理命令结果' ? '正在分析结果' : pendingModel?.phase ?? '正在整理结果'
+  const latest = activeStep?.label?.replace(/^rg\s+(?:--files|-n)\s*/, '')
+  const detail = activeStep && latest && !pendingModel?.finalizing && !writing
+    ? `${activeStep.result?.status === 'failed' ? '执行失败' : activeStep.result ? '刚刚完成' : '进行中'} · ${activeStep.operation.title} ${latest}`
+    : undefined
   const panelStatus = streaming ? status : message.isStopped ? '已停止' : message.isError ? '执行中断'
     : modelInput?.finalizing ? '部分完成' : '执行记录'
   const failedCount = runs.filter(run => run.result?.status === 'failed').length
@@ -133,7 +141,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
     : streaming ? '进行中' : message.isStopped ? '已停止' : '未记录结果'
   const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
   const overview = <>
-    <AppIcon name={streaming ? 'activity' : 'history'} size={14} />
+    {streaming ? <span className={styles.spinner} aria-hidden="true" /> : <AppIcon name="history" size={14} />}
     <span role={streaming ? 'status' : undefined}>{panelStatus}</span>
     {streaming && startedAt !== undefined && <Timer startedAt={startedAt} />}
     {!streaming && duration && <span className={styles.meta}>用时 {duration}</span>}
@@ -188,19 +196,13 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
                 </details>
               )
             })}
-            {pendingModel?.preview && (
-              <details className={styles.stage}>
-                <summary className={styles.summary}>
-                  <AppIcon name="activity" size={14} />
-                  <span>当前进度</span>
-                  <span className={styles.arrow} aria-hidden="true" />
-                </summary>
-                <p className={styles.note}>{pendingModel.preview}</p>
-              </details>
-            )}
           </div>
         </details>
       ) : <div className={styles.overview}>{overview}</div>}
+      {streaming && detail && <div className={styles.current} title={detail}>{detail}</div>}
+      {streaming && !message.content && pendingModel?.preview && (
+        <p className={styles.draft}>{pendingModel.preview}</p>
+      )}
       {!streaming && !message.fileChanges?.length && files.map(filePath => (
         <div key={filePath} className={styles.fileActions}>
           <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>

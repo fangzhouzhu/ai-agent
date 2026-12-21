@@ -7,7 +7,7 @@ import { currentProjectRoot, projectReference } from './runtime/projectContext';
 import { assertWorkspaceAccess, hasTrustedProjectAccess } from './runtime/workspaces';
 import { lacksToolSupport } from '../shared/modelErrors';
 import { prepareHistory } from '../shared/chatContext';
-import { markTruncatedReply, splitTruncatedReply, stripPrivateReasoning } from '../shared/assistantText';
+import { markTruncatedReply, splitTruncatedReply, stripPendingTag, stripPrivateReasoning } from '../shared/assistantText';
 import { isToolAllowed } from './runtime/toolPermissions';
 import { runProjectCommand } from './runtime/projectCommandRunner';
 import { captureCodeBefore, recordCodeChanges } from './runtime/codeChanges';
@@ -46,7 +46,7 @@ const commandTool: CompatibleToolDefinition = {
         lineCount: { type: 'integer', minimum: 1, description: 'read_text 读取行数，长文件按段读取。' },
         search: { type: 'string', description: 'replace_text 要求唯一匹配的旧代码，替换后的代码放到 stdin。' },
         progress: { type: 'string', description: '向用户说明已确认的事实和接下来这一步的目的，不含内部推理。' },
-        purpose: { type: 'string', enum: ['verify'] },
+        purpose: { type: 'string', enum: ['inspect', 'verify'], description: '搜索和读取可省略，验收检查用 verify。' },
       },
       required: ['command'],
       additionalProperties: false,
@@ -150,8 +150,10 @@ export async function chatWithProjectAgent(options: {
 }): Promise<string> {
   const root = currentProjectRoot();
   if (!root) throw new Error('缺少命令工作目录。');
+  let published = '';
   const finish = (content: string) => {
-    options.onToken(content);
+    if (published && !content.startsWith(published)) content = published + '\n\n' + content;
+    if (content.length > published.length) options.onToken(content.slice(published.length));
     return content;
   };
   if (!isToolAllowed(commandName) || !hasTrustedProjectAccess()) return finish('当前工作目录没有终端执行权限。请检查工作区授权。');
@@ -184,7 +186,13 @@ export async function chatWithProjectAgent(options: {
     let args: { command?: unknown; stdin?: unknown; filePath?: unknown; purpose?: unknown; progress?: unknown; search?: unknown; startLine?: number; lineCount?: number } | undefined;
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const key of ['filePath', 'stdin', 'purpose', 'startLine', 'lineCount']) {
+          if (parsed[key] === null) delete parsed[key];
+        }
+        if (['', 'inspect', 'read', 'search', 'explore'].includes(parsed.purpose)) delete parsed.purpose;
+        args = parsed;
+      }
     } catch { /* Return the invalid arguments as a tool result. */ }
     const command = typeof args?.command === 'string' ? args.command : undefined;
     let target = typeof args?.filePath === 'string' && args.filePath.trim() ? args.filePath : undefined;
@@ -249,11 +257,10 @@ export async function chatWithProjectAgent(options: {
     } satisfies ProjectCommandInput);
     let result: ProjectCommandResult;
     try {
-      if (call.function.name !== commandName || !command || (args?.stdin !== undefined && typeof args.stdin !== 'string')
-        || (args?.filePath !== undefined && typeof args.filePath !== 'string')
-        || (args?.purpose !== undefined && args.purpose !== 'verify')) {
-        throw new Error('命令工具或参数无效。');
-      }
+      if (call.function.name !== commandName || !command) throw new Error('命令工具或参数无效。请使用 run_project_command 并提供 command。');
+      if (args?.stdin !== undefined && typeof args.stdin !== 'string') throw new Error('stdin 必须为文本。');
+      if (args?.filePath !== undefined && typeof args.filePath !== 'string') throw new Error('filePath 必须为相对路径字符串。');
+      if (args?.purpose !== undefined && args.purpose !== 'verify') throw new Error('请省略 purpose，验收检查使用 verify。');
       if (invalidRange) {
         throw new Error('读取起始行和行数必须为正整数。');
       }
@@ -343,7 +350,7 @@ export async function chatWithProjectAgent(options: {
     const bullets = (items: typeof evidence) => items.slice(-8).map(({ label, result }) =>
       '- ' + label.replace(/[\r\n]/g, ' ') + (result.readRange ? `（第 ${result.readRange.start}–${result.readRange.end} 行）` : '')
       + (result.error ? '，' + result.error.replace(/[\r\n]/g, ' ').slice(0, 200) : '')).join('\n');
-    return [partialHeader(), '未能生成进一步总结，未完成的范围仍待核实。',
+    return [published ? '' : partialHeader(), '未能生成进一步总结，未完成的范围仍待核实。',
       missingArtifact(),
       completed.length ? `已完成 ${completed.length} 项操作（最近记录）\n\n${bullets(completed)}` : '尚无成功的操作结果。',
       failures.length ? `失败记录（最近记录）\n\n${bullets(failures)}` : '', unresolved()].filter(Boolean).join('\n\n');
@@ -357,7 +364,7 @@ export async function chatWithProjectAgent(options: {
     const recovering = Boolean(lastFailure);
     const startedAt = Date.now();
     const retrying = !finalizing && previousPartial !== undefined;
-    const maxTokens = llm ? undefined : finalizing ? 4096 : (retrying || longGeneration) ? 16_384 : 8192;
+    const maxTokens = llm ? undefined : (finalizing || retrying || longGeneration) ? 16_384 : 8192;
     const roundInfo = { runId, round: round + 1, provider: options.provider, requestedModel: options.model,
       requestedMaxOutputTokens: maxTokens ?? null, isTruncationRetry: retrying };
     const requestMessages: CompatibleMessage[] = finalizing ? [
@@ -375,6 +382,9 @@ export async function chatWithProjectAgent(options: {
       content: '上一轮生成达到长度上限，截断的调用未执行。请根据现有工具结果继续，并保留已完成的操作。待完成的操作每轮只提交一个完整的工具调用，将长文件写入拆成较小步骤。任务已完成时简短汇报。',
     }] : messages;
     const modelMessages = textOnly ? requestMessages : boundedProjectHistory(requestMessages);
+    if (!textOnly && round >= roundLimit - 4) {
+      modelMessages[0] = { ...modelMessages[0], content: modelMessages[0].content + `\n剩余 ${roundLimit - round - 1} 轮可用。已有证据足够时直接回答，缺少关键证据时请合并独立查询，为回答留一轮。` };
+    }
     const label = finalizing ? '总结已有结果' : answerOnly ? '改用普通对话' : retrying ? '重试截断的回复'
       : recovering ? '调整执行方案' : round ? '处理命令结果' : '分析请求';
     options.onToolCall('project_model_round', { phase: finalizing ? '正在总结已有结果' : label, label, startedAt, finalizing });
@@ -385,7 +395,17 @@ export async function chatWithProjectAgent(options: {
       const now = Date.now();
       if (!status && now - lastProgress < 100) return;
       lastProgress = now;
-      const preview = publicPreview(content);
+      const safe = stripPendingTag(content, ['<think>', '</think>', '<tool_call>']);
+      const body = visibleAnswer(safe.split(/<tool_call>|<\s*[|｜]/i, 1)[0]);
+      if (finalizing && body) {
+        const next = partialHeader() + '\n\n' + body;
+        if (next.startsWith(published) && next.length > published.length) {
+          options.onToken(next.slice(published.length));
+          published = next;
+        }
+      }
+      // Tool-enabled rounds can still turn into an action. Keep their text provisional.
+      const preview = finalizing ? '' : publicPreview(body);
       options.onToolCall('project_model_progress', { startedAt, label, preview, characters, finalizing,
         phase: status ?? (finalizing ? '正在总结已有结果' : preview ? '正在回复' : characters ? '正在准备操作' : '正在思考') });
     };
@@ -426,7 +446,7 @@ export async function chatWithProjectAgent(options: {
             id: call.id ?? '', type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) },
           })),
         };
-      }, { signal: options.signal, timeoutMs: finalizing ? 30_000 : 300_000, label: finalizing ? '部分总结' : '本轮模型响应' });
+      }, { signal: options.signal, timeoutMs: finalizing ? 120_000 : 300_000, label: finalizing ? '部分总结' : '本轮模型响应' });
       options.signal?.throwIfAborted();
     } catch (error) {
       const status = options.signal?.aborted ? 'cancelled' : 'failed';

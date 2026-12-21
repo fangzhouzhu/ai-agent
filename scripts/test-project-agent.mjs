@@ -219,6 +219,17 @@ test('Windows uses PowerShell for Java searches when rg is absent', { skip: !win
   assert.equal(projectShell('rg --files src | Select-Object -First 1').fallback, undefined)
 })
 
+test('project searches accept empty optional arguments and inspection intent', async () => {
+  const env = environment([
+    commandReply('find', { command: 'rg --files . -g "*.css"', purpose: 'search', filePath: null, stdin: null }),
+    '已找到 input.css。',
+  ], { './runtime/projectCommandRunner': { runProjectCommand: async () => ({
+    status: 'completed', output: 'input.css', durationMs: 5, exitCode: 0,
+  }) } })
+  await env.run({ message: '搜索 CSS 文件' })
+  assert.match(env.requests[1].messages.at(-1).content, /completed[\s\S]*input\.css/)
+})
+
 test('runner captures UTF-8, exit code, approval denial and timeout', async () => {
   const env = environment()
   const denied = await env.execute(read, { confirm: async () => false })
@@ -636,11 +647,20 @@ test('project analysis prepares context, batches distinct files and reuses the a
 test('15 exploring rounds reserve a text-only summary with confirmed evidence', async () => {
   const replies = Array.from({ length: 15 }, (_, index) =>
     commandReply('read-' + index, { command: 'read_text', filePath: 'notes.txt', startLine: index + 1, lineCount: 1 }))
-  const env = environment([...replies, '已读 notes.txt:15。其余范围待核实。'])
+  const env = environment([...replies, options => {
+    assert.equal(options.maxTokens, 16384)
+    options.onProjectProgress(30, '<think>private</think>已读 notes.txt:15。')
+    assert.match(env.events.find(([kind]) => kind === 'token')[1], /已读 notes.txt:15。/)
+    return { content: '已读 notes.txt:15。其余范围待核实。' }
+  }])
   fs.writeFileSync(path.join(env.project, 'notes.txt'), Array.from({ length: 20 }, (_, index) => 'line-' + (index + 1)).join('\n'))
   const { answer } = await env.run({ message: '分析下这个项目' })
   assert.match(answer, /部分工作.*探索轮次/)
   assert.match(answer, /notes\.txt:15/)
+  const chunks = env.events.filter(([kind]) => kind === 'token').map(event => event[1])
+  assert.equal(chunks.length, 2)
+  assert.equal(chunks.join(''), answer)
+  assert.doesNotMatch(answer, /private/)
   assert.equal(env.requests.length, 16)
   assert.equal(env.requests.at(-1).tools, undefined)
   assert.match(env.requests.at(-1).messages.at(-1).content, /15: line-15/)
