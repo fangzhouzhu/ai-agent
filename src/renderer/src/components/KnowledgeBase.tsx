@@ -358,7 +358,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
           <h2>知识库</h2>
           {listState === 'ready' && <span className={styles.leftCount}>{knowledgeBases.length}</span>}
           <FormButton className={styles.primary} variant="primary" aria-label="新建知识库" aria-haspopup="dialog" onClick={() => setEditor('new')}>
-            <AppIcon name="plus" size={17} />新建<AppIcon name="chevronRight" size={13} />
+            <AppIcon name="plus" size={17} />新建
           </FormButton>
         </div>
         <div className={styles.toolbar}>

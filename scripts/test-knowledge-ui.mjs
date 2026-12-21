@@ -70,6 +70,20 @@ async function check(url, output) {
         return matches
       })()`))
       await capture(theme + sidebar)
+      assert.equal(await js(`document.querySelectorAll('${create} svg').length`), 1)
+      const { x, y } = await js(`(() => {
+        const rect = document.querySelector('${more}').getBoundingClientRect()
+        return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
+      })()`)
+      win.webContents.sendInputEvent({ type: 'mouseMove', x, y })
+      await settle()
+      assert.ok(await js(`(() => {
+        const button = document.querySelector('${more}')
+        const style = getComputedStyle(button)
+        return button.matches(':hover') && button.offsetWidth === button.offsetHeight
+          && style.borderRadius === '50%' && style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+      })()`))
+      win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 })
       assert.ok(await js('document.body.innerText.includes("关键词索引")'))
       assert.ok(await js('Array.from(document.querySelectorAll("section,aside,section > div")).every(el => el.scrollWidth <= el.clientWidth + 1)'))
       await js(`document.querySelector('${create}').focus()`)
