@@ -13,6 +13,7 @@ const html = path.join(root, `.composer-${process.pid}.html`);
 const electronFile = path.join(output, 'capture.cjs');
 fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`);
 fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import MessageBubble from '../src/renderer/src/components/MessageBubble'; import {ChatComposer,createComposerDraft} from '../src/renderer/src/components/InputBar'; import Dialog from '../src/renderer/src/components/AppDialogProvider'; import '../src/renderer/src/styles/global.css';
+import ChatArea from '../src/renderer/src/components/ChatArea'; import ProjectWorkbench from '../src/renderer/src/components/ProjectWorkbench'; import {Action} from '../src/renderer/src/components/Workbench'; import desk from '../src/renderer/src/components/Workbench.module.css';
 window.modes={regular:'auto',task:'full'};
 window.electronAPI={
   approvalMode:{getSettings:async()=>({...window.modes}),set:async(mode,scope)=>window.modes[scope]=mode},
@@ -23,6 +24,17 @@ window.electronAPI={
     return {name:'DeepSeek 测试模型',context:131072,maxOutput:16384,capabilities:['视觉输入','工具调用']};
   },
 };
+function ProjectActivity(){
+  const [generating,setGenerating]=useState(true);window.setGenerating=setGenerating;
+  return <section id="project-activity" hidden style={{position:'fixed',inset:0,width:'min(100%, var(--project-activity-width, 1000px))',zIndex:20,background:'var(--ui-bg-page)'}}>
+    <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
+      <ProjectWorkbench project={{id:'one',name:'很长的项目名称'.repeat(15)}} conversationTitle={'很长的会话标题'.repeat(15)} onEdit={()=>{}}
+        action={<Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench aria-expanded={false} />}>
+        <ChatArea messages={[{id:'example-user',role:'user',content:'检查项目'}]} isLoading={generating} isGenerating={generating} />
+      </ProjectWorkbench>
+    </div>
+  </section>;
+}
 function Fixture(){const [activity,setActivity]=useState(null);window.setActivity=setActivity;const [project,setProject]=useState(null);const [kb,setKb]=useState(null);const [sent,setSent]=useState(false);window.resetSent=()=>setSent(false);const [kbState,setKbState]=useState('loading');window.setKbState=setKbState;const [store]=useState(()=>{const draft=createComposerDraft();draft.update(prev=>({...prev,input:'第一行\\n第二行'}));return draft});
 const source='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(120)+'~~~';
 const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat(300)+'~~~';
@@ -35,6 +47,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
 </div>)}</div>
 {activity && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',
   content:activity==='done'?'天气已查询。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
+  modelInfo:{model:'custom/'+ 'very-long-model-name'.repeat(30),scene:'Agent/工具',diagnostics:{toolTotalMs:6500}},
   toolCalls:activity==='waiting'?[]:[{toolName:'get_weather_current',input:{location:'北京'}}],
   toolResults:activity==='done'?[{toolName:'get_weather_current',result:'位置: 北京'}]:[]}}
   isLoading={activity!=='done'} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
@@ -44,7 +57,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
     isLoading={false} isLast={false} onCopy={message=>window.copiedReply=message.content} onEdit={()=>{}}
     onRegenerate={id=>window.retriedReply=id} />
 </section>
-</React.Profiler></div>
+</React.Profiler></div><ProjectActivity />
 <ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','custom/example:free','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'or',name:'OpenRouter',provider:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1/',apiKey:'fixture-or',models:['openrouter/auto','openrouter/free','example/model:free']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 try {
@@ -188,6 +201,8 @@ await win.webContents.insertText('DeepSeek 工作 allowed');await wait();
 await pressModelKey('ArrowDown');await pressModelKey('Enter');await wait();
 assert.deepEqual(await js('window.applied'),{id:'api',model:'allowed'});
 assert.equal(await js('Boolean(window.routeUpdated)'),false);
+win.webContents.debugger.attach();
+const moveMouse = (x,y)=>win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
 for (const [width, height] of [[1000,600],[560,600]]) {
   win.setSize(width,height);await wait();
   for (const theme of ['light','dark']) {
@@ -199,11 +214,17 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/天气查询.*北京/);
     await js('window.setActivity("done")');await wait();
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
-    await js('(()=>{const button=document.querySelector("#reply-activity [aria-expanded=false]");button.focus();button.click()})()');await wait();
-    assert.match(await js('document.activeElement.textContent'),/用时 7 s/);
-    assert.match(await js('document.querySelector("#reply-activity ol").textContent'),/天气查询.*北京.*已完成/);
-    await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();
-    assert.equal(await js('document.activeElement.getAttribute("aria-expanded")'),'false');
+    assert.match(await js('document.querySelector("#reply-activity").textContent'),/工具 · 天气查询/);
+    assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时|北京|处理方式/);
+    const copyReply='document.querySelector("#reply-activity [aria-label=复制消息]")';
+    await js('document.querySelector("textarea").focus();'+copyReply+'.scrollIntoView({block:"center"})');await wait();
+    await moveMouse(1,1);await wait();
+    assert.equal(await js('getComputedStyle('+copyReply+'.parentElement.parentElement).opacity'),'0');
+    const replyPoint=await js('(()=>{const r=document.querySelector("#reply-activity .markdown-body").getBoundingClientRect();return {x:Math.round(r.left+8),y:Math.round(r.top+8)}})()');
+    await moveMouse(replyPoint.x,replyPoint.y);await wait();
+    assert.equal(await js('getComputedStyle('+copyReply+'.parentElement.parentElement).opacity'),'1');
+    assert.equal(await js('document.querySelector("#reply-activity [aria-label=重试]").textContent'),'');
+    assert.ok(await js('document.querySelector("#reply-activity").scrollWidth <= document.querySelector("#reply-activity").clientWidth'));
     await js('window.setActivity(null)');await wait();
     await js('window.thinking=null;document.querySelector("[aria-label=聊天模型]").click()');await wait();
     for(let i=0;i<5;i++){if(await js('document.activeElement.getAttribute("aria-label")==="搜索模型"'))break;await wait()}
@@ -321,7 +342,6 @@ await click('ai-agent');await click('知识库');await js('window.setKbState("em
 assert.match(await js('document.querySelector("[role=tabpanel]").textContent'),/暂无知识库/);
 await js('document.querySelector("[role=tab][aria-selected=true]").focus();document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
 win.setSize(560,760);await wait();assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);
-win.webContents.debugger.attach();
 await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
 for (const theme of ['light','dark']) {
   await js('document.documentElement.dataset.theme="'+theme+'";document.querySelector("textarea").focus()');
@@ -361,6 +381,24 @@ for (const theme of ['light','dark']) {
     assert.equal(await js('window.'+result),value);
   }
   await js('document.querySelector("#interrupted-reply details").open=false');
+}
+for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
+  await js('(()=>{document.documentElement.dataset.theme='+JSON.stringify(theme)+';const fixture=document.querySelector("#project-activity");fixture.hidden=false;fixture.style.setProperty("--project-activity-width","'+width+'px");window.setGenerating(true);document.activeElement.blur()})()');
+  const wave='document.querySelector("#project-activity [aria-label=正在处理请求]")';
+  await moveMouse(4,4);await wait();
+  assert.equal(await js('getComputedStyle('+wave+').opacity'),'0');
+  await moveMouse(150,220);await wait();
+  assert.deepEqual(await js('[getComputedStyle('+wave+').opacity,getComputedStyle('+wave+'.firstChild).animationPlayState]'),['1','running']);
+  await js('document.documentElement.dataset.reduceMotion="true"');
+  assert.equal(await js('getComputedStyle('+wave+'.firstChild).animationName'),'none');
+  await js('delete document.documentElement.dataset.reduceMotion');
+  assert.deepEqual(await js('(()=>{const header=document.querySelector("#project-activity header");const [project,title]=header.querySelectorAll("strong span");const toggle=header.querySelector("[data-open-workbench]");return [Math.round(title.getBoundingClientRect().left-project.getBoundingClientRect().right),getComputedStyle(title).paddingInlineStart,getComputedStyle(toggle).borderWidth,toggle.getBoundingClientRect().right<=header.clientWidth,project.scrollWidth>project.clientWidth,title.scrollWidth>title.clientWidth]})()'),[12,'12px','0px',true,true,true]);
+  await js('document.querySelector("#project-activity [aria-label=编辑项目]").focus()');
+  for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
+  await wait();
+  assert.deepEqual(await js('[document.activeElement.getAttribute("aria-label"),getComputedStyle(document.activeElement).outlineWidth]'),['展开工作区','1px']);
+  await js('window.setGenerating(false)');await wait();
+  assert.equal(await js(wave),null);
 }
 assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project and knowledge tabs, selection, loading and retry, interrupted replies, draft preservation, keyboard and theme checks.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;

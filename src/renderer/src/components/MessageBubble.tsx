@@ -17,7 +17,7 @@ import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
-import { cleanScene, pairToolRuns, readResultContent, toolRunState, toolTarget } from '../messagePresentation'
+import { pairToolRuns, readResultContent, toolRunState, toolTarget } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -503,14 +503,6 @@ const DocumentAttachmentList: React.FC<{ documents: DocumentAttachment[] }> = ({
   )
 }
 
-function formatLatency(durationMs?: number): string {
-  if (durationMs === undefined) return ''
-  if (durationMs < 1000) return `${durationMs} ms`
-
-  const seconds = durationMs / 1000
-  return `${seconds.toFixed(seconds < 10 ? 1 : 0).replace(/\.0$/, '')} s`
-}
-
 function renderResultPreview(toolName: string, result: string) {
   if (['read_file', 'read_json', 'read_csv'].includes(toolName)) {
     return <pre className={styles.readResultText}>{readResultContent(result)}</pre>
@@ -706,47 +698,14 @@ function ReplyProgress({ message, hasText }: { message: Message; hasText: boolea
   </p>
 }
 
-const ResponseDetails: React.FC<{ message: Message }> = ({ message }) => {
-  const [expanded, setExpanded] = React.useState(false)
-  const detailsId = React.useId()
-  const model = message.modelInfo
-  const timing = model?.diagnostics
-  const duration = message.durationMs ?? timing?.totalMs
-  const operations = expanded ? responseOperations(message) : []
-  const statusLabels: Record<string, string> = {
-    returned: '已完成', failed: '失败', cancelled: '已取消',
-    missing: message.isStopped ? '已停止' : '无结果',
-  }
-  if (!model && duration === undefined && !message.toolCalls?.length) return null
-  const metrics = [
-    ['总耗时', duration],
-    ['首字响应', message.firstTokenMs ?? timing?.firstTokenMs],
-    ['路由', model?.routeMs ?? timing?.routeMs],
-    ['工具耗时', timing?.toolTotalMs],
-  ] as const
-  return <div className={styles.responseDetails} onKeyDown={event => {
-    if (event.key === 'Escape' && expanded) {
-      event.stopPropagation()
-      setExpanded(false)
-    }
-  }}>
-    <button type="button" className={styles.detailsTrigger} aria-label={duration === undefined ? '回复详情' : `回复用时 ${formatLatency(duration)}，查看执行过程`} aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined} onClick={() => setExpanded(value => !value)}>
-      {model && <span>{model.model}</span>}
-      {model && duration !== undefined && <span className={styles.metaSeparator}>·</span>}
-      {duration !== undefined && <span>用时 {formatLatency(duration)}</span>}
-      <span className={styles.detailIndicator} aria-hidden="true">ⓘ</span>
-    </button>
-    {expanded && <div id={detailsId} className={styles.diagnostics}>
-      {model && <div><span>处理方式</span><strong>{cleanScene(model.scene)}</strong></div>}
-      {model?.skill && <div><span>技能</span><strong>{model.skill}</strong></div>}
-      {metrics.map(([label, value]) => value !== undefined && <div key={label}><span>{label}</span><strong>{formatLatency(value)}</strong></div>)}
-      {operations.length ? <ol className={styles.replyOperations} aria-label="执行过程">
-        {operations.map(({ label, target, status }, index) => <li key={index}>
-          {label}{target && <> · <bdi>{target}</bdi></>}{statusLabels[status] && <> · {statusLabels[status]}</>}
-        </li>)}
-      </ol> : <p className={styles.replyOperations}>没有记录到工具调用</p>}
-    </div>}
-  </div>
+function ReplyTools({ message }: { message: Message }) {
+  const tools = [...new Set(message.toolCalls?.map(({ toolName }) => toolName))]
+    .filter(name => !['model_retry', 'model_without_tools', 'project_model_round', 'project_model_progress'].includes(name))
+  if (!tools.length) return null
+  return <p className={styles.replyProgress}>
+    <AppIcon name="code" size={15} />
+    <span>工具 · {tools.map(name => TOOL_META[name]?.label ?? name).join('、')}</span>
+  </p>
 }
 
 const TaskMessagePanel: React.FC<{
@@ -1161,8 +1120,9 @@ const MessageBubble: React.FC<Props> = ({
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper} ${readOnly ? styles.readOnly : ''}`}>
       <div className={styles.content}>
         {!isUser && !message.task && <ProjectCommandPanel message={message} />}
-        {!isUser && !message.task && message.isStreaming && !hasProjectActivity(message) &&
-          <ReplyProgress message={message} hasText={hasTextContent} />}
+        {!isUser && !message.task && !hasProjectActivity(message) && (message.isStreaming
+          ? <ReplyProgress message={message} hasText={hasTextContent} />
+          : <ReplyTools message={message} />)}
 
         {message.task && (
           <TaskMessagePanel task={message.task} />
@@ -1292,7 +1252,9 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
-          {!isUser && !message.isStreaming && <ResponseDetails message={message} />}
+          {!isUser && !message.isStreaming && message.modelInfo?.model && (
+            <span className={styles.replyModel} title={message.modelInfo.model}>{message.modelInfo.model}</span>
+          )}
 
           {!isEditing && !readOnly && !message.isStreaming && (
             <div className={styles.actions}>
@@ -1306,10 +1268,10 @@ const MessageBubble: React.FC<Props> = ({
                 </button>
               )}
               {!isUser && !message.task && (
-                <button type="button" className={`${styles.actionBtn} ${styles.retryBtn}`} onClick={() => onRegenerate(message.id)} disabled={isLoading}
+                <button type="button" className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading}
+                  aria-label={retryWithoutTools ? '仅重试回答' : '重试'}
                   title={retryWithoutTools ? '重新生成回答，工具保持关闭' : '使用当前模型重试'}>
                   <AppIcon name="refresh" size={14} />
-                  {retryWithoutTools ? '仅重试回答' : '重试'}
                 </button>
               )}
             </div>

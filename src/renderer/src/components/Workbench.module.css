@@ -41,6 +41,7 @@
 .primary { background:var(--ui-color-accent); border-color:transparent; color:var(--ui-accent-on); }
 .primary:hover:not(:disabled) { background:var(--ui-action-hover); color:var(--ui-accent-on); }
 .action.workspaceToggle { margin-inline-start:auto; flex:none; width:32px; height:32px; padding:0; }
+.workspaceToggle[data-open-workbench] { border:0; }
 .workspaceToggle svg { transform:scaleX(-1); }
 .toggle { margin-left:auto; flex-shrink:0; }
 .file { width:100%; justify-content:flex-start; text-align:left; overflow-wrap:anywhere; }

@@ -15,6 +15,7 @@ interface Props {
   onJumpHandled?: () => void
   messages: Message[]
   isLoading: boolean
+  isGenerating?: boolean
   onToggleBookmark: (id: string) => void
   onCopyMessage: (message: Message) => void
   onEditUserMessage: (messageId: string, content: string) => void
@@ -30,6 +31,7 @@ const ChatArea: React.FC<Props> = ({
   onJumpHandled,
   messages: history,
   isLoading,
+  isGenerating,
   onToggleBookmark,
   onCopyMessage,
   onEditUserMessage,
@@ -286,16 +288,25 @@ const ChatArea: React.FC<Props> = ({
         />
       )}
 
-      {showScrollToBottom && (
-        <button
-          type="button"
-          className={styles.scrollToBottomBtn}
-          onClick={handleScrollToBottom}
-          title="滚动到最新消息"
-          aria-label="滚动到最新消息"
-        >
-          <AppIcon name="send" size={24} className={styles.scrollToBottomIcon} />
-        </button>
+      {(showScrollToBottom || isGenerating) && (
+        <div className={styles.bottomControls}>
+          {isGenerating && (
+            <span className={styles.activityWave} role="img" aria-label="正在处理请求">
+              <span /><span /><span /><span /><span />
+            </span>
+          )}
+          {showScrollToBottom && (
+            <button
+              type="button"
+              className={styles.scrollToBottomBtn}
+              onClick={handleScrollToBottom}
+              title="滚动到最新消息"
+              aria-label="滚动到最新消息"
+            >
+              <AppIcon name="send" size={24} className={styles.scrollToBottomIcon} />
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

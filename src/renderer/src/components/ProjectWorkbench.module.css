@@ -18,26 +18,22 @@
 .name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
   display: flex;
   align-items: center;
+  gap: 12px;
 }
 
-.header button {
-  cursor: pointer;
-  color: var(--ui-color-body);
-  background: var(--ui-surface-card);
-  border: 1px solid var(--ui-border);
-  border-radius: 7px;
-  padding: 5px 10px;
-  font-size: 12px;
+.name > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.header button:hover { background: var(--ui-surface-accent); }
+.projectName:not(:only-child) { max-width: 45%; color: var(--ui-color-muted); font-size: 12px; font-weight: 400; }
+.convTitle { color: var(--ui-color-body); border-inline-start: 1px solid var(--ui-border); padding-inline-start: 12px; }
 
 .chat {
   flex: 1;
@@ -56,9 +52,8 @@
   white-space: pre-wrap;
 }
 
-.projectIcon { display: flex; color: var(--ui-color-accent); }
-.name .projectName { color: var(--ui-color-muted); font-size: 12px; font-weight: 400; }
-.name .convTitle { color: var(--ui-color-body); font-size: 13px; font-weight: 600; border-left: 1px solid light-dark(#e3e3e3, var(--dark-border)); padding-left: 12px; }
+.projectIcon { display: flex; flex: none; color: var(--ui-color-accent); }
 
-.header .menuTrigger { opacity: 0; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: transparent; padding: 5px; }
+.menuTrigger { opacity: 0; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: var(--ui-color-body); padding: 5px; cursor: pointer; }
+.menuTrigger:hover { background: var(--ui-surface-accent); }
 .header:hover .menuTrigger, .header:focus-within .menuTrigger { opacity: 1; pointer-events: auto; }

@@ -17,11 +17,10 @@ const ProjectWorkbench: React.FC<Props> = ({ project, conversationTitle, onEdit,
       <header className={`${styles.header} conversation-header`}>
         <span className={styles.projectIcon}><AppIcon name="folder" size={18} /></span>
         <strong className={styles.name}>
-          {conversationTitle
-            ? <><span className={styles.projectName}>{project.name}</span><span className={styles.convTitle}>{conversationTitle}</span></>
-            : project.name}
+          <span className={styles.projectName} title={project.name}>{project.name}</span>
+          {conversationTitle && <span className={styles.convTitle} title={conversationTitle}>{conversationTitle}</span>}
         </strong>
-        <button className={styles.menuTrigger} onClick={onEdit} aria-label="编辑项目" title="编辑项目"><AppIcon name="more" size={17} /></button>
+        <button type="button" className={styles.menuTrigger} onClick={onEdit} aria-label="编辑项目" title="编辑项目"><AppIcon name="more" size={17} /></button>
         {action}
       </header>
       <section className={styles.chat} aria-label="项目对话">{children}</section>

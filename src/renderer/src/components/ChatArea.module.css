@@ -35,11 +35,63 @@
   animation-delay: 0.4s;
 }
 
-.scrollToBottomBtn {
+.bottomControls {
   position: absolute;
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.activityWave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding-inline: 9px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface-card);
+  color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-md);
+}
+
+.activityWave:has(+ .scrollToBottomBtn) { position: absolute; inset-inline-end: calc(100% + 8px); }
+
+.activityWave > span {
+  width: 2px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(.35);
+  animation: activityWave 1s ease-in-out infinite;
+}
+.activityWave > span:nth-child(2) { transform: scaleY(.65); animation-delay: -0.88s; }
+.activityWave > span:nth-child(3) { transform: scaleY(1); animation-delay: -0.76s; }
+.activityWave > span:nth-child(4) { transform: scaleY(.65); animation-delay: -0.64s; }
+.activityWave > span:nth-child(5) { animation-delay: -0.52s; }
+
+@keyframes activityWave {
+  0%, 100% { transform: scaleY(.35); }
+  50% { transform: scaleY(1); }
+}
+
+@media (hover: hover) {
+  .activityWave { opacity: 0; }
+  .activityWave > span { animation-play-state: paused; }
+  .container:is(:hover, :has(:focus-visible)) .activityWave { opacity: 1; }
+  .container:is(:hover, :has(:focus-visible)) .activityWave > span { animation-play-state: running; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activityWave > span { animation: none; }
+}
+:global(html[data-reduce-motion='true']) .activityWave > span { animation: none; }
+
+.scrollToBottomBtn {
   width: 42px;
   height: 42px;
   display: inline-flex;
@@ -52,7 +104,7 @@
   color: var(--ui-color-accent);
   box-shadow: var(--ui-shadow-md);
   cursor: pointer;
-  z-index: 2;
+  pointer-events: auto;
   transition: background .15s, border-color .15s, box-shadow .15s;
 }
 .scrollToBottomBtn:hover { border-color: var(--ui-border-strong); background: var(--ui-surface-accent); }

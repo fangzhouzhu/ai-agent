@@ -979,39 +979,20 @@
   line-height: 1.2;
 }
 
-.responseFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(100%, 680px); min-height: 26px; }
+.responseFooter { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 26px; }
+.responseFooter:empty { display: none; }
 .userFooter { align-self: flex-end; justify-content: flex-end; }
 .readOnly .responseFooter { min-height: 22px; }
-.readOnly .responseFooter:empty { display: none; }
-.responseDetails { margin-right: auto; min-width: 0; max-width: 100%; }
-.detailsTrigger { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 0; background: transparent; border: 0; color: var(--ui-color-body); cursor: pointer; font-size: 12px; }
-.detailsTrigger:hover { color: var(--ui-color-body); }
-.detailsTrigger > span { overflow-wrap: anywhere; }
-.detailsTrigger:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: 2px; }
+.replyModel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-color-muted); font-size: 12px; }
 .replyProgress { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; color: var(--ui-color-body); font-size: 12px; overflow-wrap: anywhere; }
 .replyProgress svg { flex: none; }
-.replyOperations { margin: 8px 0 0; color: var(--ui-color-body); font-size: 12px; overflow-wrap: anywhere; }
-ol.replyOperations { padding-left: 20px; }
-.replyOperations li + li { margin-top: 4px; }
-.metaSeparator, .detailIndicator { color: var(--ui-color-body); }
-.diagnostics { margin-top: 6px; padding: 10px 12px; box-sizing: border-box; border-radius: 9px; border: 1px solid var(--ui-border); background: var(--ui-surface-card); box-shadow: var(--ui-shadow-md); width: min(360px, 100%); }
-.diagnostics > div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 3px 0; font-size: 12px; color: var(--ui-color-body); }
-.diagnostics strong { font-weight: 500; color: var(--ui-color-body); overflow-wrap: anywhere; }
-
-.actions { display: flex; gap: 3px; align-items: center; }
-
-.userWrapper .actions {
-  justify-content: flex-end;
-}
 
 @media (hover: hover) {
-  .userWrapper .actions { opacity: 0; pointer-events: none; transition: opacity .14s ease; }
-  .userWrapper:hover .actions, .userWrapper:focus-within .actions { opacity: 1; pointer-events: auto; }
+  .responseFooter { opacity: 0; pointer-events: none; }
+  .wrapper:hover .responseFooter, .wrapper:focus-within .responseFooter { opacity: 1; pointer-events: auto; }
 }
 
-.assistantWrapper .actions {
-  justify-content: flex-start;
-}
+.actions { display: flex; flex: none; gap: 3px; align-items: center; }
 
 .actionBtn {
   width: 25px;
@@ -1041,13 +1022,6 @@ ol.replyOperations { padding-left: 20px; }
 .actionBtn svg {
   width: 14px;
   height: 14px;
-}
-
-.retryBtn {
-  width: auto;
-  gap: 5px;
-  padding-inline: 7px;
-  font-size: 12px;
 }
 
 .editBarWrapper {

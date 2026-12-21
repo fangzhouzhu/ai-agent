@@ -2447,6 +2447,7 @@ const App: React.FC = () => {
         onJumpHandled={() => setSearchJump(null)}
         messages={activeConversation?.messages ?? []}
         isLoading={chatLoading}
+        isGenerating={activeIsLoading}
         onCopyMessage={handleCopyMessage}
         onEditUserMessage={handleEditUserMessage}
         onRegenerateMessage={handleRegenerateMessage}
