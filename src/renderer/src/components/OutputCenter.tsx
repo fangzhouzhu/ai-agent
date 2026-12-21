@@ -52,7 +52,7 @@ function Thumbnail({ item, category, format }: Omit<ReturnType<typeof describe>,
     observer.observe(ref.current)
     return () => { live = false; observer.disconnect() }
   }, [item])
-  return <span ref={ref} className={layout.thumb} data-kind={category} aria-hidden="true">
+  return <span ref={ref} className={layout.thumb} aria-hidden="true">
     {src ? <img src={src} alt="" /> : <><AppIcon name={icons[category] ?? 'document'} size={22} />
       {format !== category && <small>{format.length > 5 ? item.title.split('.').pop()?.toUpperCase() : format}</small>}</>}
   </span>
@@ -147,7 +147,7 @@ export default function OutputCenter({ openSource, onCreate }: { openSource: (it
               }
             }} />
         </div>
-        <button className={layout.create} title="在新对话中创建资料" onClick={onCreate}><AppIcon name="plus" size={16} />创建</button>
+        <button className={`ui-btn ui-btn-primary ${layout.create}`} title="在新对话中创建资料" onClick={onCreate}><AppIcon name="plus" size={16} />创建</button>
       </header>
       <div className={layout.toolbar}>
         <div className={layout.filters} role="group" aria-label="资料分类">

@@ -155,12 +155,18 @@ async function check(url, output, automationOnly) {
     await settle()
     for (const theme of ['light','dark']) {
       await js(`document.documentElement.dataset.theme='${theme}'`)
+      const accent = theme === 'light' ? 'rgb(18, 104, 81)' : 'rgb(113, 215, 180)'
+      await js(`document.documentElement.style.setProperty('--appearance-accent', '${accent}')`)
+      await js('Promise.all(document.querySelector("main").getAnimations({subtree:true}).filter(a => a instanceof CSSTransition).map(a => a.finished)).then(() => true)')
+      assert.equal(await js('getComputedStyle(document.querySelector("main header button")).backgroundColor'), accent)
+      assert.deepEqual(await js('Array.from(document.querySelectorAll("main button[aria-pressed=true]"), button => getComputedStyle(button).color)'), [accent, accent])
       for (const width of [1500,1000,660]) {
         win.setContentSize(width,600)
         await capture('library-' + theme + width)
         assert.ok(await js('document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth'))
       }
     }
+    await js("document.documentElement.style.removeProperty('--appearance-accent')")
     await click('网格视图')
     await click('文档')
     await click('收藏 report.pdf')
