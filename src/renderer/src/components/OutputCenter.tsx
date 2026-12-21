@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Output, OutputPreview } from '../../../shared/automation'
 import { FormInput } from './FormField'
 import { Action } from './Workbench'
@@ -91,6 +91,7 @@ function readBookmarks(): Set<string> {
 export default function OutputCenter({ openSource, onCreate }: { openSource: (item: Output) => void; onCreate: () => void }) {
   const [items, setItems] = useState<ReturnType<typeof describe>[]>([])
   const [selected, setSelected] = useState<Output>()
+  const results = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('全部')
@@ -114,6 +115,10 @@ export default function OutputCenter({ openSource, onCreate }: { openSource: (it
   useEffect(() => {
     if (selected) dialog.current?.showModal()
   }, [selected])
+
+  useLayoutEffect(() => {
+    results.current?.scrollTo(0, 0)
+  }, [kind, query, grid])
 
   function toggleBookmark(key: string) {
     const next = new Set(bookmarks)
@@ -161,6 +166,8 @@ export default function OutputCenter({ openSource, onCreate }: { openSource: (it
           <Action icon="list" label="列表视图" aria-pressed={!grid} onClick={() => setGrid(false)} />
         </div>
       </div>
+    </div>
+    <div className={layout.results} ref={results}>
       {busy && <p role="status">正在读取资料…</p>}
       {error && <div className={styles.row}>
         <p role="alert" className={styles.error}>{error}</p><Action label="重试" onClick={() => refresh(n => n + 1)} />

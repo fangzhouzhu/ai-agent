@@ -167,7 +167,24 @@ async function check(url, output, automationOnly) {
       }
     }
     await js("document.documentElement.style.removeProperty('--appearance-accent')")
-    await click('网格视图')
+    for (const view of ['列表视图', '网格视图']) {
+      await click(view)
+      assert.ok(await js(`(() => {
+        const list = document.querySelector('main ul[aria-label=资料]')
+        const results = list.parentElement
+        const header = document.querySelector('main header')
+        const filters = document.querySelector('[aria-label=资料分类]')
+        const top = el => el.getBoundingClientRect().top
+        const before = [top(header), top(filters), top(list)]
+        if (results.scrollTop !== 0) return false
+        results.scrollTop = results.scrollHeight
+        return results.scrollTop > 0 && top(list) < before[2] &&
+          top(header) === before[0] && top(filters) === before[1] &&
+          results.lastElementChild.getBoundingClientRect().bottom <= results.getBoundingClientRect().bottom
+      })()`))
+    }
+    await click('加载更多')
+    assert.equal(await js('document.querySelectorAll("main li").length'), 45)
     await click('文档')
     await click('收藏 report.pdf')
     await click('收藏')
@@ -560,7 +577,8 @@ try {
           return [{...window.plan}]
         },
         preview:async()=>({format:'text',content:'成果预览正文'}),
-        outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()},{title:'项目'.repeat(60)+'.xlsx',kind:'file',source:'来源'.repeat(60),path:'long.xlsx',updated:Date.now()}]
+        outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()},{title:'项目'.repeat(60)+'.xlsx',kind:'file',source:'来源'.repeat(60),path:'long.xlsx',updated:Date.now()},
+          ...Array.from({length:42}, (_,i) => ({title:'资料'+i,kind:'task',taskId:'library-'+i,source:'任务',updated:Date.now()}))]
       }
     }
     const fence = String.fromCharCode(96).repeat(3)
