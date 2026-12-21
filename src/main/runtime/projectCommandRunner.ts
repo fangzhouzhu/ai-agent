@@ -14,6 +14,7 @@ import { isRestorePending } from '../storage';
 import type { ToolApprovalRequest } from './ToolExecutor';
 import type { ProjectCommandResult } from '../../shared/projectCommands';
 import { windowsProjectSearch } from './windowsProjectSearch';
+import type { ProjectReadCache } from './projectReadCache';
 
 // Resolve only installed executables. A bare spawn on Windows also searches cwd.
 function installedProgram(name: string) {
@@ -51,6 +52,7 @@ export function projectShell(command: string): { executable: string; args: strin
 
 // Both direct and shell commands use the same approval and cancellation path.
 export async function runProjectCommand(command: string, options: {
+  readCache?: ProjectReadCache;
   native?: { action: 'create_file' | 'read_text' | 'list_files' | 'replace_text'; target: string; lines?: number; startLine?: number; search?: string };
   protectExisting?: boolean;
   stdin?: string;
@@ -112,6 +114,7 @@ export async function runProjectCommand(command: string, options: {
       const file = assertWorkspaceAccess(target, action === 'create_file' || replacement ? 'write' : 'read');
       let output: string;
       let readRange: ProjectCommandResult['readRange'];
+      let totalLines: number | undefined;
       let outputTruncated: boolean | undefined;
       if (replacement) {
         const temp = join(dirname(file), '.sage-' + randomUUID() + '.tmp');
@@ -134,9 +137,10 @@ export async function runProjectCommand(command: string, options: {
         if (stat.size > (ranged ? 1_048_576 : 65_536)) throw new Error(ranged
           ? '文件超过 1 MiB，请用 rg 定位关键内容。'
           : '文件超过 64 KiB，请指定 startLine 和 lineCount 分段读取。');
-        const source = readFileSync(file, 'utf8');
+        const source = options.readCache?.source(file, stat) ?? readFileSync(file, 'utf8');
         const lines = source ? source.replace(/\r?\n$/, '').split(/\r?\n/) : [];
         const start = (native.startLine ?? 1) - 1;
+        totalLines = lines.length;
         const selected = lines.slice(start, native.lines === undefined ? undefined : start + native.lines);
         if (ranged) {
           let remaining = 65_536;
@@ -158,7 +162,7 @@ export async function runProjectCommand(command: string, options: {
         output = entries.slice(0, 200).map(entry => entry.name + (entry.isDirectory() ? '/' : '')).join('\n');
         if (entries.length > 200) output += '\n…仅列出前 200 项';
       }
-      return { status: 'completed' as const, output, readRange, outputTruncated, durationMs: Date.now() - executionStarted, exitCode: 0 };
+      return { status: 'completed' as const, output, readRange, totalLines, outputTruncated, durationMs: Date.now() - executionStarted, exitCode: 0 };
     }
     const controller = new AbortController();
     const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;

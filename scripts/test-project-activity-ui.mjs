@@ -37,7 +37,7 @@ const turns = [
   command({ operation: 'read_file', command: 'read_text', target: 'src/fix.ts', phase: 'recover', note: '换用已确认的路径。' }),
   command({ operation: 'read_file', command: 'read_text', target: 'src/entry.ts', note: '核对项目入口。' }),
   command({ operation: 'verify_command', command: 'node --check src/fix.ts' }),
-  model({ label: '总结已有结果', phase: '正在总结已有结果', startedAt: Date.now(), preview: '正在汇总证据', finalizing: true }),
+  model({ label: '总结已有结果', phase: '正在总结已有结果', startedAt: Date.now(), preview: '正在汇总证据', finalizing: true, filesRead: 9, reusedReads: 16 }),
 ]
 const results = [
   result('run_project_command', { ...completed, elapsedMs: 90, output: 'src/\npackage.json' }),
@@ -58,7 +58,8 @@ function Fixture() {
   const current = { id: 'current', role: 'assistant', content: '', timestamp: 0, durationMs: 55000,
     toolCalls: runningCommand ? turns.slice(0, -1) : turns,
     toolResults: runningCommand ? results.slice(0, -1) : mode.endsWith('live') ? results
-      : [...results, result('project_model_round', { ...completed, durationMs: 500, output: '收到模型回复' })],
+      : [...results, result('project_model_round', { ...completed, durationMs: 500, output: '收到模型回复',
+          taskStatus: mode === 'covered' ? 'completed' : undefined })],
     isStreaming: mode.endsWith('live') }
   const legacy = { id: 'legacy', role: 'assistant', content: '', timestamp: 0, isStopped: true,
     toolCalls: [
@@ -177,6 +178,11 @@ app.whenReady().then(async () => {
     assert.equal(await js(panel + '.open'), false)
     await mode('new-done')
     assert.equal(await js(panel + '.open'), false)
+    await mode('covered')
+    assert.equal(await visible('已完成'), true)
+    assert.equal(await visible('部分完成'), false)
+    assert.equal(await visible('已读 9 个文件'), true)
+    assert.equal(await visible('复用 16 次'), true)
     await mode('command-live')
     assert.equal(await js(panel + '.open'), false)
     assert.match(await js(panel + '.firstElementChild.textContent'), /正在验证/)

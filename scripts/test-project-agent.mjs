@@ -388,10 +388,11 @@ test('literal PowerShell reads with filePath stay read-only during new tasks and
   const { changes } = await env.run({ message: '创建一个 CSS 文件', settings: {baseUrl:'https://api.deepseek.com/v1'}, model: 'deepseek-flash' })
   assert.equal(env.requests[0].maxTokens, 16384)
   assert.equal(env.approvals.length, 0)
-  assert.equal(env.events.filter(e => e[2]?.operation === 'read_file').length, 2)
+  assert.equal(env.events.filter(e => e[2]?.operation === 'read_file').length, 1)
   assert.match(env.requests[1].messages.at(-1).content, /second line/)
-  assert.doesNotMatch(env.requests[3].messages.at(-1).content, /second line/)
-  assert.match(env.requests[3].messages.at(-1).content, /已复用/)
+  const cached = env.requests[3].messages.find(message => message.tool_call_id === 'read2')
+  assert.doesNotMatch(cached.content, /second line/)
+  assert.match(cached.content, /已复用/)
   assert.deepEqual(changes.map(c => c.relativePath), ['other.css'])
   assert.equal(fs.readFileSync(env.file, 'utf8'), '.thumbnail { width: 50px; }\nsecond line')
   const { literalProjectRead } = env.load('src/main/runtime/projectWorkflow.ts')
@@ -749,6 +750,94 @@ test('a failed read can be corrected and an earlier failure does not block a lat
   assert.match(env.requests[1].messages.at(-1).content, /确认相对路径/)
   assert.match(env.requests[2].messages.at(-1).content, /已跳过重复失败/)
   assert.equal(env.events.find(([kind, , item]) => kind === 'call' && item.target === 'input.css')[2].phase, 'recover')
+})
+
+const exploration = JSON.parse(fs.readFileSync(new URL('./fixtures/project-exploration.json', import.meta.url), 'utf8'))
+
+function replayExploration(rounds, summary) {
+  const replies = rounds.map((commands, round) => ({
+    content: '', toolCalls: commands.map((command, index) =>
+      call('round-' + round + '-' + index, 'run_project_command', { command })),
+  }))
+  const env = environment([...replies, summary])
+  env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+  for (const command of new Set(exploration.flat())) {
+    if (!command.startsWith('Get-Content ')) continue
+    const file = path.join(env.project, command.split(' ')[1])
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, '@Scheduled\n' + Array.from({ length: 270 }, (_, n) => '源码行' + (n + 2)).join('\n'))
+  }
+  return env
+}
+
+test('all 30 recorded operations reuse 16 numbered PowerShell reads across file ranges', { skip: !windows }, async () => {
+  assert.deepEqual(exploration[0], ['list_files'])
+  const env = replayExploration([exploration.slice(1).flat()], '已核对。')
+  await env.run({ message: '只读分析这个项目的采集流程' })
+  const calls = env.events.filter(([kind]) => kind === 'call').map(event => event[2])
+  assert.equal(calls.length, 14)
+  assert.equal(calls.filter(input => input.operation === 'read_file').length, 9)
+  assert.equal(env.events.filter(([kind, , result]) => kind === 'result' && result.status !== 'completed').length, 0)
+  const messages = env.requests[1].messages
+  definitions.assertCompatibleToolHistory(messages)
+  assert.equal(messages.filter(m => m.role === 'tool' && m.content.includes('已复用')).length, 16)
+  assert.match(messages.at(-1).content, /31: 源码行31[\s\S]*105: 源码行105/)
+  assert.doesNotMatch(messages.at(-1).content, /106: 源码行106/)
+  assert.ok(messages.some(m => m.content?.includes('已读 9 个文件，复用 16 次')))
+})
+
+test('original exploration order stops the repeated rounds and evaluates coverage before publishing', { skip: !windows }, async () => {
+  const env = replayExploration(exploration.slice(1, 9), options => {
+    assert.equal(options.tools, undefined)
+    options.onProjectProgress(4, '[COM')
+    return { content: '[COMPLETE]\n已核实 ViewReportCollectTask.java:1 的 @Scheduled 入口。' }
+  })
+  const { answer } = await env.run({ message: '分析项目并确认 ViewReportCollectTask.java 的调度入口' })
+  assert.match(answer, /^已核实/)
+  assert.equal(env.requests.length, 9)
+  assert.match(env.requests.at(-1).messages.at(-1).content, /已读 9 个文件，复用 3 次/)
+  assert.equal(env.modelEvents.at(-1)[2].taskStatus, 'completed')
+  assert.deepEqual(env.events.filter(([kind]) => kind === 'token'), [['token', answer]])
+})
+
+test('cached adjacent and overlapping ranges preserve numbering and reject non-literal pipelines', async () => {
+  let diskReads = 0
+  const env = environment([
+    commandReply('a', { command: 'read_text', filePath: 'lines.txt', startLine: 2, lineCount: 4 }),
+    commandReply('b', { command: 'read_text', filePath: './lines.txt', startLine: 5, lineCount: 3 }),
+    commandReply('c', { command: 'read_text', filePath: 'lines.txt', startLine: 3, lineCount: 4 }),
+    '已核对。',
+  ], { 'node:fs': { ...fs, readFileSync(file, ...args) {
+    if (path.basename(String(file)) === 'lines.txt') diskReads++
+    return fs.readFileSync(file, ...args)
+  } } })
+  fs.writeFileSync(path.join(env.project, 'lines.txt'), '1\n2\n3\n4\n5\n6\n7\n8')
+  await env.run({ message: '读取 lines.txt' })
+  assert.equal(env.approvals.length, 2)
+  assert.equal(diskReads, 1)
+  assert.match(env.requests.at(-1).messages.at(-1).content, /3: 3\n4: 4\n5: 5\n6: 6\n已复用/)
+  const { literalProjectRead } = env.load('src/main/runtime/projectWorkflow.ts')
+  const numbered = exploration[7][0]
+  assert.equal(literalProjectRead(numbered).startLine, 26)
+  for (const invalid of [numbered + '; echo extra', numbered.replace('$i=25', '$i=0'),
+    numbered.replace('$i++;', '$i++; echo extra;'), numbered.replace('src/', '$folder/')]) {
+    assert.equal(literalProjectRead(invalid), undefined)
+  }
+})
+
+test('coverage declarations cannot override missing artifacts, incomplete evidence or truncation', async () => {
+  const args = { command: 'read_text', filePath: 'input.css' }
+  for (const [message, reply] of [
+    ['创建一个 HTML 文件', '[COMPLETE]\n已查看 input.css。'],
+    ['读取 input.css 和入口文件', '[PARTIAL]\n只查到 input.css，入口待核实。'],
+    ['读取 input.css', { content: '[COMPLETE]\n已核对样式', finishReason: 'length' }],
+  ]) {
+    const env = environment([commandReply('a', args), commandReply('b', args), commandReply('c', args),
+      ...(message.startsWith('创建') ? [commandReply('d', args)] : []), reply])
+    const { answer } = await env.run({ message })
+    assert.equal(env.modelEvents.at(-1)[2].taskStatus, 'partial')
+    assert.doesNotMatch(answer, /\[(?:COMPLETE|PARTIAL)\]/)
+  }
 })
 
 test('a read cache does not hide a file updated between model rounds', async () => {

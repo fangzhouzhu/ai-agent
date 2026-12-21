@@ -12,11 +12,17 @@ export function publicPreview(content: string): string {
 }
 
 // Only translate complete literal reads. Never pass matched text to a shell.
+const lineNumbers = /\s*\|\s*ForEach-Object\s+-Begin\s*\{\s*\$(\w+)\s*=\s*(\d+)\s*\}\s+-Process\s*\{\s*\$\1\+\+\s*;\s*"\$\1\x60:\s*\$_"\s*\}\s*$/i;
+
 export function literalProjectRead(command: string) {
+  const numbering = lineNumbers.exec(command);
+  if (numbering) command = command.slice(0, numbering.index);
   const match = /^Get-Content\s+(?:-(?:LiteralPath|Path)\s+)?(?:'([^'\r\n]+)'|"([^"$\x60\r\n]+)"|([^\s;&|<>$'"()\x60]+))(?:\s+-Encoding\s+utf-?8)?(?:\s+-TotalCount\s+(\d+)|\s+-Raw|\s*\|\s*Select-Object\s+-Skip\s+(\d+)(?:\s+-First\s+([1-9]\d*))?|\s*\|\s*Select-Object\s+-First\s+([1-9]\d*))?(?:\s*\|\s*Out-String)?$/i.exec(command.trim());
   if (!match) return;
   const count = match[4] ?? match[6] ?? match[7];
-  return { target: match[1] ?? match[2] ?? match[3],
+  const target = match[1] ?? match[2] ?? match[3];
+  if (numbering && (Number(numbering[2]) !== Number(match[5] ?? 0) || /[*?\[\]]/.test(target))) return;
+  return { target,
     startLine: match[5] === undefined ? undefined : Number(match[5]) + 1,
     lines: count === undefined ? undefined : Number(count) };
 }

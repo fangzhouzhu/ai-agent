@@ -1,0 +1,64 @@
+[
+  [
+    "list_files"
+  ],
+  [
+    "rg --files src -g \"*.java\""
+  ],
+  [
+    "rg -n \"@Scheduled|@XxlJob|@EnableScheduling|@Async|class |void |public |private \" src/main/java/com/imagecore/collect/task",
+    "Get-ChildItem -Recurse src -Include *.java | Select-String -Pattern \"@Scheduled|@XxlJob|@EnableScheduling|@EnableAsync|@Async\" | ForEach-Object { \"$($_.Path):$($_.LineNumber): $($_.Line.Trim())\" }"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/task/report/ViewReportCollectTask.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/task/report/FailReportPushTask.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/task/income/ViewIncomeCollectTask.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/task/income/HttpIncomeCollectTask.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-ChildItem -Recurse src/main/java -Include *.java | ForEach-Object { $_.FullName.Replace((Get-Location).Path + '\\','') }"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/ThirdReportCollectServiceImpl.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/COrderReportServiceImpl.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/ReportPushCloudServiceImpl.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/feign/CloudCollectFeign.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/ReportPushLocalerviceImpl.java | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/task/report/ViewReportCollectTask.java -Encoding UTF8 | Select-Object -Skip 25 -First 105 | ForEach-Object -Begin {$i=25} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/task/report/FailReportPushTask.java -Encoding UTF8 | Select-Object -Skip 25 -First 55 | ForEach-Object -Begin {$i=25} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/COrderReportServiceImpl.java -Encoding UTF8 | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/COrderReportServiceImpl.java -Encoding UTF8 | Select-Object -Skip 113 -First 65 | ForEach-Object -Begin {$i=113} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/ThirdReportCollectServiceImpl.java -Encoding UTF8 | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/ReportPushCloudServiceImpl.java -Encoding UTF8 | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/feign/CloudCollectFeign.java -Encoding UTF8 | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/task/report/ViewReportCollectTask.java -Encoding UTF8 | Select-Object -Skip 33 -First 90 | ForEach-Object -Begin {$i=33} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/task/report/FailReportPushTask.java -Encoding UTF8 | Select-Object -Skip 33 -First 45 | ForEach-Object -Begin {$i=33} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/COrderReportServiceImpl.java -Encoding UTF8 | Select-Object -Skip 40 -First 75 | ForEach-Object -Begin {$i=40} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/COrderReportServiceImpl.java -Encoding UTF8 | Select-Object -Skip 178 -First 86 | ForEach-Object -Begin {$i=178} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/ThirdReportCollectServiceImpl.java -Encoding UTF8 | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/COrderReportServiceImpl.java -Encoding UTF8 | Select-Object -Skip 114 -First 64 | ForEach-Object -Begin {$i=114} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/service/impl/ReportPushCloudServiceImpl.java -Encoding UTF8 | ForEach-Object -Begin {$i=0} -Process {$i++; \"$i`: $_\"}"
+  ],
+  [
+    "Get-Content src/main/java/com/imagecore/collect/task/report/ViewReportCollectTask.java -Encoding UTF8 | Select-Object -Skip 40 -First 78 | ForEach-Object -Begin {$i=40} -Process {$i++; \"$i`: $_\"}",
+    "Get-Content src/main/java/com/imagecore/collect/task/income/ViewIncomeCollectTask.java -Encoding UTF8 | Select-Object -Skip 30 -First 75 | ForEach-Object -Begin {$i=30} -Process {$i++; \"$i`: $_\"}"
+  ]
+]

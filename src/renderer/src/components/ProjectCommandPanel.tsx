@@ -86,7 +86,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
   const models = activity.filter(run => run.toolName === 'project_model_round')
   const model = models.at(-1)
-  const modelInput = model?.input as { phase?: string; startedAt?: number; preview?: string; finalizing?: boolean } | undefined
+  const modelInput = model?.input as { phase?: string; startedAt?: number; preview?: string; finalizing?: boolean; filesRead?: number; reusedReads?: number } | undefined
   const pendingModel = streaming && model?.result === undefined ? modelInput : undefined
   const runs = activity.flatMap((run, index) => {
     if (run.toolName !== 'run_project_command' && run.toolName !== 'run_project_script') return []
@@ -130,8 +130,10 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const detail = activeStep && latest && !pendingModel?.finalizing && !writing
     ? `${activeStep.result?.status === 'failed' ? '执行失败' : activeStep.result ? '刚刚完成' : '进行中'} · ${activeStep.operation.title} ${latest}`
     : undefined
+  const outcome = model?.result && readCommandResult(model.result)
   const panelStatus = streaming ? status : message.isStopped ? '已停止' : message.isError ? '执行中断'
-    : modelInput?.finalizing ? '部分完成' : '执行记录'
+    : outcome && outcome.taskStatus === 'completed' ? '已完成'
+    : modelInput?.finalizing || (outcome && outcome.taskStatus === 'partial') ? '部分完成' : '执行记录'
   const failedCount = runs.filter(run => run.result?.status === 'failed').length
   const firstModel = models[0]?.input as { startedAt?: number } | undefined
   const startTimes = [runs[0]?.input?.startedAt, firstModel?.startedAt].filter((time): time is number => Number.isFinite(time))
@@ -146,6 +148,8 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
     {streaming && startedAt !== undefined && <Timer startedAt={startedAt} />}
     {!streaming && duration && <span className={styles.meta}>用时 {duration}</span>}
     {!!runs.length && <span className={styles.meta}>{runs.length} 项操作</span>}
+    {!!modelInput?.filesRead && <span className={styles.meta}>已读 {modelInput.filesRead} 个文件</span>}
+    {!!modelInput?.reusedReads && <span className={styles.meta}>复用 {modelInput.reusedReads} 次</span>}
     {failedCount > 0 && <span className={styles.failure}>{failedCount} 项失败</span>}
   </>
   return (
