@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { tool, type DynamicStructuredTool } from "@langchain/core/tools";
 import { clipboard } from "electron";
-import { z } from "zod";
+import { toolSchemas } from './schemas';
 
 function isSafeMathExpression(expression: string): boolean {
   return /^[0-9+\-*/%().,\s^]+$/.test(expression);
@@ -310,7 +310,7 @@ export const osInfoTool = tool(
     name: "get_os_info",
     description:
       "\u83b7\u53d6\u5f53\u524d\u7535\u8111\u7684\u64cd\u4f5c\u7cfb\u7edf\u540d\u79f0\u3001\u7248\u672c\u3001Build \u548c\u67b6\u6784\u4fe1\u606f\uff0c\u9002\u5408\u56de\u7b54\u201c\u6211\u7684\u7535\u8111\u7cfb\u7edf\u662f\u4ec0\u4e48\u201d\u8fd9\u7c7b\u95ee\u9898\u3002",
-    schema: z.object({}),
+    schema: toolSchemas.get_os_info,
   },
 );
 
@@ -336,13 +336,7 @@ export const currentTimeTool = tool(
   {
     name: "get_current_time",
     description: "获取当前日期和时间，可指定时区和语言区域。",
-    schema: z.object({
-      timezone: z
-        .string()
-        .optional()
-        .describe("IANA 时区，例如 Asia/Shanghai 或 America/New_York"),
-      locale: z.string().optional().describe("语言区域，例如 zh-CN 或 en-US"),
-    }),
+    schema: toolSchemas.get_current_time,
   },
 );
 
@@ -370,9 +364,7 @@ export const calculatorTool = tool(
   {
     name: "calculator",
     description: "计算数学表达式，支持 + - * / % () 和 ^ 运算。",
-    schema: z.object({
-      expression: z.string().describe("要计算的数学表达式，例如 (12.5+3)*2^3"),
-    }),
+    schema: toolSchemas.calculator,
   },
 );
 
@@ -432,13 +424,7 @@ export const unitConvertTool = tool(
   {
     name: "unit_convert",
     description: "单位换算工具，支持长度、重量、体积和温度换算。",
-    schema: z.object({
-      value: z.number().describe("要换算的数值"),
-      fromUnit: z
-        .string()
-        .describe("原始单位，例如 km、m、kg、lb、l、ml、c、f、k"),
-      toUnit: z.string().describe("目标单位，例如 mi、cm、g、oz、gal、c、f、k"),
-    }),
+    schema: toolSchemas.unit_convert,
   },
 );
 
@@ -454,9 +440,7 @@ export const clipboardCopyTool = tool(
   {
     name: "clipboard_copy",
     description: "将指定文本复制到系统剪贴板。",
-    schema: z.object({
-      text: z.string().describe("要复制到系统剪贴板的文本内容"),
-    }),
+    schema: toolSchemas.clipboard_copy,
   },
 );
 
@@ -472,15 +456,7 @@ export const listRunningAppsTool = tool(
     name: "list_running_apps",
     description:
       "列出当前电脑上正在运行的桌面应用或进程名称，适合回答“我现在开了哪些软件”之类的问题。",
-    schema: z.object({
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(50)
-        .optional()
-        .describe("最多返回多少个应用，默认 20"),
-    }),
+    schema: toolSchemas.list_running_apps,
   },
 );
 
@@ -502,19 +478,7 @@ export const listSpecialFolderTool = tool(
     name: "list_special_folder",
     description:
       "列出桌面、下载、文档等常用系统目录的内容，适合回答“我桌面上有什么文件”之类的问题。",
-    schema: z.object({
-      folder: z
-        .enum(["desktop", "documents", "downloads", "pictures", "music", "videos"])
-        .describe("要查看的系统目录"),
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(200)
-        .optional()
-        .describe("最多返回多少项，默认 50"),
-      includeHidden: z.boolean().optional().describe("是否包含隐藏项，默认 false"),
-    }),
+    schema: toolSchemas.list_special_folder,
   },
 );
 

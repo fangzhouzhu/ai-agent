@@ -1,5 +1,5 @@
 import { tool, type DynamicStructuredTool } from "@langchain/core/tools";
-import { z } from "zod";
+import { toolSchemas } from './schemas';
 import { currentToolSignal, fetchWithToolSignal as fetch } from '../runtime/toolContext';
 import { extractReportImages } from '../runtime/reportImages';
 import { requestReportImage } from '../runtime/reportImageRequest';
@@ -200,16 +200,7 @@ export const webSearchTool = tool(
   {
     name: "web_search",
     description: "联网搜索公开网页信息，返回若干条搜索结果标题和链接。",
-    schema: z.object({
-      query: z.string().describe("搜索关键词"),
-      maxResults: z
-        .number()
-        .int()
-        .min(1)
-        .max(10)
-        .optional()
-        .describe("返回结果条数，默认 5"),
-    }),
+    schema: toolSchemas.web_search,
   },
 );
 
@@ -268,17 +259,7 @@ export const fetchUrlTool = tool(
   {
     name: "fetch_url",
     description: "抓取指定网页，返回标题、正文摘要及带来源页面的图片候选；图片需核对图意后选用。",
-    schema: z.object({
-      url: z.string().url().describe("要抓取的网页链接"),
-      publicOnly: z.boolean().optional(),
-      maxLength: z
-        .number()
-        .int()
-        .min(500)
-        .max(12000)
-        .optional()
-        .describe("返回正文最大长度，默认 4000"),
-    }),
+    schema: toolSchemas.fetch_url,
   },
 );
 

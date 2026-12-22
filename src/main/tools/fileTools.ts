@@ -1,6 +1,6 @@
 import { shell } from "electron";
 import { tool, type DynamicStructuredTool } from "@langchain/core/tools";
-import { z } from "zod";
+import { toolSchemas } from './schemas';
 import { createWorkspaceZip, extractWorkspaceZip } from '../runtime/archives';
 import { assertWorkspaceAccess, assertNotWorkspaceRoot, containsPath } from '../runtime/workspaces';
 import * as fs from "fs";
@@ -48,11 +48,7 @@ export const readFileTool = tool(
     name: "read_file",
     description:
       "Read a local text file and return its full content with line count. Protected system paths and files larger than 1 MB are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Absolute or relative path of the file to read."),
-      offset: z.number().int().positive().optional(),
-      limit: z.number().int().positive().max(1000).optional(),
-    }),
+    schema: toolSchemas.read_file,
   },
 );
 
@@ -80,12 +76,7 @@ export const writeFileTool = tool(
     name: "write_file",
     description:
       "Write content to a local file. Parent directories are created automatically; protected system paths are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the file to write."),
-      content: z.string().describe("Content to write."),
-      createOnly: z.boolean().optional().describe('Refuse to overwrite an existing file.'),
-      existingOnly: z.boolean().optional().describe('Refuse to create a missing file.'),
-    }),
+    schema: toolSchemas.write_file,
   },
 );
 
@@ -104,10 +95,7 @@ export const appendFileTool = tool(
     name: "append_file",
     description:
       "Append content to a local file. Parent directories are created automatically; protected system paths are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the file to append to."),
-      content: z.string().describe("Content to append."),
-    }),
+    schema: toolSchemas.append_file,
   },
 );
 
@@ -126,9 +114,7 @@ export const createDirectoryTool = tool(
     name: "create_directory",
     description:
       "Create a local directory. Parent directories are created automatically; protected system paths are refused.",
-    schema: z.object({
-      dirPath: z.string().describe("Path of the directory to create."),
-    }),
+    schema: toolSchemas.create_directory,
   },
 );
 
@@ -167,11 +153,7 @@ export const copyFileTool = tool(
     name: "copy_file",
     description:
       "Copy a local file. Parent directories are created automatically; protected system paths and directories are refused.",
-    schema: z.object({
-      sourcePath: z.string().describe("Current path of the file."),
-      destinationPath: z.string().describe("Destination path of the copied file."),
-      overwrite: z.boolean().optional().describe("Whether to overwrite the destination if it exists."),
-    }),
+    schema: toolSchemas.copy_file,
   },
 );
 
@@ -225,9 +207,7 @@ export const listDirectoryTool = tool(
     name: "list_directory",
     description:
       "List files and subdirectories in a directory. Protected system paths are refused.",
-    schema: z.object({
-      dirPath: z.string().describe("Directory path to list."),
-    }),
+    schema: toolSchemas.list_directory,
   },
 );
 
@@ -263,11 +243,7 @@ export const copyDirectoryTool = tool(
     name: "copy_directory",
     description:
       "Copy an authorized directory recursively to a new destination. Existing directories are never overwritten.",
-    schema: z.object({
-      sourcePath: z.string().describe("Current path of the directory."),
-      destinationPath: z.string().describe("Destination path of the copied directory."),
-      overwrite: z.boolean().optional().describe("Whether to overwrite the destination if it exists."),
-    }),
+    schema: toolSchemas.copy_directory,
   },
 );
 
@@ -299,10 +275,7 @@ export const moveFileTool = tool(
     name: "move_file",
     description:
       "Move or rename a local file. Parent directories are created automatically; protected system paths and directories are refused.",
-    schema: z.object({
-      sourcePath: z.string().describe("Current path of the file."),
-      destinationPath: z.string().describe("Destination path of the file."),
-    }),
+    schema: toolSchemas.move_file,
   },
 );
 
@@ -340,11 +313,7 @@ export const moveDirectoryTool = tool(
     name: "move_directory",
     description:
       "Move or rename an authorized directory to a new destination. Workspace roots and existing destination directories are refused.",
-    schema: z.object({
-      sourcePath: z.string().describe("Current path of the directory."),
-      destinationPath: z.string().describe("Destination path of the directory."),
-      overwrite: z.boolean().optional().describe("Whether to overwrite the destination if it exists."),
-    }),
+    schema: toolSchemas.move_directory,
   },
 );
 
@@ -371,9 +340,7 @@ export const deleteFileTool = tool(
     name: "delete_file",
     description:
       "Move a local file to the system trash. Protected system paths and directories are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the file to move to trash."),
-    }),
+    schema: toolSchemas.delete_file,
   },
 );
 
@@ -421,10 +388,7 @@ export const searchFilesTool = tool(
     name: "search_files",
     description:
       "Search file names under a directory. Hidden directories, node_modules, deep recursion, and protected system paths are skipped.",
-    schema: z.object({
-      dirPath: z.string().describe("Directory path to search."),
-      keyword: z.string().describe("Keyword to match in file names."),
-    }),
+    schema: toolSchemas.search_files,
   },
 );
 
@@ -513,10 +477,7 @@ export const searchFileContentTool = tool(
     name: "search_file_content",
     description:
       "Search text file contents under a directory and return matching lines. Hidden directories, node_modules, large files, deep recursion, and protected system paths are skipped.",
-    schema: z.object({
-      dirPath: z.string().describe("Directory path to search in."),
-      keyword: z.string().describe("Keyword to match in file contents."),
-    }),
+    schema: toolSchemas.search_file_content,
   },
 );
 
@@ -536,9 +497,7 @@ export const readJsonTool = tool(
     name: "read_json",
     description:
       "Read and parse a local JSON file. Protected system paths and files larger than 1 MB are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the JSON file to read."),
-    }),
+    schema: toolSchemas.read_json,
   },
 );
 
@@ -558,11 +517,7 @@ export const writeJsonTool = tool(
     name: "write_json",
     description:
       "Write structured JSON data to a local file. Parent directories are created automatically; protected system paths are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the JSON file to write."),
-      data: z.unknown().describe("Structured data to serialize as JSON."),
-      pretty: z.boolean().optional().describe("Whether to pretty-print JSON. Defaults to true."),
-    }),
+    schema: toolSchemas.write_json,
   },
 );
 
@@ -582,9 +537,7 @@ export const fileExistsTool = tool(
     name: "file_exists",
     description:
       "Check whether a local file or directory exists. Protected system paths are refused.",
-    schema: z.object({
-      targetPath: z.string().describe("Path of the local file or directory to check."),
-    }),
+    schema: toolSchemas.file_exists,
   },
 );
 
@@ -614,9 +567,7 @@ export const pathStatTool = tool(
     name: "path_stat",
     description:
       "Read metadata for a local file or directory, including type, size, and timestamps.",
-    schema: z.object({
-      targetPath: z.string().describe("Path of the local file or directory."),
-    }),
+    schema: toolSchemas.path_stat,
   },
 );
 
@@ -640,10 +591,7 @@ export const readCsvTool = tool(
     name: "read_csv",
     description:
       "Read a local CSV file and return a preview of rows. Protected system paths and files larger than 1 MB are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the CSV file to read."),
-      maxRows: z.number().int().min(1).max(100).optional().describe("Maximum number of rows to preview."),
-    }),
+    schema: toolSchemas.read_csv,
   },
 );
 
@@ -675,12 +623,7 @@ export const insertIntoFileTool = tool(
     name: "insert_into_file",
     description:
       "Insert text before or after a specific line in a local text file. Protected system paths and files larger than 1 MB are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the file to edit."),
-      text: z.string().describe("Text to insert as a new line."),
-      lineNumber: z.number().int().min(1).describe("1-based line number to insert near."),
-      position: z.enum(["before", "after"]).describe("Whether to insert before or after the line."),
-    }),
+    schema: toolSchemas.insert_into_file,
   },
 );
 
@@ -710,12 +653,7 @@ export const replaceInFileTool = tool(
     name: "replace_in_file",
     description:
       "Replace a unique contextual text block in a local file. Include surrounding code to locate the intended JSX/CSS rather than an import name. Multiple matches require explicit replaceAll. Protected paths and files larger than 1 MB are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the file to edit."),
-      searchText: z.string().describe("Text to search for."),
-      replaceText: z.string().describe("Replacement text."),
-      replaceAll: z.boolean().optional().describe("Whether to replace all matches. Defaults to false."),
-    }),
+    schema: toolSchemas.replace_in_file,
   },
 );
 
@@ -743,12 +681,7 @@ export const replaceRegexInFileTool = tool(
     name: "replace_regex_in_file",
     description:
       "Replace text in a local file using a regular expression. Protected system paths and files larger than 1 MB are refused.",
-    schema: z.object({
-      filePath: z.string().describe("Path of the file to edit."),
-      pattern: z.string().describe("Regular expression pattern."),
-      replaceText: z.string().describe("Replacement text."),
-      flags: z.string().optional().describe("Regex flags such as g, i, or m."),
-    }),
+    schema: toolSchemas.replace_regex_in_file,
   },
 );
 
@@ -774,11 +707,7 @@ export const makeZipTool = tool(
     name: "make_zip",
     description:
       "Create a zip archive from a local file or directory. Parent directories are created automatically; protected system paths are refused.",
-    schema: z.object({
-      sourcePath: z.string().describe("Path of the file or directory to compress."),
-      zipPath: z.string().describe("Destination path of the zip archive."),
-      overwrite: z.boolean().optional().describe("Whether to overwrite an existing zip file."),
-    }),
+    schema: toolSchemas.make_zip,
   },
 );
 
@@ -799,9 +728,7 @@ export const openUrlTool = tool(
   {
     name: "open_url",
     description: "Open an http or https URL in the system default browser.",
-    schema: z.object({
-      url: z.string().describe("HTTP or HTTPS URL to open."),
-    }),
+    schema: toolSchemas.open_url,
   },
 );
 
@@ -832,11 +759,7 @@ export const extractZipTool = tool(
     name: "extract_zip",
     description:
       "Safely extract a zip archive to a new authorized directory. Existing directories, unsafe entry paths and links are refused.",
-    schema: z.object({
-      zipPath: z.string().describe("Path of the zip archive to extract."),
-      destinationPath: z.string().describe("Destination directory for extracted files."),
-      overwrite: z.boolean().optional().describe("Whether to overwrite the destination if it exists."),
-    }),
+    schema: toolSchemas.extract_zip,
   },
 );
 
@@ -859,9 +782,7 @@ export const revealInFolderTool = tool(
   {
     name: "reveal_in_folder",
     description: "Reveal a local file or directory in the system file explorer.",
-    schema: z.object({
-      targetPath: z.string().describe("Path of the local file or directory to reveal."),
-    }),
+    schema: toolSchemas.reveal_in_folder,
   },
 );
 
@@ -889,9 +810,7 @@ export const openPathTool = tool(
     name: "open_path",
     description:
       "Open a local file or directory with the system default application or file explorer.",
-    schema: z.object({
-      targetPath: z.string().describe("Path of the local file or directory to open."),
-    }),
+    schema: toolSchemas.open_path,
   },
 );
 

@@ -1,3 +1,4 @@
+import { executionTimeout } from './agentRuntime';
 import { spawn } from 'node:child_process';
 import { TextDecoder } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -179,7 +180,7 @@ export async function runProjectCommand(command: string, options: {
     const revoked = new AbortController();
     const signal = AbortSignal.any([controller.signal, revoked.signal, ...(options.signal ? [options.signal] : [])]);
     const untrack = trackWorkspaceCommand(cwd, revoked);
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 120_000);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? executionTimeout.command);
     const outputLimit = 65_536;
     try {
       return await new Promise<ProjectCommandResult>(resolve => {

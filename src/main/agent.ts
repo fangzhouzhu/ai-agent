@@ -2,7 +2,9 @@ import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailab
 import { extractMathExpression } from './queryRouting';
 import type { EvidenceSource } from '../shared/evidence';
 import { prepareHistory } from '../shared/chatContext';
-import { createToolGuard } from './runtime/toolGuard';
+import { writeAppLog } from './runtime/logger';
+import { AgentRuntime, isMutation, newRun, validBatch } from './runtime/agentRuntime';
+import type { CompatibleToolCall } from './openaiCompatible';
 import { currentProjectRoot, contextNotes } from './runtime/projectContext';
 import { chatWithProjectAgent } from './projectAgent';
 import { filterAllowedTools, describeAllowedTools, getToolPermissions, isToolAllowed, withToolPermissions } from './runtime/toolPermissions';
@@ -11,6 +13,7 @@ import { ChatOllama } from "@langchain/ollama";
 import {
   HumanMessage,
   AIMessage,
+  ToolMessage,
   SystemMessage,
 } from "@langchain/core/messages";
 import * as os from "node:os";
@@ -939,135 +942,26 @@ function detectLocalSystemToolCall(
  * 用于解决小模型（3b 级别）不可靠的 tool calling 问题。
  */
 async function preCallTools(
-  history: ChatMessage[],
-  userMessage: string,
-  onToolCall: (toolName: string, input: unknown) => void,
-  onToolResult: (toolName: string, result: string) => void,
-  confirmTool?: (request: ToolApprovalRequest) => Promise<boolean>,
-  signal?: AbortSignal,
+  history: ChatMessage[], userMessage: string,
+  dispatch: (call: CompatibleToolCall) => Promise<string>,
 ): Promise<PreCalledResult[]> {
-  signal?.throwIfAborted();
   const results: PreCalledResult[] = [];
-
-  const localSystemTool = detectLocalSystemToolCall(userMessage, history);
-  if (localSystemTool && isToolAllowed(localSystemTool.toolName)) {
-    onToolCall(localSystemTool.toolName, localSystemTool.args);
-    try {
-      const { result } = await executeTool(
-        localSystemTool.toolName,
-        localSystemTool.args,
-        { signal, confirm: confirmTool },
-      );
-      signal?.throwIfAborted();
-      onToolResult(localSystemTool.toolName, result);
-      results.push({
-        toolName: localSystemTool.toolName,
-        args: localSystemTool.args,
-        result,
-      });
-    } catch (e: any) {
-      const result = `${localSystemTool.toolName} failed: ${e?.message || e}`;
-      signal?.throwIfAborted();
-      onToolResult(localSystemTool.toolName, result);
-      results.push({
-        toolName: localSystemTool.toolName,
-        args: localSystemTool.args,
-        result,
-      });
-    }
-    return results;
+  const run = async (toolName: string, args: Record<string, unknown>) => {
+    const result = await dispatch({ id: 'precall_' + results.length, type: 'function',
+      function: { name: toolName, arguments: JSON.stringify(args) } });
+    results.push({ toolName, args, result });
+    return result;
+  };
+  const local = detectLocalSystemToolCall(userMessage, history);
+  const url = userMessage.match(/https?:\/\/[^\s）\)。，！？]+/)?.[0];
+  const expression = extractMathExpression(userMessage);
+  if (local && isToolAllowed(local.toolName)) await run(local.toolName, local.args);
+  else if (url) await run('fetch_url', { url });
+  else if (expression) await run('calculator', { expression });
+  else if (shouldPreCallWebSearch(userMessage)) {
+    const result = await run('web_search', { query: userMessage.trim(), maxResults: 5 });
+    for (const link of extractSearchResultUrls(result).slice(0, 2)) await run('fetch_url', { url: link, maxLength: 3000 });
   }
-
-  // URL 检测 → fetch_url
-  const urlMatch = userMessage.match(/https?:\/\/[^\s）\)。，！？]+/);
-  if (urlMatch) {
-    const url = urlMatch[0];
-    const args = { url };
-    onToolCall("fetch_url", args);
-    try {
-      const { result } = await executeTool("fetch_url", args, { signal, confirm: confirmTool });
-      signal?.throwIfAborted();
-      onToolResult("fetch_url", result);
-      results.push({ toolName: "fetch_url", args, result });
-    } catch (e: any) {
-      const result = `fetch_url 失败: ${e?.message || e}`;
-      signal?.throwIfAborted();
-      onToolResult("fetch_url", result);
-      results.push({ toolName: "fetch_url", args, result });
-    }
-    // URL 命中后直接返回，不再做其他预路由
-    return results;
-  }
-
-  const compactExpression = extractMathExpression(userMessage);
-  if (compactExpression) {
-    const args = { expression: compactExpression };
-    onToolCall("calculator", args);
-    try {
-      const { result } = await executeTool("calculator", args, {
-        signal,
-        confirm: confirmTool,
-      });
-      signal?.throwIfAborted();
-      onToolResult("calculator", result);
-      results.push({ toolName: "calculator", args, result });
-    } catch (e: any) {
-      const result = `calculator 失败: ${e?.message || e}`;
-      signal?.throwIfAborted();
-      onToolResult("calculator", result);
-      results.push({ toolName: "calculator", args, result });
-    }
-    return results;
-  }
-
-  if (shouldPreCallWebSearch(userMessage)) {
-    const args = { query: userMessage.trim(), maxResults: 5 };
-    onToolCall("web_search", args);
-    try {
-      const { result } = await executeTool("web_search", args, {
-        signal,
-        confirm: confirmTool,
-      });
-      signal?.throwIfAborted();
-      onToolResult("web_search", result);
-      results.push({ toolName: "web_search", args, result });
-
-      const urls = extractSearchResultUrls(result).slice(0, 2);
-      for (const url of urls) {
-        const fetchArgs = { url, maxLength: 3000 };
-        onToolCall("fetch_url", fetchArgs);
-        try {
-          const fetched = await executeTool("fetch_url", fetchArgs, {
-            signal,
-            confirm: confirmTool,
-          });
-          signal?.throwIfAborted();
-          onToolResult("fetch_url", fetched.result);
-          results.push({
-            toolName: "fetch_url",
-            args: fetchArgs,
-            result: fetched.result,
-          });
-        } catch (fetchError: any) {
-          const fetchResult = `fetch_url failed: ${fetchError?.message || fetchError}`;
-          signal?.throwIfAborted();
-          onToolResult("fetch_url", fetchResult);
-          results.push({
-            toolName: "fetch_url",
-            args: fetchArgs,
-            result: fetchResult,
-          });
-        }
-      }
-    } catch (e: any) {
-      const result = `web_search failed: ${e?.message || e}`;
-      signal?.throwIfAborted();
-      onToolResult("web_search", result);
-      results.push({ toolName: "web_search", args, result });
-    }
-    return results;
-  }
-
   return results;
 }
 
@@ -1122,17 +1016,6 @@ function toCompatibleMessage(msg: ChatMessage): CompatibleMessage {
           ? buildCompatibleUserContent(msg.content, msg.attachments)
           : msg.content,
   };
-}
-
-function parseToolArguments(raw: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? parsed as Record<string, unknown>
-      : null;
-  } catch {
-    return null;
-  }
 }
 
 function buildSystemPrompt(
@@ -1215,16 +1098,36 @@ export async function chatWithAgent(
   }
 
   const webOnly = routeOverride?.webOnly;
-  const guard = createToolGuard({ repeatableTools: ["read_file"] });
-  const preResults = webOnly ? [] : await preCallTools(
-    history,
-    userMessage,
-    onToolCall,
-    onToolResult,
-    confirmTool,
-    signal,
-  );
+  const limits = { rounds: route.provider === 'ollama' ? 5 : 8, calls: 48 };
+  const runtime = new AgentRuntime(newRun(), signal,
+    receipt => writeAppLog('info', 'chat-tool', '对话工具回执', receipt));
+  let cancelled = false;
+  const dispatch = async (call: CompatibleToolCall) => {
+    if (cancelled) return '工具调用已取消。';
+    const name = call.function.name;
+    const outcome = await runtime.dispatch(call, limits, async (args, toolSignal) => {
+      onToolCall(name, args);
+      return executeTool(name, args, { signal: toolSignal, confirm: confirmTool });
+    }, {
+      maxRepeats: !isMutation(name) && name !== 'read_file' ? 2 : undefined,
+      classify: value => value.status ?? 'completed',
+    });
+    const content = outcome.executed ? outcome.value.result : outcome.message;
+    onToolResult(name, content);
+    cancelled = outcome.status === 'cancelled';
+    return content;
+  };
+  const runBatch = async (calls: CompatibleToolCall[], append: (id: string, content: string) => void) => {
+    if (!validBatch(calls)) throw new Error('模型返回了无效或重复的工具调用，未执行这一批。');
+    for (const call of calls) {
+      append(call.id, await dispatch(call));
+      if (cancelled) break;
+    }
+  };
+  const preResults = webOnly ? [] : await preCallTools(history, userMessage, dispatch);
   signal?.throwIfAborted();
+  const stop = () => { onToken('工具调用已取消。'); return '工具调用已取消。'; };
+  if (cancelled) return stop();
 
   if (preResults.length > 0) {
     const shouldReturnDirectly = preResults.every((result) =>
@@ -1294,11 +1197,11 @@ export async function chatWithAgent(
     }
 
     // 最多执行 8 轮工具调用，避免无限循环
-    for (let i = 0; i < 8; i++) {
+    while (runtime.nextRound(limits)) {
       signal?.throwIfAborted();
       const stream = webOnly ? createAssistantTextStream(onToken) : undefined;
       let streamed = false;
-      const response = await invokeOpenAICompatibleChat({
+      const response = await runtime.model(signal => invokeOpenAICompatibleChat({
         onContent: stream ? chunk => { streamed = true; stream.append(chunk); } : undefined,
         settings: modelConfig.online,
         model: route.model,
@@ -1307,7 +1210,7 @@ export async function chatWithAgent(
         thinkingLevel: onlineThinkingLevel(route.model),
         onRetry: notice => onToolCall('model_retry', { attempt: notice.attempt + 1, limit: notice.limit }),
         signal,
-      }).catch((error: unknown) => {
+      })).catch((error: unknown) => {
         if (!(error instanceof ModelTransportError) ||
           !/^HTTP_(400|422)$/.test(error.code) ||
           !/(?:function|tool)[ _-]*call(?:ing)?s? (?:is |are )?not supported|does not support (?:function|tool)[ _-]*call/i.test(error.message)) throw error;
@@ -1355,50 +1258,8 @@ export async function chatWithAgent(
           reasoning_content: response.reasoningContent,
         });
 
-        for (const toolCall of response.toolCalls) {
-          signal?.throwIfAborted();
-          const tool = allTools.find(
-            (item) => item.name === toolCall.function.name,
-          );
-
-          const args = parseToolArguments(toolCall.function.arguments);
-          if (!args) {
-            messages.push({
-              role: "tool",
-              tool_call_id: toolCall.id,
-              content: "工具参数无效：arguments 必须是 JSON 对象，请修正参数后重试。",
-            });
-            continue;
-          }
-          guard(toolCall.function.name, args);
-          onToolCall(toolCall.function.name, args);
-
-          let resultStr: string;
-          if (!tool) {
-            resultStr = `工具 ${toolCall.function.name} 不存在`;
-          } else {
-            try {
-              resultStr = (
-                await executeTool(toolCall.function.name, args, {
-                  signal,
-                  confirm: confirmTool,
-                })
-              ).result;
-            } catch (e: any) {
-              signal?.throwIfAborted();
-              resultStr = `工具执行失败: ${e?.message || e}`;
-            }
-          }
-
-          signal?.throwIfAborted();
-          onToolResult(toolCall.function.name, resultStr);
-          messages.push({
-            role: "tool",
-            tool_call_id: toolCall.id,
-            content: resultStr,
-          });
-        }
-
+        await runBatch(response.toolCalls, (id, content) => messages.push({ role: 'tool', tool_call_id: id, content }));
+        if (cancelled) return stop();
         continue;
       }
 
@@ -1477,10 +1338,10 @@ export async function chatWithAgent(
     new HumanMessage(userMessage),
   ];
 
-  for (let i = 0; i < 5; i++) {
+  while (runtime.nextRound(limits)) {
     signal?.throwIfAborted();
 
-    const response = await llmWithTools.invoke(messages, { signal }).catch((error: unknown) => {
+    const response = await runtime.model(signal => llmWithTools.invoke(messages, { signal })).catch((error: unknown) => {
       if (webOnly && /does not support tools/i.test(String(error))) return null;
       throw error;
     });
@@ -1489,30 +1350,19 @@ export async function chatWithAgent(
       break;
     }
 
+    if (response.invalid_tool_calls?.length || (response.tool_calls?.length &&
+        ['length', 'max_tokens'].includes(String(response.response_metadata?.done_reason)))) {
+      throw new Error('本地模型的工具参数不完整，未执行这一批。');
+    }
     if (response.tool_calls && response.tool_calls.length > 0) {
+      const calls: CompatibleToolCall[] = response.tool_calls.map((call, index) => ({
+        id: call.id || 'local_' + runtime.state.round + '_' + index, type: 'function',
+        function: { name: call.name, arguments: JSON.stringify(call.args) },
+      }));
+      response.tool_calls.forEach((call, index) => { call.id = calls[index].id; });
       messages.push(response);
-
-      for (const toolCall of response.tool_calls) {
-        signal?.throwIfAborted();
-        const tool = allTools.find((t) => t.name === toolCall.name);
-        if (!tool) throw new Error('模型请求了不可用的工具：' + toolCall.name);
-
-        guard(toolCall.name, toolCall.args);
-        onToolCall(toolCall.name, toolCall.args);
-        const resultStr = (
-          await executeTool(toolCall.name, toolCall.args, {
-            signal,
-            confirm: confirmTool,
-          })
-        ).result;
-        onToolResult(toolCall.name, resultStr);
-
-        messages.push({
-          role: "tool" as const,
-          content: resultStr,
-          tool_call_id: toolCall.id ?? "",
-        } as any);
-      }
+      await runBatch(calls, (id, content) => messages.push(new ToolMessage({ content, tool_call_id: id })));
+      if (cancelled) return stop();
     } else {
       if (webOnly && typeof response.content === "string" && response.content.trim()) {
         const text = createAssistantTextStream(onToken);

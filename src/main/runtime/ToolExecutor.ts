@@ -1,3 +1,4 @@
+import { executionTimeout } from './agentRuntime';
 import { allTools } from "../tools";
 import { toolPolicies, type ToolPolicy } from "../tools/policy";
 import { toAppError } from "./errors";
@@ -24,6 +25,7 @@ export type ToolExecutionOptions = {
 };
 
 export type ToolExecutionResult = {
+  status: 'completed' | 'cancelled';
   toolName: string;
   args: unknown;
   result: string;
@@ -88,7 +90,7 @@ export async function executeTool(
           at: Date.now(),
         });
 
-        return { toolName, args, result, durationMs, policy };
+        return { status: 'cancelled', toolName, args, result, durationMs, policy };
       }
       confirmed = true;
     }
@@ -111,7 +113,7 @@ export async function executeTool(
         };
         return filePlan ? withFileOperationLock(invoke) : invoke();
       },
-      { signal: options.signal, timeoutMs: options.timeoutMs ?? 45_000, label: `工具 ${toolName}` },
+      { signal: options.signal, timeoutMs: options.timeoutMs ?? executionTimeout.tool, label: `工具 ${toolName}` },
     );
     const result = String(rawResult);
     const durationMs = Date.now() - startedAt;
@@ -125,7 +127,7 @@ export async function executeTool(
       at: Date.now(),
     });
 
-    return { toolName, args, result, durationMs, policy };
+    return { status: 'completed', toolName, args, result, durationMs, policy };
   } catch (error) {
     recordTrace({
       type: "error",

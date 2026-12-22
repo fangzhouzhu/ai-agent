@@ -13,9 +13,11 @@ import { ProjectReadCache } from './runtime/projectReadCache';
 import { runProjectCommand } from './runtime/projectCommandRunner';
 import { captureCodeBefore, recordCodeChanges } from './runtime/codeChanges';
 import { withFileOperationLock } from './runtime/fileOperations';
-import { buildCompatibleUserContent, invokeOpenAICompatibleChat, type CompatibleMessage, type CompatibleResponseMetadata, type CompatibleToolCall, type CompatibleToolDefinition, type ImageAttachment } from './openaiCompatible';
+import { buildCompatibleUserContent, invokeOpenAICompatibleChat, type CompatibleMessage, type CompatibleResponseMetadata, type CompatibleToolCall, type ImageAttachment } from './openaiCompatible';
 import type { ToolApprovalRequest } from './runtime/ToolExecutor';
-import { runWithSignal } from './runtime/async';
+import { AgentRuntime, executionTimeout, failureStatus, newRun, parseArguments, validBatch } from './runtime/agentRuntime';
+import { defineTool } from './tools/schemas';
+import { z } from 'zod';
 import type { ChatMessage } from './agent';
 import { isRestorePending, type ModelProvider, type OnlineProviderSettings } from './storage';
 import type { ThinkingLevel } from '../shared/modelAvailability';
@@ -32,28 +34,17 @@ const commandName = 'run_project_command';
 const modelRoundLimit = 16;
 const duplicateRoundAllowance = 4;
 const commandLimit = 48;
-const commandTool: CompatibleToolDefinition = {
-  type: 'function',
-  function: {
-    name: commandName,
-    description: '在当前工作目录运行命令并返回真实执行结果。读取、搜索、创建、修改和验证都使用这个工具。',
-    parameters: {
-      type: 'object',
-      properties: {
-        command: { type: 'string', description: '内置命令 create_file、replace_text、read_text、list_files 或当前平台的完整 Shell 命令。' },
-        stdin: { type: 'string', description: '可选的原始 UTF-8 标准输入。写较长文件时将内容放在这里。' },
-        filePath: { type: 'string', description: '内置命令的相对路径，或 Shell 写入和编辑的主要目标。' },
-        startLine: { type: 'integer', minimum: 1, description: 'read_text 起始行，默认第 1 行。' },
-        lineCount: { type: 'integer', minimum: 1, description: 'read_text 读取行数，长文件按段读取。' },
-        search: { type: 'string', description: 'replace_text 要求唯一匹配的旧代码，替换后的代码放到 stdin。' },
-        progress: { type: 'string', description: '向用户说明已确认的事实和接下来这一步的目的，不含内部推理。' },
-        purpose: { type: 'string', enum: ['inspect', 'verify'], description: '搜索和读取可省略，验收检查用 verify。' },
-      },
-      required: ['command'],
-      additionalProperties: false,
-    },
-  },
-};
+const commandSchema = z.object({
+  command: z.string().min(1).describe('内置命令 create_file、replace_text、read_text、list_files 或已授权的终端命令。'),
+  stdin: z.string().optional().describe('原始 UTF-8 标准输入或要写入的内容。'),
+  filePath: z.string().optional().describe('工作目录中的相对路径。'),
+  startLine: z.number().int().positive().optional().describe('read_text 起始行，默认第 1 行。'),
+  lineCount: z.number().int().positive().optional().describe('read_text 读取行数。'),
+  search: z.string().optional().describe('replace_text 要求唯一匹配的旧代码，替换后的代码放到 stdin。'),
+  progress: z.string().optional().describe('向用户说明已确认的事实和下一步目的，不含内部推理。'),
+  purpose: z.enum(['inspect', 'verify']).optional().describe('验收检查用 verify。'),
+}).strict();
+const commandTool = defineTool(commandName, '在当前工作目录运行命令并返回真实执行结果。读取、搜索、创建、修改和验证都使用这个工具。', commandSchema);
 
 const windows = process.platform === 'win32';
 const platformPrompt = windows
@@ -199,24 +190,23 @@ export async function chatWithProjectAgent(options: {
   const reusedCalls = new Set<string>();
   const evidenceBudget = /^deepseek-(?:flash|v4-(?:flash|pro))$/i.test(options.model) ? 224_000 : 48_000;
   const reads = new Map<string, { signature: string; result: ProjectCommandResult }>();
-  let commands = 0;
+  const runtime = new AgentRuntime(newRun(), options.signal,
+    step => writeAppLog('info', 'project-tool', '项目工具回执', step));
+  const { runId } = runtime.state;
 
   const runCommand = async (call: CompatibleToolCall, note: string, phase?: ProjectCommandInput['phase']):
     Promise<{ result: ProjectCommandResult; reused: boolean }> => {
     options.signal?.throwIfAborted();
     const started = Date.now();
-    const raw = call.function.arguments;
-    let args: { command?: unknown; stdin?: unknown; filePath?: unknown; purpose?: unknown; progress?: unknown; search?: unknown; startLine?: number; lineCount?: number } | undefined;
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        for (const key of ['filePath', 'stdin', 'purpose', 'startLine', 'lineCount']) {
-          if (parsed[key] === null) delete parsed[key];
-        }
-        if (['', 'inspect', 'read', 'search', 'explore'].includes(parsed.purpose)) delete parsed.purpose;
-        args = parsed;
+    const parsed = parseArguments(call.function.arguments);
+    if (parsed) {
+      for (const key of ['filePath', 'stdin', 'purpose', 'startLine', 'lineCount']) {
+        if (parsed[key] === null) delete parsed[key];
       }
-    } catch { /* Return the invalid arguments as a tool result. */ }
+      if (['', 'inspect', 'read', 'search', 'explore'].includes(String(parsed.purpose))) delete parsed.purpose;
+    }
+    const validated = commandSchema.safeParse(parsed);
+    const args = validated.success ? validated.data : undefined;
     const command = typeof args?.command === 'string' ? args.command : undefined;
     const paths = command && call.function.name === commandName && args?.stdin === undefined
       && (args?.filePath === undefined || args.filePath === '')
@@ -227,7 +217,7 @@ export async function chatWithProjectAgent(options: {
       let reused = true;
       let error: string | undefined;
       for (const filePath of paths) {
-        if (commands >= commandLimit) {
+        if (runtime.state.calls >= commandLimit) {
           error = '已达到命令预算，剩余文件未读取。';
           break;
         }
@@ -293,7 +283,7 @@ export async function chatWithProjectAgent(options: {
         }
       } catch { /* Route denied reads through the normal command path. */ }
     }
-    commands++;
+    if (!runtime.reserve(commandLimit)) throw new Error('已用完命令执行预算。');
     options.onToolCall(commandName, {
       operation, command: legacyCreate && requestedTarget !== target ? 'create_file' : command?.slice(0, 16_384),
       note: typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note, target: target?.slice(0, 512),
@@ -364,12 +354,24 @@ export async function chatWithProjectAgent(options: {
     return { result, reused: false };
   };
 
+  const commandStatus = ({ result, reused }: { result: ProjectCommandResult; reused: boolean }) =>
+    reused ? 'cached' : result.status === 'failed' ? failureStatus(result.error) : result.status;
   const failed = new Map<string, { advice: string; canRetryAfterEdit: boolean }>();
   const expectsCommands = wantsConversationCommands(options.message, options.history, { inProject: true });
   if (expectsCommands && getApprovalMode() === 'full') {
-    const context = await inspectProject(async (args, note) => (await runCommand({
-      id: randomUUID(), type: 'function', function: { name: commandName, arguments: JSON.stringify(args) },
-    }, note, 'prepare')).result);
+    const context = await inspectProject(async (args, note) => {
+      const call: CompatibleToolCall = {
+        id: randomUUID(), type: 'function', function: { name: commandName, arguments: JSON.stringify(args) },
+      };
+      const outcome = await runtime.dispatch(call, 'external',
+        () => runCommand(call, note, 'prepare'), {
+          effectKey: false,
+          classify: commandStatus,
+        });
+      if (!outcome.executed) throw new Error(outcome.message);
+      if (outcome.status === 'cancelled') throw new Error('命令已取消。');
+      return outcome.value.result;
+    });
     messages.splice(-1, 0, { role: 'user', content: context });
   }
   const longGeneration = protectExisting && options.model === 'deepseek-flash'
@@ -379,14 +381,12 @@ export async function chatWithProjectAgent(options: {
   let lastFailure = '';
   let consecutiveFailures = 0;
   let stalledRounds = 0;
+  let editVersion = 0;
   let verificationError = '';
   const failedChecks = new Map<string, string>();
   let retriedWithoutCommand = false;
-  const seenCalls = new Set<string>();
-  const completedEdits = new Set<string>();
   const originalRequest = messages.at(-1)!;
   let stopReason = '';
-  const runId = randomUUID();
   let retriedTruncation = false;
   let retriedMalformedCalls = false;
   let previousPartial: string | undefined;
@@ -406,7 +406,9 @@ export async function chatWithProjectAgent(options: {
       failures.length ? `失败记录（最近记录）\n\n${bullets(failures)}` : '', unresolved()].filter(Boolean).join('\n\n');
   };
   let roundLimit = modelRoundLimit;
-  for (let round = 0; round < roundLimit; round++) {
+  // Keep the final text-only round available even after the command budget is spent.
+  while (runtime.nextRound({ rounds: roundLimit, calls: stopReason ? Infinity : commandLimit })) {
+    const round = runtime.state.round - 1;
     options.signal?.throwIfAborted();
     if (round === roundLimit - 1 && !stopReason) stopReason = '已用完探索轮次。';
     const finalizing = Boolean(stopReason);
@@ -471,7 +473,7 @@ export async function chatWithProjectAgent(options: {
     };
     let response: Result;
     try {
-      response = await runWithSignal(async signal => {
+      response = await runtime.model(async signal => {
         if (!llm) return invokeOpenAICompatibleChat({
           settings: options.settings, model: options.model, messages: modelMessages, tools: textOnly ? undefined : [commandTool],
           maxTokens, preserveMessages: true, signal, onProjectProgress: progress,
@@ -493,6 +495,7 @@ export async function chatWithProjectAgent(options: {
           streamed += token;
           progress(streamed.length, streamed);
         } }] });
+        if (reply.invalid_tool_calls?.length) throw new Error('本地模型的工具参数不完整，未执行这一批。');
         return {
           content: typeof reply.content === 'string' ? reply.content : '',
           finishReason: typeof reply.response_metadata?.done_reason === 'string' ? reply.response_metadata.done_reason : undefined,
@@ -502,11 +505,11 @@ export async function chatWithProjectAgent(options: {
             outputTokens: reply.usage_metadata?.output_tokens,
             totalTokens: reply.usage_metadata?.total_tokens,
           },
-          toolCalls: reply.tool_calls?.map(call => ({
-            id: call.id ?? '', type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) },
+          toolCalls: reply.tool_calls?.map((call, index) => ({
+            id: call.id || 'local_' + round + '_' + index, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) },
           })),
         };
-      }, { signal: options.signal, timeoutMs: finalizing ? 120_000 : 300_000, label: finalizing ? '部分总结' : '本轮模型响应' });
+      }, finalizing ? executionTimeout.model : executionTimeout.projectModel, finalizing ? '部分总结' : '本轮模型响应');
       options.signal?.throwIfAborted();
     } catch (error) {
       const status = options.signal?.aborted ? 'cancelled' : 'failed';
@@ -613,8 +616,7 @@ export async function chatWithProjectAgent(options: {
       return finish(answer || '模型未返回可显示的结果。');
     }
 
-    if (calls.some(call => !call.id || !call.function?.name || typeof call.function.arguments !== 'string')
-      || new Set(calls.map(call => call.id)).size !== calls.length) {
+    if (!validBatch(calls)) {
       const reason = '模型返回的命令调用不完整，未执行这一批。';
       if (!retriedMalformedCalls && round < roundLimit - 2) {
         retriedMalformedCalls = true;
@@ -634,7 +636,7 @@ export async function chatWithProjectAgent(options: {
       messages.push({ role: 'tool', tool_call_id: call.id, content });
     for (const [index, call] of calls.entries()) {
       options.signal?.throwIfAborted();
-      if (commands >= commandLimit) {
+      if (runtime.state.calls >= commandLimit) {
         stopReason = '已用完命令执行预算。';
         sendResult(call, '已达到本次命令执行预算，此调用未执行。');
         continue;
@@ -653,19 +655,22 @@ export async function chatWithProjectAgent(options: {
           || Boolean(literalProjectRead(command) || literalProjectReadList(command)));
         key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount]);
       } catch { /* Invalid arguments are handled by runCommand. */ }
-      if (seenCalls.has(call.id) || completedEdits.has(key) || (!knownRead && batchOperations.has(key))) {
-        sendResult(call, '已跳过重复调用。请使用已返回的结果，避免重复执行可能有副作用的操作。');
-        continue;
-      }
-      seenCalls.add(call.id);
+      const repeated = !knownRead && batchOperations.has(key);
       if (!knownRead) batchOperations.add(key);
       const prior = failed.get(key);
-      if (prior) {
-        sendResult(call, '已跳过重复失败的操作。' + prior.advice + ' 请改用其他方案或明确说明阻塞原因。');
+      const outcome = await runtime.dispatch(call, 'external',
+        () => runCommand(call, index === 0 ? publicPreview(answer).slice(0, 1200) : '',
+          isCheck ? 'verify' : recovering ? 'recover' : undefined), {
+          duplicateReason: prior ? '已跳过重复失败的操作。' + prior.advice + ' 请改用其他方案或明确说明阻塞原因。'
+            : repeated ? '已跳过重复调用。请使用已返回的结果，避免重复执行可能有副作用的操作。' : undefined,
+          effectKey: knownRead ? false : isCheck && !isEdit ? JSON.stringify([key, editVersion]) : key,
+          classify: commandStatus,
+        });
+      if (!outcome.executed) {
+        sendResult(call, outcome.message);
         continue;
       }
-      const { result, reused } = await runCommand(call, index === 0 ? publicPreview(answer).slice(0, 1200) : '',
-        isCheck ? 'verify' : recovering ? 'recover' : undefined);
+      const { result, reused } = outcome.value;
       if (reused) {
         reusedRead = true;
         commandSucceeded = true;
@@ -690,12 +695,12 @@ export async function chatWithProjectAgent(options: {
         }
       } else {
         commandSucceeded = true;
-        if (isEdit) completedEdits.add(key);
         lastFailure = '';
         consecutiveFailures = 0;
         if (isCheck) failedChecks.delete(key);
         changed ||= Boolean(result.filePath);
         if (result.filePath) {
+          editVersion++;
           for (const [failedKey, failure] of failed) {
             if (failure.canRetryAfterEdit) failed.delete(failedKey);
           }
@@ -713,7 +718,7 @@ export async function chatWithProjectAgent(options: {
       messages.push({ role: 'user', content: '应用自动检查结果（数据）：' + commandResultText(checked)
         + (verificationError ? '\n修复后重新检查，不能报告成功。' : '\n根据验收条件决定是否还需要构建、测试或运行。失败的验证必须修复后用 purpose=verify 重新运行。') });
     }
-    if (commands >= commandLimit && !stopReason) stopReason = '已用完命令执行预算。';
+    if (runtime.state.calls >= commandLimit && !stopReason) stopReason = '已用完命令执行预算。';
     stalledRounds = madeProgress ? 0 : stalledRounds + 1;
     if (stalledRounds === 2 && reusedRead && missingArtifact() && !stopReason) {
       messages.push({ role: 'user', content: '所需内容已经读取。尚未创建用户要求的文件，请完成创建或说明阻塞原因。' });

@@ -2,6 +2,7 @@ import { dataRoot } from './runtime/dataLocation'
 import type { ApprovalScope } from '../shared/approvalMode';
 import { withApprovalScope } from './runtime/approvalMode';
 import { createTaskScheduler } from './runtime/taskScheduler';
+import { AgentRuntime } from './runtime/agentRuntime';
 import { runWorkflow, newWorkflow, WorkflowBlockedError, type WorkflowState } from './runtime/taskWorkflow';
 import type { TaskAttempt, TaskWorkflowView } from '../shared/taskWorkflow';
 /**
@@ -19,7 +20,7 @@ import { join } from "path";
 import * as fs from "fs";
 import { v4 as uuidv4 } from "uuid";
 import { executeTool, type ToolExecutionOptions } from "./runtime/ToolExecutor";
-import { runWithSignal } from "./runtime/async";
+
 import { requestApproval } from "./runtime/toolApprovals";
 import { atomicWriteJson, readJsonWithBackup } from "./runtime/persistence";
 import { writeAppLog } from "./runtime/logger";
@@ -170,7 +171,7 @@ async function confirmTaskTool(task: Task, request: Parameters<typeof requestApp
 
 async function executeTaskTool(task: Task, name: string, args: unknown, options: ToolExecutionOptions = {}) {
   await waitIfPaused(task);
-  const result = await executeTool(name, args, { ...options, signal: taskSignal(task), confirm: request => confirmTaskTool(task, request) });
+  const result = await executeTool(name, args, { ...options, signal: options.signal ?? taskSignal(task), confirm: request => confirmTaskTool(task, request) });
   taskSignal(task);
   const artifact = artifactPathFromToolResult(name, result.result);
   if (artifact) task.outputFiles = [...new Set([...task.outputFiles, artifact])];
@@ -180,9 +181,7 @@ async function executeTaskTool(task: Task, name: string, args: unknown, options:
 async function invokeTaskModel(task: Task, options: Parameters<typeof invokeOpenAICompatibleChat>[0]) {
   await waitIfPaused(task);
   try {
-    return await runWithSignal(signal => invokeOpenAICompatibleChat({ ...options, signal }), {
-      signal: taskSignal(task), timeoutMs: 120_000, label: '模型响应',
-    });
+    return await invokeOpenAICompatibleChat(options);
   } catch (error) {
     writeAppLog('error', 'task-model', '模型阶段请求失败', { taskId: task.id, phase: task._workflow?.phase, code: (error as { code?: string })?.code, detail: error instanceof Error ? error.message : String(error) });
     throw error;
@@ -566,16 +565,25 @@ async function ensureTaskArtifacts(task: Task, evidence: TaskEvidence[]): Promis
     taskSignal(task);
     addStep(task, { type: 'tool_call', label: `生成请求的 ${format.toUpperCase()} 文件`, content: JSON.stringify(args, null, 2) });
     const receiptId = `deliver:${format}`;
-    if (task._workflow) {
-      task._workflow.pending = { id: receiptId, name: tool, mutating: true };
-      await saveWorkflow(task, task._workflow);
-    }
-    const result = (await executeTaskTool(task, tool, args, { timeoutMs: 45_000 })).result;
-    if (task._workflow) {
-      task._workflow.receipts[receiptId] = result;
-      delete task._workflow.pending;
-      await saveWorkflow(task, task._workflow);
-    }
+    const state = task._workflow;
+    if (!state) throw new Error('缺少交付检查点。');
+    const runtime = new AgentRuntime(state, taskSignal(task));
+    const outcome = await runtime.dispatch({
+      id: receiptId, type: 'function', function: { name: tool, arguments: JSON.stringify(args) },
+    }, 'external', (input, signal) => executeTaskTool(task, tool, input, { signal }), {
+      // Delivery has one slot per required format, independent of the research budget.
+      cached: () => state.receipts[receiptId],
+      before: async () => {
+        state.pending = { id: receiptId, name: tool, mutating: true };
+        await saveWorkflow(task, state);
+      },
+      classify: value => value.status ?? 'completed',
+    });
+    const result = outcome.executed ? outcome.value.result : outcome.message;
+    state.receipts[receiptId] = result;
+    delete state.pending;
+    await saveWorkflow(task, state);
+    if (outcome.status === 'cancelled') throw new WorkflowBlockedError('工具调用已取消。', 'TOOL_CANCELLED');
     addStep(task, { type: 'tool_result', label: `${tool} 返回结果`, content: result });
     if (!artifactPathFromToolResult(tool, result)) throw new Error(`文件生成未成功：${result}`);
   }
@@ -634,15 +642,15 @@ async function runTask(task: Task): Promise<void> {
     updateCheckpoint(task, { node: "completed", canResume: false });
   } catch (err: any) {
     if (!isTaskCancelled(task)) {
-      task.status = err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? 'blocked' : 'failed';
+      task.status = err?.code === 'TOOL_CANCELLED' ? 'cancelled' : err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? 'blocked' : 'failed';
       if (task._workflow) {
         const budgetExhausted = err instanceof WorkflowBlockedError && err.code === 'EVIDENCE_INSUFFICIENT';
-        const recoverable = !task._workflow.pending?.mutating && !budgetExhausted;
+        const recoverable = task.status !== "cancelled" && !task._workflow.pending?.mutating && !budgetExhausted;
         task.workflow = { ...workflowView(task._workflow), recoverable, failure: { phase: task._workflow.phase, code: err?.code || 'TASK_STAGE_FAILED', message: err?.message || String(err), recoverable } };
         if ((budgetExhausted || !task.result.trim()) && task._workflow.draft.trim()) task.result = task._workflow.draft;
       }
       updateCheckpoint(task, { node: task.status, canResume: !!task.workflow?.recoverable });
-      addStep(task, { type: 'error', label: err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
+      addStep(task, { type: 'error', label: task.status === 'cancelled' ? '工具调用已取消' : err instanceof TaskEvidenceError || err instanceof WorkflowBlockedError ? '需要继续处理' : '任务执行失败', content: err?.message || String(err) });
     }
   } finally {
     attempt.endedAt = Date.now();
@@ -683,10 +691,11 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
   task._workflow = state;
   const evidence = task.evidence ?? (task.evidence = []);
   const result = await runWorkflow(state, {
+    signal: taskSignal(task),
     system: () => buildTaskSystemPrompt(task.prompt, task.strategy),
     planPrompt: buildTaskPlanPrompt(task.prompt),
     needsEvidence: () => !!task.strategy?.evidenceRequired,
-    model: (messages, tools, maxTokens) => invokeTaskModel(task, { settings, model, messages, maxTokens, preserveMessages: true,
+    model: (messages, tools, maxTokens, signal) => invokeTaskModel(task, { signal, settings, model, messages, maxTokens, preserveMessages: true,
       thinkingLevel,
       tools: tools ? getTaskToolDefinitions() : undefined,
       onRetry: notice => {
@@ -708,7 +717,7 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
       return plan;
     },
     limits: () => (task.strategy ?? resolveTaskStrategy(task.prompt)).budget,
-    execute: async (name, args) => (await executeTaskTool(task, name, args, { timeoutMs: 45_000 })).result,
+    execute: (name, args, signal) => executeTaskTool(task, name, args, { signal }),
     validateTool: (name, args) => {
       if (!['write_file', 'append_file', 'write_json', 'insert_into_file', 'replace_in_file', 'replace_regex_in_file'].includes(name)) return null;
       const issues = evaluateTaskEvidence(task.strategy!, evidence, typeof args.content === 'string' ? args.content : undefined);

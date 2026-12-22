@@ -1,5 +1,5 @@
 import { tool, type DynamicStructuredTool } from "@langchain/core/tools";
-import { z } from "zod";
+import { toolSchemas } from './schemas';
 import * as fs from "fs";
 import * as path from "path";
 import { renderPdfReport } from "../runtime/pdfReport";
@@ -36,15 +36,7 @@ export const generatePdfTool = tool(
     name: "generate_pdf",
     description:
       "根据标题和 Markdown 正文生成 PDF，支持表格、图文、加粗、列表与来源链接。用 ![图注](图片URL \"来源页面URL\") 嵌入已核对的公开图片，最多 8 张；图片无法获取时保留说明，正文继续生成。宽表格自动横向排版。返回文件路径。",
-    schema: z.object({
-      filePath: z
-        .string()
-        .describe("PDF 文件的保存路径，例如 C:/reports/股票分析.pdf"),
-      title: z.string().describe("报告标题，显示在首页"),
-      content: z
-        .string()
-        .describe("Markdown 正文，支持标题、表格、加粗、列表、引用、代码、链接，以及 ![图注](图片URL \"来源页面URL\") 配图"),
-    }),
+    schema: toolSchemas.generate_pdf,
   },
 );
 
@@ -68,23 +60,7 @@ export const generatePptxTool = tool(
     name: "generate_pptx",
     description:
       "根据标题和 Markdown 内容生成 PowerPoint（.pptx），支持列表、链接和带来源的公开图片。返回生成文件路径。",
-    schema: z.object({
-      filePath: z
-        .string()
-        .describe("PPTX 文件的保存路径，例如 C:/reports/股票分析.pptx"),
-      title: z.string().describe("演示文稿的总标题"),
-      slides: z
-        .array(
-          z.object({
-            title: z.string().describe("幻灯片标题"),
-            content: z
-              .string()
-              .describe("幻灯片 Markdown 正文，支持列表、链接和 ![图注](图片URL \"来源页面URL\") 配图"),
-          }),
-        )
-        .min(1)
-        .describe("幻灯片数组，每个元素代表一张幻灯片"),
-    }),
+    schema: toolSchemas.generate_pptx,
   },
 );
 
