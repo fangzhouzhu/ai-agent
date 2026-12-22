@@ -88,7 +88,7 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 .run .summary:hover, .run[open] > .summary { color: var(--ui-color-primary); }
 .run .summary > span { flex: none; }
 .run .summary > .arrow { margin-inline-start: auto; }
-.command { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px Consolas, monospace; }
+.command { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--ui-font-mono); }
 
 .preview {
   margin: 0;
@@ -97,7 +97,7 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 12px/1.7 Consolas, monospace;
+  font: 12px/1.7 var(--ui-font-mono);
 }
 
 .preview + .preview { border-top: 1px solid var(--ui-border); }

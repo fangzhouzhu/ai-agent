@@ -959,7 +959,7 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
 }
 .bubble .codeBlockWithCopy > pre > code {
   display: block;
-  font: 0.94em/1.65 'Cascadia Mono', Consolas, monospace;
+  font: 0.94em/1.65 var(--ui-font-mono);
   color: #dce3ee;
   tab-size: 2;
 }

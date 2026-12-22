@@ -585,7 +585,7 @@ details.extra { border-top:1px solid var(--ui-border); padding:7px 0; }
 .event[data-kind=output] .eventIcon { color:var(--ui-color-success); }
 .event[data-kind=error] :is(.eventIcon,strong,small) { color:var(--ui-color-danger); font-weight:600; }
 .eventBody { margin:0 6px 10px 104px; padding:12px; background:var(--ui-surface-card-soft); border-radius:8px; }
-.eventBody pre { margin:0; max-height:360px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.7 Consolas,monospace; }
+.eventBody pre { margin:0; max-height:360px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.7 var(--ui-font-mono); }
 
 .empty {
   padding:65px 20px;
