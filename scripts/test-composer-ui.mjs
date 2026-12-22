@@ -31,7 +31,10 @@ function ProjectActivity(){
     <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
       <ProjectWorkbench project={{id:'one',name:'很长的项目名称'.repeat(15)}} conversationTitle={'很长的会话标题'.repeat(15)} onEdit={()=>{}}
         action={<Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench aria-expanded={false} />}>
-        <ChatArea messages={[{id:'example-user',role:'user',content:'检查项目'}]} isLoading={generating} isGenerating={generating} />
+        <ChatArea messages={[{id:'example-user',role:'user',content:'生成页面'},
+          {id:'example-answer',role:'assistant',content:generating?'':'已完成',isStreaming:generating,
+            toolCalls:[{toolName:'project_model_round',input:{phase:'连接重试 2/3'}}]}]}
+          isLoading={generating} isGenerating={generating} />
       </ProjectWorkbench>
     </div>
   </section>;
@@ -63,7 +66,7 @@ const server = await createServer({ configFile: false, root, plugins: [react()],
 try {
   await server.listen();
   const url = `http://127.0.0.1:${server.httpServer.address().port}/${path.basename(html)}`;
-  fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'))break;await new Promise(r=>setTimeout(r,50));}
+  fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{offscreen:true,sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'))break;await new Promise(r=>setTimeout(r,50));}
 const js=code=>win.webContents.executeJavaScript(code).catch(error=>{console.error(code,errors);throw error}); const wait=()=>new Promise(r=>setTimeout(r,100));
 await wait();
 assert.equal(await js('getComputedStyle(document.querySelector("pre > code")).color'),'rgb(220, 227, 238)');
@@ -399,13 +402,31 @@ for (const theme of ['light','dark']) {
   }
   await js('document.querySelector("#interrupted-reply [role=alert] + details").open=false');
 }
+const motion = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+  features: [{name:'prefers-reduced-motion', value}]
+});
 for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
+  await motion('no-preference');
   await js('(()=>{document.documentElement.dataset.theme='+JSON.stringify(theme)+';const fixture=document.querySelector("#project-activity");fixture.hidden=false;fixture.style.setProperty("--project-activity-width","'+width+'px");window.setGenerating(true);document.activeElement.blur()})()');
   const wave='document.querySelector("#project-activity [aria-label=正在处理请求]")';
   await moveMouse(4,4);await wait();
-  assert.equal(await js('getComputedStyle('+wave+').opacity'),'0');
+  assert.equal(await js('document.querySelector("#project-activity").innerText.includes("连接重试 2/3")'),true);
+  assert.equal(await js('getComputedStyle('+wave+').opacity'),'1');
+  // Offscreen rendering keeps the hidden window painting. Check actual frames, not just animationPlayState.
+  const heights = () => js('Array.from('+wave+'.children, bar => bar.getBoundingClientRect().height)');
+  const samples = [await heights()];
+  for(let i=0;i<4;i++){await wait();samples.push(await heights())}
+  assert.equal(samples[0].length,5);
+  assert.ok(samples.every(frame=>Math.max(...frame)-Math.min(...frame)>2),'Wave bars should move out of phase');
+  for(let i=0;i<5;i++){
+    const sizes=samples.map(frame=>frame[i]);
+    assert.ok(Math.max(...sizes)-Math.min(...sizes)>2,'Each bar should move without hover or focus');
+  }
   await moveMouse(150,220);await wait();
   assert.deepEqual(await js('[getComputedStyle('+wave+').opacity,getComputedStyle('+wave+'.firstChild).animationPlayState]'),['1','running']);
+  await motion('reduce');
+  assert.equal(await js('getComputedStyle('+wave+'.firstChild).animationName'),'none');
+  await motion('no-preference');
   await js('document.documentElement.dataset.reduceMotion="true"');
   assert.equal(await js('getComputedStyle('+wave+'.firstChild).animationName'),'none');
   await js('delete document.documentElement.dataset.reduceMotion');

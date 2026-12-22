@@ -63,27 +63,20 @@
 
 .activityWave > span {
   width: 2px;
-  height: 12px;
+  height: 14px;
   border-radius: 2px;
   background: currentColor;
-  transform: scaleY(.35);
-  animation: activityWave 1s ease-in-out infinite;
+  transform: scaleY(.3);
+  animation: activityWave 900ms ease-in-out -450ms infinite;
 }
-.activityWave > span:nth-child(2) { transform: scaleY(.65); animation-delay: -0.88s; }
-.activityWave > span:nth-child(3) { transform: scaleY(1); animation-delay: -0.76s; }
-.activityWave > span:nth-child(4) { transform: scaleY(.65); animation-delay: -0.64s; }
-.activityWave > span:nth-child(5) { animation-delay: -0.52s; }
+.activityWave > span:nth-child(2) { transform: scaleY(.65); animation-delay: -350ms; }
+.activityWave > span:nth-child(3) { transform: scaleY(1); animation-delay: -250ms; }
+.activityWave > span:nth-child(4) { transform: scaleY(.65); animation-delay: -150ms; }
+.activityWave > span:nth-child(5) { animation-delay: -50ms; }
 
 @keyframes activityWave {
-  0%, 100% { transform: scaleY(.35); }
+  0%, 100% { transform: scaleY(.25); }
   50% { transform: scaleY(1); }
-}
-
-@media (hover: hover) {
-  .activityWave { opacity: 0; }
-  .activityWave > span { animation-play-state: paused; }
-  .container:is(:hover, :has(:focus-visible)) .activityWave { opacity: 1; }
-  .container:is(:hover, :has(:focus-visible)) .activityWave > span { animation-play-state: running; }
 }
 
 @media (prefers-reduced-motion: reduce) {
