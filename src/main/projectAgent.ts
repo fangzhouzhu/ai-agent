@@ -3,8 +3,9 @@ import { existsSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { ChatOllama } from '@langchain/ollama';
 import { HumanMessage, SystemMessage, AIMessage, ToolMessage } from '@langchain/core/messages';
+import { projectInstructions, taskDirectory } from './runtime/projectInstructions';
 import { ProjectCheckpoint } from './runtime/projectCheckpoint';
-import { currentProjectStore, currentProjectChanges, currentProjectRoot, projectReference } from './runtime/projectContext';
+import { currentProjectStore, currentProjectChanges, currentProjectRoot, projectReference, withProjectDirectory } from './runtime/projectContext';
 import { assertWorkspaceAccess, hasTrustedProjectAccess, projectExecution } from './runtime/workspaces';
 import { lacksToolSupport } from '../shared/modelErrors';
 import { prepareHistory } from '../shared/chatContext';
@@ -147,7 +148,7 @@ function boundedProjectHistory(messages: CompatibleMessage[], budget: number, re
   }).reverse();
 }
 
-export async function chatWithProjectAgent(options: {
+type ProjectAgentOptions = {
   history: ChatMessage[]; message: string; systemPrompt: string;
   provider: ModelProvider; model: string; settings: OnlineProviderSettings;
   thinkingLevel?: ThinkingLevel;
@@ -156,15 +157,21 @@ export async function chatWithProjectAgent(options: {
   onToolCall: (name: string, args: unknown) => void;
   onToolResult: (name: string, result: string) => void;
   confirmTool?: (request: ToolApprovalRequest) => Promise<boolean>;
-}): Promise<string> {
+};
+
+export async function chatWithProjectAgent(options: ProjectAgentOptions): Promise<string> {
   const root = currentProjectRoot();
   if (!root) throw new Error('缺少命令工作目录。');
   const store = currentProjectStore();
   const checkpoint = store && new ProjectCheckpoint(store, root, options.message, options.history);
-  if (checkpoint?.restored) {
-    await checkpoint.recover(options.message === '/resume retry');
-    options = { ...options, message: checkpoint.request, history: checkpoint.history };
-  }
+  const { cwd, message } = taskDirectory(root, checkpoint?.request ?? options.message);
+  return withProjectDirectory(cwd, async () => {
+    return runProjectSession({ ...options, message, history: checkpoint?.restored ? checkpoint.history : options.history },
+      root, cwd, checkpoint, options.message === '/resume retry');
+  });
+}
+
+async function runProjectSession(options: ProjectAgentOptions, root: string, cwd: string, checkpoint: ProjectCheckpoint | undefined, retry: boolean) {
   const runtime = new AgentRuntime(checkpoint?.run ?? newRun(), options.signal, step => {
     if (!options.signal?.aborted) checkpoint?.complete(step);
     writeAppLog('info', 'project-tool', '项目工具回执', step);
@@ -193,6 +200,9 @@ export async function chatWithProjectAgent(options: {
   };
   if (!isProjectOperationAllowed('read')) return finish('当前智能体未获项目工具授权。');
   assertWorkspaceAccess(root);
+  const guidance = projectInstructions(root, cwd);
+  checkpoint?.trackDirectory(cwd, guidance.layers.map(layer => layer.directory), guidance.locks);
+  if (checkpoint?.restored) await checkpoint.recover(retry);
   const execution = projectExecution(root);
   const access = [
     hasTrustedProjectAccess() && isProjectOperationAllowed('write') ? '可以创建和精确替换文件。' : '只读项目。仅用 list_files、read_text 查看文件，禁止写入或删除。',
@@ -205,7 +215,7 @@ export async function chatWithProjectAgent(options: {
   const reference = projectReference();
   const recentHistory = prepareHistory(options.history).recent;
   const messages: CompatibleMessage[] = [
-    { role: 'system', content: [options.systemPrompt, agentPrompt, access, protectExisting ? '当前是新建任务。保留所有原件，用 create_file 创建独立文件。' : '', '当前目录：' + root].join('\n\n') },
+    { role: 'system', content: [options.systemPrompt, agentPrompt, access, protectExisting ? '当前是新建任务。保留所有原件，用 create_file 创建独立文件。' : '', '项目根目录：' + root, '当前工作目录：' + cwd].join('\n\n') },
     ...(reference ? [{ role: 'user' as const, content: reference }] : []),
     ...recentHistory.map(item => ({
       role: item.role, content: item.role === 'assistant' ? visibleAnswer(splitTruncatedReply(item.content).text) : item.content,
@@ -338,7 +348,7 @@ export async function chatWithProjectAgent(options: {
         if (!args?.edits || target || args.stdin !== undefined) throw new Error('apply_patch 请用 edits 指定修改。');
         result = await runProjectPatch(args.edits, { checkpoint: checkpoint?.hooks(false), protectExisting, confirm: options.confirmTool, signal: options.signal });
         if (result.status === 'completed') {
-          for (const item of args.edits) if (item.action === 'create') created.add(path.resolve(root, item.filePath));
+          for (const item of args.edits) if (item.action === 'create') created.add(path.resolve(cwd, item.filePath));
         }
       } else {
         if (targetError) throw targetError;
@@ -354,7 +364,7 @@ export async function chatWithProjectAgent(options: {
           throw new Error('新建任务拒绝未声明目标的写入或删除。请用 create_file 和 filePath 另存。');
         }
         if (/^npm(?:\.cmd)?\s+init\s+(?:-y|--yes)$/i.test(command.trim())
-          && !existsSync(path.join(root, 'package.json')) && /[^\x00-\x7F]/.test(path.basename(root))) {
+          && !existsSync(path.join(cwd, 'package.json')) && /[^\x00-\x7F]/.test(path.basename(cwd))) {
           throw new Error('Invalid name: npm 无法用当前目录名生成默认包名。');
         }
         result = await runProjectCommand(action || command, {
@@ -400,7 +410,7 @@ export async function chatWithProjectAgent(options: {
     const label = action ? [action, actualPath || target].filter(Boolean).join(' ')
       : [command || '无效命令', actualPath].filter(Boolean).join(' → ');
     evidence.push({ label: label.slice(0, 300), result });
-    checkpoint?.observed(result, action === 'read_text' && target ? path.resolve(root, target) : undefined);
+    checkpoint?.observed(result, action === 'read_text' && target ? path.resolve(cwd, target) : undefined);
     options.onToolResult(commandName, JSON.stringify(result));
     options.signal?.throwIfAborted();
     return { result, reused: false };
@@ -425,6 +435,7 @@ export async function chatWithProjectAgent(options: {
   };
   const failed = new Map<string, { advice: string; canRetryAfterEdit: boolean }>();
   const expectsCommands = wantsConversationCommands(options.message, options.history, { inProject: true });
+  const preparation = [guidance.context];
   if (!checkpoint?.restored && expectsCommands && getApprovalMode() === 'full') {
     const context = await inspectProject(async (args, note) => {
       const call: CompatibleToolCall = {
@@ -439,8 +450,9 @@ export async function chatWithProjectAgent(options: {
       if (outcome.status === 'cancelled') throw new Error('命令已取消。');
       return outcome.value.result;
     });
-    messages.splice(-1, 0, { role: 'user', content: context });
+    preparation.push(context);
   }
+  if (preparation.some(Boolean)) messages.splice(-1, 0, { role: 'user', content: preparation.filter(Boolean).join('\n\n') });
   const longGeneration = protectExisting && options.model === 'deepseek-flash'
     && /^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(options.settings.baseUrl ?? '');
   const needsNewFile = protectExisting && !/目录|文件夹|directory|folder/i.test(options.message);
@@ -513,6 +525,7 @@ export async function chatWithProjectAgent(options: {
       ...recentHistory.filter(item => item.role === 'user').slice(-4).map(item => ({
         role: 'user' as const, content: item.content,
       })),
+      ...(guidance.context ? [{ role: 'user' as const, content: guidance.context }] : []),
       originalRequest,
       { role: 'user', content: [stopReason, missingArtifact(), unresolved(), coverage, ...summaryEvidence(evidence, evidenceBudget)].filter(Boolean).join('\n\n') },
     ] : answerOnly ? [

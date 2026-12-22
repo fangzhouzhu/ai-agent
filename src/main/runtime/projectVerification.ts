@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { textAt } from './changeSet';
-import { currentProjectChanges } from './projectContext';
+import { currentProjectChanges, currentProjectDirectory } from './projectContext';
+import { projectInstructions } from './projectInstructions';
 import { verifyProjectChanges } from './codeChanges';
 import { writeAppLog } from './logger';
 import type { ProjectCommandResult, VerificationReceipt } from '../../shared/projectCommands';
@@ -24,13 +25,14 @@ const labels = { passed: '通过', failed: '失败', existing: '已有失败', t
 const skip = /(?:不要|不必|无需|不需要|跳过|禁止|别)(?:再)?(?:运行|执行|跑|做)?\s*(?:测试|检查|验证|构建|命令|npm|pnpm|yarn|node)|\b(?:skip|do not run|don't run) (?:the )?(?:tests?|checks?|build|npm|pnpm|yarn|node)\b/i;
 
 // Only synthesize literal commands from a small grammar. Never execute script bodies or raw instruction lines.
-export function verificationPlan(request: string, instructions: string, manifest: string, files: string[]) {
+export function verificationPlan(request: string, instructions: string, manifest: string, files: string[], locks: string[] = []) {
   const plan = new Map<string, Requirement>();
   let scripts: Record<string, unknown> = {}, manager = 'npm';
   try {
     const pkg = JSON.parse(manifest.replace(/^\uFEFF/, '') || '{}');
     scripts = pkg.scripts ?? {};
-    manager = /^(npm|pnpm|yarn)(?:@|$)/.exec(pkg.packageManager)?.[1] ?? manager;
+    manager = /^(npm|pnpm|yarn|bun)(?:@|$)/.exec(pkg.packageManager)?.[1] ??
+      (locks.length > 1 ? '' : locks[0] ?? manager);
   } catch { plan.set('package.json', { source: '项目配置', blocked: '无法解析项目脚本' }); }
   const add = (command: string, source: string) => {
     if (plan.has(command)) return;
@@ -60,8 +62,11 @@ export function verificationPlan(request: string, instructions: string, manifest
     ['lint', /\blint\b/i, false],
     ['build', /(?:执行|运行|完成|验证)构建|\brun build\b/i, false],
   ] as const) {
-    if (!has(name) && (requested.test(request) || (relevant && typeof scripts[name] === 'string')))
-      add(manager + ' run ' + name, requested.test(request) ? '用户要求' : '变更文件与项目脚本');
+    if (!has(name) && (requested.test(request) || (relevant && typeof scripts[name] === 'string'))) {
+      const source = requested.test(request) ? '用户要求' : '变更文件与项目脚本';
+      if (!manager || manager === 'bun') plan.set(name, { source, blocked: '包管理器冲突或不支持自动执行，请手动核实' });
+      else add(manager + ' run ' + name, source);
+    }
   }
   if (skip.test(instructions)) {
     for (const rule of plan.values()) rule.blocked = 'AGENTS.md 对检查有限制，请核对后手动执行';
@@ -123,12 +128,22 @@ export class ProjectVerification {
   }
 
   private discover(files: string[]) {
+    const cwd = currentProjectDirectory() ?? this.root;
     for (const file of files) this.paths.add(file);
     try {
-      const read = (name: string) => textAt(path.resolve(this.root, name)) ?? '';
-      for (const [command, rule] of verificationPlan(this.request, read('AGENTS.md'), read('package.json'), files)) {
+      const { layers, locks } = projectInstructions(this.root, cwd);
+      for (const layer of layers) {
+        for (const name of ['AGENTS.md', 'package.json']) this.paths.add(path.relative(this.root, path.join(layer.directory, name)));
+      }
+      // A nearer explicit check policy replaces the parent check list. Prohibitions still apply.
+      const rules = layers.map(layer => layer.instructions);
+      const instructions = rules.find(text => skip.test(text)) ??
+        rules.reverse().find(text => text.match(pattern)) ?? '';
+      const manifest = textAt(path.join(cwd, 'package.json')) ?? '';
+      for (const [command, rule] of verificationPlan(this.request, instructions, manifest, files, locks)) {
         if (!this.plan.has(command) || this.plan.get(command)?.blocked) this.plan.set(command, rule);
-        if (command.startsWith('node --') && command.split(' ')[2]) this.paths.add(command.split(' ')[2]);
+        if (command.startsWith('node --') && command.split(' ')[2])
+          this.paths.add(path.relative(this.root, path.resolve(cwd, command.split(' ')[2])));
       }
     } catch (error) {
       this.plan.set('项目配置', { source: '验证计划', blocked: String(error) });
@@ -154,7 +169,7 @@ export class ProjectVerification {
   async prepare(files: string[], run: Run) {
     if (this.started || this.dirty) return;
     this.started = true;
-    this.discover(files);
+    this.discover(files.map(file => path.relative(this.root, path.resolve(currentProjectDirectory() ?? this.root, file))));
     writeAppLog('info', 'project-verification', '修改前验证计划', {
       runId: this.runId, commands: [...this.plan.keys()], files,
     });
@@ -192,7 +207,7 @@ export class ProjectVerification {
     else if (phase === 'check' && !result.outputTruncated && this.baseline.get(command)?.status === 'failed' &&
       exitCode === this.baseline.get(command)?.exitCode && this.signatures.get(command) === signature) status = 'existing';
     else status = 'failed';
-    const receipt: VerificationReceipt = { runId: this.runId, callId, command, invocation, phase, version, cwd: this.root,
+    const receipt: VerificationReceipt = { runId: this.runId, callId, command, invocation, phase, version, cwd: currentProjectDirectory() ?? this.root,
       source: this.plan.get(command)?.source ?? (command === staticCheck ? '变更文件' : '模型检查'),
       exitCode, durationMs: result.durationMs, status, diagnostic: detail.slice(0, 2500) ||
         (exitCode === null ? '未收到有效退出码' : '') };

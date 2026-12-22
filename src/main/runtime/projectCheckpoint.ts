@@ -19,6 +19,7 @@ type Intent = {
 };
 type Checkpoint = {
   version: 1; root: string; identity: string; rights: string; request: string;
+  cwd?: { path: string; identity: string; grants: string; locks: string[] };
   run: RunState; stage: Stage; queue: CompatibleToolCall[]; pending?: Intent;
   changes: string[]; created: string[]; files: [string, string][];
   history: Pick<ChatMessage, 'role' | 'content'>[];
@@ -89,13 +90,9 @@ export class ProjectCheckpoint {
     if (prior && prior.rights !== rights(root)) throw new Error('项目或智能体权限已变化，请核对授权后再恢复。' + help);
     this.run = prior?.run ?? newRun();
     this.request = prior?.request ?? message;
-    this.verification = new ProjectVerification(root, this.request, this.run.runId);
+    this.verification = new ProjectVerification(root, this.request.replace(/^\/cwd[ \t]+[^\n]+\n/, ''), this.run.runId);
     this.created = new Set(prior?.created);
     this.files = new Map(prior?.files);
-    if (!prior) for (const name of ['AGENTS.md', 'package.json']) {
-      const file = path.join(root, name);
-      try { this.files.set(file, digest(textAt(file))); } catch { /* Unsupported configuration is handled by the verifier. */ }
-    }
     this.saved = prior ?? {
       version: 1, root, identity: identity(root), rights: rights(root), request: message, run: this.run, stage: 'model',
       queue: [], changes: [], created: [], files: [], verification: this.verification.snapshot(), recent: [], updated: Date.now(),
@@ -108,6 +105,23 @@ export class ProjectCheckpoint {
   get history() { return this.saved.history; }
   get context() { return this.saved.recent.join('\n').slice(-16000); }
   get automatic() { return this.saved.pending?.automatic; }
+
+  trackDirectory(cwd: string, directories: string[], locks: string[]) {
+    const old = this.saved.cwd;
+    const grants = JSON.stringify(listWorkspaces().filter(grant => directories.includes(grant.root))
+      .map(grant => [grant.id, grant.allowWrite, grant.allowDelete, grant.execution]));
+    if (old && (old.path !== cwd || old.identity !== identity(cwd)))
+      throw new Error('工作目录身份变化，已停止恢复。' + help);
+    if (old && (old.grants !== grants || old.locks.join() !== locks.join()))
+      throw new Error('工作目录授权或包管理器变化，已停止恢复。' + help);
+    this.saved.cwd = { path: cwd, identity: identity(cwd), grants, locks };
+    for (const directory of directories) {
+      for (const name of ['AGENTS.md', 'package.json']) {
+        const file = path.join(directory, name);
+        if (!this.files.has(file)) this.files.set(file, digest(textAt(file)));
+      }
+    }
+  }
 
   private save(stage: Stage) {
     if (this.failure) throw this.failure;

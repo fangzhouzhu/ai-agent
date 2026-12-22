@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { prepareFileOperation, validateFileOperation } from './fileOperations';
 import { readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { currentProjectRoot } from './projectContext';
+import { currentProjectDirectory, currentProjectRoot } from './projectContext';
 import { assertWorkspaceAccess, projectExecution, trackWorkspaceCommand } from './workspaces';
 import { isProjectOperationAllowed } from './toolPermissions';
 import { restrictedNode } from './restrictedNode';
@@ -81,7 +81,7 @@ export async function runProjectCommand(command: string, options: {
   const authorize = () => {
     if (!operation || (!native && projectExecution(root) !== mode)) throw new Error('项目未授权该命令或授权已变更。请在设置 → 权限审批中检查文件夹权限。');
     if (!isProjectOperationAllowed(operation)) throw new Error('当前智能体权限禁止该项目操作。');
-    const cwd = assertWorkspaceAccess(root, operation === 'host' || operation === 'write' ? 'write' : 'read');
+    const cwd = assertWorkspaceAccess(currentProjectDirectory() ?? root, operation === 'host' || operation === 'write' ? 'write' : 'read');
     if (operation === 'host') assertWorkspaceAccess(cwd, 'delete');
     if (native) assertWorkspaceAccess(native.target, operation === 'write' ? 'write' : 'read');
     return cwd;

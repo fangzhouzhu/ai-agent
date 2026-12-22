@@ -1168,3 +1168,99 @@ test('automatic verification never expands a compound or flagged command into a 
   assert.match(answer, /组合命令需单独核实/)
   assert.doesNotMatch(answer, /测试全部通过/)
 })
+
+test('instructions follow task cwd, inherit root locks and apply the nearest verification policy', async () => {
+  const env = verificationFixture([editWidth('child', 50, 80), '完成。'], passedCheck)
+  const cwd = path.join(env.project, 'packages', 'ui')
+  fs.mkdirSync(cwd, { recursive: true })
+  fs.copyFileSync(env.file, path.join(cwd, 'input.css'))
+  fs.copyFileSync(path.join(env.project, 'package.json'), path.join(cwd, 'package.json'))
+  fs.writeFileSync(path.join(env.project, 'AGENTS.md'), 'root-rule npm run build')
+  fs.writeFileSync(path.join(env.project, 'packages', 'AGENTS.md'), 'middle-rule')
+  fs.writeFileSync(path.join(cwd, 'AGENTS.md'), 'child-rule pnpm run lint')
+  fs.writeFileSync(path.join(env.project, 'pnpm-lock.yaml'), 'private-body')
+  const markers = ['Cargo.toml', 'Cargo.lock', 'go.mod', 'go.sum', 'pyproject.toml', 'uv.lock', 'pom.xml', 'app.csproj']
+  for (const name of markers) fs.writeFileSync(path.join(cwd, name), 'private-body')
+  const { changes } = await env.run({ message: '/cwd packages/ui\n修改 input.css' })
+  const messages = env.requests[0].messages
+  const context = messages.at(-2).content
+  assert.match(context, /更近的规则优先[\s\S]*root-rule[\s\S]*packages\/AGENTS.md\nmiddle-rule[\s\S]*packages\/ui\/AGENTS.md\nchild-rule/)
+  for (const name of markers) assert.ok(context.includes(name))
+  assert.doesNotMatch(context, /private-body/)
+  assert.doesNotMatch(messages.at(-1).content, /\/cwd/)
+  assert.deepEqual(changes.map(change => change.relativePath), ['packages/ui/input.css'])
+  assert.match(fs.readFileSync(env.file, 'utf8'), /50px/)
+  assert.match(fs.readFileSync(path.join(cwd, 'input.css'), 'utf8'), /80px/)
+  assert.deepEqual(env.commands.map(command => command.replace('pnpm.cmd', 'pnpm')).sort(),
+    ['pnpm run lint', 'pnpm run lint', 'pnpm run test', 'pnpm run test'])
+  assert.ok(receipts(env).every(check => check.cwd === cwd))
+})
+
+test('instructions stay isolated across concurrent read-only projects and sibling directories', async () => {
+  const env = environment()
+  const projects = env.load('src/main/runtime/projects.ts')
+  const roots = ['alpha', 'beta'].map(name => {
+    const dir = path.join(root, name)
+    fs.mkdirSync(path.join(dir, 'a b'), { recursive: true })
+    fs.mkdirSync(path.join(dir, 'sibling'))
+    fs.writeFileSync(path.join(dir, 'sibling', 'AGENTS.md'), 'unrelated')
+    fs.writeFileSync(path.join(dir, 'a b', 'AGENTS.md'), name + '-rule')
+    projects.openProject(dir)
+    return dir
+  })
+  await Promise.all(roots.map(root => env.run({ root, message: '/cwd a b\n你好' })))
+  const contexts = env.requests.map(r => r.messages.at(-2).content)
+  for (const name of ['alpha', 'beta']) assert.equal(contexts.filter(c => c.includes(name + '-rule')).length, 1)
+  assert.ok(contexts.every(c => !c.includes('unrelated') && !(c.includes('alpha-rule') && c.includes('beta-rule'))))
+})
+
+test('instructions reject escaped, linked or invalid working directories before inference', async () => {
+  const env = environment()
+  fs.symlinkSync(path.dirname(env.project), path.join(env.project, 'link'), 'junction')
+  for (const folder of ['..', env.project, 'link', 'input.css', 'missing'])
+    await assert.rejects(env.run({ message: '/cwd ' + folder + '\n你好' }))
+  assert.equal(env.requests.length, 0)
+})
+
+test('instructions avoid guessing package manager on conflicting lock files', async () => {
+  const env = verificationFixture([editWidth('edit', 50, 80), '完成。'], passedCheck)
+  for (const name of ['yarn.lock', 'pnpm-lock.yaml']) fs.writeFileSync(path.join(env.project, name), '')
+  const { answer } = await env.run()
+  assert.deepEqual(env.commands, [])
+  assert.match(answer, /包管理器冲突/)
+})
+
+
+test('instructions respect a more restrictive nested command grant and reset cwd between tasks', async () => {
+  const env = environment()
+  const child = path.join(env.project, 'nested')
+  fs.mkdirSync(child)
+  const scope = env.load('src/main/runtime/projectContext.ts')
+  const access = env.load('src/main/runtime/workspaces.ts')
+  await scope.withProjectRoot(env.project, async () => {
+    await scope.withProjectDirectory(child, async () => {
+      assert.equal(access.projectExecution(env.project), 'host')
+      env.load('src/main/runtime/projects.ts').openProject(child)
+      assert.equal(access.projectExecution(env.project), undefined)
+      assert.throws(() => access.assertWorkspaceAccess('a.txt', 'write'))
+    })
+    assert.equal(scope.currentProjectDirectory(), env.project)
+    assert.equal(access.projectExecution(env.project), 'host')
+  })
+})
+
+test('instructions prioritize nearer text within budget and host commands run in the selected directory', async () => {
+  const env = environment([commandReply('check', { command: 'node probe.cjs' }), '已检查。'])
+  const parent = path.join(env.project, 'packages')
+  const child = path.join(parent, 'demo')
+  fs.mkdirSync(child, { recursive: true })
+  for (const dir of [env.project, parent, child])
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), path.basename(dir) + '-rule ' + 'x'.repeat(9000))
+  fs.writeFileSync(path.join(child, 'probe.cjs'), 'console.log("selected-directory")')
+  await env.run({ message: '/cwd packages/demo\n运行 node probe.cjs' })
+  const context = env.requests[0].messages.at(-2).content
+  assert.match(context, /内容已截断[\s\S]*packages-rule[\s\S]*demo-rule/)
+  assert.doesNotMatch(context, /project-rule/)
+  assert.ok(env.approvals.some(item => item.args.cwd === child))
+  assert.ok(env.events.some(([event, , data]) => event === 'result' && data.output?.includes('selected-directory')))
+})

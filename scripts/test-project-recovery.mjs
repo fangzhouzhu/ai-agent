@@ -257,3 +257,18 @@ test('legacy tasks.json remains readable alongside SQLite project runs', async t
   assert.equal(fs.readFileSync(tasks, 'utf8'), json)
   assert.equal(next.state().stage, 'model')
 })
+
+test('instructions are checked on resume and the original working directory is restored', async t => {
+  const { boot, file } = fixture(t)
+  fs.mkdirSync(file('nested'))
+  const first = boot([new Error('lost model')])
+  await assert.rejects(first.run('/cwd nested\n创建 output.txt'), /lost model/)
+  fs.writeFileSync(file('nested/AGENTS.md'), 'new rule')
+  const next = boot([batch(create())])
+  await assert.rejects(next.run('/resume'), /文件冲突/)
+  assert.equal(next.requests.length, 0)
+  fs.unlinkSync(file('nested/AGENTS.md'))
+  await next.run('/resume')
+  assert.equal(fs.readFileSync(file('nested/output.txt'), 'utf8'), 'once')
+  assert.equal(fs.existsSync(file('output.txt')), false)
+})

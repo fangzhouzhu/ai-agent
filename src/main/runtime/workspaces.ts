@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { atomicWriteJsonSync } from './persistence';
 import { isRestorePending } from '../storage';
-import { currentProjectRoot } from './projectContext';
+import { currentProjectDirectory, currentProjectRoot } from './projectContext';
 
 export type WorkspaceRights = { allowWrite: boolean; allowDelete: boolean; execution?: 'isolated' | 'host' };
 export type WorkspaceGrant = WorkspaceRights & { id: string; root: string; builtin?: boolean };
@@ -116,14 +116,15 @@ export function updateWorkspace(id: string, rights: WorkspaceRights | null): Wor
   atomicWriteJsonSync(storePath(), JSON.stringify(next));
   if (!rights || previous.execution !== rights.execution || previous.allowWrite !== rights.allowWrite ||
     previous.allowDelete !== rights.allowDelete) {
-    activeCommands.get(previous.root)?.forEach(controller => controller.abort());
+    for (const [cwd, commands] of activeCommands)
+      if (containsPath(previous.root, cwd)) commands.forEach(controller => controller.abort());
   }
   return listWorkspaces();
 }
 
 export function assertWorkspaceAccess(input: string, access: FileAccess = 'read'): string {
   const projectRoot = currentProjectRoot();
-  if (projectRoot) input = path.resolve(projectRoot, input);
+  if (projectRoot) input = path.resolve(currentProjectDirectory() ?? projectRoot, input);
   const lexical = path.resolve(input);
   if (projectRoot && !containsPath(projectRoot, lexical)) throw new Error('文件路径超出当前项目。');
   const target = canonicalPath(input);
@@ -165,14 +166,20 @@ export function assertNotWorkspaceRoot(target: string): void {
 
 export function projectExecution(root: string): WorkspaceRights['execution'] {
   if (containsPath(artifactRoot(), root)) return 'isolated';
-  return listWorkspaces().find(grant => grant.root === root)?.execution;
+  const grants = listWorkspaces();
+  const mode = grants.find(grant => grant.root === root)?.execution;
+  const cwd = currentProjectDirectory();
+  if (!mode || !cwd || cwd === root || currentProjectRoot() !== root) return mode;
+  const nested = grants.filter(grant => containsPath(root, grant.root) && containsPath(grant.root, cwd));
+  if (nested.some(grant => !grant.execution)) return undefined;
+  return nested.some(grant => grant.execution === 'isolated') ? 'isolated' : mode;
 }
 
 export function hasTrustedProjectAccess(): boolean {
   const root = currentProjectRoot();
   if (!root) return false;
   try {
-    assertWorkspaceAccess(root, 'write');
+    assertWorkspaceAccess(currentProjectDirectory() ?? root, 'write');
     return true;
   } catch {
     return false;
@@ -181,7 +188,7 @@ export function hasTrustedProjectAccess(): boolean {
 
 export function describeWorkspaces(): string {
   const projectRoot = currentProjectRoot();
-  if (projectRoot) return `当前代码项目：${projectRoot}\n文件工具仅允许访问此项目；相对路径以此目录为基准。先检查现有代码再修改，遵循项目中的 AGENTS.md，完成后说明修改和验证结果。`;
+  if (projectRoot) return `当前代码项目：${projectRoot}\n文件工具仅允许访问此项目。相对路径以本次任务的工作目录为基准。先检查现有代码再修改，遵循项目中的 AGENTS.md，完成后说明修改和验证结果。`;
   return '文件工具仅允许访问以下工作区（路径外拒绝访问）：\n' + listWorkspaces().map(grant =>
     `- ${grant.root}：读取${grant.allowWrite ? '、写入' : ''}${grant.allowDelete ? '、删除' : ''}`,
   ).join('\n');
