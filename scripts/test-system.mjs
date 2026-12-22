@@ -236,6 +236,32 @@ test('every registered builtin tool has an explicit risk policy', () => {
   assert.ok(toolPolicies.open_url.risk.includes('network'))
 })
 
+test('network tools expose only general search and page reading across registries', () => {
+  const { load } = environment({ '@langchain/core/tools': { tool: (handler, config) => ({ ...config, invoke: handler }) } })
+  const { webTools } = load('src/main/tools/webTools.ts')
+  const { allTools } = load('src/main/tools/index.ts')
+  const { OPENAI_COMPATIBLE_TOOLS } = load('src/main/openaiCompatible.ts')
+  const { TOOL_SYSTEM_PROMPT } = load('src/main/prompts/agentPrompts.ts')
+  const expected = ['fetch_url', 'web_search']
+  assert.deepEqual(Array.from(webTools, tool => tool.name).sort(), expected)
+  const registered = new Set(allTools.map(tool => tool.name))
+  const online = Array.from(OPENAI_COMPATIBLE_TOOLS, tool => tool.function.name)
+  const advertised = Array.from(TOOL_SYSTEM_PROMPT.matchAll(/^- (\w+):/gm), match => match[1])
+  for (const names of [online, advertised]) {
+    for (const name of names) assert.ok(registered.has(name), name)
+    for (const name of expected) assert.ok(names.includes(name), name)
+  }
+})
+
+test('real-time queries use general search without triggering local actions', () => {
+  const { shouldUseWebSearchForQuery, isLocalActionQuery } = createTsLoader()('src/main/queryRouting.ts')
+  for (const query of ['上海天气', '美元汇率', 'Paris weather', 'exchange rates']) {
+    assert.equal(shouldUseWebSearchForQuery(query), true)
+    assert.equal(isLocalActionQuery(query), false)
+  }
+  assert.equal(shouldUseWebSearchForQuery('如何设置模型温度'), false)
+})
+
 function permissionEnvironment() {
   const calls = []
   const names = ['read_file', 'write_file', 'delete_file', 'fetch_url', 'open_url', 'unclassified']
@@ -495,10 +521,10 @@ for (const raw of ['null', '[]', '"上海"', '42', 'true', '{broken', '']) {
     const executions = []
     const { load } = environment({
       '@langchain/ollama': {}, '@langchain/core/messages': {}, './rag': {},
-      './tools': { allTools: [{ name: 'get_weather_current' }] },
+      './tools': { allTools: [{ name: 'fetch_url' }] },
       './tools/policy': { summarizeToolPolicies: () => '' },
       './runtime/ToolExecutor': { executeTool: async (name, args) => {
-        executions.push({ name, args }); return { result: '位置: 上海\n天气: 晴' }
+        executions.push({ name, args }); return { result: '网页正文' }
       } },
       './openaiCompatible': {
         OPENAI_COMPATIBLE_TOOLS: [], buildCompatibleUserContent: text => text,
@@ -510,7 +536,7 @@ for (const raw of ['null', '[]', '"上海"', '42', 'true', '{broken', '']) {
           }
           const id = round++ === 0 ? 'invalid' : 'corrected'
           return round <= 2 ? { content: '', toolCalls: [{ id, type: 'function', function: {
-            name: 'get_weather_current', arguments: id === 'invalid' ? raw : '{"location":"上海"}',
+            name: 'fetch_url', arguments: id === 'invalid' ? raw : '{"url":"https://example.org"}',
           } }] } : { content: '已完成', toolCalls: [] }
         },
       },
@@ -519,16 +545,16 @@ for (const raw of ['null', '[]', '"上海"', '42', 'true', '{broken', '']) {
     agent.applyModelSettings({ agentProvider: 'openai-compatible' })
     assert.equal(await agent.chatWithAgent([], '执行下一步', () => {}, () => {}, () => {}), '已完成')
     assert.equal(executions.length, 1)
-    assert.equal(executions[0].name, 'get_weather_current')
-    assert.equal(executions[0].args.location, '上海')
+    assert.equal(executions[0].name, 'fetch_url')
+    assert.equal(executions[0].args.url, 'https://example.org')
   })
 }
 
-test('safe answer retry bypasses the realtime tool route', async () => {
+test('safe answer retry bypasses the URL tool route', async () => {
   let modelCalls = 0
   const { load } = environment({
     '@langchain/ollama': {}, '@langchain/core/messages': {}, './rag': {},
-    './tools': { allTools: [{ name: 'get_weather_current' }] },
+    './tools': { allTools: [{ name: 'fetch_url' }] },
     './tools/policy': { summarizeToolPolicies: () => '' },
     './runtime/ToolExecutor': { executeTool: () => assert.fail('answer retry attempted to run a tool') },
     './openaiCompatible': {
@@ -536,19 +562,19 @@ test('safe answer retry bypasses the realtime tool route', async () => {
       invokeOpenAICompatibleChat: () => assert.fail('answer retry took the Agent route'),
       streamOpenAICompatibleChat: async options => {
         modelCalls++
-        assert.match(options.messages.at(-1).content, /上海天气/)
+        assert.ok(options.messages.at(-1).content.includes('读取 https://example.org'))
         assert.equal(options.tools, undefined)
-        options.onToken('已有天气结果。')
-        return '已有天气结果。'
+        options.onToken('已有网页内容。')
+        return '已有网页内容。'
       },
     },
   })
   const agent = load('src/main/agent.ts')
   const tokens = []
-  const result = await agent.chatStream([], '上海天气', token => tokens.push(token), undefined,
+  const result = await agent.chatStream([], '读取 https://example.org', token => tokens.push(token), undefined,
     'test', 'openai-compatible', undefined, [], undefined, false)
-  assert.equal(result, '已有天气结果。')
-  assert.deepEqual(tokens, ['已有天气结果。'])
+  assert.equal(result, '已有网页内容。')
+  assert.deepEqual(tokens, ['已有网页内容。'])
   assert.equal(modelCalls, 1)
 })
 
@@ -562,10 +588,10 @@ for (const stage of ['pre-call', 'model-call', 'tool-call']) {
       const cancel = () => { controller.abort(reason); if (rejects) throw reason }
       const { load } = environment({
         '@langchain/ollama': {}, '@langchain/core/messages': {}, './rag': {},
-        './tools': { allTools: [{ name: 'get_weather_current' }] },
+        './tools': { allTools: [{ name: 'fetch_url' }] },
         './tools/policy': { summarizeToolPolicies: () => '' },
         './runtime/ToolExecutor': { executeTool: async () => {
-          tools++; cancel(); return { result: '位置: 上海\n天气: 晴' }
+          tools++; cancel(); return { result: '网页正文' }
         } },
         './openaiCompatible': {
           OPENAI_COMPATIBLE_TOOLS: [], buildCompatibleUserContent: text => text,
@@ -573,14 +599,14 @@ for (const stage of ['pre-call', 'model-call', 'tool-call']) {
             models++
             if (stage === 'model-call') { cancel(); return { content: '不应显示', toolCalls: [] } }
             return { content: '', toolCalls: ['first', 'second'].map(id => ({ id, type: 'function', function: {
-              name: 'get_weather_current', arguments: '{"location":"上海"}',
+              name: 'fetch_url', arguments: '{"url":"https://example.org"}',
             } })) }
           },
         },
       })
       const agent = load('src/main/agent.ts')
       agent.applyModelSettings({ agentProvider: 'openai-compatible' })
-      await assert.rejects(agent.chatWithAgent([], stage === 'pre-call' ? '上海天气' : '执行下一步',
+      await assert.rejects(agent.chatWithAgent([], stage === 'pre-call' ? '读取 https://example.org' : '执行下一步',
         token => tokens.push(token), name => calls.push(name), (_, result) => results.push(result), controller.signal),
       error => error === reason)
       assert.equal(models, stage === 'pre-call' ? 0 : 1)
@@ -592,57 +618,17 @@ for (const stage of ['pre-call', 'model-call', 'tool-call']) {
   }
 }
 
-for (const scenario of ['same location', 'different location', 'failed pre-call']) {
-  test(`weather pre-call reaches online model and handles ${scenario}`, async () => {
-    const executions = [], calls = [], results = []
-    let round = 0
-    const preResult = scenario === 'failed pre-call' ? '天气查询失败: timeout' : '位置: 上海\n天气: 晴\n温度: 23°C'
-    const { load } = environment({
-      '@langchain/ollama': {}, '@langchain/core/messages': {},
-      './tools': { allTools: [{ name: 'get_weather_current' }] },
-      './tools/policy': { summarizeToolPolicies: () => '' },
-      './rag': {},
-      './runtime/ToolExecutor': { executeTool: async (name, args) => {
-        executions.push({ name, args })
-        return { result: executions.length === 1 ? preResult : `位置: ${args.location}\n天气: 晴` }
-      } },
-      './openaiCompatible': {
-        OPENAI_COMPATIBLE_TOOLS: [], buildCompatibleUserContent: text => text,
-        invokeOpenAICompatibleChat: async options => {
-          if (round++ === 0) {
-            const prior = options.messages.find(message => message.role === 'tool')
-            assert.equal(prior?.content, preResult, 'Model must receive the pre-call result before deciding to query')
-            assert.equal(options.messages.find(message => message.tool_calls)?.tool_calls[0].id, prior.tool_call_id)
-            return { content: '', toolCalls: [{ id: 'weather_retry', type: 'function', function: {
-              name: 'get_weather_current', arguments: JSON.stringify({ location: scenario === 'different location' ? '北京' : '上海', lang: 'zh' }),
-            } }] }
-          }
-          assert.ok(options.messages.some(message => message.tool_call_id === 'weather_retry'))
-          return { content: '天气已查询', toolCalls: [] }
-        },
-      },
-    })
-    const agent = load('src/main/agent.ts')
-    agent.applyModelSettings({ agentProvider: 'openai-compatible' })
-    await agent.chatWithAgent([], '上海天气', () => {}, name => calls.push(name), (_, result) => results.push(result))
-    const expected = scenario === 'same location' ? 1 : 2
-    assert.equal(executions.length, expected)
-    assert.equal(calls.length, expected, 'Reused weather must not create a duplicate UI card')
-    assert.equal(results.length, expected)
-  })
-}
-
-test('a model rejecting function calls can answer with the existing weather result', async () => {
+test('a model rejecting function calls can answer with the existing page content', async () => {
   const requests = [], calls = [], tokens = []
   let toolRuns = 0
   const { load } = environment({
     '@langchain/ollama': {}, '@langchain/core/messages': {},
-    './tools': { allTools: [{ name: 'get_weather_current' }] },
+    './tools': { allTools: [{ name: 'fetch_url' }] },
     './tools/policy': { summarizeToolPolicies: () => '' },
     './rag': {},
     './runtime/ToolExecutor': { executeTool: async () => {
       toolRuns++
-      return { result: '位置: 北京\n天气: 晴' }
+      return { result: '发布说明' }
     } },
   })
   const original = globalThis.fetch
@@ -653,25 +639,25 @@ test('a model rejecting function calls can answer with the existing weather resu
       if (requests.length === 1) {
         return Response.json({ error: { message: 'Function call is not supported for this model.' } }, { status: 400 })
       }
-      return Response.json({ choices: [{ message: { content: '北京天气晴。' } }] })
+      return Response.json({ choices: [{ message: { content: '版本已发布。' } }] })
     }
     const agent = load('src/main/agent.ts')
     agent.applyModelSettings({
       agentProvider: 'openai-compatible', agentModel: 'fixture-model',
       online: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture' },
     })
-    assert.equal(await agent.chatWithAgent([], '北京天气', text => tokens.push(text), name => calls.push(name), () => {}), '北京天气晴。')
+    assert.equal(await agent.chatWithAgent([], '读取 https://example.org', text => tokens.push(text), name => calls.push(name), () => {}), '版本已发布。')
   } finally {
     globalThis.fetch = original
   }
   assert.equal(toolRuns, 1)
-  assert.deepEqual(calls, ['get_weather_current', 'model_without_tools'])
-  assert.equal(tokens.join(''), '北京天气晴。')
+  assert.deepEqual(calls, ['fetch_url', 'model_without_tools'])
+  assert.equal(tokens.join(''), '版本已发布。')
   assert.deepEqual(requests.map(request => request.model), ['fixture-model', 'fixture-model'])
   assert.ok(requests[0].tools.length)
   assert.equal(requests[1].tools, undefined)
   assert.ok(requests[1].messages.every(message => message.role !== 'tool' && !message.tool_calls))
-  assert.match(JSON.stringify(requests[1].messages), /位置: 北京/)
+  assert.match(JSON.stringify(requests[1].messages), /发布说明/)
 })
 
 test('cancelling a network tool aborts its real fetch signal and prevents fallback requests', async () => {

@@ -18,7 +18,7 @@ import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
-import { pairToolRuns, readResultContent, toolRunState, toolTarget } from '../messagePresentation'
+import { pairToolRuns, toolRunState, toolTarget } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -35,8 +35,6 @@ interface Props {
 
 const TOOL_META: Record<string, { icon: string; label: string }> = {
   get_current_time: { icon: '🕒', label: '当前时间' },
-  get_weather_current: { icon: '🌤', label: '天气查询' },
-  currency_convert: { icon: '💱', label: '汇率换算' },
   web_search: { icon: '🔎', label: '联网搜索' },
   fetch_url: { icon: '🌐', label: '网页抓取' },
   calculator: { icon: '🧮', label: '计算器' },
@@ -58,8 +56,6 @@ const TOOL_META: Record<string, { icon: string; label: string }> = {
   path_stat: { icon: '📄', label: '文件信息' },
   file_exists: { icon: '📄', label: '检查路径' },
 }
-
-type DetailItem = { label: string; value: string }
 
 const TASK_STATUS_LABELS: Record<NonNullable<Message['task']>['status'], string> = {
   pending: '等待中',
@@ -103,27 +99,6 @@ function preserveMarkdownHref(href: string): string {
   return href
 }
 
-function parseDetailLines(text: string): DetailItem[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      if (/^[a-z]+:\/\//i.test(line)) {
-        return null
-      }
-
-      const match = line.match(/^([^:：]+)[:：]\s*(.+)$/)
-      return match ? { label: match[1].trim(), value: match[2].trim() } : null
-    })
-    .filter((item): item is DetailItem => item !== null)
-}
-
-function renderInputPreview(input: unknown) {
-  if (input == null) return null
-  return <pre className={styles.toolInputBlock}>{JSON.stringify(input, null, 2)}</pre>
-}
-
 async function handleOpenLocalPath(filePath: string): Promise<void> {
   const openError = await window.electronAPI.openPath(filePath)
   if (!openError) return
@@ -132,39 +107,6 @@ async function handleOpenLocalPath(filePath: string): Promise<void> {
   if (!revealError) return
 
   window.alert(`打开文件失败：${openError}\n定位文件失败：${revealError}`)
-}
-
-function renderOpenPathButton(filePath: string, className: string) {
-  return (
-    <button
-      type="button"
-      className={className}
-      onClick={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        void handleOpenLocalPath(filePath)
-      }}
-      title={`打开文件：${filePath}`}
-    >
-      {filePath}
-    </button>
-  )
-}
-
-function renderFileList(items: Array<{ type: string; name: string; extra?: string }>) {
-  return (
-    <div className={styles.fileList}>
-      {items.map((item, index) => (
-        <div key={`${item.name}-${index}`} className={styles.fileRow}>
-          <span className={styles.fileIcon}>{item.type === 'dir' ? '📁' : '📄'}</span>
-          <div className={styles.fileMeta}>
-            <div className={styles.fileName}>{item.name}</div>
-            {item.extra && <div className={styles.fileExtra}>{item.extra}</div>}
-          </div>
-        </div>
-      ))}
-    </div>
-  )
 }
 
 function stripToolMarkup(text: string): string {
@@ -503,158 +445,6 @@ const DocumentAttachmentList: React.FC<{ documents: DocumentAttachment[] }> = ({
       ))}
     </div>
   )
-}
-
-function renderResultPreview(toolName: string, result: string) {
-  if (['read_file', 'read_json', 'read_csv'].includes(toolName)) {
-    return <pre className={styles.readResultText}>{readResultContent(result)}</pre>
-  }
-  const trimmed = result.trim()
-  const detailItems = parseDetailLines(trimmed)
-
-  if (toolName === 'web_search') {
-    const lines = trimmed.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    const queryLine = lines.find((line) => /^搜索关键词[:：]/.test(line))
-    const query = queryLine?.replace(/^搜索关键词[:：]\s*/, '')
-    const searchItems = lines.reduce<Array<{ title: string; link?: string }>>((acc, line, index) => {
-      const matched = line.match(/^\d+\.\s+(.+)$/)
-      if (!matched) return acc
-      const nextLine = lines[index + 1]
-      acc.push({
-        title: matched[1],
-        link: nextLine?.startsWith('http') ? nextLine : undefined,
-      })
-      return acc
-    }, [])
-
-    if (searchItems.length > 0) {
-      return (
-        <div className={styles.searchResultList}>
-          {query && <div className={styles.searchQuery}>关键词：{query}</div>}
-          {searchItems.map((item, index) => (
-            <div key={`${item.title}-${index}`} className={styles.searchResultItem}>
-              <div className={styles.searchResultTitle}>{item.title}</div>
-              {item.link && <div className={styles.searchResultLink}>{item.link}</div>}
-            </div>
-          ))}
-        </div>
-      )
-    }
-  }
-
-  if (toolName === 'calculator') {
-    const matched = trimmed.match(/^计算结果[:：]\s*(.+?)\s*=\s*(.+)$/)
-    if (matched) {
-      return (
-        <div className={styles.fileActionCard}>
-          <div className={styles.fileActionTitle}>计算结果</div>
-          <div className={styles.fileActionPath}>{matched[1]} = {matched[2]}</div>
-        </div>
-      )
-    }
-  }
-
-  if (toolName === 'write_file' || toolName === 'delete_file') {
-    const matched = trimmed.match(/^(文件(?:写入|删除)成功)[:：]\s*(.+)$/)
-    if (matched) {
-      const filePath = matched[2]
-      return (
-        <div
-          className={styles.fileActionCard}
-          onClick={() => void handleOpenLocalPath(filePath)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              void handleOpenLocalPath(filePath)
-            }
-          }}
-          title={`打开文件：${filePath}`}
-        >
-          <div className={styles.fileActionTitle}>{matched[1]}</div>
-          {renderOpenPathButton(filePath, styles.fileActionPath)}
-        </div>
-      )
-    }
-  }
-
-  if (toolName === 'list_directory') {
-    const dirMatch = trimmed.match(/^目录\s+"(.+?)"\s+的内容[:：]?/)
-    const items = trimmed
-      .split(/\r?\n/)
-      .slice(1)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const itemMatch = line.match(/^\[(目录|文件)\]\s+(.+?)(?:\s+\((.+)\))?$/)
-        if (!itemMatch) return null
-        return {
-          type: itemMatch[1] === '目录' ? 'dir' : 'file',
-          name: itemMatch[2],
-          ...(itemMatch[3] ? { extra: itemMatch[3] } : {}),
-        }
-      })
-      .filter((item): item is { type: string; name: string; extra?: string } => item !== null)
-
-    if (items.length > 0) {
-      return (
-        <div className={styles.filePreviewCard}>
-          {dirMatch && <div className={styles.filePreviewHeader}><span>目录</span><span>{dirMatch[1]}</span></div>}
-          {renderFileList(items)}
-        </div>
-      )
-    }
-  }
-
-  if (toolName === 'search_files') {
-    const lines = trimmed.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    const header = lines[0]
-    const items = lines.slice(1).map((line) => ({
-      type: 'file',
-      name: line.split(/[\\/]/).pop() || line,
-      extra: line,
-    }))
-
-    if (items.length > 0) {
-      return (
-        <div className={styles.filePreviewCard}>
-          <div className={styles.filePreviewHeader}><span>搜索结果</span><span>{header}</span></div>
-          {renderFileList(items)}
-        </div>
-      )
-    }
-  }
-
-  if (toolName === 'get_weather_current' && detailItems.length >= 2) {
-    const weather = Object.fromEntries(detailItems.map(item => [item.label, item.value]))
-    const summaryItems = detailItems.filter(item => !['位置', '天气', '温度'].includes(item.label))
-    const temperature = weather['温度']?.match(/^(-?\d+(?:\.\d+)?\s*°?C)(.*)$/)
-    return (
-      <div className={styles.weatherPanel}>
-        <div className={styles.weatherHeading}><AppIcon name="weather" size={17} /><span>{weather['位置'] || '未知地点'}</span><small>实时数据</small></div>
-        <div className={styles.weatherHero}>
-          <div className={styles.weatherTemp}>{temperature?.[1] ?? weather['温度'] ?? '--'}<span>{temperature?.[2]}</span></div>
-          <div className={styles.weatherTitle}>{weather['天气'] || '当前天气'}</div>
-        </div>
-        <div className={styles.weatherMetrics}>
-          {summaryItems.map((item, index) => <div key={`${item.label}-${index}`}><span>{item.label}</span><strong>{item.value}</strong></div>)}
-        </div>
-      </div>
-    )
-  }
-
-  return <pre className={styles.toolResultBlock}>{trimmed}</pre>
-}
-
-function getPromotedToolResult(
-  toolResults?: NonNullable<Message['toolResults']>,
-): { toolName: string; result: string } | null {
-  const result = [...(toolResults ?? [])].reverse().find(item =>
-    item.toolName === 'get_weather_current' &&
-    parseDetailLines(item.result).some(detail => detail.label === '温度' && /-?\d+/.test(detail.value)),
-  )
-  return result ? { toolName: result.toolName, result: result.result } : null
 }
 
 function responseOperations(message: Message) {
@@ -1103,10 +893,6 @@ const MessageBubble: React.FC<Props> = ({
   const retryWithoutTools = shouldRetryWithoutTools(message)
   const hasTextContent = Boolean(displayContent?.trim())
   const showReplyBody = !failure || Boolean(message.replyError && hasTextContent)
-  const promotedToolResult =
-    !hasTextContent && !message.task && !isUser && !message.isStreaming
-      ? getPromotedToolResult(message.toolResults)
-      : null
   const attachments = message.attachments ?? []
   const documentAttachments = message.documentAttachments ?? []
   const isImageOnlyBubble =
@@ -1218,10 +1004,6 @@ const MessageBubble: React.FC<Props> = ({
             </div>
           )}
         </div>
-        )}
-
-        {promotedToolResult && (
-          <div className={styles.promotedToolCard}>{renderResultPreview(promotedToolResult.toolName, promotedToolResult.result)}</div>
         )}
 
         {!isUser && <EvidencePanel evidence={evidence} />}

@@ -546,21 +546,6 @@ export const OPENAI_COMPATIBLE_TOOLS: CompatibleToolDefinition[] = [
   {
     type: "function",
     function: {
-      name: "get_weather_current",
-      description: "查询指定地点的当前天气情况。",
-      parameters: {
-        type: "object",
-        properties: {
-          location: { type: "string", description: "地点名称" },
-        },
-        required: ["location"],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
       name: "fetch_url",
       description: "抓取网页标题、正文摘要和带来源的图片候选。选用图片前需核对图意与正文的对应关系。",
       parameters: {
@@ -570,23 +555,6 @@ export const OPENAI_COMPATIBLE_TOOLS: CompatibleToolDefinition[] = [
           maxLength: { type: "number", description: "返回正文最大长度" },
         },
         required: ["url"],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "currency_convert",
-      description: "进行货币汇率换算。",
-      parameters: {
-        type: "object",
-        properties: {
-          amount: { type: "number", description: "金额" },
-          fromCurrency: { type: "string", description: "原始货币代码" },
-          toCurrency: { type: "string", description: "目标货币代码" },
-        },
-        required: ["amount", "fromCurrency", "toCurrency"],
         additionalProperties: false,
       },
     },

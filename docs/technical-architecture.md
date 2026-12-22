@@ -137,11 +137,12 @@ openaiCompatible.ts 对接兼容 OpenAI Chat Completions 协议的在线服务�
 
 ### 5.3 工具系统
 
-tools 目录将工具拆分为三类：
+tools 目录将工具拆分为四类：
 
 - fileTools.ts：读文件、写文件、列目录、删文件、搜索文件
-- systemTools.ts：当前时间、计算器、单位换算、写入剪贴板
-- webTools.ts：联网搜索、抓取网页、天气、汇率
+- systemTools.ts：当前时间、计算器、单位换算、写入剪贴板、系统信息、运行中的应用和常用目录
+- webTools.ts：联网搜索、抓取网页
+- reportTools.ts：生成 PDF 和 PowerPoint 文件
 
 tools/index.ts 将各工具汇总为 allTools，供 LangChain 的 bindTools 或 OpenAI Compatible tools 声明使用。
 
@@ -225,7 +226,7 @@ sequenceDiagram
 
 执行流程分两类：
 
-- 预路由工具：例如 URL 抓取、天气查询，主进程先强制执行工具，再将结果作为系统上下文给模型总结
+- 预路由工具：主进程预先执行工具。URL 抓取结果交给模型总结，明确算式的计算结果直接返回用户
 - 模型驱动工具：模型先返回 tool_calls，主进程执行工具后把结果回填，再继续下一轮，直到得到最终回答
 
 这样设计的原因是当前默认本地模型可能是 3B 级别，小模型在复杂函数调用上的可靠性有限，因此主进程保留了“高置信规则前置”的兜底能力。

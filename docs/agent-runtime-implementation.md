@@ -79,7 +79,7 @@ Trace 事件覆盖：
 - `streamFromOllama`
 - OpenAI-compatible 工具调用
 - Ollama 工具调用
-- URL 和天气预调用工具
+- URL 抓取与算式计算的预调用
 
 新增 IPC：
 

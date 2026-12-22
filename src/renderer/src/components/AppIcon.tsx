@@ -1,7 +1,7 @@
 import React from 'react'
 import brandLogo from '../assets/brand/sage.svg'
 
-export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'weather' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
+export type IconName = 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
 
 const paths: Record<IconName, React.ReactNode> = {
   play: <path d="M6 5.4a1 1 0 0 1 1.52-.86l11 6.6a1 1 0 0 1 0 1.72l-11 6.6A1 1 0 0 1 6 18.6Z" />,
@@ -40,7 +40,6 @@ const paths: Record<IconName, React.ReactNode> = {
   download: <><path d="M12 3v13" /><path d="m6 11 6 6 6-6" /><path d="M5 21h14" /></>,
   send: <path d="M12 19V5m-6 6 6-6 6 6" />,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></>,
-  weather: <><path d="M7 19h11a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1A3.5 3.5 0 0 0 7 19Z" /><path d="M6 3v2M2 7l1.5 1M10 3l-1 2" /></>,
   sidebar: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16M5.5 8h1m-1 4h1" /></>,
   sliders: <><path d="M4 7h7m4 0h5M4 17h3m4 0h9" /><circle cx="13" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   shield: <><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>,

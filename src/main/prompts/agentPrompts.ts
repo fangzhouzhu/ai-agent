@@ -45,13 +45,11 @@ export const TOOL_SYSTEM_PROMPT = `你可以调用以下工具：
 - list_special_folder: 列出桌面、文档、下载等常用目录内容。
 - web_search: 联网搜索公开网页信息。
 - fetch_url: 抓取网页标题和正文摘要。
-- get_weather_current: 查询当前天气。
-- currency_convert: 进行汇率换算。
 - generate_pdf: 根据标题和 Markdown 正文生成 PDF 报告文件。
 - generate_pptx: 根据标题和多张幻灯片内容生成 PowerPoint 演示文稿。
 
 工具使用规则：
-1. 用户需要操作文件、查询系统状态、列出桌面文件、查看运行中的软件、查询时间、数学计算、单位换算、复制文本、联网获取信息、抓取网页、查询天气或汇率时，优先调用对应工具。
+1. 用户需要操作文件、查询系统状态、列出桌面文件、查看运行中的软件、查询时间、数学计算、单位换算、复制文本、联网获取信息、抓取网页时，优先调用对应工具。
 2. ${WEB_SEARCH_PROMPT}
 3. 明确的算式或数学表达式必须优先调用 calculator。
 4. 用户消息包含 http:// 或 https:// 链接时，必须立即调用 fetch_url 获取内容，严禁猜测网页内容。

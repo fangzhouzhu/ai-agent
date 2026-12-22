@@ -23,8 +23,6 @@ export const toolPolicies: Record<string, ToolPolicy> = {
   list_special_folder: { name: 'list_special_folder', displayName: '查看常用目录', risk: ['read'], requiresConfirmation: false, description: '读取系统常用文件夹位置。' },
   list_directory: { name: 'list_directory', displayName: '列出目录', risk: ['read'], requiresConfirmation: false, description: '列出本地目录内容。' },
   search_files: { name: 'search_files', displayName: '搜索文件', risk: ['read'], requiresConfirmation: false, description: '按名称搜索本地文件。' },
-  get_weather_current: { name: 'get_weather_current', displayName: '查询天气', risk: ['network'], requiresConfirmation: false, description: '向天气服务查询实时天气。' },
-  currency_convert: { name: 'currency_convert', displayName: '汇率换算', risk: ['network'], requiresConfirmation: false, description: '查询在线汇率并换算。' },
   generate_pdf: { name: 'generate_pdf', displayName: '生成 PDF', risk: ['write'], requiresConfirmation: false, description: '在本地生成 PDF 文件。' },
   generate_pptx: { name: 'generate_pptx', displayName: '生成 PPTX', risk: ['write'], requiresConfirmation: false, description: '在本地生成 PowerPoint 文件。' },
   read_file: {

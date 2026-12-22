@@ -19,7 +19,7 @@ export function toolRunState(result: string | undefined, streaming: boolean) {
 export function toolTarget(input: unknown): string {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return ''
   const args = input as Record<string, unknown>
-  const target = args.filePath ?? args.destinationPath ?? args.dirPath ?? args.url ?? args.location ?? args.expression
+  const target = args.filePath ?? args.destinationPath ?? args.dirPath ?? args.url ?? args.expression
   const value = typeof target === 'string' ? target : ''
   const keyword = typeof args.keyword === 'string' ? args.keyword : ''
   return keyword ? `${keyword}${value ? ` · ${value}` : ''}` : value

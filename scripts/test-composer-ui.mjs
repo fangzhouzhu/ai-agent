@@ -41,15 +41,11 @@ const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat
 const longSource='~~~js\\n'+'const example = 1;\\n'.repeat(1500)+'~~~';
 return <div style={{height:'100vh',display:'flex',flexDirection:'column',justifyContent:'flex-end'}}><div style={{overflow:'auto',minHeight:0}}><React.Profiler id="history" onRender={()=>window.historyRenders=(window.historyRenders||0)+1}>
 {[source,mediumSource,longSource].map((content,i)=><MessageBubble key={i} message={{id:String(i),role:'assistant',content}} isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />)}
-<div hidden>{['明天有雨',''].map((content,i)=><div key={i} id={'weather'+i}>
-  <MessageBubble message={{id:'weather'+i,role:'assistant',content,toolResults:[{toolName:'get_weather_current',result:'位置: 上海\\n天气: 阴\\n温度: 4°C'}]}}
-    isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />
-</div>)}</div>
 {activity && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',
-  content:activity==='done'?'天气已查询。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
+  content:activity==='done'?'结果是 46。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
   modelInfo:{model:'custom/'+ 'very-long-model-name'.repeat(30),scene:'Agent/工具',diagnostics:{toolTotalMs:6500}},
-  toolCalls:activity==='waiting'?[]:[{toolName:'get_weather_current',input:{location:'北京'}}],
-  toolResults:activity==='done'?[{toolName:'get_weather_current',result:'位置: 北京'}]:[]}}
+  toolCalls:activity==='waiting'?[]:[{toolName:'calculator',input:{expression:'12+34'}}],
+  toolResults:activity==='done'?[{toolName:'calculator',result:'46'}]:[]}}
   isLoading={activity!=='done'} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 <section id="interrupted-reply" hidden style={{width:280,maxWidth:'100%'}}>
   <MessageBubble message={{id:'interrupted',role:'assistant',content:'已收到的正文。',isError:true,
@@ -66,9 +62,6 @@ try {
   fs.writeFileSync(electronFile, `const {app,BrowserWindow}=require('electron'); const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');app.disableHardwareAcceleration();app.setPath('userData',path.join(${JSON.stringify(output)},'profile'));app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1120,height:840,webPreferences:{sandbox:true,backgroundThrottling:false}});const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message)});try{await win.loadURL(${JSON.stringify(url)});for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript('Boolean(document.querySelector("textarea"))'))break;await new Promise(r=>setTimeout(r,50));}
 const js=code=>win.webContents.executeJavaScript(code).catch(error=>{console.error(code,errors);throw error}); const wait=()=>new Promise(r=>setTimeout(r,100));
 await wait();
-assert.match(await js('document.querySelector("#weather0").textContent'),/明天有雨/);
-assert.doesNotMatch(await js('document.querySelector("#weather0").textContent'),/实时天气数据|4°C/);
-assert.match(await js('document.querySelector("#weather1").textContent'),/4°C/);
 assert.equal(await js('getComputedStyle(document.querySelector("pre > code")).color'),'rgb(220, 227, 238)');
 assert.ok(await js('document.querySelector("pre > code").childElementCount > 0'));
 assert.equal(await js('document.querySelectorAll("pre > code")[1].childElementCount'),0);
@@ -211,11 +204,11 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await js('window.setActivity("waiting")');await wait();
     assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/等待模型响应/);
     await js('window.setActivity("tool")');await wait();
-    assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/天气查询.*北京/);
+    assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/计算器.*12\\+34/);
     await js('window.setActivity("done")');await wait();
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
-    assert.match(await js('document.querySelector("#reply-activity").textContent'),/工具 · 天气查询/);
-    assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时|北京|处理方式/);
+    assert.match(await js('document.querySelector("#reply-activity").textContent'),/工具 · 计算器/);
+    assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时|12\\+34|处理方式/);
     const copyReply='document.querySelector("#reply-activity [aria-label=复制消息]")';
     await js('document.querySelector("textarea").focus();'+copyReply+'.scrollIntoView({block:"center"})');await wait();
     await moveMouse(1,1);await wait();

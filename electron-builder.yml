@@ -5,6 +5,7 @@ directories:
   output: dist
 files:
   - out/**
+  - "!out/baseline-*/**"
   - node_modules/**
   - "!node_modules/.cache/**"
   - "!**/*.md"

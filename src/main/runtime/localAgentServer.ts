@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { withToolPermissions } from './toolPermissions';
 
 export const localAgentPermissions = {
-  enabledToolNames: ['get_current_time', 'calculator', 'unit_convert', 'get_weather_current', 'currency_convert', 'web_search', 'fetch_url'],
+  enabledToolNames: ['get_current_time', 'calculator', 'unit_convert', 'web_search', 'fetch_url'],
   allowNetwork: true, allowWrite: false, allowDelete: false, requireConfirmationForRisky: true,
 };
 

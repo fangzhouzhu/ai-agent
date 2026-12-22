@@ -33,7 +33,7 @@ export class WorkflowBlockedError extends Error { constructor(message: string, p
 export function newWorkflow(): WorkflowState {
   return { version: 2, runId: randomUUID(), phase: 'planning', messages: [], plan: '', draft: '', round: 0, calls: 0, searches: 0, repairs: 0, receipts: {} };
 }
-const readOnly = new Set(['web_search', 'fetch_url', 'read_file', 'read_json', 'read_csv', 'list_directory', 'file_exists', 'path_stat', 'search_files', 'search_file_content', 'calculator', 'get_current_time', 'unit_convert', 'get_weather_current', 'currency_convert']);
+const readOnly = new Set(['web_search', 'fetch_url', 'read_file', 'read_json', 'read_csv', 'list_directory', 'file_exists', 'path_stat', 'search_files', 'search_file_content', 'calculator', 'get_current_time', 'unit_convert']);
 function partial(state: WorkflowState): string {
   return state.draft.trim() || '尚未形成可核实的结论。已完成的资料采集和工具结果保留在本任务中，可继续处理。';
 }

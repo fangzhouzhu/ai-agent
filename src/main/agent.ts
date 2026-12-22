@@ -77,16 +77,6 @@ type ModelConfig = {
 const LIGHTWEIGHT_CHAT_SYSTEM_PROMPT =
   "你是 Sage。对于寒暄、确认、简短闲聊，直接用自然、简洁的中文回答，不要展开成长篇说明。";
 
-function normalizeWeatherLocation(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^(查|看|问|帮我查|帮我看|请查一下|请问一下)/, "")
-    .replace(/(今天|明天|后天|现在|当前|此刻|实时)+$/g, "")
-    .replace(/(天气|气温|温度|下雨|下雪|阴晴|风力|怎么样|如何|多少)+$/g, "")
-    .replace(/(的|地区)+$/g, "")
-    .trim();
-}
-
 const DEFAULT_ONLINE_SETTINGS: Required<OnlineProviderSettings> = {
   name: "默认在线配置",
   provider: "OpenAI",
@@ -1030,37 +1020,6 @@ async function preCallTools(
     return results;
   }
 
-  // 天气关键词 → get_weather_current
-  const weatherPattern = /天气|气温|温度|下雨|下雪|阴晴|风力|weather/i;
-  if (weatherPattern.test(userMessage)) {
-    // 尽量只提取地点本身，避免把“今天/现在/怎么样”带进 location。
-    const weatherLocationPatterns = [
-      /([^\s，,。？?！!、\n]{2,12}?)(?:的|地区)?(?:今天|明天|后天|现在|当前)?(?:天气|气温|温度|下雨|下雪|阴晴|风力)/,
-      /(?:查|看|问|帮我查|帮我看|请查一下|请问一下)?([^\s，,。？?！!、\n]{2,12}?)(?:今天|明天|后天|现在|当前)?(?:天气|气温|温度)/,
-    ];
-    const rawLocation =
-      weatherLocationPatterns
-        .map((pattern) => userMessage.match(pattern)?.[1])
-        .find(Boolean) || "北京";
-    const location = normalizeWeatherLocation(rawLocation) || "北京";
-    const args: Record<string, unknown> = { location };
-    onToolCall("get_weather_current", args);
-    try {
-      const { result } = await executeTool("get_weather_current", args, {
-        signal,
-        confirm: confirmTool,
-      });
-      signal?.throwIfAborted();
-      onToolResult("get_weather_current", result);
-      results.push({ toolName: "get_weather_current", args, result });
-    } catch (e: any) {
-      const result = `get_weather_current 失败: ${e?.message || e}`;
-      signal?.throwIfAborted();
-      onToolResult("get_weather_current", result);
-      results.push({ toolName: "get_weather_current", args, result });
-    }
-  }
-
   if (shouldPreCallWebSearch(userMessage)) {
     const args = { query: userMessage.trim(), maxResults: 5 };
     onToolCall("web_search", args);
@@ -1334,10 +1293,6 @@ export async function chatWithAgent(
       });
     }
 
-    const weatherResults = preResults.filter(
-      (result) => result.toolName === "get_weather_current" && /^位置[:：]/.test(result.result),
-    );
-
     // 最多执行 8 轮工具调用，避免无限循环
     for (let i = 0; i < 8; i++) {
       signal?.throwIfAborted();
@@ -1415,21 +1370,6 @@ export async function chatWithAgent(
             });
             continue;
           }
-          // 天气工具只使用 location；额外的 lang 等参数不应导致重复查询。
-          const cachedWeather = toolCall.function.name === "get_weather_current"
-            ? weatherResults.find((result) =>
-                normalizeWeatherLocation(String(result.args.location ?? "")) ===
-                normalizeWeatherLocation(String(args.location ?? "")),
-              )
-            : undefined;
-          if (cachedWeather) {
-            messages.push({
-              role: "tool",
-              tool_call_id: toolCall.id,
-              content: cachedWeather.result,
-            });
-            continue;
-          }
           guard(toolCall.function.name, args);
           onToolCall(toolCall.function.name, args);
 
@@ -1452,9 +1392,6 @@ export async function chatWithAgent(
 
           signal?.throwIfAborted();
           onToolResult(toolCall.function.name, resultStr);
-          if (toolCall.function.name === "get_weather_current" && /^位置[:：]/.test(resultStr)) {
-            weatherResults.push({ toolName: toolCall.function.name, args, result: resultStr });
-          }
           messages.push({
             role: "tool",
             tool_call_id: toolCall.id,

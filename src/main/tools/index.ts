@@ -37,8 +37,6 @@ import {
   unitConvertTool,
 } from "./systemTools";
 import {
-  currentWeatherTool,
-  currencyConvertTool,
   fetchUrlTool,
   webSearchTool,
   webTools,
@@ -79,9 +77,7 @@ export {
   listRunningAppsTool,
   listSpecialFolderTool,
   webSearchTool,
-  currentWeatherTool,
   fetchUrlTool,
-  currencyConvertTool,
   generatePdfTool,
   generatePptxTool,
 };
