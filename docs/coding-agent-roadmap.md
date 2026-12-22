@@ -31,7 +31,7 @@
 
 **评估器自检** `npm run test:coding-evals` 通过 7/7，包含越界修改、漏跑测试、重复写入的反例。旧 `npm run evals` 在 `tool-file-create-001` 未观察到 `write_file`，在修改前的 `2544d05` 同样复现，独立跟踪。
 
-**真实模型未运行** 本机 Ollama 接口无法连接，未指定其他模型。报告单列未运行项。接入后用 `--live` 对 24 个正常任务另测，6 个故障任务仅用于固定回放。以上成绩衡量执行链路和精确文本变更，不能用作模型解题成功率。恢复场景覆盖重新加载后的快照撤销，完整任务续跑留给 P0-5。
+**真实模型未运行** 本机 Ollama 接口无法连接，未指定其他模型。报告单列未运行项。接入后用 `--live` 对 24 个正常任务另测，6 个故障任务仅用于固定回放。以上成绩衡量执行链路和精确文本变更，不能用作模型解题成功率。恢复场景覆盖重新加载后的快照撤销，项目任务恢复另见 P0-5 专项测试。
 
 **入口**  [现有评估脚本](../scripts/run-evals.mjs)、[项目 Agent 测试](../scripts/test-project-agent.mjs)、`evals/`、`runtime/trace.ts`。
 
@@ -71,7 +71,7 @@
 
 **工具和权限** [工具 Schema](../src/main/tools/schemas.ts) 与项目命令的 `commandSchema` 同时用于生成模型定义和执行校验。普通及后台工具仍由 `ToolExecutor` 执行审批，项目命令沿用 P0-2 的工作区授权与隔离。审批等待可取消，执行超时从审批通过后计算。项目按实际拆分的命令计数，后台的文档交付独立于资料采集预算。
 
-**回放与边界** [内核专项测试](../scripts/test-agent-runtime.mjs) 10/10。相同轨迹在三个入口的执行次数与完成、重复、失败、取消状态一致。另覆盖 SSE 残缺参数、模拟 Ollama 工具消息配对、拒绝授权、预算耗尽、检查点写入失败及模型断线恢复。相同写入按运行内的参数指纹去重，换调用 ID 仍能识别。无法据此判断不同 Shell 命令是否等价。后台遇到结果未知的写入会阻止自动重放。普通对话与项目的运行状态仅在内存中保存，跨进程续跑留给 P0-5。
+**回放与边界** [内核专项测试](../scripts/test-agent-runtime.mjs) 10/10。相同轨迹在三个入口的执行次数与完成、重复、失败、取消状态一致。另覆盖 SSE 残缺参数、模拟 Ollama 工具消息配对、拒绝授权、预算耗尽、检查点写入失败及模型断线恢复。相同写入按运行内的参数指纹去重，换调用 ID 仍能识别。无法据此判断不同 Shell 命令是否等价。后台遇到结果未知的写入会阻止自动重放。普通对话的运行状态仅在内存中保存，项目对话已在 P0-5 接入 SQLite。
 
 **验证记录** Windows x64、Node 24.19.0，类型检查和构建通过。固定 SSE 编码回放 30/30，评估器自检 7/7，系统 95/95、任务 40/40、变更 11/11、存储 14/14、消息 18/18、模型设置 11/11、知识库 13/13、工作台 Node 测试 8/8 及任务 UI 通过。本次未调用真实模型。
 
@@ -93,7 +93,7 @@
 
 **使用方式** 项目 Agent 通过一次 `run_project_command` 调用提交 `command=apply_patch` 和 `edits` 数组。[变更集入口](../src/main/runtime/projectPatch.ts) 支持新建、唯一片段替换、匹配完整旧正文后删除。需要审批时一次展示各文件差异，长内容会标注截断。应用后可在原有代码改动卡片逐文件查看、单独撤销或全部撤销。多次独立调用分别生效，只有同一个补丁内的文件一起回滚。
 
-**恢复机制** [变更集执行器](../src/main/runtime/changeSet.ts) 在写入前检查全部路径、正向和恢复权限、文件版本及快照可读性。新建需具备回滚删除权限。每个文件写入前复核版本，写入后记录恢复所需版本。应用和批量撤销都在失败时逆序恢复，发现外部修改就保留现场。可用错误中的变更集 ID 在数据目录 `code-changes/sets/<id>/` 查阅 `progress.json` 的逐文件状态和冲突信息。`snapshot.json` 含原文和目标内容，按敏感项目资料保管。进程异常退出后的自动续跑留给 P0-5。
+**恢复机制** [变更集执行器](../src/main/runtime/changeSet.ts) 在写入前检查全部路径、正向和恢复权限、文件版本及快照可读性。新建需具备回滚删除权限。每个文件写入前复核版本，写入后记录恢复所需版本。应用和批量撤销都在失败时逆序恢复，发现外部修改就保留现场。可用错误中的变更集 ID 在数据目录 `code-changes/sets/<id>/` 查阅 `progress.json` 的逐文件状态和冲突信息。`snapshot.json` 含原文和目标内容，按敏感项目资料保管。进程异常退出后请按 P0-5 在原项目对话核对并恢复。
 
 **范围** 补丁要求父目录存在，每个路径一项，每轮最多记录 100 个文件。支持单文件不超过 1 MB 的 UTF-8 文本，补丁 JSON 上限 4 MB，前后内容合计上限 16 MB。[宿主命令跟踪](../src/main/runtime/commandChanges.ts) 比较执行前后的项目文件，包含未跟踪文件和非零退出前的修改，标注未声明路径。扫描最多 2000 项、16 MB，跳过链接、`.git`、`node_modules` 和部分敏感文件。执行前提示限制。二进制、超限、项目外及非文件副作用无法保证撤销。并发编辑可能被计入命令变更，撤销前应核对差异。
 
@@ -137,7 +137,24 @@
 
 ### P0-5 编码任务检查点与恢复 · 7–10 人日
 
-- [ ] 在模型请求、审批、修改和测试阶段中断后，可以安全继续任务。
+- [x] 在模型请求、审批、修改和测试阶段中断后，可以安全继续任务。
+
+**恢复入口** 应用重新启动后，打开原项目对话，发送下列命令。存在检查点时普通新消息只显示恢复提示，避免覆盖未结束的任务。
+
+| 对话命令 | 行为 |
+| --- | --- |
+| `/checkpoint` | 查看原请求摘要、中断阶段、待核实命令和工具回执数量 |
+| `/resume` | 检查项目路径、目录身份、权限和已记录文件版本，再继续任务。中断的审批重新发起 |
+| `/resume retry` | 核对副作用后，明确允许重试结果未知的验证命令或仍保持原文的写入。实际执行前重新审批 |
+| `/discard` | 删除本对话的待恢复状态，保留磁盘文件。需要撤销时使用原改动卡片并核对差异 |
+
+**中断处理** [恢复逻辑](../src/main/runtime/projectCheckpoint.ts) 与 [项目 Agent](../src/main/projectAgent.ts) 共用运行 ID、步骤、去重指纹、命令预算及未执行的调用队列。模型中断后依据原请求、近期文本和工具结果摘要重新请求模型。若文件写入后未能保存回执，先对照拟写入内容。所有文件都已达到目标时补齐变更记录和执行回执，不再写入。混合状态或外部改动会暂停，用户可核对并恢复到一致版本后继续，或放弃检查点重新规划。未知结果的普通宿主命令不自动重放，`/resume retry` 也不会绕过该限制。
+
+**存储与边界** [会话数据库](../src/main/database/conversations.ts) 在 `conversations.sqlite` 增加 `project_runs` 表，每个项目对话保留一条活动检查点。保存运行状态、执行意图、文件摘要、变更记录 ID 和 [验证计划与回执](../src/main/runtime/projectVerification.ts)。完成、放弃或删除会话时清除检查点。原请求、近期对话、工具结果和待写入文件内容可能包含敏感信息，请按项目数据保护本地库。检查点不保存模型密钥配置、系统提示词或审批凭据，不随便携会话 JSON 迁移。恢复不重放原图片附件或完整模型上下文。普通临时工作区未接入此入口，后台任务仍由 [taskRunner.ts](../src/main/taskRunner.ts) 读取原有 `tasks.json`。
+
+**验收记录** Windows x64、Node 24.19.0。[专项测试](../scripts/test-project-recovery.mjs) 12/12。使用独立临时目录、真实 SQLite 和模拟模型，在中断后关闭并重开数据库、重新加载主进程模块。覆盖模型、审批、写入和测试四阶段，包含回执提交失败、多文件部分写入、同一文件连续修改后撤销、权限变化、同路径目录替换、依赖文件变化、未知终端副作用及旧任务兼容。未对 Electron 进程做强制断电测试，未使用真实模型。
+
+**回归** 类型检查与构建通过。固定 SSE 编码回放 30/30，内核 10/10、变更 20/20、后台任务 40/40、存储 14/14、就绪 10/10、工作台 Node 测试 8/8。项目测试 74/75，GLM-5.3 思考参数仍触发 HTTP 400。工作台 UI 仍找不到“项目执行过程”元素。两项失败均在修改前的 `68bc294` 复现。
 
 **依赖** P0-1、P0-3、P0-4。**入口** `taskRunner.ts`、`runtime/taskWorkflow.ts`、`database/`、`projectAgent.ts`。
 
@@ -184,7 +201,7 @@
 | --- | --- | --- |
 | A | 编码与变更 | `npm run typecheck`、`npm run test:runtime`、`npm run test:projects`、`npm run test:changes` |
 | B | 权限与隔离 | `npm run test:system`、`npm run test:trust`、`npm run test:readiness` |
-| C | 工作流和恢复 | `npm run test:tasks`、`npm run test:storage`、`npm run test:workbench` |
+| C | 工作流和恢复 | `npm run test:recovery`、`npm run test:tasks`、`npm run test:storage`、`npm run test:workbench` |
 | D | 模型与检索 | `npm run test:messages`、`npm run test:model-settings`、`npm run test:knowledge`、`npm run evals` |
 | E | 界面交互 | `npm run test:project-activity-ui`、`npm run test:task-ui`、`npm run test:navigation-ui` |
 
@@ -198,4 +215,5 @@
 | P0-2 | 已完成（Windows 单文件 Node） | `aeab9b8` · [文件夹权限与隔离](agent-permissions.md) | 权限专项 5/5，固定回放 30/30。通用宿主终端须单独授权 |
 | P0-1 | 已完成 | `e181d59` · [执行内核](../src/main/runtime/agentRuntime.ts) · [回放测试](../scripts/test-agent-runtime.mjs) | 专项 10/10，编码回放 30/30。三项既有失败见上文 |
 | P0-3 | 已完成 | `e4964aa` · [变更集](../src/main/runtime/changeSet.ts) · [验收测试](../scripts/test-code-changes.mjs) | 变更 20/20，编码回放 30/30，项目组保留一项既有失败 |
-| P0-4 | 已完成 | `96ad9d8` · [验证计划与回执](../src/main/runtime/projectVerification.ts) · [验收测试](../scripts/test-project-agent.mjs) | 专项 13/13，编码回放 30/30，两项既有失败见上文。下一步 P0-5 |
+| P0-4 | 已完成 | `96ad9d8` · [验证计划与回执](../src/main/runtime/projectVerification.ts) · [验收测试](../scripts/test-project-agent.mjs) | 专项 13/13，编码回放 30/30，两项既有失败见上文 |
+| P0-5 | 已完成 | `3b01807` · [检查点](../src/main/runtime/projectCheckpoint.ts) · [恢复测试](../scripts/test-project-recovery.mjs) | 专项 12/12，固定回放 30/30。P0 已完成，下一步 P1-3 |
