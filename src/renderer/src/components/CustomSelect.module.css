@@ -132,7 +132,7 @@
 .groupIcon { display: grid; place-items: center; width: 27px; height: 27px; flex-shrink: 0; border-radius: 7px; background: light-dark(#f6f7f8, var(--dark-surface-raised)); }
 .groupCopy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; font-size: 12px; font-weight: 600; }
 .groupCopy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.groupCopy small { font-size: 10px; font-weight: 400; color: var(--ui-color-muted); }
+.groupCopy small { font-size: 10px; font-weight: var(--ui-font-weight); color: var(--ui-color-muted); }
 .groupCount { font-size: 10px; color: var(--ui-color-muted); padding: 2px 5px; border-radius: 4px; background: light-dark(#f4f5f6, var(--dark-surface-raised)); }
 
 .search {

@@ -25,7 +25,7 @@
 .summary:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: 2px; }
 .summary svg, .overview svg { flex: none; }
 
-.meta, .failure { font-size: 12px; font-weight: 400; }
+.meta, .failure { font-size: 12px; font-weight: var(--ui-font-weight); }
 .meta { color: var(--ui-color-muted); }
 .failure, .preview[data-failed='true'] { color: var(--ui-color-danger); }
 

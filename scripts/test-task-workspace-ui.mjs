@@ -146,7 +146,7 @@ try {
   const formatText='document.querySelector("#task-delivery-format").textContent.trim()';
   assert.equal(await js('document.querySelectorAll("form textarea").length'),1);
   await js('document.documentElement.style.setProperty("--ui-color-body", "#000000")');
-  assert.deepEqual(await js('(()=>{const s=getComputedStyle(document.querySelector("#task-goal"));return [s.color,s.fontSize,s.fontWeight]})()'),['rgb(0, 0, 0)','14px','400']);
+  assert.deepEqual(await js('(()=>{const s=getComputedStyle(document.querySelector("#task-goal"));return [s.color,s.fontSize,s.fontWeight]})()'),['rgb(0, 0, 0)','14px','450']);
   await js('document.documentElement.style.removeProperty("--ui-color-body")');
   assert.equal(await js(formatText),'自动');
   for(const theme of ['light','dark']){

@@ -56,6 +56,10 @@ async function check(url) {
   }
   await load()
   const systemFont = await run('getComputedStyle(document.body).fontFamily')
+  assert.match(systemFont, /^"Noto Sans SC Variable"/)
+  assert.equal(await run('getComputedStyle(document.body).fontWeight'), '450')
+  assert.ok(await run(`document.fonts.load('450 14px "Noto Sans SC Variable"', '资料空间 Sage')
+    .then(faces => faces.length > 0 && faces.every(face => face.weight === '100 900'))`))
   assert.match(systemFont, /Segoe UI.*Roboto.*Noto Sans.*Arial.*PingFang SC.*Microsoft YaHei.*Noto Sans SC.*Noto Sans CJK SC.*sans-serif.*Noto Color Emoji/)
   assert.ok(await run(`[...document.querySelectorAll('button, input, select, textarea')].every(el =>
     getComputedStyle(el).fontFamily === getComputedStyle(document.body).fontFamily)`))

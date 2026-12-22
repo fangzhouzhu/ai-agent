@@ -107,7 +107,7 @@
   color: var(--ui-color-body);
   margin: 0;
   line-height: var(--chat-line-height);
-  font-weight: 400;
+  font-weight: var(--ui-font-weight);
   letter-spacing: normal;
 }
 
@@ -485,7 +485,7 @@
 .processHeader:hover { background: light-dark(#f5f7f9, var(--dark-surface-hover)); }
 .processTitleWrap { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .processIcon { display: inline-flex; }
-.processTitle { font-size: 13px; font-weight: 400; }
+.processTitle { font-size: 13px; font-weight: var(--ui-font-weight); }
 .processCount { font-size: 13px; color: var(--ui-color-body); }
 .processFailure { font-size: 13px; color: light-dark(#a32f35, var(--dark-text-danger)); }
 .processToggle { font-size: 17px; line-height: 1; transform: rotate(90deg); transition: transform .16s; }
@@ -722,7 +722,7 @@
 .toolStatusDot[data-state='pending'] { background: #40769d; }
 .toolStatusDot[data-state='failed'] { background: #b74343; }
 .toolStatusDot[data-state='cancelled'], .toolStatusDot[data-state='missing'] { background: #a18a62; }
-.toolName { flex-shrink: 0; font-size: 13px; font-weight: 400; color: var(--ui-color-body); }
+.toolName { flex-shrink: 0; font-size: 13px; font-weight: var(--ui-font-weight); color: var(--ui-color-body); }
 .toolTarget { flex: 1; min-width: 0; direction: rtl; text-align: left; unicode-bidi: plaintext; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ui-color-body); font-size: 13px; }
 .toolOutcome { flex-shrink: 0; color: var(--ui-color-body); font-size: 12px; }
 .toolOutcome[data-state='failed'] { color: light-dark(#a32f35, var(--dark-text-danger)); }
@@ -976,7 +976,7 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
 /* Render reading text directly, without a backdrop-filter compositing layer. */
 .bubble :global(.markdown-body) {
   font-size: var(--chat-font-size);
-  font-weight: 400;
+  font-weight: var(--ui-font-weight);
   line-height: var(--chat-line-height);
   letter-spacing: normal;
   text-rendering: auto;

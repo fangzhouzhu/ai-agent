@@ -32,7 +32,7 @@
   white-space: nowrap;
 }
 
-.projectName:not(:only-child) { max-width: 45%; color: var(--ui-color-muted); font-size: 12px; font-weight: 400; }
+.projectName:not(:only-child) { max-width: 45%; color: var(--ui-color-muted); font-size: 12px; font-weight: var(--ui-font-weight); }
 .convTitle { color: var(--ui-color-body); border-inline-start: 1px solid var(--ui-border); padding-inline-start: 12px; }
 
 .chat {

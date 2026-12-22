@@ -26,6 +26,8 @@ asarUnpack:
   - node_modules/better-sqlite3/**/*.node
   - node_modules/@lancedb/**/*.node
 extraResources:
+  - from: build/licenses/NotoSansSC-OFL.txt
+    to: licenses/NotoSansSC-OFL.txt
   - from: build/sandbox/RestrictedNode.cs
     to: sandbox/RestrictedNode.cs
   - from: build/skills
