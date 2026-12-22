@@ -35,6 +35,7 @@ export type ProjectCommandInput = {
   command?: string;
   script?: string;
   note?: string;
+  notice?: string;
   target?: string;
   phase?: 'prepare' | 'inspect' | 'recover' | 'edit' | 'terminal' | 'verify';
   startedAt?: number;

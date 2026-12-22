@@ -12,6 +12,7 @@ import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
+import ConversationActivity from './ConversationActivity'
 import { previewKindOf } from '../../../shared/preview'
 import ProjectCommandPanel, { hasProjectActivity, projectRun, ProjectStep, ProjectFiles } from './ProjectCommandPanel'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
@@ -24,6 +25,7 @@ interface Props {
   message: Message
   isLoading: boolean
   isLast: boolean
+  projectMode?: boolean
   readOnly?: boolean
   onCopy: (message: Message) => void
   onStreamLayout?: () => void
@@ -509,13 +511,13 @@ function ReplySteps({ message }: { message: Message }) {
   </>
 }
 
-function ReplyTiming({ message }: { message: Message }) {
+function ReplyTiming({ message, children }: { message: Message; children?: ReactNode }) {
   const [open, setOpen] = React.useState(false)
   const total = replyDuration(message)
   return (
-    <details className={styles.replyTiming} aria-label="回答过程" onToggle={event => setOpen(event.currentTarget.open)}>
+    <details className={styles.replyTiming} data-conversation={children ? true : undefined} aria-label="回答过程" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>{total === undefined ? '用时未记录' : '用时 ' + elapsedLabel(total)}<AppIcon name="chevronRight" size={13} /></summary>
-      {open && (message.task ? <TaskMessagePanel task={message.task} history /> : <ReplySteps message={message} />)}
+      {open && (message.task ? <TaskMessagePanel task={message.task} history /> : children ?? <ReplySteps message={message} />)}
     </details>
   )
 }
@@ -805,6 +807,7 @@ const MessageBubble: React.FC<Props> = ({
   message,
   isLoading,
   isLast,
+  projectMode = false,
   readOnly = false,
   onCopy,
   onStreamLayout,
@@ -896,6 +899,10 @@ const MessageBubble: React.FC<Props> = ({
     )
   }
 
+  const hasActivity = !isUser && hasProjectActivity(message)
+  const conversationActivity = !projectMode && hasActivity && (message.isStreaming ||
+    message.toolCalls?.some(call => call.toolName === 'run_project_command' || call.toolName === 'run_project_script'))
+    ? <ConversationActivity message={message} onPreviewFile={onPreviewFile} /> : null
   const reply = splitTruncatedReply(message.content)
   const visibleReply = isUser ? message.content : stripPrivateReasoning(reply.text)
   const displayContent = isUser ? visibleReply : linkifyLocalFilePaths(stripToolMarkup(visibleReply))
@@ -916,9 +923,9 @@ const MessageBubble: React.FC<Props> = ({
         {!isUser && (message.task && taskActive
           ? <TaskMessagePanel task={message.task} />
           : !message.isStreaming
-            ? <ReplyTiming message={message} />
-            : hasProjectActivity(message)
-              ? <ProjectCommandPanel message={message} />
+            ? <ReplyTiming message={message}>{conversationActivity}</ReplyTiming>
+            : hasActivity
+              ? conversationActivity ?? <ProjectCommandPanel message={message} />
               : <ReplyProgress message={message} hasText={hasTextContent} />)}
 
         {/* 消息内容 */}
@@ -1022,13 +1029,20 @@ const MessageBubble: React.FC<Props> = ({
           <CitationPopover anchor={citationAnchor} evidence={evidence} onClose={() => setCitationAnchor(null)} />
         )}
         {!isUser && !message.isStreaming && !!message.fileChanges?.length && (
-          <CodeChangesCard changes={message.fileChanges} disabled={readOnly} beforeCard={active =>
-            onPreviewFile && active.filter(change => previewKindOf(change.relativePath)).map(change => (
-              <a key={change.id} className={styles.answerPreview} href="#preview" onClick={event => {
+          <CodeChangesCard previewOnly={!projectMode} changes={message.fileChanges} disabled={readOnly} beforeCard={active =>
+            onPreviewFile && active.map(change => {
+              const preview = previewKindOf(change.relativePath)
+              if (!preview && projectMode) return null
+              return <a key={change.id} className={styles.answerPreview} href={preview ? '#preview' : '#reveal'} onClick={async event => {
                 event.preventDefault()
-                onPreviewFile(change)
-              }}>预览 {change.relativePath}</a>
-            ))
+                if (preview) return onPreviewFile(change)
+                const error = await window.electronAPI.revealInFolder(change.filePath)
+                if (error) window.alert(error)
+              }}>
+                {!projectMode && <AppIcon name={preview === 'html' ? 'code' : preview === 'image' ? 'image' : 'document'} size={15} />}
+                {preview ? '预览' : '在文件夹中查看'} {change.relativePath}
+              </a>
+            })
           } />
         )}
 

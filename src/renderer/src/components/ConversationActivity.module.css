@@ -1,0 +1,57 @@
+.activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 14px;
+  margin-block: 8px;
+  color: var(--ui-inactive-ink);
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
+  overflow-wrap: anywhere;
+}
+
+.activity > p {
+  margin: 0;
+  color: var(--ui-color-body);
+  white-space: pre-wrap;
+}
+
+.action summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 24px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 4px;
+}
+
+.action summary svg, .action summary span:not(.label) { flex: none; }
+.action summary:is(:hover, :focus-visible) { color: var(--ui-color-body); }
+.action[open] > summary svg:last-child { transform: rotate(90deg); }
+.action :is(summary, button):focus-visible { outline: 2px solid var(--ui-field-border-focus); outline-offset: 2px; }
+.label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.failure { color: var(--ui-color-danger); }
+
+.indent {
+  margin: 10px 0 0 7px;
+  border-inline-start: 1px solid var(--ui-border);
+  padding-inline-start: 14px;
+  font-size: var(--ui-control-font-size);
+}
+
+.indent > :is(pre, p) { color: var(--ui-color-secondary); }
+.indent > .action + .action { margin-top: 8px; }
+.indent > button {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.indent img { display: block; width: 120px; max-width: 100%; height: auto; border-radius: 8px; }

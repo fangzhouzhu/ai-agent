@@ -1021,7 +1021,7 @@ ipcMain.handle(
       });
     };
     const emitToolCall = (toolName: string, input: unknown) => {
-      if (toolName === 'project_model_progress' || toolName === 'project_model_round' || toolName === 'model_retry' || toolName === 'model_without_tools') {
+      if (toolName === 'project_layout_preview' || toolName === 'project_model_progress' || toolName === 'project_model_round' || toolName === 'model_retry' || toolName === 'model_without_tools') {
         webContents.send('chat:tool-call', { conversationId: requestConversationId, toolName, input });
         return;
       }
@@ -2234,7 +2234,7 @@ async function handleSageAgentRequest(
     };
 
     const appendWechatToolCall = (toolName: string, input: unknown) => {
-      if (toolName === 'project_model_progress') return;
+      if (toolName === 'project_model_progress' || toolName === 'project_layout_preview') return;
       updateWechatBotMessage(assistantMessageId, (message) => ({
         ...message,
         toolCalls: [...(message.toolCalls ?? []), { toolName, input }],

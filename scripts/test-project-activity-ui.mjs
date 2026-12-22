@@ -20,6 +20,8 @@ try {
   fs.writeFileSync(fixture, String.raw`
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import MessageBubble from '../src/renderer/src/components/MessageBubble'
+import { recordToolCall, toStoredMessage } from '../src/renderer/src/types/conversation'
 import ProjectCommandPanel from '../src/renderer/src/components/ProjectCommandPanel'
 import '../src/renderer/src/styles/global.css'
 
@@ -49,6 +51,37 @@ const results = [
   result('run_project_command', { ...completed, exitCode: 0 }),
 ]
 
+const change = { id: 'page', filePath: 'output/demo.html', relativePath: 'demo.html', added: 208, removed: 0 }
+const files = [change, { ...change, id:'source', filePath:'output/demo.js', relativePath:'demo.js' },
+  { ...change, id:'old', relativePath:'old.html', reverted:true }]
+window.electronAPI = {
+  changes: { status: async ids => files.filter(file => ids.includes(file.id)) },
+  revealInFolder: async path => { window.revealed = path },
+}
+const canvas = document.createElement('canvas')
+canvas.width = 240
+canvas.height = 144
+const ctx = canvas.getContext('2d')
+ctx.fillStyle = '#ade9ef'
+ctx.fillRect(0, 0, 240, 144)
+ctx.fillStyle = '#1b929e'
+ctx.fillRect(0, 90, 240, 54)
+ctx.fillStyle = '#ffcf53'
+ctx.beginPath()
+ctx.arc(182, 45, 30, 0, Math.PI * 2)
+ctx.fill()
+const chat = recordToolCall({
+  id: 'chat', role: 'assistant', content: '', durationMs: 149000, fileChanges: [change],
+  toolCalls: [
+    command({ operation:'write_file', command:'create_file', target:'demo.html', note:'我会把画面和动画放进一个独立的 HTML 文件。' }),
+    command({ operation:'verify_command', command:'node --check ' + longPath, note:'文件已写入，我会检查脚本和页面布局。', notice:'受限验证，不写回项目。' }),
+    command({ operation:'verify_command', command:'verify_html demo.html', note:'文件已写入，我会检查脚本和页面布局。' }),
+    command({ operation:'verify_changes', target:'demo.html' }),
+  ],
+  toolResults: [completed, failed, completed, completed].map(value => result('run_project_command', value)),
+}, 'project_layout_preview', [{path:'demo.html',src:canvas.toDataURL('image/jpeg')}])
+window.stored = JSON.stringify(toStoredMessage(chat))
+
 function Fixture() {
   const [mode, setMode] = useState('done')
   const [, setRevision] = useState(0)
@@ -69,7 +102,13 @@ function Fixture() {
     toolResults: [result('run_project_script', { ...completed, output: '文件读取成功（第 2–4 行）\n旧记录' }), result('run_project_command', '旧版错误详情')] }
   return <main style={{ width: 'min(100%, var(--fixture-width, 720px))', margin: '0 auto' }}>
     <button id="before">前置按钮</button>
-    {mode !== 'empty' && <ProjectCommandPanel key={mode === 'legacy' ? 'legacy' : mode.startsWith('new-') ? 'new' : 'current'}
+    {mode.startsWith('chat') ? <MessageBubble onPreviewFile={file=>window.previewed=file.filePath}
+      message={mode==='chat-writing' ? {...chat,isStreaming:true,toolCalls:chat.toolCalls.slice(0,1),toolResults:[]}
+        : mode==='chat-live' ? {...chat,isStreaming:true,toolCalls:[...chat.toolCalls,model({preview:'<think>私有内容</think>正在整理说明。'})]}
+        : mode==='chat-history' ? JSON.parse(window.stored)
+        : mode==='chat-files' ? {...chat,fileChanges:files}
+        : {...chat,content:'画面已生成。'}} />
+    : mode !== 'empty' && <ProjectCommandPanel key={mode === 'legacy' ? 'legacy' : mode.startsWith('new-') ? 'new' : 'current'}
       message={mode === 'legacy' ? legacy : current} />}
     <button id="after">后续按钮</button>
   </main>
@@ -206,8 +245,78 @@ app.whenReady().then(async () => {
     await mode('empty')
     assert.equal(await js(panel), null)
 
+    await mode('chat-writing')
+    assert.equal(await visible('进行中'), true)
+    assert.equal(await visible('已创建'), false)
+    assert.equal(await visible('用时'), false)
+    await mode('chat-live')
+    assert.equal(await js('window.stored.includes("data:image")'), false)
+    assert.equal(await visible('私有内容'), false)
+    assert.equal(await visible('受限验证'), false)
+    assert.equal(await visible('路径不存在'), false)
+    assert.equal(await visible('正在思考'), true)
+    assert.equal(await visible('正在整理说明。'), true)
+    assert.match(await js('document.body.innerText'), /独立的 HTML.*已创建 demo.html.*检查脚本和页面布局.*检查生成结果.*1 项失败.*已预览.*正在思考/s)
+    assert.equal(await js('document.body.innerText.split("检查脚本和页面布局").length'), 2)
+    assert.ok(await js('document.querySelector("img").naturalWidth === 240'))
+    await js('document.querySelector("button[aria-label^=预览]")?.click()')
+    assert.equal(await js('window.previewed'), 'output/demo.html')
+    await js('document.getElementById("before").focus()')
+    await press('Tab', 9)
+    assert.match(await js('document.activeElement.textContent'), /已创建/)
+    await press('Tab', 9)
+    assert.match(await js('document.activeElement.textContent'), /检查生成结果/)
+    await press('Enter', 13)
+    await press('Tab', 9)
+    assert.match(await js('document.activeElement.textContent'), /node --check/)
+    await press('Enter', 13)
+    assert.equal(await visible('路径不存在'), true)
+    await js('window.tick()')
+    await paint()
+    assert.equal(await visible('路径不存在'), true)
+    for (const theme of ['light','dark']) {
+      await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
+      for (const width of [310,720]) {
+        await js('document.documentElement.style.setProperty("--fixture-width", "' + width + 'px")')
+        await paint()
+        assert.equal(await js('document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth'), false)
+      }
+    }
+    await press('Escape', 27)
+    assert.equal(await visible('路径不存在'), false)
+    assert.match(await js('document.activeElement.textContent'), /node --check/)
+    win.setContentSize(1000,600)
+    await js('document.documentElement.dataset.theme = "light"; scrollTo(0,0)')
+    await new Promise(resolve => setTimeout(resolve, 400))
+    const capture = async name => require('node:fs').writeFileSync(path.join(__dirname,name + '.png'),(await win.webContents.capturePage()).toPNG())
+    await capture('conversation')
+    await js('document.documentElement.dataset.theme = "dark"')
+    await new Promise(resolve => setTimeout(resolve, 300))
+    await capture('dark')
+    console.log('Activity capture', __dirname)
+    await mode('chat-done')
+    assert.equal(await visible('正在思考'), false)
+    assert.equal(await visible('画面已生成'), true)
+    assert.equal(await visible('已创建 demo.html'), false)
+    assert.equal(await js('Boolean(document.querySelector("[aria-label=文件改动]"))'), false)
+    assert.equal(await js(panel + '.open'), false)
+    await js('window.previewed=null;document.querySelector("a").click()')
+    assert.equal(await js('window.previewed'), 'output/demo.html')
+    await new Promise(resolve => setTimeout(resolve, 300))
+    await capture('done')
+    await click('用时')
+    await paint()
+    assert.equal(await visible('已创建 demo.html'), true)
+    await mode('chat-history')
+    assert.equal(await js('document.querySelector("img")'), null)
+    assert.equal(await visible('已创建 demo.html'), true)
+    await mode('chat-files')
+    assert.equal(await visible('old.html'), false)
+    assert.equal(await visible('在文件夹中查看 demo.js'), true)
+    await js('document.querySelector("a[href*=reveal]").click()')
+    assert.equal(await js('window.revealed'), 'output/demo.js')
     assert.deepEqual(errors, [])
-    console.log('Project activity UI passed: collapsed phases, grouped tools, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
+    console.log('Activity UI passed: conversation progress, thumbnails, file links, project phases, grouped tools, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
     app.exit(0)
   } catch (error) {
     console.error(error)

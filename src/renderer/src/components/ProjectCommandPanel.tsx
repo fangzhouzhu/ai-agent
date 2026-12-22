@@ -47,7 +47,7 @@ async function openResult(filePath: string, reveal = false) {
   if (error) window.alert(error)
 }
 
-function CommandOutput({ command, result }: { command?: string; result?: ProjectCommandResult }) {
+export function CommandOutput({ command, result }: { command?: string; result?: ProjectCommandResult }) {
   return <>
     {command && <pre className={styles.preview} aria-label="命令">{command}</pre>}
     {result?.fallback === 'powershell' && <p className={styles.exitCode}>已使用 PowerShell 搜索</p>}
@@ -90,12 +90,12 @@ export function projectRun(run: ReturnType<typeof pairToolRuns>[number], index: 
   return { index, input, command: detailCommand, operation, phase, label, range, result }
 }
 
-type ProjectRun = NonNullable<ReturnType<typeof projectRun>>
+export type ProjectRun = NonNullable<ReturnType<typeof projectRun>>
 
 export function ProjectStep({ run, message }: { run: ProjectRun; message: Message }) {
   const { input, command, operation, label, range, result } = run
   const state = result ? statusLabels[result.status] : message.isStreaming ? '进行中' : message.isStopped ? '已停止' : '未记录结果'
-  const note = input?.note?.trim()
+  const note = [input?.note?.trim(), input?.notice].filter(Boolean).join('\n')
   return (
     <li>
       {note && <p className={styles.note}>{note}</p>}

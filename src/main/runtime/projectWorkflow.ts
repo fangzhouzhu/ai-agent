@@ -83,6 +83,7 @@ export function failureAdvice(result: ProjectCommandResult, command?: string): s
 
 export async function verifyEdits(events: {
   preview?: boolean;
+  conversation?: boolean;
   record?: (result: ProjectCommandResult) => void;
   onToolCall: (name: string, args: unknown) => void;
   onToolResult: (name: string, result: string) => void;
@@ -92,8 +93,9 @@ export async function verifyEdits(events: {
   const files = [...(currentProjectChanges()?.values() ?? [])];
   const name = 'run_project_command';
   events.onToolCall(name, { operation: 'verify_changes', startedAt: started, target: files.map(file => file.relativePath).join('、'),
-    note: '我会回读变更，并对支持的源码做静态检查。' });
+    note: events.conversation ? '文件已写入，我会检查保存的内容。' : '我会回读变更，并对支持的源码做静态检查。' });
   const checks: string[] = [];
+  const thumbnails: { path: string; src: string }[] = [];
   let previews = 0;
   let error: string | undefined;
   try {
@@ -110,7 +112,8 @@ export async function verifyEdits(events: {
         if (events.preview && projectApprovalMode() === 'auto' && previews < 3 && Buffer.byteLength(source) <= 1_000_000 &&
             /<(?:svg|body|main|div|article|section)\b/i.test(source)) {
           previews++;
-          checks.push(label + ' ' + await previewLocalHtml(source, events.signal));
+          checks.push(label + ' ' + await previewLocalHtml(source, events.signal,
+            events.conversation ? src => thumbnails.push({ path: label, src }) : undefined));
           assertWorkspaceAccess(target);
         }
       } else {
@@ -124,6 +127,8 @@ export async function verifyEdits(events: {
   }
   const result: ProjectCommandResult = { status: events.signal?.aborted ? 'cancelled' : error ? 'failed' : 'completed', output: checks.join('\n'), error, durationMs: Date.now() - started };
   result.exitCode = result.status === 'completed' ? 0 : 1;
+  // Only the live chat receives thumbnails. Verification receipts and model results stay text-only.
+  if (thumbnails.length && !events.signal?.aborted) events.onToolCall('project_layout_preview', thumbnails);
   events.record?.(result);
   events.onToolResult(name, JSON.stringify(result));
   events.signal?.throwIfAborted();

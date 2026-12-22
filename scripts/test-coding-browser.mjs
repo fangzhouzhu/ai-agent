@@ -22,7 +22,11 @@ const path = require('node:path')
 app.setPath('userData', __dirname)
 app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
-  assert.match(await previewLocalHtml('<svg width="100" height="30"></svg><script>document.body.innerHTML=""</script>'), /SVG 1/)
+  let thumbnail
+  assert.match(await previewLocalHtml('<svg width="100" height="30"></svg><script>document.body.innerHTML=""</script>',
+    undefined, src => { thumbnail = src }), /SVG 1/)
+  assert.match(thumbnail, /^data:image\/jpeg;base64,/)
+  assert.equal(require('electron').nativeImage.createFromDataURL(thumbnail).getSize().width, 240)
   await assert.rejects(previewLocalHtml('<svg style="display:none"></svg>'), /SVG/)
   const html = '<input id="name"><button id="submit">Submit</button><div id="status">ready</div><button id="retry">Retry</button>' +
     '<script>const show = x => document.querySelector("#status").innerText=x;document.querySelector("#submit").onclick=()=>show("failed");' +

@@ -57,7 +57,7 @@ function isolatedPage(runId: string, html: string, scripts: boolean) {
 
 // Automatic checks never run page scripts, save screenshots or send markup
 // outside the isolated session. Interactive scenarios remain opt-in.
-export async function previewLocalHtml(html: string, signal?: AbortSignal) {
+export async function previewLocalHtml(html: string, signal?: AbortSignal, thumbnail?: (jpeg: string) => void) {
   const page = isolatedPage(randomUUID(), html, false);
   try {
     return await runWithSignal(async abort => {
@@ -66,6 +66,17 @@ export async function previewLocalHtml(html: string, signal?: AbortSignal) {
       const result = await page.wc.executeJavaScriptInIsolatedWorld(999, [{ code:
         '({text:!!document.body.textContent.trim(),elements:document.body.querySelectorAll("*").length,svg:[...document.querySelectorAll("svg")].filter(x=>x.getBoundingClientRect().width && x.getBoundingClientRect().height).length})' }]);
       if ((!result.elements && !result.text) || (/<svg[\s>]/i.test(html) && !result.svg)) throw new Error('页面没有正文元素或 SVG 布局尺寸为零。');
+      if (thumbnail) {
+        // An unavailable compositor must not turn a successful layout check into a failure.
+        const image = await runWithSignal(() => page.wc.capturePage(), {
+          signal: abort, timeoutMs: 1500, label: '静态布局缩略图',
+        }).catch(() => undefined);
+        abort.throwIfAborted();
+        if (image && !image.isEmpty()) {
+          const bytes = image.resize({ width: 240 }).toJPEG(80);
+          if (bytes.length <= 32_768) thumbnail('data:image/jpeg;base64,' + bytes.toString('base64'));
+        }
+      }
       return '隔离浏览器已加载静态布局，正文元素 ' + result.elements + ' 个，有尺寸的 SVG ' + result.svg + ' 个。未运行页面脚本或检查动画。';
     }, { signal, timeoutMs: 10000, label: '隔离页面检查' });
   } finally { await page.close(); }

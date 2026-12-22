@@ -1,9 +1,11 @@
 import React from 'react'
 import brandLogo from '../assets/brand/sage.svg'
 
-export type IconName = 'scan' | 'chip' | 'info' | 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
+export type IconName = 'terminal' | 'image' | 'scan' | 'chip' | 'info' | 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
 
 const paths: Record<IconName, React.ReactNode> = {
+  terminal: <><rect x="2.5" y="3" width="19" height="18" rx="4" /><path d="m7 9 3 3-3 3m6 0h4" /></>,
+  image: <><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="9" cy="9" r="1.5" /><path d="m4 18 4-4 3 3 6-6 4 4" /></>,
   scan: <path d="M3 8V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-3M2 12h20" />,
   chip: <><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.5" /></>,

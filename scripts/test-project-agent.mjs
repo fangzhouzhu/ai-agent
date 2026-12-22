@@ -624,7 +624,10 @@ test('chat artifact verification reports the file and short failure without comm
     commandReply('verify', {command:source, purpose:'verify'}),
     '操作结束。', '操作结束。'
   ], {
-    './browserCheck': {previewLocalHtml: async () => '静态布局已检查'},
+    './browserCheck': {previewLocalHtml: async (_, signal, thumbnail) => {
+      thumbnail?.('data:image/jpeg;base64,fixture')
+      return '静态布局已检查'
+    }},
     './runtime/projectCommandRunner': {
       async runProjectCommand(command, options) {
         if (options.native) return env.load('src/main/runtime/projectCommandRunner.ts').runProjectCommand(command, options)
@@ -637,6 +640,8 @@ test('chat artifact verification reports the file and short failure without comm
   const {answer} = await env.run({root,message:'用 SVG 生成 HTML 页面'})
   assert.equal(env.approvals.length,0)
   assert.match(answer,/pelican-bike.html/)
+  assert.ok(env.events.some(([,name,images]) => name === 'project_layout_preview' && images[0].path === 'pelican-bike.html'))
+  assert.doesNotMatch(JSON.stringify(env.events.filter(([type]) => type === 'result')) + answer, /data:image/)
   assert.match(answer,/Node 脚本检查.*沙箱未授权/)
   assert.doesNotMatch(answer,/node -e|readFileSync|node:fs|node:internal|ERR_ACCESS_DENIED|退出码/)
   assert.ok(env.events.some(([type,,result]) => type === 'result' && result.output?.includes('ERR_ACCESS_DENIED')))

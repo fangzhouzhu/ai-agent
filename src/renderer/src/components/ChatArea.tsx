@@ -9,6 +9,7 @@ import styles from './ChatArea.module.css'
 import AppIcon from './AppIcon'
 
 interface Props {
+  projectMode?: boolean
   hasOlder?: boolean
   onLoadOlder?: (target?: string) => Promise<void>
   jumpTarget?: { messageId: string; requestId: number } | null
@@ -25,6 +26,7 @@ interface Props {
 }
 
 const ChatArea: React.FC<Props> = ({
+  projectMode,
   jumpTarget,
   hasOlder: hasOlderOnDisk,
   onLoadOlder,
@@ -257,6 +259,7 @@ const ChatArea: React.FC<Props> = ({
                         }}>
                         <MessageBubble
                           message={msg}
+                          projectMode={projectMode}
                           isLoading={isLoading}
                           isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
                           onCopy={copy}

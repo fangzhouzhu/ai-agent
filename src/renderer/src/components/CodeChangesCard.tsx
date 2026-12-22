@@ -5,7 +5,7 @@ import styles from './CodeChangesCard.module.css'
 
 const Counts: React.FC<{ change: CodeChange }> = ({ change }) => <span className={styles.counts}><span>+{change.added}</span><span>−{change.removed}</span></span>
 
-const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; beforeCard?: (active: CodeChange[]) => React.ReactNode }> = ({ changes: initial, disabled, beforeCard }) => {
+const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; previewOnly?: boolean; beforeCard?: (active: CodeChange[]) => React.ReactNode }> = ({ changes: initial, disabled, previewOnly, beforeCard }) => {
   const [changes, setChanges] = useState(initial)
   const [expanded, setExpanded] = useState(false)
   const [viewing, setViewing] = useState(false)
@@ -56,6 +56,7 @@ const CodeChangesCard: React.FC<{ changes: CodeChange[]; disabled?: boolean; bef
     if (!visible.size) for (let i = 0; i < Math.min(diff.lines.length, 10); i++) visible.add(i)
   }
   if (!first) return null
+  if (previewOnly) return <>{beforeCard?.(active)}</>
 
   return <>{beforeCard?.(active)}
   <section className={styles.card} aria-label="文件改动">

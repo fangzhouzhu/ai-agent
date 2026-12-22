@@ -30,6 +30,8 @@ export interface Message {
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
   fileChanges?: CodeChange[];
+  // Live UI only. Excluded from stored messages and retry context.
+  layoutPreview?: { index: number; images: { path: string; src: string }[] };
   modelInfo?: MessageModelInfo;
   ragContextId?: string;
   durationMs?: number;
@@ -90,6 +92,22 @@ export function generateTitle(firstMessage: string): string {
   const maxLen = 24;
   const clean = firstMessage.trim().replace(/\n/g, " ");
   return clean.length > maxLen ? `${clean.slice(0, maxLen)}...` : clean;
+}
+
+export function recordToolCall(message: Message, toolName: string, input: unknown): Message {
+  const calls = message.toolCalls ?? []
+  if (toolName === 'project_layout_preview') {
+    const last = calls.at(-1)
+    if ((last?.input as { operation?: string })?.operation !== 'verify_changes' || !Array.isArray(input)) return message
+    const images = input.slice(0, 3).filter(item => typeof item?.path === 'string' &&
+      typeof item.src === 'string' && item.src.length <= 44_000 && item.src.startsWith('data:image/jpeg;base64,'))
+    return { ...message, layoutPreview: { index: calls.length - 1, images } }
+  }
+  if (toolName !== 'project_model_progress') return { ...message, toolCalls: [...calls, { toolName, input }] }
+  const last = calls.at(-1)
+  if (last?.toolName !== 'project_model_round' ||
+    (last.input as { startedAt?: number })?.startedAt !== (input as { startedAt?: number })?.startedAt) return message
+  return { ...message, toolCalls: [...calls.slice(0, -1), { ...last, input }] }
 }
 
 export function toStoredMessage(m: Message) {

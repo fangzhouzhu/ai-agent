@@ -13,7 +13,7 @@ import { projectInstructions, taskDirectory } from './runtime/projectInstruction
 import { ProjectReplay } from './runtime/projectReplay';
 import { ProjectCheckpoint } from './runtime/projectCheckpoint';
 import { currentProjectStore, currentProjectChanges, currentProjectRoot, projectReference, withProjectDirectory } from './runtime/projectContext';
-import { assertWorkspaceAccess, hasTrustedProjectAccess, projectExecution } from './runtime/workspaces';
+import { assertWorkspaceAccess, hasTrustedProjectAccess, isConversationWorkspace, projectExecution } from './runtime/workspaces';
 import { lacksToolSupport } from '../shared/modelErrors';
 import { prepareHistory } from '../shared/chatContext';
 import { markTruncatedReply, splitTruncatedReply, stripPendingTag, stripPrivateReasoning } from '../shared/assistantText';
@@ -238,7 +238,9 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     }
   }
   const execution = projectExecution(root, true);
+  const conversation = isConversationWorkspace(root);
   const access = [
+    conversation ? '这是普通对话。首次操作和切换阶段时，在调用工具之前先用一句简短的正文告诉用户接下来要做什么或已确认的结果，然后在同一轮调用工具。若无法同时返回正文，用首个工具的 progress 参数说明。不要重复、展示命令或透露内部推理。' : '',
     execution && ['auto', 'ask'].includes(projectApprovalMode() ?? '') ?
       '优先使用受限检查。生成 HTML 后应用自动检查静态布局。如需复查，运行 command="verify_html 页面.html"（相对路径放在命令中，不传 filePath），purpose=verify，使用内置隔离浏览器检查静态布局，不需要检测 Python、Playwright、Chrome 或安装工具。环境检测用 inspect_environment，单文件转译用 compile_ts 文件.ts。Windows 沙箱支持 node --check 文件.js、node -、node -e、node 脚本.js、node --test 和可拆解的组合构建，使用源码与 HTML、SVG 等文件的只读副本，无 node_modules、网络、写入或子进程。不得把隔离检查说成完整构建或交互验证。' : '',
     hasTrustedProjectAccess() && isProjectOperationAllowed('write') ? '可以创建和精确替换文件。' : '只读项目。仅用 list_files、read_text 查看文件，禁止写入或删除。',
@@ -382,9 +384,10 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (!runtime.reserve(commandLimit)) throw new Error('已用完命令执行预算。');
     options.onToolCall(commandName, {
       operation, command: legacyCreate && requestedTarget !== target ? 'create_file' : command?.slice(0, 16_384),
-      note: [typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note,
-        restricted ? (restricted.kind === 'environment' ? '内置环境检测，不运行宿主命令。' : '受限验证，不写回项目。')
-          : !action && !semantic && command !== 'apply_patch' && projectExecution(root, true) === 'host' ? hostRisk(command ?? '') + '。' + commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
+      note: typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note,
+      notice: restricted ? (restricted.kind === 'environment' ? '内置环境检测，不运行宿主命令。' : '受限验证，不写回项目。')
+        : !action && !semantic && command !== 'apply_patch' && projectExecution(root, true) === 'host' ? hostRisk(command ?? '') + '。' + commandWarning : undefined,
+      target: target?.slice(0, 512),
       phase, startedAt: started,
     } satisfies ProjectCommandInput);
     let result: ProjectCommandResult;
@@ -523,7 +526,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const originalRequest = messages.at(-1)!;
   const verifyChanges = async () => {
     const version = verification.version();
-    const checked = await verifyEdits({ ...options, preview: !verification.skipCommands && projectApprovalMode() === 'auto', record: result => verification.record('verify_changes', 'check', version, result) });
+    const checked = await verifyEdits({ ...options, conversation, preview: !verification.skipCommands && projectApprovalMode() === 'auto', record: result => verification.record('verify_changes', 'check', version, result) });
     checkpoint?.reviewed();
     evidence.push({ label: '变更回读和静态检查', result: checked });
     verificationError = checked.status === 'failed' ? checked.error || '文件验证失败。' : '';

@@ -691,7 +691,7 @@ try {
         fileChanges:[projectChange]
       }
       return <><button onClick={()=>setRunning(false)}>完成项目执行</button>
-        <ChatArea onPreviewFile={change=>window.previewed=change.filePath} messages={[{id:'project-request',role:'user',content:'调整海底页面的光线'},assistant]} isLoading={running}/></>
+        <ChatArea projectMode onPreviewFile={change=>window.previewed=change.filePath} messages={[{id:'project-request',role:'user',content:'调整海底页面的光线'},assistant]} isLoading={running}/></>
     }
     function Demo(){
       const [tab,set]=React.useState('工作区')

@@ -794,6 +794,7 @@
   border-radius: 4px;
   overflow-wrap: anywhere;
 }
+.replyTiming[data-conversation] > summary { color: var(--ui-inactive-ink); }
 .replyTiming summary { cursor: pointer; }
 .replyTiming summary:is(:hover, :focus-visible), .replyTiming[open] > summary { color: var(--ui-color-body); }
 .replyTiming[open] > summary svg, details[open] > .stepLabel svg:last-child { transform: rotate(90deg); }
@@ -1010,5 +1011,6 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
+.answerPreview svg { vertical-align: -2px; margin-right: 5px; }
 .answerPreview:hover { color: var(--ui-action-hover); }
 .answerPreview:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
