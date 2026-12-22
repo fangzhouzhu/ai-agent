@@ -51,7 +51,7 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
   darkForeground: '#E5E8EC',
   uiFontSize: 14,
   fontSize: 14,
-  codeFontSize: 14,
+  codeFontSize: 12,
   lineSpacing: 'standard',
   wrapCode: false,
   compact: false,
