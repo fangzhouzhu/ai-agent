@@ -11,7 +11,7 @@
   --chat-line-height: 1.8;
   --chat-code-white-space: pre;
   --chat-code-overflow-wrap: normal;
-  --appearance-accent: #345f82;
+  --appearance-accent: #000000;
   --ui-shell: #f7f9fb;
   --ui-settings-background: #fbfcfe;
   --ui-accent-on: light-dark(#fff, #181a1e);
@@ -270,7 +270,7 @@ button[aria-haspopup="menu"]:focus-visible {
 :root[data-theme='dark'] {
   color-scheme: dark;
   --title-bar-background: #20242a;
-  --appearance-accent: #a5cdee;
+  --appearance-accent: #ffffff;
   --ui-shell: var(--dark-surface);
   --ui-settings-background: var(--ui-bg-page);
   --ui-bg-page: #171a1e;

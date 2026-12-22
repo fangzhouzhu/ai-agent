@@ -3,7 +3,8 @@ import { isAppearancePalette, WINDOW_PALETTES, type AppearancePalette } from '..
 
 export type AppearanceTheme = 'system' | 'light' | 'dark'
 export const ACCENT_COLORS = {
-  default: { label: '默认', light: '#345f82', dark: '#a5cdee' },
+  default: { label: '黑色', light: '#000000', dark: '#ffffff' },
+  slate: { label: '灰蓝', light: '#345f82', dark: '#a5cdee' },
   blue: { label: '海蓝', light: '#2459a6', dark: '#91beff' },
   teal: { label: '青绿', light: '#126851', dark: '#71d7b4' },
   violet: { label: '紫罗兰', light: '#6743a4', dark: '#cab2ff' },
