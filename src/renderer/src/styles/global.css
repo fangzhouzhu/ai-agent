@@ -7,8 +7,8 @@
 :root {
   color-scheme: light;
   --title-bar-background: #f7f7f8;
-  --chat-font-size: 15px;
-  --code-font-size: 12px;
+  --chat-font-size: 14px;
+  --code-font-size: 14px;
   --chat-line-height: 1.8;
   --chat-code-white-space: pre;
   --chat-code-overflow-wrap: normal;
@@ -37,7 +37,7 @@
   --ui-font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --ui-bg-page: #ffffff;
   --ui-color-primary: #182631;
-  --ui-color-body: #5e5c58;
+  --ui-color-body: #333333;
   --ui-color-secondary: #47586a;
   --ui-color-muted: #607184;
   --ui-color-subtle: #687687;
@@ -68,7 +68,7 @@
   --ui-radius-xl: 14px;
   --ui-radius-shell: 20px;
   --ui-radius-pill: 999px;
-  --ui-font-size: 16px;
+  --ui-font-size: 14px;
   --ui-control-font-size: calc(var(--ui-font-size) - 1px);
   --ui-page-title-size: 22px;
   --ui-page-title-weight: 650;
