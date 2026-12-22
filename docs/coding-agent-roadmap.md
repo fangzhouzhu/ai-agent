@@ -2,7 +2,7 @@
 
 目标是让用户在本地仓库提出需求后，能核对 Agent 读了什么、改了什么、运行了哪些检查，并能在中断后继续或安全撤销。
 
-**P0 已完成 6/6，P1 已完成 2/9，下一步是 P1-1 上下文管理**。保留原评审的任务编号，以下按建议实施顺序排列。复选框代表整项验收通过，已有部分实现的任务也需补齐剩余条件。
+**P0 已完成 6/6，P1 已完成 9/9，下一步是 P2-3 工具并行**。保留原评审的任务编号，以下按建议实施顺序排列。复选框代表整项验收通过，已有部分实现的任务也需补齐剩余条件。
 
 ## 如何使用
 
@@ -167,19 +167,19 @@
 
 ## P1 · 提高复杂任务成功率
 
-项目指令和事件回放已接入。接下来用长任务的回放与评估结果验证上下文管理。每行的完成条件均需有测试或运行记录。
+本阶段九项已完成，适用范围和验证方法见下文。每行的完成条件均需有测试或运行记录。
 
 | 完成项与估算 | 依赖和实施入口 | 实现与验收 | 主要风险 |
 | --- | --- | --- | --- |
 | P1-3 项目指令 · 已完成 · 3–5 日 | P0-2，[分层加载](../src/main/runtime/projectInstructions.ts) | 沿项目根到工作目录加载 AGENTS.md，识别多语言清单和锁文件。已验证嵌套优先级与项目隔离 | 指令冲突 |
 | P1-9 事件回放 · 已完成 · 5–8 日 | P0-1，[事件回放](../src/main/runtime/projectReplay.ts)、[会话数据库](../src/main/database/conversations.ts) | 关联运行、轮次、调用、审批、变更和检查。已验证失败定位与脱敏导出 | 日志体积与隐私 |
-| P1-1 上下文管理 · 7–10 日 | P1-3，`src/shared/chatContext.ts`、`projectAgent.ts`、`runtime/memory.ts` | 按模型窗口分配 Token，压缩时保留目标、约束、变更、失败和工具配对。长对话回放无遗漏且不超预算 | 摘要失真 |
-| P1-2 代码语义索引 · 10–15 日 | P0-2，`runtime/projectReadCache.ts`、新增 CodeIndex | 先接 TypeScript Language Service，再扩展 LSP。跨文件定义和引用能定位行号，编辑后结果更新 | 大仓库内存 |
-| P1-4 模型网关 · 6–10 日 | P0-1，`agent.ts`、`openaiCompatible.ts`、`runtime/modelTransport.ts` | 统一 Ollama 和兼容接口配置、能力探测、超时及取消。三条任务路径用同一连接配置，工具能力不足时明确提示 | 供应商差异 |
-| P1-6 Git 操作 · 5–8 日 | P0-3，`runtime/projectCommandRunner.ts`、新增 GitService | 提供状态、差异、暂存和提交预览。含既有暂存与未跟踪文件的样例只提交指定修改 | 误纳入用户修改 |
-| P1-5 独立代码审查 · 5–8 日 | P1-6，`runtime/codeChanges.ts`、项目界面 | 支持工作区与分支差异，输出问题级别、文件、行号、依据。对植入缺陷定位准确，审查全程只读 | 误报 |
-| P1-7 浏览器与 UI 验证 · 6–10 日 | P0-2、P0-4，`runtime/mcp.ts`、`scripts/` | 用受控浏览器测试加载、输入、提交和失败重试。保留截图与断言，失败能关联到任务 | 环境差异和截图隐私 |
-| P1-8 成本控制 · 4–6 日 | P1-4、P1-9，`runtime/trace.ts`、模型设置 | 按任务统计 Token、耗时、费用和重试。超预算按策略暂停，缺失用量标未知，估算值单列 | 价格和用量缺失 |
+| P1-1 上下文管理 · 已完成 · 7–10 日 | P1-3，`src/shared/chatContext.ts`、`projectAgent.ts`、`runtime/modelContext.ts` | 按模型窗口分配 Token，压缩时保留目标、约束、变更、失败和工具配对。长对话回放无遗漏且不超预算 | 摘要失真 |
+| P1-2 代码语义索引 · 已完成 · 10–15 日 | P0-2，`runtime/codeIndex.ts`、`runtime/lsp.ts` | 已接入 TypeScript Language Service 与可选 stdio LSP。跨文件定义和引用能定位行号，编辑后结果更新 | 大仓库内存 |
+| P1-4 模型网关 · 已完成 · 6–10 日 | P0-1，`agent.ts`、`openaiCompatible.ts`、`runtime/modelTransport.ts` | 统一 Ollama 和兼容接口配置、能力探测、超时及取消。三条任务路径用同一连接配置，工具能力不足时明确提示 | 供应商差异 |
+| P1-6 Git 操作 · 已完成 · 5–8 日 | P0-3，`runtime/gitService.ts`、`runtime/projectActions.ts` | 提供状态、差异、暂存和提交预览。含既有暂存与未跟踪文件的样例只提交指定修改 | 误纳入用户修改 |
+| P1-5 独立代码审查 · 已完成 · 5–8 日 | P1-6，`runtime/codeReview.ts`、项目对话 | 支持工作区与分支差异，输出问题级别、文件、行号、依据。对植入缺陷定位准确，审查全程只读 | 误报 |
+| P1-7 浏览器与 UI 验证 · 已完成 · 6–10 日 | P0-2、P0-4，`runtime/browserCheck.ts`、`scripts/test-coding-browser.mjs` | 用受控浏览器测试加载、输入、提交和失败重试。保留截图与断言，失败能关联到任务 | 环境差异和截图隐私 |
+| P1-8 成本控制 · 已完成 · 4–6 日 | P1-4、P1-9，`runtime/projectBudget.ts`、`runtime/projectReplay.ts` | 按任务统计 Token、耗时、费用和重试。超预算按策略暂停，缺失用量标未知，估算值单列 | 价格和用量缺失 |
 
 ### P1-3 项目指令与 AGENTS.md 分层加载
 
@@ -223,6 +223,104 @@
 
 **验收记录** 运行 `node --test --test-name-pattern="replay " scripts/test-project-recovery.mjs`，专项 6/6 通过。覆盖模型断线与重启、审批拒绝、缺失文件、真实 Node 检查失败与退出码、污染字段过滤、JSON 写盘与防覆盖、对话隔离、删除和容量上限、记录故障时写入不重复。使用模拟模型，未手动验证 Electron 系统保存窗口。类型检查和生产构建通过，恢复 19/19，内核 10/10，变更集 20/20，存储 14/14，系统 95/95，固定编码回放 30/30。项目测试修改前后均为 80/81，唯一失败是 GLM-5.3 思考参数用例 HTTP 400（1210）。
 
+### P1-1 上下文管理与 P1-8 成本控制
+
+- [x] [项目模型上下文](../src/main/runtime/modelContext.ts) 为输出、工具定义和图片预留空间，优先保留系统约束、任务目标、项目指令、变更、失败和工具调用配对。长工具参数与结果可被摘录。必要内容超过窗口时停止请求并保留检查点。
+- [x] [项目预算](../src/main/runtime/projectBudget.ts) 按项目对话保存配置，按运行 ID 累计请求与费用。恢复同一运行时沿用已消耗的额度。
+
+在项目对话里单独发送 `/budget` 查看配置。下面的示例会替换当前配置，价格仅作演示。修改时请一并提交要保留的字段。
+
+```text
+/budget {"window":32768,"tokens":90000,"requests":8,"milliseconds":180000,"input":1,"output":4,"usd":0.25}
+```
+
+| 参数或命令 | 含义 |
+| --- | --- |
+| `window` | 单次请求的模型窗口，允许 4,096 到 2,000,000。默认本地 32,768，名称以 deepseek、gpt- 或 glm- 开头的在线模型 128,000，其他在线模型 65,536。均为应用默认假设，按实际部署调整 |
+| `tokens`、`requests`、`milliseconds` | 每次运行的累计 Token、模型轮次和累计模型耗时上限。连接重试另计，耗时在下一次请求前检查 |
+| `input`、`output`、`usd` | 每百万输入和输出 Token 的美元单价及预算上限。设置美元上限必须同时提供两项单价。切换模型后重新配置价格 |
+| `/cost`、`/cost 运行ID` | 查询最近一次或指定运行的用量、重试、模型耗时、运行跨度和费用。缺失值标为未知，估计用量和费用另列 |
+| `/budget off` | 清除配置。暂停后可先调高预算，再单独发送 `/resume` 继续 |
+
+预算适用于项目 Agent 推理。发起请求前预留估算输入和最大输出。文本采用字符估算，图片每张预留 4,096 Token。供应商分词、缓存、隐藏推理和重试收费可能不同，请以供应商账单为准。事件缺失时有上限的运行会保守暂停。普通对话、后台任务和手动能力探测不计入项目运行费用。
+
+### P1-2 代码语义索引与 P1-4 模型网关
+
+- [x] [CodeIndex](../src/main/runtime/codeIndex.ts) 使用 TypeScript Language Service 在授权项目内查找 JS/TS 定义和引用。行列从 1 开始，列按 UTF-16 计。每次查询重新读取快照，无需手动刷新。模型也能通过命令工具调用 `definition`、`references`。
+- [x] [模型网关](../src/main/runtime/modelGateway.ts) 统一普通 Agent、项目 Agent、后台工作流的连接配置、超时、取消与能力错误。在线模型复用当前在线配置。Ollama 默认使用 `http://localhost:11434`，可在启动应用前设置 `SAGE_OLLAMA_URL`。后台工作流通过同一服务的 `/v1` 兼容入口调用。
+
+| 命令 | 作用 |
+| --- | --- |
+| `/symbol definition src/app.ts:12:8` | 定位此处符号的定义 |
+| `/symbol references src/lib.ts:3:17` | 列出引用位置，最多显示 200 处 |
+| `/lsp definition python src/app.py:10:3` | 调用可选的 [stdio LSP](../src/main/runtime/lsp.ts)，也可将 definition 换为 references |
+| `/probe` | 使用当前 Agent 模型的兼容接口发送一次固定工具探测请求，核对工具名与参数，不执行返回的调用。可能产生模型费用 |
+
+默认索引跳过隐藏目录、链接、依赖和常见产物目录，最多 2,500 个源文件、16 MB、4,000 个目录。不解析项目自定义 tsconfig 别名或第三方类型。外部 LSP 需要宿主授权和逐次确认。在启动应用前将 `SAGE_LSP_COMMAND` 设为 JSON 参数数组，首项为已安装服务器的绝对可执行路径，其余为启动参数。服务器具有宿主进程权限，请只配置可信程序。
+
+### P1-6 Git 操作与 P1-5 独立审查
+
+- [x] [GitService](../src/main/runtime/gitService.ts) 支持状态、工作区和分支差异、指定文件预览、暂存和提交。
+- [x] [独立审查](../src/main/runtime/codeReview.ts) 只分析差异快照，报告级别、文件、行号、判断理由和新增行证据。审查不调用模型、不编辑仓库，不运行项目测试。
+
+在含 `.git` 目录的项目根目录使用。发送 `/git status` 查看暂存和工作区，`/git diff` 查看相对 HEAD 的工作区差异（包括未跟踪文件），`/git diff main` 查看从与 main 的共同祖先到 HEAD 的差异。相应的审查命令为 `/review` 和 `/review main`。分支审查不含未提交修改。
+
+以下三条消息分别用于预览、暂存和提交。每条消息首行填写动作，其后每行指定一个相对文件路径，路径含空格时无需引号。
+
+```text
+/git preview
+src/app.ts
+src/app.test.ts
+```
+
+```text
+/git stage
+src/app.ts
+src/app.test.ts
+```
+
+```text
+/git commit 修复空输入处理并补齐测试
+src/app.ts
+src/app.test.ts
+```
+
+写操作要求宿主授权和单独确认，按整文件操作。选中的文件存在部分暂存或审批后内容变化时会拒绝。提交使用 `git commit --only`，其他路径保留原暂存状态。仓库钩子和过滤器可能执行，提交失败时检查暂存区。单次最多选择 50 个文件，仅支持常规 UTF-8 文本。差异最多 100 个文件，合计 4 MB，预览最多 60,000 字符。独立审查采用 JS/TS 静态规则，覆盖条件赋值、除零、NaN 比较、动态 HTML、eval、空 catch 和 debugger。未报告问题不能证明业务逻辑正确。
+
+### P1-7 浏览器与 UI 验证
+
+- [x] [受控浏览器](../src/main/runtime/browserCheck.ts) 使用单独的 Electron 会话和沙箱加载自包含 HTML。关闭 Node 集成，拒绝外部请求、下载和新窗口。通过 [项目命令入口](../src/main/runtime/projectActions.ts) 单独审批，截图和断言关联运行 ID。
+
+在项目内准备场景文件，例如 `checks/login.json`。页面路径相对项目根目录。下面示例假设页面在首次提交后展示错误，重试后显示成功。
+
+```json
+{
+  "page": "fixtures/login.html",
+  "steps": [
+    {"action": "expect", "selector": "#status", "text": "就绪"},
+    {"action": "fill", "selector": "#name", "value": "测试用户"},
+    {"action": "click", "selector": "#submit"},
+    {"action": "expect", "selector": "#status", "text": "失败"},
+    {"action": "click", "selector": "#retry"},
+    {"action": "expect", "selector": "#status", "text": "成功"}
+  ]
+}
+```
+
+发送 `/ui checks/login.json`。每个场景最多 30 个动作且至少一个断言。加载页面及各步操作后保存截图，首个失败即停止。用 `/replay 运行ID` 查看失败步骤。应用数据目录 `browser-checks/<运行ID>/` 下的 `assertions.json` 和 PNG 不随回放导出，请自行保管和清理。使用模拟数据，避免页面和输入框含真实凭据。本版不支持远程网址、外部资源或需要后端的页面。
+
+### P1 剩余七项验收记录
+
+从 `dev@e4d660a` 开始，在 Windows、Node 24.19.0 验证。以下为最终单次运行结果，修复后复测的用例不重复计数。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `npm run test:coding-p1` | [专项测试](../scripts/test-project-p1.mjs) 9/9，[Electron 场景](../scripts/test-coding-browser.mjs) 2/2。覆盖 30 组工具配对压缩、跨文件定位与更新、stdio 服务、审批、初次提交、部分暂存、并发修改、只读审查、过滤器隔离、工具探测与超时取消。实际创建临时仓库、运行 Git 和 Electron，检查截图及断言文件 |
+| `npm run test:recovery` | [恢复测试](../scripts/test-project-recovery.mjs) 22/22。包括 30 条历史消息与大文件读取在 16,384 估算窗口内保留早期约束，费用与 Token 预检、请求额度耗尽、跨重启续跑和未知用量 |
+| 项目与模型 | 项目 81/81，消息 18/18，模型设置脚本及其 11 项测试通过。P1-4 统一智谱供应商判断，修改前失败的 GLM-5.3 工具请求用例现已通过 |
+| 工程回归 | 类型检查、生产构建通过。执行内核 10/10，后台任务 40/40，可用性 10/10，系统 95/95，存储 14/14，变更集 20/20，知识库 13/13，信任与退出 11/11 |
+| 评估边界 | `npm run evals:coding` 固定 SSE 回放 30/30。通用 `npm run evals` 在修改前后均停于 `tool-file-create-001`，未观察到 `write_file` 调度，后续用例未执行。模型及 LSP 协议使用模拟服务，未接真实付费模型或生产语言服务器，未对整套桌面命令逐项人工点验 |
+
 ## P2 · 并发、扩展与自动化
 
 | 完成项与估算 | 依赖和实施入口 | 实现与验收 | 主要风险 |
@@ -260,4 +358,11 @@
 | P0-4 | 已完成 | `96ad9d8` · [验证计划与回执](../src/main/runtime/projectVerification.ts) · [验收测试](../scripts/test-project-agent.mjs) | 专项 13/13，编码回放 30/30，两项既有失败见上文 |
 | P0-5 | 已完成 | `3b01807` · [检查点](../src/main/runtime/projectCheckpoint.ts) · [恢复测试](../scripts/test-project-recovery.mjs) | 专项 12/12，固定回放 30/30。P0 已完成 |
 | P1-3 | 已完成 | `cfb07df` · [指令加载](../src/main/runtime/projectInstructions.ts) · [项目测试](../scripts/test-project-agent.mjs) | 指令相关 8/8，固定回放 30/30，项目组保留一项既有失败 |
-| P1-9 | 已完成 | `b9ea16b` · [事件回放](../src/main/runtime/projectReplay.ts) · [验收测试](../scripts/test-project-recovery.mjs) | 专项 6/6，固定编码回放 30/30，项目组保留一项既有失败。下一步 P1-1 |
+| P1-9 | 已完成 | `b9ea16b` · [事件回放](../src/main/runtime/projectReplay.ts) · [验收测试](../scripts/test-project-recovery.mjs) | 专项 6/6，固定编码回放 30/30，项目组当时保留一项既有失败，已在 P1-4 修复 |
+| P1-1 | 已完成 | `9808bce` · [上下文管理](../src/main/runtime/modelContext.ts) | 长对话、变更与异常摘要、配对和窗口限制通过 |
+| P1-2 | 已完成 | `9808bce` · [CodeIndex](../src/main/runtime/codeIndex.ts) · [LSP](../src/main/runtime/lsp.ts) | 跨文件定义、引用、编辑刷新、外部服务授权通过 |
+| P1-4 | 已完成 | `9808bce` · [模型网关](../src/main/runtime/modelGateway.ts) | 连接、探测、超时、取消和 GLM-5.3 回归通过 |
+| P1-6 | 已完成 | `9808bce` · [GitService](../src/main/runtime/gitService.ts) | 首次提交和混合暂存仓库均只提交指定文件 |
+| P1-5 | 已完成 | `9808bce` · [只读审查](../src/main/runtime/codeReview.ts) | 工作区与分支植入缺陷准确定位，仓库文件、HEAD 与索引保持不变 |
+| P1-7 | 已完成 | `9808bce` · [浏览器验证](../src/main/runtime/browserCheck.ts) | Electron 2/2，覆盖失败重试与失败截图 |
+| P1-8 | 已完成 | `9808bce` · [预算和用量](../src/main/runtime/projectBudget.ts) | 预算暂停、恢复与估算分列通过。P1 完成，下一步 P2-3 |
