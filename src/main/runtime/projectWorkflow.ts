@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { stripPrivateReasoning } from '../../shared/assistantText';
 import type { ProjectCommandResult } from '../../shared/projectCommands';
 import { currentProjectChanges } from './projectContext';
@@ -114,6 +114,7 @@ export async function verifyEdits(events: {
       events.signal?.throwIfAborted();
       const target = assertWorkspaceAccess(file.filePath);
       const label = file.relativePath;
+      if (!existsSync(target)) { checks.push(label + ' 已删除。'); continue; }
       if (!isCodeFile(label) && !/\.html?$/i.test(label)) continue;
       const source = readFileSync(target, 'utf8');
       if (/\.html?$/i.test(label)) checks.push(checkHtmlScripts(label, source));

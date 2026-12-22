@@ -10,7 +10,9 @@ import { prepareHistory } from '../shared/chatContext';
 import { markTruncatedReply, splitTruncatedReply, stripPendingTag, stripPrivateReasoning } from '../shared/assistantText';
 import { isToolAllowed, isProjectOperationAllowed } from './runtime/toolPermissions';
 import { ProjectReadCache } from './runtime/projectReadCache';
+import { patchSchema, runProjectPatch } from './runtime/projectPatch';
 import { runProjectCommand } from './runtime/projectCommandRunner';
+import { commandWarning, trackCommandChanges } from './runtime/commandChanges';
 import { captureCodeBefore, recordCodeChanges } from './runtime/codeChanges';
 import { withFileOperationLock } from './runtime/fileOperations';
 import { buildCompatibleUserContent, invokeOpenAICompatibleChat, type CompatibleMessage, type CompatibleResponseMetadata, type CompatibleToolCall, type ImageAttachment } from './openaiCompatible';
@@ -35,6 +37,7 @@ const modelRoundLimit = 16;
 const duplicateRoundAllowance = 4;
 const commandLimit = 48;
 const commandSchema = z.object({
+  edits: patchSchema.optional().describe('apply_patch 专用，每个文件一项。'),
   command: z.string().min(1).describe('内置命令 create_file、replace_text、read_text、list_files 或已授权的终端命令。'),
   stdin: z.string().optional().describe('原始 UTF-8 标准输入或要写入的内容。'),
   filePath: z.string().optional().describe('工作目录中的相对路径。'),
@@ -59,6 +62,7 @@ const agentPrompt = [
   coveragePrompt,
   '你是编程代理。用户要求检查目录、读取、创建、修改或验证文件时，必须实际调用命令工具，聊天中的代码块不会执行。先读取必要的源码和项目约定（如 AGENTS.md）。目录、文件均使用当前工作目录下的相对路径。',
   platformPrompt,
+  '关联文件必须使用单次 command=apply_patch，edits 数组每项含 filePath 和 action。replace 提供唯一 search 和新 content，create 提供全文 content，仅用户明确要求删除时用 delete 并以 search 提供完整旧正文。变更集失败先检查冲突，不要拆开重试。',
   '优先在 command 中只填内置命令名，路径单独放在 filePath。list_files 列目录，read_text 读小文本，create_file 新建文件并用 stdin 提供完整正文。修改已有代码先读后用 replace_text，search 给出唯一旧片段，stdin 给出替换片段。同名自动另存，以工具返回的实际路径为准。不要删除旧文件。独立操作可在同轮提交多个调用，有依赖时等待结果。',
   '分析项目时，先从已有目录和配置定位入口、主要模块和测试。用 rg --files 或 rg -n 缩小范围，限定搜索目录；在同一轮提交彼此独立的 read_text，长文件只读取符号附近。已有结果可以直接引用，无需重复读取。综合证据已足以回答用户时就总结，引用能够核实的相对路径和行号。不要无故初始化项目、安装依赖或替换原件。',
   '有依赖的步骤按结果推进。命令失败先读错误，改变参数或方案，不得照抄失败命令。编辑后使用项目已有检查验证行为，区分静态检查与实际运行。最终用 Markdown 先说结果，再说明修改、验证证据和剩余风险。',
@@ -286,7 +290,8 @@ export async function chatWithProjectAgent(options: {
     if (!runtime.reserve(commandLimit)) throw new Error('已用完命令执行预算。');
     options.onToolCall(commandName, {
       operation, command: legacyCreate && requestedTarget !== target ? 'create_file' : command?.slice(0, 16_384),
-      note: typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note, target: target?.slice(0, 512),
+      note: [typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note,
+        !action && command !== 'apply_patch' && projectExecution(root) === 'host' ? commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
       phase, startedAt: started,
     } satisfies ProjectCommandInput);
     let result: ProjectCommandResult;
@@ -298,45 +303,59 @@ export async function chatWithProjectAgent(options: {
       if (invalidRange) {
         throw new Error('读取起始行和行数必须为正整数。');
       }
-      if (targetError) throw targetError;
-      if (target && path.isAbsolute(target)) throw new Error('filePath 必须是工作目录内的相对路径。');
-      if (action && !target) throw new Error('内置命令需要 filePath。');
-      const filePath = target && action !== 'read_text' && action !== 'list_files' ? assertWorkspaceAccess(target, 'write') : undefined;
-      if (protectExisting && filePath && existsSync(filePath) && !created.has(filePath)) {
-        throw new Error('新建任务不能覆盖已有文件，请用 create_file 另存。');
-      }
-      // Quoted search literals (e.g. '</html>') are not output redirections.
-      const shell = command.replace(/'[^']*'|"[^"]*"/g, ' literal ');
-      if (protectExisting && !action && !filePath && /(?:>|(?:^|[\s;&|])(?:rm|del|erase|remove-item|set-content|out-file|move-item|mv|cp|copy-item)\b)/i.test(shell)) {
-        throw new Error('新建任务拒绝未声明目标的写入或删除。请用 create_file 和 filePath 另存。');
-      }
-      if (/^npm(?:\.cmd)?\s+init\s+(?:-y|--yes)$/i.test(command.trim())
-        && !existsSync(path.join(root, 'package.json')) && /[^\x00-\x7F]/.test(path.basename(root))) {
-        throw new Error('Invalid name: npm 无法用当前目录名生成默认包名。');
-      }
-      result = await runProjectCommand(action || command, {
-        readCache: fileReads,
-        native: action && target ? { action, target, lines: lineCount, startLine, search: typeof args?.search === 'string' ? args.search : undefined } : undefined,
-        protectExisting,
-        stdin: typeof args?.stdin === 'string' ? args.stdin : undefined,
-        signal: options.signal, confirm: options.confirmTool,
-        wrapExecution: filePath ? run => withFileOperationLock(async () => {
-          const before = captureCodeBefore({ accesses: [{ path: filePath, access: 'write' }] });
-          const outcome = await run();
-          try {
-            recordCodeChanges(before);
-            if (outcome.status === 'completed' && before.length) {
-              if (statSync(assertWorkspaceAccess(filePath), { throwIfNoEntry: false })?.isFile()) {
-                outcome.filePath = filePath;
-                if (before[0].text === null) created.add(filePath);
+      if (args?.edits && command !== 'apply_patch') throw new Error('edits 仅可用于 apply_patch。');
+      if (command === 'apply_patch') {
+        if (!args?.edits || target || args.stdin !== undefined) throw new Error('apply_patch 请用 edits 指定修改。');
+        result = await runProjectPatch(args.edits, { protectExisting, confirm: options.confirmTool, signal: options.signal });
+        if (result.status === 'completed') {
+          for (const item of args.edits) if (item.action === 'create') created.add(path.resolve(root, item.filePath));
+        }
+      } else {
+        if (targetError) throw targetError;
+        if (target && path.isAbsolute(target)) throw new Error('filePath 必须是工作目录内的相对路径。');
+        if (action && !target) throw new Error('内置命令需要 filePath。');
+        const filePath = target && action !== 'read_text' && action !== 'list_files' ? assertWorkspaceAccess(target, 'write') : undefined;
+        if (protectExisting && filePath && existsSync(filePath) && !created.has(filePath)) {
+          throw new Error('新建任务不能覆盖已有文件，请用 create_file 另存。');
+        }
+        // Quoted search literals (e.g. '</html>') are not output redirections.
+        const shell = command.replace(/'[^']*'|"[^"]*"/g, ' literal ');
+        if (protectExisting && !action && !filePath && /(?:>|(?:^|[\s;&|])(?:rm|del|erase|remove-item|set-content|out-file|move-item|mv|cp|copy-item)\b)/i.test(shell)) {
+          throw new Error('新建任务拒绝未声明目标的写入或删除。请用 create_file 和 filePath 另存。');
+        }
+        if (/^npm(?:\.cmd)?\s+init\s+(?:-y|--yes)$/i.test(command.trim())
+          && !existsSync(path.join(root, 'package.json')) && /[^\x00-\x7F]/.test(path.basename(root))) {
+          throw new Error('Invalid name: npm 无法用当前目录名生成默认包名。');
+        }
+        result = await runProjectCommand(action || command, {
+          readCache: fileReads,
+          native: action && target ? { action, target, lines: lineCount, startLine, search: typeof args?.search === 'string' ? args.search : undefined } : undefined,
+          protectExisting,
+          stdin: typeof args?.stdin === 'string' ? args.stdin : undefined,
+          signal: options.signal, confirm: options.confirmTool,
+          wrapExecution: !action && projectExecution(root) === 'host' ? run => withFileOperationLock(async () => {
+            const isNew = filePath && !existsSync(filePath);
+            const outcome = await trackCommandChanges(run, filePath);
+            if (isNew && outcome.filePath) created.add(outcome.filePath);
+            return outcome;
+          }) : filePath ? run => withFileOperationLock(async () => {
+            const before = captureCodeBefore({ accesses: [{ path: filePath, access: 'write' }] });
+            const outcome = await run();
+            try {
+              recordCodeChanges(before);
+              if (outcome.status === 'completed' && before.length) {
+                if (statSync(assertWorkspaceAccess(filePath), { throwIfNoEntry: false })?.isFile()) {
+                  outcome.filePath = filePath;
+                  if (before[0].text === null) created.add(filePath);
+                }
               }
+            } catch (error) {
+              outcome.output += '\n变更记录未保存：' + (error as Error).message;
             }
-          } catch (error) {
-            outcome.output += '\n变更记录未保存：' + (error as Error).message;
-          }
-          return outcome;
-        }) : undefined,
-      });
+            return outcome;
+          }) : undefined,
+        });
+      }
     } catch (error) {
       result = { status: options.signal?.aborted ? 'cancelled' : 'failed', output: '', error: (error as Error).message, durationMs: Date.now() - started };
     }
@@ -647,13 +666,13 @@ export async function chatWithProjectAgent(options: {
       let isEdit = false;
       let command: string | undefined;
       try {
-        const { command: rawCommand, filePath, stdin, search, purpose, startLine, lineCount } = JSON.parse(key);
+        const { command: rawCommand, filePath, stdin, search, purpose, startLine, lineCount, edits } = JSON.parse(key);
         command = typeof rawCommand === 'string' ? rawCommand : undefined;
         isCheck = purpose === 'verify';
-        isEdit = command === 'create_file' || command === 'replace_text' || (protectExisting && isLegacyCreate(command, filePath));
+        isEdit = command === 'apply_patch' || command === 'create_file' || command === 'replace_text' || (protectExisting && isLegacyCreate(command, filePath));
         knownRead = typeof command === 'string' && (/^(?:list_files|read_text|(?:dir|ls|get-childitem)(?:\s+\.)?)$/i.test(command.trim())
           || Boolean(literalProjectRead(command) || literalProjectReadList(command)));
-        key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount]);
+        key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount, edits?.map((item: z.infer<typeof patchSchema>[number]) => [item.filePath, item.action, item.search, item.content])]);
       } catch { /* Invalid arguments are handled by runCommand. */ }
       const repeated = !knownRead && batchOperations.has(key);
       if (!knownRead) batchOperations.add(key);
@@ -698,8 +717,8 @@ export async function chatWithProjectAgent(options: {
         lastFailure = '';
         consecutiveFailures = 0;
         if (isCheck) failedChecks.delete(key);
-        changed ||= Boolean(result.filePath);
-        if (result.filePath) {
+        changed ||= Boolean(result.filePath || result.changedFiles?.length);
+        if (result.filePath || result.changedFiles?.length) {
           editVersion++;
           for (const [failedKey, failure] of failed) {
             if (failure.canRetryAfterEdit) failed.delete(failedKey);

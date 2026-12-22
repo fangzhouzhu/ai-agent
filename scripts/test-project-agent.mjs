@@ -979,7 +979,12 @@ test('a shell command that mutates files before failing is not replayed after a 
   const { changes } = await env.run({ message: '运行命令并修改文件' })
   assert.equal(fs.readFileSync(path.join(env.project, 'effects.txt'), 'utf8').trim(), 'once')
   assert.equal(env.events.filter(([kind, , input]) => kind === 'call' && input.command === command).length, 1)
-  assert.deepEqual(changes.map(change => change.relativePath), ['other.txt'])
+  assert.deepEqual(changes.map(change => change.relativePath), ['effects.txt', 'other.txt'])
+  assert.match(env.approvals[0].preview, /未跟踪文件/)
+  assert.match(env.requests[1].messages.at(-1).content, /effects.txt（未声明）/)
+  await env.load('src/main/runtime/codeChanges.ts').undoCodeChanges(changes.map(change => change.id))
+  assert.equal(fs.existsSync(path.join(env.project, 'effects.txt')), false)
+  assert.equal(fs.existsSync(path.join(env.project, 'other.txt')), false)
   assert.match(env.requests.at(-1).messages.at(-1).content, /已跳过重复失败/)
 })
 
@@ -994,4 +999,35 @@ test('an invalid model batch is rejected as a whole before recovery', async () =
   assert.match(env.requests[1].messages.at(-1).content, /调用不完整/)
   assert.deepEqual(fs.readdirSync(env.project).sort(), ['c.txt', 'input.css'])
   assert.equal(env.approvals.length, 1)
+})
+
+test('the project agent applies a ten-file patch as one approval, verifies it and suppresses replay', async () => {
+  const edits = Array.from({ length: 10 }, (_, i) => ({
+    filePath: 'item-' + i + '.ts', action: 'replace', search: 'value = 1', content: 'value = 2',
+  }))
+  const patch = { command: 'apply_patch', edits }
+  const env = environment([commandReply('patch', patch), commandReply('retry', patch), '已更新。'])
+  for (const { filePath } of edits) fs.writeFileSync(path.join(env.project, filePath), '// local\r\nexport const value = 1;\r\n')
+  const { changes } = await env.run({ message: '修改项目中关联的十个文件' })
+  assert.equal(env.approvals.length, 1)
+  assert.match(env.approvals[0].preview, /item-9.ts/)
+  assert.equal(changes.length, 10)
+  assert.match(env.requests[1].messages.at(-1).content, /item-9.ts 语法检查通过/)
+  assert.match(env.requests[2].messages.at(-1).content, /已跳过重复/)
+  for (const { filePath } of changes) assert.equal(fs.readFileSync(filePath, 'utf8'), '// local\r\nexport const value = 2;\r\n')
+})
+
+test('host command tracks undeclared edits, deletions and new files without needing a Git repository', async () => {
+  const command = windows
+    ? "Set-Content input.css 'changed' -Encoding ascii; Remove-Item removed.txt; Set-Content fresh.txt 'new' -Encoding ascii"
+    : 'echo changed > input.css; rm removed.txt; echo new > fresh.txt'
+  const env = environment([commandReply('host', { command }), '已完成。'])
+  const removed = path.join(env.project, 'removed.txt')
+  fs.writeFileSync(removed, 'untracked')
+  const { changes } = await env.run({ message: '运行终端命令修改项目' })
+  assert.deepEqual(changes.map(change => change.relativePath).sort(), ['fresh.txt', 'input.css', 'removed.txt'])
+  await env.load('src/main/runtime/codeChanges.ts').undoCodeChanges(changes.map(change => change.id))
+  assert.equal(fs.readFileSync(removed, 'utf8'), 'untracked')
+  assert.equal(fs.readFileSync(env.file, 'utf8'), '.thumbnail { width: 50px; }\n')
+  assert.equal(fs.existsSync(path.join(env.project, 'fresh.txt')), false)
 })

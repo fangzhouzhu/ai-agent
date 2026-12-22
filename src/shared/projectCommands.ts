@@ -7,6 +7,7 @@ export type ProjectCommandResult = {
   exitCode?: number | null;
   fallback?: 'powershell';
   filePath?: string;
+  changedFiles?: string[];
   readRange?: { start: number; end: number };
   totalLines?: number;
   taskStatus?: 'completed' | 'partial';

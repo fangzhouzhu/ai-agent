@@ -1,3 +1,4 @@
+import { commandWarning } from './commandChanges';
 import { executionTimeout } from './agentRuntime';
 import { spawn } from 'node:child_process';
 import { TextDecoder } from 'node:util';
@@ -99,7 +100,7 @@ export async function runProjectCommand(command: string, options: {
   }
   const warning = replacement?.plan.preview ?? (native ? '项目文件操作：' + native.action + ' ' + native.target
     : isolated ? 'Windows AppContainer 隔离执行，仅读取指定脚本，不授权网络和子进程。'
-    : '宿主终端拥有本机用户权限，可访问项目外文件和网络，可能覆盖或删除文件。');
+    : '宿主终端拥有本机用户权限，可访问项目外文件和网络，可能覆盖或删除文件。' + commandWarning);
   const policy = { ...toolPolicies.run_project_command };
   if (operation === 'read') policy.risk = ['read'];
   if (operation === 'write') policy.risk = ['write'];
