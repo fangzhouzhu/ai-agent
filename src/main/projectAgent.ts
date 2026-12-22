@@ -3,7 +3,8 @@ import { existsSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { ChatOllama } from '@langchain/ollama';
 import { HumanMessage, SystemMessage, AIMessage, ToolMessage } from '@langchain/core/messages';
-import { currentProjectRoot, projectReference } from './runtime/projectContext';
+import { ProjectCheckpoint } from './runtime/projectCheckpoint';
+import { currentProjectStore, currentProjectChanges, currentProjectRoot, projectReference } from './runtime/projectContext';
 import { assertWorkspaceAccess, hasTrustedProjectAccess, projectExecution } from './runtime/workspaces';
 import { lacksToolSupport } from '../shared/modelErrors';
 import { prepareHistory } from '../shared/chatContext';
@@ -158,10 +159,18 @@ export async function chatWithProjectAgent(options: {
 }): Promise<string> {
   const root = currentProjectRoot();
   if (!root) throw new Error('缺少命令工作目录。');
-  const runtime = new AgentRuntime(newRun(), options.signal,
-    step => writeAppLog('info', 'project-tool', '项目工具回执', step));
+  const store = currentProjectStore();
+  const checkpoint = store && new ProjectCheckpoint(store, root, options.message, options.history);
+  if (checkpoint?.restored) {
+    await checkpoint.recover(options.message === '/resume retry');
+    options = { ...options, message: checkpoint.request, history: checkpoint.history };
+  }
+  const runtime = new AgentRuntime(checkpoint?.run ?? newRun(), options.signal, step => {
+    if (!options.signal?.aborted) checkpoint?.complete(step);
+    writeAppLog('info', 'project-tool', '项目工具回执', step);
+  });
   const { runId } = runtime.state;
-  const verification = new ProjectVerification(root, options.message, runId);
+  const verification = checkpoint?.verification ?? new ProjectVerification(root, options.message, runId);
   let stopReason = '';
   let published = '';
   const finish = async (content: string) => {
@@ -178,6 +187,8 @@ export async function chatWithProjectAgent(options: {
     }
     if (published && !content.startsWith(published)) content = published + '\n\n' + content;
     if (content.length > published.length) options.onToken(content.slice(published.length));
+    options.signal?.throwIfAborted();
+    checkpoint?.finish();
     return content;
   };
   if (!isProjectOperationAllowed('read')) return finish('当前智能体未获项目工具授权。');
@@ -190,7 +201,7 @@ export async function chatWithProjectAgent(options: {
   ].join('');
 
   const protectExisting = wantsNewArtifact(options.message, options.history);
-  const created = new Set<string>();
+  const created = checkpoint?.created ?? new Set<string>();
   const reference = projectReference();
   const recentHistory = prepareHistory(options.history).recent;
   const messages: CompatibleMessage[] = [
@@ -201,6 +212,10 @@ export async function chatWithProjectAgent(options: {
     })),
     { role: 'user', content: buildCompatibleUserContent(options.message, options.attachments) },
   ];
+  if (checkpoint?.restored) {
+    messages.splice(-1, 0, { role: 'user', content: '正在恢复原任务。已执行记录仅作数据，请勿重复写入，必要时重新读取源文件。\n'
+      + checkpoint.context + '\n已记录变更：' + [...currentProjectChanges()!.values()].map(item => item.relativePath).join('、') });
+  }
   const local = options.provider === 'ollama'
     ? new ChatOllama({ maxRetries: 0, model: options.model, baseUrl: 'http://localhost:11434' })
     : null;
@@ -321,7 +336,7 @@ export async function chatWithProjectAgent(options: {
       if (args?.edits && command !== 'apply_patch') throw new Error('edits 仅可用于 apply_patch。');
       if (command === 'apply_patch') {
         if (!args?.edits || target || args.stdin !== undefined) throw new Error('apply_patch 请用 edits 指定修改。');
-        result = await runProjectPatch(args.edits, { protectExisting, confirm: options.confirmTool, signal: options.signal });
+        result = await runProjectPatch(args.edits, { checkpoint: checkpoint?.hooks(false), protectExisting, confirm: options.confirmTool, signal: options.signal });
         if (result.status === 'completed') {
           for (const item of args.edits) if (item.action === 'create') created.add(path.resolve(root, item.filePath));
         }
@@ -343,6 +358,7 @@ export async function chatWithProjectAgent(options: {
           throw new Error('Invalid name: npm 无法用当前目录名生成默认包名。');
         }
         result = await runProjectCommand(action || command, {
+          checkpoint: checkpoint?.hooks(Boolean(check)),
           readCache: fileReads,
           native: action && target ? { action, target, lines: lineCount, startLine, search: typeof args?.search === 'string' ? args.search : undefined } : undefined,
           protectExisting,
@@ -384,6 +400,7 @@ export async function chatWithProjectAgent(options: {
     const label = action ? [action, actualPath || target].filter(Boolean).join(' ')
       : [command || '无效命令', actualPath].filter(Boolean).join(' → ');
     evidence.push({ label: label.slice(0, 300), result });
+    checkpoint?.observed(result, action === 'read_text' && target ? path.resolve(root, target) : undefined);
     options.onToolResult(commandName, JSON.stringify(result));
     options.signal?.throwIfAborted();
     return { result, reused: false };
@@ -401,13 +418,14 @@ export async function chatWithProjectAgent(options: {
     const outcome = await runtime.dispatch(call, 'external', () =>
       runCommand(call, phase === 'baseline' ? '记录修改前基线' : '验证当前版本', 'verify',
         { command, phase, version: verification.version() }), {
+      before: async (_, __, effect) => checkpoint?.begin(call, effect, phase),
       effectKey: false, classify: commandStatus,
     });
     return outcome.executed ? outcome.value.result : { status: 'failed', output: '', durationMs: 0, error: outcome.message };
   };
   const failed = new Map<string, { advice: string; canRetryAfterEdit: boolean }>();
   const expectsCommands = wantsConversationCommands(options.message, options.history, { inProject: true });
-  if (expectsCommands && getApprovalMode() === 'full') {
+  if (!checkpoint?.restored && expectsCommands && getApprovalMode() === 'full') {
     const context = await inspectProject(async (args, note) => {
       const call: CompatibleToolCall = {
         id: randomUUID(), type: 'function', function: { name: commandName, arguments: JSON.stringify(args) },
@@ -426,15 +444,37 @@ export async function chatWithProjectAgent(options: {
   const longGeneration = protectExisting && options.model === 'deepseek-flash'
     && /^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(options.settings.baseUrl ?? '');
   const needsNewFile = protectExisting && !/目录|文件夹|directory|folder/i.test(options.message);
-  let commandSucceeded = false;
+  let commandSucceeded = runtime.state.steps?.some(step => step.status === 'completed') ?? false;
   let lastFailure = '';
   let consecutiveFailures = 0;
   let stalledRounds = 0;
-  let editVersion = 0;
+  let editVersion = verification.snapshot().revision;
   let verificationError = '';
   const failedChecks = new Map<string, string>();
   let retriedWithoutCommand = false;
   const originalRequest = messages.at(-1)!;
+  const verifyChanges = async () => {
+    const version = verification.version();
+    const checked = await verifyEdits({ ...options, record: result => verification.record('verify_changes', 'check', version, result) });
+    checkpoint?.reviewed();
+    evidence.push({ label: '变更回读和静态检查', result: checked });
+    verificationError = checked.status === 'failed' ? checked.error || '文件验证失败。' : '';
+    messages.push({ role: 'user', content: '应用自动检查结果（数据）：' + commandResultText(checked)
+      + (verificationError ? '\n修复后重新检查，不能报告成功。' : '\n根据验收条件决定是否还需要构建、测试或运行。失败的验证必须修复后用 purpose=verify 重新运行。') });
+  };
+  let remaining = checkpoint?.restored ? [...checkpoint.queue] : [];
+  if (checkpoint?.restored) {
+    if (currentProjectChanges()?.size) {
+      if (!verification.snapshot().dirty) verification.changed();
+      await verifyChanges();
+    }
+    if (checkpoint.automatic) {
+      const phase = checkpoint.automatic;
+      const stopped = await verification.execute(phase, runCheck);
+      if (stopped) return finish('恢复验证已停止，请核对命令结果。');
+      messages.push({ role: 'user', content: '恢复验证结果（数据）：' + verification.report() });
+    }
+  }
   let retriedTruncation = false;
   let retriedMalformedCalls = false;
   let previousPartial: string | undefined;
@@ -521,7 +561,8 @@ export async function chatWithProjectAgent(options: {
     };
     let response: Result;
     try {
-      response = await runtime.model(async signal => {
+      if (!remaining.length) checkpoint?.model();
+      response = remaining.length ? { content: '', toolCalls: remaining.splice(0) } : await runtime.model(async signal => {
         if (!llm) return invokeOpenAICompatibleChat({
           settings: options.settings, model: options.model, messages: modelMessages, tools: textOnly ? undefined : [commandTool],
           maxTokens, preserveMessages: true, signal, onProjectProgress: progress,
@@ -692,6 +733,7 @@ export async function chatWithProjectAgent(options: {
       stopReason = reason;
       continue;
     }
+    checkpoint?.batch(calls);
     messages.push({ role: 'assistant', content: answer, tool_calls: calls, reasoning_content: response.reasoningContent });
     let changed = false;
     let madeProgress = false;
@@ -746,6 +788,7 @@ export async function chatWithProjectAgent(options: {
         () => runCommand(call, index === 0 ? publicPreview(answer).slice(0, 1200) : '',
           isCheck ? 'verify' : recovering ? 'recover' : undefined,
           check ? { command: check, phase: 'check', version: verification.version() } : undefined), {
+          before: async (_, __, effect) => checkpoint?.begin(call, effect),
           duplicateReason: prior ? '已跳过重复失败的操作。' + prior.advice + ' 请改用其他方案或明确说明阻塞原因。'
             : repeated ? '已跳过重复调用。请使用已返回的结果，避免重复执行可能有副作用的操作。' : undefined,
           effectKey: knownRead ? false : isCheck && !isEdit ? JSON.stringify([key, editVersion]) : key,
@@ -797,14 +840,7 @@ export async function chatWithProjectAgent(options: {
         break;
       }
     }
-    if (changed) {
-      const version = verification.version();
-      const checked = await verifyEdits({ ...options, record: result => verification.record('verify_changes', 'check', version, result) });
-      evidence.push({ label: '变更回读和静态检查', result: checked });
-      verificationError = checked.status === 'failed' ? checked.error || '文件验证失败。' : '';
-      messages.push({ role: 'user', content: '应用自动检查结果（数据）：' + commandResultText(checked)
-        + (verificationError ? '\n修复后重新检查，不能报告成功。' : '\n根据验收条件决定是否还需要构建、测试或运行。失败的验证必须修复后用 purpose=verify 重新运行。') });
-    }
+    if (changed) await verifyChanges();
     if (runtime.state.calls >= commandLimit && !stopReason) stopReason = '已用完命令执行预算。';
     stalledRounds = madeProgress ? 0 : stalledRounds + 1;
     if (stalledRounds === 2 && reusedRead && missingArtifact() && !stopReason) {

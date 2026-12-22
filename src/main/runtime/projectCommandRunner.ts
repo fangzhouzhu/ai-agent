@@ -1,5 +1,7 @@
 import { commandWarning } from './commandChanges';
 import { executionTimeout } from './agentRuntime';
+import type { IntentHooks } from './projectCheckpoint';
+import { textAt } from './changeSet';
 import { spawn } from 'node:child_process';
 import { TextDecoder } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -55,6 +57,7 @@ export function projectShell(command: string): { executable: string; args: strin
 
 // Both direct and shell commands use the same approval and cancellation path.
 export async function runProjectCommand(command: string, options: {
+  checkpoint?: IntentHooks;
   readCache?: ProjectReadCache;
   native?: { action: 'create_file' | 'read_text' | 'list_files' | 'replace_text'; target: string; lines?: number; startLine?: number; search?: string };
   protectExisting?: boolean;
@@ -105,7 +108,14 @@ export async function runProjectCommand(command: string, options: {
   if (operation === 'read') policy.risk = ['read'];
   if (operation === 'write') policy.risk = ['write'];
   if (isolated) policy.risk = ['system'];
-  let approved = !resolveApprovalRequirement(policy.risk, operation !== 'read');
+  const checkpoint = operation === 'read' ? undefined : options.checkpoint;
+  if (checkpoint && native) {
+    const filePath = assertWorkspaceAccess(native.target, 'write');
+    const before = textAt(filePath);
+    if (native.action === 'create_file' && before !== null) throw new Error('文件已经存在。');
+    checkpoint.prepare([{ filePath, before, after: replacement?.content ?? options.stdin ?? '' }]);
+  } else checkpoint?.prepare();
+  let approved = !checkpoint?.forceApproval && !resolveApprovalRequirement(policy.risk, operation !== 'read');
   if (!approved) {
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');
     approved = await runWithSignal(() => options.confirm!({
@@ -121,6 +131,7 @@ export async function runProjectCommand(command: string, options: {
     options.signal?.throwIfAborted();
     if (isRestorePending()) throw new Error('请在恢复数据后重启应用，再执行命令。');
     authorize();
+    checkpoint?.issue();
     const executionStarted = Date.now();
     if (native) {
       const { action, target } = native;

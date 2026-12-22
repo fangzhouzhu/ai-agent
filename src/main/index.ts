@@ -75,7 +75,8 @@ import { changeConnection, connections, runMcp } from './runtime/mcp';
 import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
-import { getConversationMeta, persistAttachmentToDisk, resolveAttachmentDataUrl } from './storage';
+import { checkpointNotice, recoveryCommand } from './runtime/projectCheckpoint';
+import { projectRunStore, getConversationMeta, persistAttachmentToDisk, resolveAttachmentDataUrl } from './storage';
 import { getEffectiveAgentProfile } from './runtime/agentAccess';
 import { requestApproval, resolveApproval, resolveConversationApprovals } from "./runtime/toolApprovals";
 import { resolveRouteDecision as evaluateRouteDecision, type RouteDecision } from "./routing";
@@ -902,8 +903,10 @@ ipcMain.handle(
     const conversation = conversationId ? getConversationMeta(conversationId) : null;
     const projectId = conversation?.projectId;
     const selectedKnowledgeBaseId = conversation?.knowledgeBaseId;
+    const checkpointStore = projectId && conversationId ? projectRunStore(conversationId) : undefined;
     const commandWorkspace = !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history);
-    const root = projectId ? getProject(projectId).root
+    const manageCheckpoint = checkpointStore && retryContext === undefined && /^\/(?:checkpoint|discard)$/.test(message.trim());
+    const root = manageCheckpoint ? undefined : projectId ? getProject(projectId).root
       : conversationId && retryContext === undefined && commandWorkspace
         ? conversationWorkspace(conversationId) : undefined;
     const profile = getEffectiveAgentProfile(conversationId);
@@ -1104,6 +1107,21 @@ ipcMain.handle(
       requestApproval(request, { webContents, conversationId: requestConversationId, signal });
 
     try {
+      if (checkpointStore && retryContext === undefined) {
+        const command = message.trim();
+        const notice = checkpointNotice(checkpointStore, command);
+        if (notice) {
+          emitToken(notice);
+          emitDone();
+          return;
+        }
+        if (recoveryCommand.test(command)) {
+          emitModelInfo({ model: describeRouteModel('agent'), scene: '恢复编码任务' });
+          await chatWithAgent([], command, emitToken, emitToolCall, emitToolResult, signal, undefined, requestToolApproval);
+          emitDone();
+          return;
+        }
+      }
       if (typeof retryContext === 'string') {
         const route = resolveRouteDecision(message, {
           forceAgent: Boolean(currentProjectRoot()) || commandWorkspace || useAgent || Boolean(profile?.models.forceAgent),
@@ -1625,7 +1643,9 @@ ${context}
         });
         emitDone("aborted");
       } else {
-        emitError(err.message || "未知错误", err instanceof ModelTransportError && err.code.startsWith('STREAM_'));
+        const hint = checkpointStore && !recoveryCommand.test(message.trim()) && checkpointStore.read()
+          ? '\n编码检查点已保留。输入 /checkpoint 查看状态，或 /resume 继续。' : '';
+        emitError((err.message || "未知错误") + hint, err instanceof ModelTransportError && err.code.startsWith('STREAM_'));
       }
     } finally {
       resolvePendingApprovalsForConversation(requestConversationId, false);
@@ -1634,7 +1654,7 @@ ${context}
         chatRequests.delete(requestConversationId);
       }
     }
-    }), memoryPrompt(memory)));
+    }), memoryPrompt(memory), checkpointStore));
   },
 );
 

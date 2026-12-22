@@ -90,6 +90,22 @@ export function recordCodeChanges(files: BeforeFile[]): void {
   updateChanges(items);
 }
 
+// A crash may leave the previous diff, the updated diff, or no diff at all.
+// Rebuild from the first pre-edit contents without applying the patch again.
+export function reconcileChanges(edits: Edit[]) {
+  const changes = currentProjectChanges()!;
+  const missing: BeforeFile[] = [];
+  for (const edit of edits) {
+    if (textAt(edit.filePath) !== edit.after) throw new Error('恢复期间文件已变化：' + edit.filePath);
+    const change = changes.get(edit.filePath);
+    const prior = change && readSnapshot(change.id);
+    if (prior?.after === edit.after) continue;
+    if (prior && prior.after !== edit.before) throw new Error('变更记录冲突：' + edit.filePath);
+    missing.push({ filePath: edit.filePath, text: edit.before });
+  }
+  recordCodeChanges(missing);
+}
+
 export function undoCodeChanges(ids: string[]): Promise<CodeChange[]> {
   return withFileOperationLock(async () => {
     if (!Array.isArray(ids) || ids.length > 100 || new Set(ids).size !== ids.length) throw new Error('改动记录参数无效。');

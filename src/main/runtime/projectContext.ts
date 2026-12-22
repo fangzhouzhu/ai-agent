@@ -2,7 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CodeChange } from '../../shared/codeChanges';
 
 // Each concurrent chat carries its own project; never change process.cwd().
-const context = new AsyncLocalStorage<{ root?: string; notes: string; reference?: string; changes: Map<string, CodeChange> }>();
+export type ProjectRunStore = { read(): string | undefined; save(payload: string): void; clear(): void };
+const context = new AsyncLocalStorage<{ root?: string; notes: string; reference?: string; changes: Map<string, CodeChange>; store?: ProjectRunStore }>();
+export const currentProjectStore = () => context.getStore()?.store;
 export const currentProjectRoot = (): string | undefined => context.getStore()?.root;
 export const currentProjectChanges = () => context.getStore()?.changes;
 export function setProjectReference(reference: string) {
@@ -11,6 +13,6 @@ export function setProjectReference(reference: string) {
 }
 export const projectReference = () => context.getStore()?.reference;
 export const contextNotes = () => context.getStore()?.notes ?? '';
-export function withProjectRoot<T>(root: string | undefined, work: () => Promise<T>, notes = ''): Promise<T> {
-  return context.run({ root, notes, changes: new Map() }, work);
+export function withProjectRoot<T>(root: string | undefined, work: () => Promise<T>, notes = '', store?: ProjectRunStore): Promise<T> {
+  return context.run({ root, notes, changes: new Map(), store }, work);
 }

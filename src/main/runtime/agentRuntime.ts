@@ -54,7 +54,7 @@ type DispatchOptions<T> = {
   timeoutMs?: number;
   cached?: () => string | undefined;
   authorize?: (args: Args) => string | null;
-  before?: (args: Args, stepId: string) => Promise<void>;
+  before?: (args: Args, stepId: string, effect?: string) => Promise<void>;
   classify?: (value: T) => Status;
 };
 type Outcome<T> = ToolReceipt & ({ executed: true; value: T } | { executed: false; message: string });
@@ -113,7 +113,7 @@ export class AgentRuntime {
     }
     if (limits !== 'external' && !this.reserve(limits.calls)) return skip('budget', '工具预算已用尽，将进入结论整理阶段。');
     // Persist intent before any side effect. A failed checkpoint must stop the run.
-    await options.before?.(args, stepId);
+    await options.before?.(args, stepId, effect);
     let value: T;
     try {
       value = await runWithSignal(signal => invoke(args, signal), {

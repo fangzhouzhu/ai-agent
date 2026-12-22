@@ -54,6 +54,8 @@ export class ConversationStore {
       if (user_version === 0) this.transaction(() => this.migrate(root))
       if (user_version < 2) this.transaction(() => installSearch(this.db))
       else if (user_version !== 2) throw new Error('请使用新版应用打开此对话数据库。')
+      this.db.exec('CREATE TABLE IF NOT EXISTS project_runs (' +
+        'chat TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, payload TEXT NOT NULL)')
     } catch (error) {
       this.close()
       throw error
@@ -61,6 +63,18 @@ export class ConversationStore {
   }
 
   close() { this.db.close() }
+
+  projectRun(chat: string) {
+    checkId(chat)
+    return {
+      read: () => (this.db.prepare('SELECT payload FROM project_runs WHERE chat=?').get(chat) as Row | undefined)?.payload,
+      save: (payload: string) => {
+        this.db.prepare('INSERT INTO project_runs(chat,payload) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET payload=excluded.payload')
+          .run(chat, payload)
+      },
+      clear: () => { this.db.prepare('DELETE FROM project_runs WHERE chat=?').run(chat) },
+    }
+  }
 
   verify() {
     const row = this.db.prepare('PRAGMA quick_check').get() as { quick_check: string }

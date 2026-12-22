@@ -89,6 +89,29 @@ export class ProjectVerification {
     this.skipCommands = skip.test(request);
   }
 
+  snapshot() {
+    return {
+      plan: [...this.plan], baseline: [...this.baseline], latest: [...this.latest],
+      paths: [...this.paths], signatures: [...this.signatures], repairs: [...this.attemptedRepairs],
+      started: this.started, revision: this.revision, dirty: this.dirty,
+    };
+  }
+
+  restore(saved: ReturnType<ProjectVerification['snapshot']>) {
+    for (const [key, rule] of saved.plan) {
+      // A persisted plan is data, never authority to run arbitrary shell text.
+      this.plan.set(key, checkCommand(key) ? rule : { ...rule, blocked: rule.blocked || '自定义检查需重新提交' });
+    }
+    for (const [key, receipt] of saved.baseline) this.baseline.set(key, receipt);
+    for (const [key, receipt] of saved.latest) this.latest.set(key, receipt);
+    for (const file of saved.paths) this.paths.add(file);
+    for (const [key, signature] of saved.signatures) this.signatures.set(key, signature);
+    for (const version of saved.repairs) this.attemptedRepairs.add(version);
+    this.started = saved.started;
+    this.revision = saved.revision;
+    this.dirty = saved.dirty;
+  }
+
   get active() { return this.dirty || this.latest.size > 0; }
   get required() { return this.plan.size > 0 || this.dirty; }
 
@@ -142,6 +165,7 @@ export class ProjectVerification {
     let count = 0;
     for (const [command, rule] of this.plan) {
       const version = this.version();
+      if (phase === 'baseline' && this.baseline.has(command)) continue;
       const previous = this.latest.get(command);
       if (phase === 'check' && previous?.version === version) continue;
       const blocked = this.skipCommands ? '用户要求跳过命令检查' : rule.blocked ||

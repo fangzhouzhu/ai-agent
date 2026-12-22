@@ -10,6 +10,7 @@ import { runWithSignal } from './async';
 import { toolPolicies } from '../tools/policy';
 import type { ToolApprovalRequest } from './ToolExecutor';
 import type { ProjectCommandResult } from '../../shared/projectCommands';
+import type { IntentHooks } from './projectCheckpoint';
 
 export const patchSchema = z.array(z.object({
   filePath: z.string().min(1),
@@ -19,6 +20,7 @@ export const patchSchema = z.array(z.object({
 }).strict()).min(1).max(100);
 
 export async function runProjectPatch(input: unknown, options: {
+  checkpoint?: IntentHooks;
   protectExisting: boolean; signal?: AbortSignal;
   confirm?: (request: ToolApprovalRequest) => Promise<boolean>;
 }): Promise<ProjectCommandResult> {
@@ -64,7 +66,8 @@ export async function runProjectPatch(input: unknown, options: {
   }).join('\n\n');
   const policy = { ...toolPolicies.run_project_command, displayName: '项目变更集' };
   policy.risk = needsDelete ? ['write', 'delete'] : ['write'];
-  if (resolveApprovalRequirement(policy.risk, true)) {
+  options.checkpoint?.prepare(edits);
+  if (options.checkpoint?.forceApproval || resolveApprovalRequirement(policy.risk, true)) {
     if (!options.confirm) throw new Error('变更集需要用户确认。');
     const approved = await runWithSignal(() => options.confirm!({
       toolName: 'run_project_command', policy, args: { command: 'apply_patch', files: patch.map(item => item.filePath) },
@@ -74,6 +77,7 @@ export async function runProjectPatch(input: unknown, options: {
   }
   await withFileOperationLock(async () => {
     authorize();
+    options.checkpoint?.issue();
     applyCodeEdits(edits, options.signal);
   });
   return { status: 'completed', durationMs: Date.now() - started, exitCode: 0,
