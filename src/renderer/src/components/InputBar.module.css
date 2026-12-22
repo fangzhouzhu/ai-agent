@@ -42,8 +42,8 @@
   background: transparent;
   border: 0;
   border-radius: var(--ui-radius-md);
-  font-size: 13px;
-  color: var(--ui-color-secondary);
+  font-size: var(--ui-nav-font-size);
+  color: var(--ui-color-body);
   cursor: pointer;
 }
 .starters svg { color: var(--ui-color-accent); }

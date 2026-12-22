@@ -79,7 +79,7 @@ aside + .main {
 
 .modalHeader { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 17px 22px; border-bottom: 1px solid light-dark(#e6ecf2, var(--dark-border)); flex-shrink: 0; background: light-dark(#fff, var(--dark-surface)); -webkit-app-region: no-drag; }
 
-.modalTitle { margin: 0; font-size: 17px; color: var(--ui-color-body); font-weight: 500; }
+.modalTitle { margin: 0; font-size: var(--ui-nav-font-size); color: var(--ui-color-body); font-weight: 500; }
 
 .modalSubtitle {
   margin: 7px 0 0;
@@ -105,7 +105,7 @@ aside + .main {
 
 .settingsSearchBox { position: relative; margin-bottom: 6px; color: var(--ui-color-muted); }
 .settingsSearchBox > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
-.settingsSearchBox input { padding-left: 32px; }
+.settingsSearchBox input { padding-left: 32px; font-size: var(--ui-nav-font-size); --ui-control-placeholder: var(--ui-color-body); }
 
 .settingsNavItem { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ui-color-body); padding: 6px 10px; text-align: left; cursor: pointer; transition: background .16s, border-color .16s; min-height: 32px; }
 
@@ -120,7 +120,7 @@ aside + .main {
 .settingsNavItemActive .settingsNavIcon { color: inherit; background: transparent; box-shadow: none; }
 
 .settingsNavItemActive .settingsNavText { font-weight: 600; }
-.settingsNavText { min-width: 0; font-size: 13px; font-weight: 400; white-space: nowrap; }
+.settingsNavText { min-width: 0; font-size: var(--ui-nav-font-size); font-weight: 400; white-space: nowrap; }
 
 .modalContent {
   flex: 1;
@@ -935,7 +935,6 @@ aside + .main {
   .settingsNavText {
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 12px;
   }
 
   .settingsNavItem + .settingsNavItem {
