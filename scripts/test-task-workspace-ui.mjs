@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 const require = createRequire(import.meta.url);
 const root = process.cwd();
-const output = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-task-workspace-ui-'));
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-task-workspace-ui-'));
 const fixture = path.join(root, 'scripts', `.task-workspace-${process.pid}.tsx`);
 const html = path.join(root, `.task-workspace-${process.pid}.html`);
 const electronFile = path.join(output, 'capture.cjs');

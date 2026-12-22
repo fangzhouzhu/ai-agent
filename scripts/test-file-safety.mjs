@@ -7,7 +7,7 @@ import JSZip from 'jszip'
 import { pathToFileURL } from 'node:url'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-file-check-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-file-check-'))
 let sequence = 0
 after(() => {
   const absolute = path.resolve(root)

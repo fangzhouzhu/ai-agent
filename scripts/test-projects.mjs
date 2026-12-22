@@ -6,7 +6,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-projects-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-projects-'))
 let sequence = 0
 after(() => {
   assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep))

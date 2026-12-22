@@ -123,7 +123,7 @@ export function saveProjectFile(id: string, relative: string, content: string, v
       // Exclusive creation protects existing files when creating a new entry.
       fs.writeFileSync(target, data, { flag: 'wx' });
     } else {
-      const temporary = path.join(path.dirname(target), `.centibot-edit-${randomUUID()}.tmp`);
+      const temporary = path.join(path.dirname(target), `.sage-edit-${randomUUID()}.tmp`);
       try {
         fs.writeFileSync(temporary, data, { flag: 'wx', mode: fs.statSync(target).mode });
         validateFileOperation(plan);

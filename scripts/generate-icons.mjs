@@ -10,19 +10,19 @@ const script = fileURLToPath(import.meta.url)
 const root = path.resolve(path.dirname(script), '..')
 
 if (!process.versions.electron) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-icon-render-'))
-  const env = { ...process.env, CENTIBOT_ICON_PROFILE: profile }
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-icon-render-'))
+  const env = { ...process.env, SAGE_ICON_PROFILE: profile }
   delete env.ELECTRON_RUN_AS_NODE
   const result = spawnSync(require('electron'), [script], { env, stdio: 'inherit', windowsHide: true })
   // Only remove the isolated profile created by this invocation.
-  if (path.dirname(path.resolve(profile)) === path.resolve(os.tmpdir()) && path.basename(profile).startsWith('centibot-icon-render-')) {
+  if (path.dirname(path.resolve(profile)) === path.resolve(os.tmpdir()) && path.basename(profile).startsWith('sage-icon-render-')) {
     try { fs.rmSync(profile, { recursive: true, force: true }) } catch { /* Windows can briefly retain a Chromium file handle. */ }
   }
   if (result.error) throw result.error
   process.exit(result.status ?? 1)
 } else {
   const { app, BrowserWindow } = require('electron')
-  app.setPath('userData', process.env.CENTIBOT_ICON_PROFILE)
+  app.setPath('userData', process.env.SAGE_ICON_PROFILE)
   app.commandLine.appendSwitch('force-device-scale-factor', '1')
   app.whenReady().then(async () => {
     const window = new BrowserWindow({

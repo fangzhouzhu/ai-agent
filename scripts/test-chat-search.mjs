@@ -5,7 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-chat-search-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-chat-search-'))
 let sequence = 0
 const stores = []
 after(() => {

@@ -133,7 +133,7 @@ async function check(url, output) {
     // 项目内会话支持右键置顶与取消置顶，并提供新建对话入口
     await click('展开项目对话 moneyBoom')
     const projectChatMenu = async () => { await js(`document.querySelector('#project-chats-moneyBoom button[title="梳理侧栏交互"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 200 }))`); await settle() }
-    const pinnedChats = () => js('localStorage.getItem("centibot-pinned-conversations")')
+    const pinnedChats = () => js('localStorage.getItem("sage-pinned-conversations")')
     await projectChatMenu()
     assert.equal(await active(), '置顶')
     await key('Enter', 13)

@@ -74,7 +74,7 @@ test('daily rotation retains seven completed backups and ignores unrelated files
   assert.equal(names.length, 8)
   assert.ok(names.includes('personal.json'))
   const snapshot = JSON.parse(fs.readFileSync(path.join(dir, names.find(name => name.startsWith('sage-auto-')))))
-  assert.ok(!JSON.stringify(snapshot.files.map(f => Buffer.from(f.dataBase64, 'base64').toString())).includes('centibotSecret'))
+  assert.ok(!JSON.stringify(snapshot.files.map(f => Buffer.from(f.dataBase64, 'base64').toString())).includes('sageSecret'))
   await store.deleteConversation(meta.id)
   await store.restoreBackupSnapshot(snapshot)
   assert.equal(store.loadConversation('one')[0].attachments[0].dataUrl, msg.attachments[0].dataUrl)

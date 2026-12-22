@@ -1,3 +1,4 @@
+import { legacyProfile } from '../shared/legacyProfile';
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   existsSync,
@@ -30,7 +31,7 @@ export type GatewayState = {
 };
 
 const OPENCLAW_GATEWAY_PORT = 18789;
-const OPENCLAW_GATEWAY_TOKEN = "centibot-openclaw-local";
+const OPENCLAW_GATEWAY_TOKEN = "sage-openclaw-local";
 const OPENCLAW_RUNTIME_PACKAGES = ["openclaw", "@tencent-weixin/openclaw-weixin"] as const;
 const DEFAULT_WEIXIN_BASE_URL = "https://ilinkai.weixin.qq.com";
 const MAX_LOG_LINES = 200;
@@ -166,7 +167,7 @@ function ensureRuntimePackageJson(): void {
   if (existsSync(filePath)) return;
 
   writeJsonFile(filePath, {
-    name: "centibot-openclaw-runtime",
+    name: "sage-openclaw-runtime",
     private: true,
   });
 }
@@ -262,6 +263,8 @@ function buildOpenClawConfig(): OpenClawConfig {
   const currentModels = (current.models as Record<string, unknown> | undefined) ?? {};
   const currentProviders =
     (currentModels.providers as Record<string, unknown> | undefined) ?? {};
+  const previous = currentProviders[legacyProfile] as { baseUrl?: string } | undefined;
+  if (previous?.baseUrl === "http://127.0.0.1:18790/v1") delete currentProviders[legacyProfile];
   const currentAgents = (current.agents as Record<string, unknown> | undefined) ?? {};
   const currentDefaults =
     (currentAgents.defaults as Record<string, unknown> | undefined) ?? {};
@@ -289,13 +292,13 @@ function buildOpenClawConfig(): OpenClawConfig {
       ...currentModels,
       providers: {
         ...currentProviders,
-        centibot: {
+        sage: {
           api: "openai-completions",
           baseUrl: "http://127.0.0.1:18790/v1",
           apiKey: localAgentToken,
           models: [
             {
-              id: "centibot-current",
+              id: "sage-current",
               name: "Sage Current",
               reasoning: false,
               input: ["text"],
@@ -313,7 +316,7 @@ function buildOpenClawConfig(): OpenClawConfig {
       defaults: {
         ...currentDefaults,
         model: {
-          primary: "centibot/centibot-current",
+          primary: "sage/sage-current",
           fallbacks: [],
         },
       },

@@ -6,7 +6,7 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-system-check-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-system-check-'))
 const stores = []
 after(() => {
   for (const store of stores) store.closeConversationStore()
@@ -143,7 +143,7 @@ test('knowledge repository replacement failure retains the existing document ind
 })
 
 const snapshot = (relativePath = 'settings.json', content = '{"chatModel":"restored"}') => ({
-  version: 1, appName: 'centibot', createdAt: 1,
+  version: 1, appName: 'sage', createdAt: 1,
   files: [{ relativePath, dataBase64: Buffer.from(content).toString('base64') }],
 })
 test('invalid backup and staged write failure never remove existing data', async () => {

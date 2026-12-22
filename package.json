@@ -1,5 +1,5 @@
 {
-  "name": "centibot",
+  "name": "sage",
   "version": "1.0.0",
   "description": "Sage - Local AI Agent with Electron + React + LangChain + Ollama",
   "main": "./out/main/index.js",

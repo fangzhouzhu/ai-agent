@@ -8,7 +8,7 @@ import react from '@vitejs/plugin-react'
 
 const require = createRequire(import.meta.url)
 const root = process.cwd()
-const output = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-workbench-'))
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-workbench-'))
 const previewFile = path.join(output, 'underwater.html')
 fs.writeFileSync(previewFile, '<!doctype html><html><head><title>Reef Drift</title></head><body><h1>Local page</h1><script>document.body.dataset.ready = "yes"</script></body></html>')
 const fixture = path.join(root, 'scripts', '.workbench-' + process.pid + '.tsx')

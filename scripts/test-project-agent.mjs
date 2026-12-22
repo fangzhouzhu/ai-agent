@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-command-tests-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-command-tests-'))
 after(() => fs.rmSync(root, { recursive: true, force: true }))
 const definitions = createTsLoader()('src/main/openaiCompatible.ts')
 const windows = process.platform === 'win32'

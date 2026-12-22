@@ -38,7 +38,7 @@ export async function createWorkspaceZip(source: string, target: string, overwri
   assertWorkspaceAccess(target, 'write');
   fs.mkdirSync(path.dirname(target), { recursive: true });
   // Never remove the existing archive before generation succeeds.
-  const temporary = path.join(path.dirname(target), `.centibot-zip-${randomUUID()}.tmp`);
+  const temporary = path.join(path.dirname(target), `.sage-zip-${randomUUID()}.tmp`);
   try {
     fs.writeFileSync(temporary, data, { flag: 'wx' });
     if (!overwrite && fs.existsSync(target)) throw new Error('ZIP 目标已发生变化。');
@@ -92,7 +92,7 @@ export async function extractWorkspaceZip(source: string, target: string): Promi
   assertWorkspaceAccess(target, 'write');
   const parent = path.dirname(target);
   fs.mkdirSync(parent, { recursive: true });
-  const staging = path.join(parent, `.centibot-extract-${randomUUID()}`);
+  const staging = path.join(parent, `.sage-extract-${randomUUID()}`);
   assertWorkspaceAccess(staging, 'write');
   fs.mkdirSync(staging);
   try {

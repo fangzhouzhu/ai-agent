@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 const require = createRequire(import.meta.url)
 const root = process.cwd()
-const output = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-approval-settings-ui-'))
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-approval-settings-ui-'))
 const fixture = path.join(root, 'scripts', `.approval-settings-${process.pid}.tsx`)
 const html = path.join(root, `.approval-settings-${process.pid}.html`)
 const runner = path.join(output, 'check.cjs')

@@ -10,7 +10,7 @@ import { runWithSignal } from './async'
 import { createToolGuard } from './toolGuard'
 
 // Machine-specific connections are deliberately excluded from portable backups.
-const file = () => join(app.getPath('userData'), 'centibot-mcp.json')
+const file = () => join(app.getPath('userData'), 'sage-mcp.json')
 export const connections = () => readActiveConfig<McpConnection[]>(file(), [])
 export function localEndpoint(raw: string) {
   const url = new URL(raw)
@@ -22,7 +22,7 @@ export function localEndpoint(raw: string) {
 
 async function withClient<T>(endpoint: string, signal: AbortSignal | undefined, use: (client: Client, tools: CompatibleToolDefinition[]) => Promise<T>) {
   const url = localEndpoint(endpoint)
-  const client = new Client({ name: 'centibot', version: '1.0.0' })
+  const client = new Client({ name: 'sage', version: '1.0.0' })
   const transport = new StreamableHTTPClientTransport(url, {
     fetch: (input, init) => {
       if (new URL(String(input)).href !== url.href) throw new Error('MCP 连接地址发生变化。')

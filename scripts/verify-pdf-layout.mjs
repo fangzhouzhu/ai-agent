@@ -9,7 +9,7 @@ import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 
 const require = createRequire(import.meta.url);
 const root = process.cwd();
-const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-pdf-layout-'));
+const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-pdf-layout-'));
 const output = process.env.PDF_REPORT_OUTPUT_DIR ? path.resolve(process.env.PDF_REPORT_OUTPUT_DIR) : temporary;
 fs.mkdirSync(output, { recursive: true });
 const portrait = `# 公开资料核验报告

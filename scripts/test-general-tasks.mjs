@@ -52,7 +52,7 @@ test('tool protocol validates batches, orphan results, duplicate IDs and unfinis
 });
 
 async function runScenario(t, prompt, respond, execute) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-general-task-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-general-task-'));
   const requests = [], executed = [];
   const createLoader = () => createTsLoader({
     electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },

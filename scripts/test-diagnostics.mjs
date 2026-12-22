@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-diagnostics-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-diagnostics-'))
 after(() => fs.rmSync(root, { recursive: true, force: true }))
 const load = createTsLoader({ electron: { app: { getPath: () => root } } })
 const { sanitizeDiagnosticValue, redactDiagnosticText } = load('src/main/runtime/diagnostics.ts')

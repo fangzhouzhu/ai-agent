@@ -63,7 +63,7 @@ export const writeFileTool = tool(
       ensureWritableTarget(resolvedPath);
       if (existingOnly) {
         const mode = fs.statSync(resolvedPath).mode;
-        const temporary = path.join(path.dirname(resolvedPath), `.centibot-rewrite-${randomUUID()}.tmp`);
+        const temporary = path.join(path.dirname(resolvedPath), `.sage-rewrite-${randomUUID()}.tmp`);
         try {
           fs.writeFileSync(temporary, content, { flag: 'wx', encoding: 'utf8', mode });
           fs.renameSync(temporary, resolvedPath);

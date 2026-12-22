@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-pdf-reports-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-pdf-reports-'))
 after(() => fs.rmSync(root, { recursive: true, force: true }))
 const { createReportHtml } = createTsLoader()('src/main/runtime/reportTemplate.ts')
 

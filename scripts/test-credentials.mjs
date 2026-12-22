@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createTsLoader } from './lib/load-typescript.mjs';
 
 function environment(t, protection, overrides = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-credentials-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-credentials-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const electron = { app: { getPath: () => root }, ...(protection ? { safeStorage: protection } : {}) };
   const load = createTsLoader({ electron, ...overrides });
@@ -15,6 +15,29 @@ function environment(t, protection, overrides = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   return { root, load, store, file };
 }
+
+test('Sage reuses existing data and reads earlier encrypted settings without overwriting new config', t => {
+  const { root, load } = environment(t);
+  const { legacyProfile } = load('src/shared/legacyProfile.ts');
+  const previous = path.join(root, legacyProfile);
+  const paths = { appData: root, userData: path.join(root, 'sage'), sessionData: path.join(root, 'sage') };
+  const app = { getName: () => 'sage', getPath: key => paths[key], setPath: (key, value) => { paths[key] = value; } };
+  const upgrade = createTsLoader({ electron: { app } })('src/main/runtime/profileUpgrade.ts');
+  fs.mkdirSync(path.join(previous, 'ai-agent'), { recursive: true });
+  fs.writeFileSync(path.join(previous, legacyProfile + '-mcp.json'), '[1]');
+  fs.writeFileSync(path.join(previous, legacyProfile + '-schedules.json'), '[2]');
+  fs.writeFileSync(path.join(previous, 'sage-schedules.json'), '[]');
+  upgrade.useExistingProfile();
+  assert.equal(paths.userData, previous);
+  assert.equal(paths.sessionData, previous);
+  upgrade.renameProfileFiles();
+  upgrade.renameProfileFiles();
+  assert.equal(fs.readFileSync(path.join(previous, 'sage-mcp.json'), 'utf8'), '[1]');
+  assert.equal(fs.readFileSync(path.join(previous, 'sage-schedules.json'), 'utf8'), '[]');
+  const { protectSettings, unlockSettings } = load('src/main/runtime/credentials.ts');
+  const { encryptedData } = protectSettings({ apiKey: 'test-key' }).apiKey;
+  assert.equal(unlockSettings({ apiKey: { [legacyProfile + 'Secret']: 1, encryptedData } }).apiKey, 'test-key');
+});
 
 test('legacy migration protects current and backup credentials while preserving profiles', async t => {
   const { store, file } = environment(t);
@@ -46,7 +69,7 @@ test('unavailable protection and insecure Linux backend never write plaintext or
 
 test('decryption failure does not fall back to stale credentials or permit overwrite', async t => {
   const { store, file } = environment(t, { isEncryptionAvailable: () => true, decryptString: () => { throw new Error('locked'); } });
-  const raw = JSON.stringify({ online: { apiKey: { centibotSecret: 1, encryptedData: 'AAAA' } } });
+  const raw = JSON.stringify({ online: { apiKey: { sageSecret: 1, encryptedData: 'AAAA' } } });
   fs.writeFileSync(file, raw); fs.writeFileSync(file + '.bak', JSON.stringify({ online: { apiKey: 'stale-test-key' } }));
   assert.throws(() => store.getModelSettings(), /无法解锁/);
   await assert.rejects(store.saveModelSettings({ chatModel: 'new' }), /无法解锁/);
@@ -63,7 +86,7 @@ test('encrypted settings round-trip through a fresh process loader; exported bac
   const exported = JSON.parse(Buffer.from(snapshot.files.find(item => item.relativePath === 'settings.json').dataBase64, 'base64'));
   assert.equal(exported.online.apiKey, undefined);
   assert.ok(!JSON.stringify(exported).includes('encryptedData'));
-  assert.ok(JSON.parse(fs.readFileSync(file)).online.apiKey.centibotSecret === 1);
+  assert.ok(JSON.parse(fs.readFileSync(file)).online.apiKey.sageSecret === 1);
 });
 
 test('disk failure during migration preserves original credentials and retry completes safely', async t => {

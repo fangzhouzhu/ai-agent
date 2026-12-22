@@ -59,7 +59,7 @@ test('rejects unnamed skills, invalid YAML and files without instructions', () =
 })
 
 test('frontend design routes by default but stays outside the managed list', async t => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-default-skills-'))
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-default-skills-'))
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
   const mocks = { electron: { app: { getPath: () => folder, getAppPath: () => process.cwd() } } }
   const store = createTsLoader(mocks)('src/main/storage.ts')

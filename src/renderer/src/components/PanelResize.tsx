@@ -4,7 +4,7 @@ import styles from './Workbench.module.css'
 export default function PanelResize({ side, label, min, max, initial }: {
   side: 'left' | 'right'; label: string; min: number; max: number; initial: number
 }) {
-  const key = 'centibot-panel-' + side
+  const key = 'sage-panel-' + side
   const clamp = (width: number) => Math.max(min, Math.min(max, Math.round(width)))
   const [width, setWidth] = useState(() => {
     try { return clamp(Number(localStorage.getItem(key)) || initial) }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createTsLoader } from './lib/load-typescript.mjs';
 
 test('evidence is a persisted snapshot, independent of later retrieval and source deletion', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-evidence-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-evidence-'));
   t.after(() => { store.closeConversationStore(); fs.rmSync(root, { recursive: true, force: true }) });
   const load = createTsLoader({ electron: { app: { getPath: () => root } } });
   const { captureEvidence } = load('src/shared/evidence.ts');
@@ -24,7 +24,7 @@ test('evidence is a persisted snapshot, independent of later retrieval and sourc
 });
 
 test('conversation switching shares reads and honours pending saves and SQLite reopen', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-switch-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-switch-'))
   t.after(() => { store.closeConversationStore(); fs.rmSync(root, { recursive: true, force: true }) })
   const load = createTsLoader({ electron: { app: { getPath: () => root } } })
   const store = load('src/main/storage.ts')
@@ -45,7 +45,7 @@ test('conversation switching shares reads and honours pending saves and SQLite r
 })
 
 test('history pages start at the tail and saving a suffix preserves its earlier messages', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-page-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-page-'))
   t.after(() => { store.closeConversationStore(); fs.rmSync(root, { recursive: true, force: true }) })
   const store = createTsLoader({ electron: { app: { getPath: () => root } } })('src/main/storage.ts')
   const meta = { id: 'paged', title: 'test', createdAt: 1, updatedAt: 1 }

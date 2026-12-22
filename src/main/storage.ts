@@ -1,3 +1,4 @@
+import { legacyProfile } from '../shared/legacyProfile'
 import { snapshotEntries } from './database/backup'
 import { dataRoot } from './runtime/dataLocation'
 import { putImage } from './database/attachments'
@@ -82,7 +83,7 @@ export interface BackupFileEntry {
 
 export interface BackupSnapshot {
   version: 1;
-  appName: "centibot";
+  appName: "sage" | typeof legacyProfile;
   createdAt: number;
   files: BackupFileEntry[];
 }
@@ -374,7 +375,7 @@ export async function createBackupSnapshot(): Promise<BackupSnapshot> {
 
   return {
     version: 1,
-    appName: "centibot",
+    appName: "sage",
     createdAt: Date.now(),
     files,
   };
@@ -385,7 +386,7 @@ function isBackupSnapshot(value: unknown): value is BackupSnapshot {
   const record = value as Partial<BackupSnapshot>;
   return (
     record.version === 1 &&
-    record.appName === "centibot" &&
+    (record.appName === "sage" || record.appName === legacyProfile) &&
     Array.isArray(record.files) &&
     record.files.every(
       (file) =>

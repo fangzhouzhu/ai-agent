@@ -9,7 +9,7 @@ import { createAndRunTask, hasScheduleInProgress } from '../taskRunner'
 import { writeAppLog } from './logger'
 
 // Do not import armed schedules when restoring a backup on another machine.
-const file = () => join(app.getPath('userData'), 'centibot-schedules.json')
+const file = () => join(app.getPath('userData'), 'sage-schedules.json')
 export const listSchedules = () => readActiveConfig<Schedule[]>(file(), [])
 const save = (items: Schedule[]) => atomicWriteJsonSync(file(), JSON.stringify(items))
 const unavailable = () => isShutdownPending() || isRestorePending()

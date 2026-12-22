@@ -130,7 +130,7 @@ export function undoCodeChanges(ids: string[]): Promise<CodeChange[]> {
       const target = snapshot.change.filePath;
       if (snapshot.before === null) fs.unlinkSync(target);
       else {
-        const temporary = path.join(path.dirname(target), `.centibot-undo-${randomUUID()}.tmp`);
+        const temporary = path.join(path.dirname(target), `.sage-undo-${randomUUID()}.tmp`);
         try {
           fs.writeFileSync(temporary, snapshot.before, { flag: 'wx', mode: fs.existsSync(target) ? fs.statSync(target).mode : undefined });
           validateFileOperation(plan);

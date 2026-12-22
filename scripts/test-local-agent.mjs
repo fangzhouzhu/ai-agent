@@ -11,7 +11,7 @@ test('local agent rejects missing credentials, browser origins and foreign hosts
   const valid = { host: '127.0.0.1:18790', authorization: `Bearer ${localAgentToken}` };
   assert.equal(authorizeLocalAgent(valid), true);
   assert.equal(authorizeLocalAgent({ host: valid.host }), false);
-  assert.equal(authorizeLocalAgent({ ...valid, authorization: 'Bearer centibot-local' }), false);
+  assert.equal(authorizeLocalAgent({ ...valid, authorization: 'Bearer sage-local' }), false);
   assert.equal(authorizeLocalAgent({ ...valid, origin: 'https://example.com' }), false);
   assert.equal(authorizeLocalAgent({ ...valid, origin: 'null' }), false);
   assert.equal(authorizeLocalAgent({ ...valid, host: 'example.com:18790' }), false);
@@ -48,14 +48,16 @@ test('real HTTP ingress rejects before dispatch and isolates tool permissions', 
 });
 
 test('gateway config refresh replaces the previous launch token without touching real account state', t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-gateway-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-gateway-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const startup = () => createTsLoader({ electron: { app: { getPath: () => root } }, './runtime/logger': { writeAppLog: () => {} } });
   const first = startup();
   first('src/main/openclawRuntime.ts').writeOpenClawConfig();
   const configPath = path.join(root, 'openclaw-runtime/state/openclaw.json');
   const config = JSON.parse(fs.readFileSync(configPath));
-  const provider = config.models.providers.centibot;
+  const provider = config.models.providers.sage;
+  assert.equal(provider.models[0].id, 'sage-current');
+  assert.equal(config.agents.defaults.model.primary, 'sage/sage-current');
   assert.equal('contextWindow' in provider, false);
   assert.equal('maxTokens' in provider, false);
   assert.equal(provider.models[0].contextWindow, 128000);
@@ -68,7 +70,7 @@ test('gateway config refresh replaces the previous launch token without touching
   assert.equal(oldToken, first('src/main/runtime/localAgentAccess.ts').localAgentToken);
   const second = startup();
   second('src/main/openclawRuntime.ts').writeOpenClawConfig();
-  const migrated = JSON.parse(fs.readFileSync(configPath)).models.providers.centibot;
+  const migrated = JSON.parse(fs.readFileSync(configPath)).models.providers.sage;
   assert.equal('contextWindow' in migrated, false);
   assert.equal('maxTokens' in migrated, false);
   assert.equal(migrated.models[0].contextWindow, 128000);

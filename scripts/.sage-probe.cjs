@@ -1,5 +1,5 @@
 const {app}=require('electron'),fs=require('fs'),path=require('path'),os=require('os')
-app.setPath('userData',path.join(app.getPath('appData'),'centibot'))
+app.setPath('userData',path.join(app.getPath('appData'),'sage'))
 app.whenReady().then(async()=>{
  const {createTsLoader}=await import('./lib/load-typescript.mjs')
  const overrides={}

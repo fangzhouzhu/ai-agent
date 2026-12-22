@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-approval-modes-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-approval-modes-'))
 let sequence = 0
 after(() => {
   assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep))

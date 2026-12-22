@@ -1,3 +1,4 @@
+import { useExistingProfile, renameProfileFiles } from './runtime/profileUpgrade'
 import { applyPendingMove } from './runtime/dataLocation'
 import { registerStorageSettings } from './ipc/storageSettings'
 import { getVisibleSkillName } from './skills';
@@ -113,6 +114,7 @@ import {
   writeOpenClawConfig,
 } from "./openclawRuntime";
 
+useExistingProfile();
 app.setName("Sage");
 
 // 当前请求的 AbortController 和 WebContents 引用
@@ -1888,9 +1890,9 @@ ipcMain.handle("rag:pick-files", async (event) => {
 
 import { handleLocalAgentRequest } from './runtime/localAgentServer';
 import { captureEvidence, type EvidenceSnapshot, type EvidenceSource } from '../shared/evidence';
-const CENTIBOT_AGENT_PORT = 18790;
+const SAGE_AGENT_PORT = 18790;
 const localAgentControllers = new Set<AbortController>();
-let centibotAgentServer: ReturnType<typeof createServer> | null = null;
+let sageAgentServer: ReturnType<typeof createServer> | null = null;
 
 function focusPrimaryWindow(): void {
   showPrimaryWindow();
@@ -1966,7 +1968,7 @@ function sendSseChunk(res: ServerResponse, payload: unknown): void {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
 }
 
-async function handleCentibotAgentRequest(
+async function handleSageAgentRequest(
   req: IncomingMessage,
   res: ServerResponse,
   signal?: AbortSignal,
@@ -1982,7 +1984,7 @@ async function handleCentibotAgentRequest(
   );
 
   if (req.method === "GET" && url.pathname === "/health") {
-    sendJson(res, 200, { ok: true, name: "centibot-agent" });
+    sendJson(res, 200, { ok: true, name: "sage-agent" });
     return;
   }
 
@@ -1992,12 +1994,12 @@ async function handleCentibotAgentRequest(
   ) {
     sendJson(res, 200, {
       name: "Sage Agent",
-      id: "centibot-current",
+      id: "sage-current",
       type: "openai-compatible",
-      baseUrl: `http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1`,
-      chatCompletionsUrl: `http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
-      modelsUrl: `http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/models`,
-      model: "centibot-current",
+      baseUrl: `http://127.0.0.1:${SAGE_AGENT_PORT}/v1`,
+      chatCompletionsUrl: `http://127.0.0.1:${SAGE_AGENT_PORT}/v1/chat/completions`,
+      modelsUrl: `http://127.0.0.1:${SAGE_AGENT_PORT}/v1/models`,
+      model: "sage-current",
       apiKeyRequired: true,
       streaming: true,
     });
@@ -2009,22 +2011,22 @@ async function handleCentibotAgentRequest(
       object: "list",
       data: [
         {
-          id: "centibot-current",
+          id: "sage-current",
           object: "model",
           created: 0,
-          owned_by: "centibot",
+          owned_by: "sage",
         },
       ],
     });
     return;
   }
 
-  if (req.method === "GET" && url.pathname === "/v1/models/centibot-current") {
+  if (req.method === "GET" && url.pathname === "/v1/models/sage-current") {
     sendJson(res, 200, {
-      id: "centibot-current",
+      id: "sage-current",
       object: "model",
       created: 0,
-      owned_by: "centibot",
+      owned_by: "sage",
     });
     return;
   }
@@ -2142,7 +2144,7 @@ async function handleCentibotAgentRequest(
 
       const id = `chatcmpl-${randomUUID()}`;
       const created = Math.floor(Date.now() / 1000);
-      const model = payload.model || "centibot-current";
+      const model = payload.model || "sage-current";
       let replyText = "";
       const filterReplyToken = createWechatReplyStream();
       const sendStop = () => {
@@ -2251,7 +2253,7 @@ async function handleCentibotAgentRequest(
           choices: [
             {
               index: 0,
-              delta: { content: `\n\nCentibot Agent error: ${message}` },
+              delta: { content: `\n\nSage Agent error: ${message}` },
               finish_reason: null,
             },
           ],
@@ -2310,7 +2312,7 @@ async function handleCentibotAgentRequest(
       id: `chatcmpl-${randomUUID()}`,
       object: "chat.completion",
       created: Math.floor(Date.now() / 1000),
-      model: payload.model || "centibot-current",
+      model: payload.model || "sage-current",
       choices: [
         {
           index: 0,
@@ -2334,32 +2336,32 @@ async function handleCentibotAgentRequest(
   }
 }
 
-function startCentibotAgentServer(): void {
-  if (centibotAgentServer) return;
+function startSageAgentServer(): void {
+  if (sageAgentServer) return;
 
-  centibotAgentServer = createServer((req, res) => {
+  sageAgentServer = createServer((req, res) => {
     const controller = new AbortController();
     localAgentControllers.add(controller);
     res.once('close', () => controller.abort());
-    void trackShutdownWork(() => handleLocalAgentRequest(req, res, (request, response) => handleCentibotAgentRequest(request, response, controller.signal))).finally(() => localAgentControllers.delete(controller)).catch(error => {
+    void trackShutdownWork(() => handleLocalAgentRequest(req, res, (request, response) => handleSageAgentRequest(request, response, controller.signal))).finally(() => localAgentControllers.delete(controller)).catch(error => {
       writeAppLog('error', 'server', 'Local Agent request failed', String(error));
       if (!res.headersSent) sendJson(res, 500, { error: { message: 'Local Agent request failed' } });
       else res.end();
     });
   });
 
-  centibotAgentServer.listen(CENTIBOT_AGENT_PORT, "127.0.0.1", () => {
+  sageAgentServer.listen(SAGE_AGENT_PORT, "127.0.0.1", () => {
     writeAppLog(
       "info",
       "server",
-      `Sage Agent listening at http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
+      `Sage Agent listening at http://127.0.0.1:${SAGE_AGENT_PORT}/v1/chat/completions`,
     );
     console.log(
-      `Sage Agent listening at http://127.0.0.1:${CENTIBOT_AGENT_PORT}/v1/chat/completions`,
+      `Sage Agent listening at http://127.0.0.1:${SAGE_AGENT_PORT}/v1/chat/completions`,
     );
   });
 
-  centibotAgentServer.on("error", (error) => {
+  sageAgentServer.on("error", (error) => {
     writeAppLog("error", "server", "Sage Agent server failed", {
       error: error instanceof Error ? error.message : String(error),
     });
@@ -2387,6 +2389,7 @@ app.on('will-quit', closeConversationStore);
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
   try {
+    renameProfileFiles();
     const original = getDataDir();
     await applyPendingMove(root => new Promise<void>((resolve, reject) => {
       const worker = new Worker(join(__dirname, 'migrate.js'), { workerData: { root, verify: root !== original } });
@@ -2429,7 +2432,7 @@ app.whenReady().then(async () => {
   createWindow();
   createTray();
   if (hasSingleInstanceLock) startSchedules();
-  startCentibotAgentServer();
+  startSageAgentServer();
   void checkWechatBotBinding();
   void fetchOllamaModels()
     .then(() => {
@@ -2483,6 +2486,6 @@ app.on('before-quit', event => {
     return;
   }
   appTray?.destroy(); appTray = null;
-  centibotAgentServer?.close(); centibotAgentServer = null;
+  sageAgentServer?.close(); sageAgentServer = null;
   stopOpenClawGateway();
 });

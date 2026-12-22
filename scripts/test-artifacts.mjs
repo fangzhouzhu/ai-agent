@@ -8,7 +8,7 @@ import PptxGenJS from 'pptxgenjs'
 import JSZip from 'jszip'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-artifacts-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-artifacts-'))
 after(() => fs.rmSync(root, { recursive: true, force: true }))
 const load = createTsLoader({ electron: { app: { getPath: () => root } } })
 const { resolveArtifactRequirements, artifactPathFromToolResult, verifyTaskArtifacts } = load('src/main/runtime/artifactValidation.ts')

@@ -69,7 +69,7 @@ export function* snapshotEntries(root: string, store: ConversationStore) {
 export async function writeBackup(root: string, path: string, store: ConversationStore) {
   const file = await fs.promises.open(path, 'wx', 0o600)
   try {
-    await file.writeFile('{"version":1,"appName":"centibot","createdAt":' + Date.now() + ',"files":[')
+    await file.writeFile('{"version":1,"appName":"sage","createdAt":' + Date.now() + ',"files":[')
     let first = true
     for (const entry of snapshotEntries(root, store)) {
       await file.writeFile((first ? '' : ',') + JSON.stringify(entry))

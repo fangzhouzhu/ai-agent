@@ -59,26 +59,26 @@ const Sidebar: React.FC<Props> = ({
   const { confirm, prompt } = useAppDialog()
   const [pinnedProjects, setPinnedProjects] = useState<string[]>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('centibot-pinned-projects') ?? '[]')
+      const saved = JSON.parse(localStorage.getItem('sage-pinned-projects') ?? '[]')
       return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
     } catch { return [] }
   })
   // 会话置顶仅影响侧栏排序，不改动会话本身
   const [pinnedConversations, setPinnedConversations] = useState<string[]>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('centibot-pinned-conversations') ?? '[]')
+      const saved = JSON.parse(localStorage.getItem('sage-pinned-conversations') ?? '[]')
       return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
     } catch { return [] }
   })
   const togglePinConversation = (id: string) => setPinnedConversations(previous => {
     const next = previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]
-    try { localStorage.setItem('centibot-pinned-conversations', JSON.stringify(next)) } catch { /* Keep usable in memory. */ }
+    try { localStorage.setItem('sage-pinned-conversations', JSON.stringify(next)) } catch { /* Keep usable in memory. */ }
     return next
   })
   const [projectActionError, setProjectActionError] = useState('')
   const togglePin = (id: string) => setPinnedProjects(previous => {
     const next = previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]
-    try { localStorage.setItem('centibot-pinned-projects', JSON.stringify(next)) } catch { /* Keep usable in memory. */ }
+    try { localStorage.setItem('sage-pinned-projects', JSON.stringify(next)) } catch { /* Keep usable in memory. */ }
     return next
   })
   const openProjectFolder = async (project: Project) => {
@@ -96,12 +96,12 @@ const Sidebar: React.FC<Props> = ({
     catch (error) { setProjectActionError(String(error)) }
   }
   const [projectsExpanded, setProjectsExpanded] = useState(() => {
-    try { return localStorage.getItem('centibot-projects-expanded') !== 'false' }
+    try { return localStorage.getItem('sage-projects-expanded') !== 'false' }
     catch { return true }
   })
   const [projectExpanded, setProjectExpanded] = useState<Record<string, boolean>>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('centibot-project-expanded') ?? '{}')
+      const saved = JSON.parse(localStorage.getItem('sage-project-expanded') ?? '{}')
       return saved && typeof saved === 'object' && !Array.isArray(saved)
         ? Object.fromEntries(Object.entries(saved).filter(([, value]) => typeof value === 'boolean')) as Record<string, boolean>
         : {}
@@ -109,8 +109,8 @@ const Sidebar: React.FC<Props> = ({
   })
   useEffect(() => {
     try {
-      localStorage.setItem('centibot-projects-expanded', String(projectsExpanded))
-      localStorage.setItem('centibot-project-expanded', JSON.stringify(projectExpanded))
+      localStorage.setItem('sage-projects-expanded', String(projectsExpanded))
+      localStorage.setItem('sage-project-expanded', JSON.stringify(projectExpanded))
     } catch { /* Folding remains usable without preference storage. */ }
   }, [projectsExpanded, projectExpanded])
   // 会话菜单：列表行的“更多”按钮与右键共用

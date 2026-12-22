@@ -622,11 +622,11 @@ const App: React.FC = () => {
   }, [currentView])
 
   const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem('centibot-sidebar-collapsed') === 'true' }
+    try { return localStorage.getItem('sage-sidebar-collapsed') === 'true' }
     catch { return false }
   })
   useEffect(() => {
-    try { localStorage.setItem('centibot-sidebar-collapsed', String(collapsed)) }
+    try { localStorage.setItem('sage-sidebar-collapsed', String(collapsed)) }
     catch { /* Keep the toggle usable when preference storage is unavailable. */ }
   }, [collapsed])
 

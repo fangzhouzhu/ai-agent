@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createTsLoader } from './lib/load-typescript.mjs';
 
 function setup(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-rag-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-rag-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, 'source.txt'); fs.writeFileSync(file, 'new document text');
   let fail = false, failWrite = false, gate = null;
@@ -66,7 +66,7 @@ test('partial vector write failure discards staged rows and preserves active gen
 });
 
 test('real LanceDB prefilters generations before choosing nearest results', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'centibot-lance-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-lance-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const store = createTsLoader({ './storage': { getRagVectorsDir: () => root } })('src/main/ragStore.ts');
   const row = (id, documentId, embedding) => ({ id, documentId, knowledgeBaseId: 'kb', chunkIndex: 0, text: id, embedding, keywords: [] });

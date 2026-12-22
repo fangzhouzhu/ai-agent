@@ -1,4 +1,4 @@
-# Centibot Agent 产品与架构优化建议
+# Sage Agent 产品与架构优化建议
 
 更新时间：2026-06-11
 
@@ -6,7 +6,7 @@
 
 ## 1. 结论摘要
 
-Centibot 已经具备本地 AI Agent 的雏形：Electron 桌面端、Ollama 与 OpenAI-compatible 双模型来源、对话持久化、工具调用、任务中心、知识库 RAG、Skills 提示词中心、PDF/PPT 生成工具以及近期完成的浅色工作台 UI。
+Sage 已经具备本地 AI Agent 的雏形：Electron 桌面端、Ollama 与 OpenAI-compatible 双模型来源、对话持久化、工具调用、任务中心、知识库 RAG、Skills 提示词中心、PDF/PPT 生成工具以及近期完成的浅色工作台 UI。
 
 下一阶段不建议继续堆更多零散工具，而应优先把系统从“规则拼接式 Agent”升级为“可治理的 Agent Runtime”。市面优秀 Agent 产品的核心不是工具数量，而是以下能力的稳定组合：
 
@@ -34,7 +34,7 @@ Centibot 已经具备本地 AI Agent 的雏形：Electron 桌面端、Ollama 与
 - Google Agent Development Kit 强调 Agent、Tool、Session、Memory 和多组件协作的应用级开发模型。
 - Cursor、Devin 等工程 Agent 强调代码仓库上下文、后台任务、可审查 diff、自动测试、失败修复循环和开发者接管。
 
-可落到 Centibot 的产品标准：
+可落到 Sage 的产品标准：
 
 | 能力 | 当前状态 | 建议目标 |
 | --- | --- | --- |
@@ -295,7 +295,7 @@ query rewrite -> hybrid retrieve -> rerank -> context pack -> answer -> cite
 
 ### 4.4 P1：连接器与 MCP
 
-Centibot 当前工具是内置数组 `allTools`。建议新增连接器层：
+Sage 当前工具是内置数组 `allTools`。建议新增连接器层：
 
 ```text
 connectors/

@@ -1,3 +1,4 @@
+import { legacyProfile } from '../../shared/legacyProfile'
 import { isAppearancePalette, WINDOW_PALETTES, type AppearancePalette } from '../../shared/appearance'
 
 export type AppearanceTheme = 'system' | 'light' | 'dark'
@@ -49,7 +50,7 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
 }
 
 export const CHAT_FONT_SIZES = Array.from({ length: 13 }, (_, index) => index + 12)
-const storageKey = 'centibot-appearance'
+const storageKey = 'sage-appearance'
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 const systemMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -76,6 +77,15 @@ function readAppearance(): AppearancePreferences {
   }
 }
 
+// Run before the first render so pinned items and layout survive the upgrade.
+try {
+  for (const suffix of ['appearance', 'panel-left', 'panel-right', 'sidebar-collapsed',
+    'pinned-projects', 'pinned-conversations', 'projects-expanded', 'project-expanded']) {
+    const previous = localStorage.getItem(legacyProfile + '-' + suffix)
+    const key = 'sage-' + suffix
+    if (previous !== null && localStorage.getItem(key) === null) localStorage.setItem(key, previous)
+  }
+} catch { /* Storage can be unavailable. */ }
 let appearance = readAppearance()
 
 export function getAppearance() {
