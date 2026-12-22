@@ -2,7 +2,7 @@ import { app, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
+import { type WorkspaceRights, addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listProjects, openProject, editProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
 import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
 import { readFilePreview } from '../runtime/filePreview';
@@ -80,7 +80,7 @@ export function registerWorkspaceIpcHandlers(): void {
     assertMainFrame(event);
     return selection.canceled || !selection.filePaths[0] ? listWorkspaces() : addWorkspace(selection.filePaths[0]);
   });
-  ipcMain.handle('workspaces:update', (event, id: string, rights: { allowWrite: boolean; allowDelete: boolean } | null) => {
+  ipcMain.handle('workspaces:update', (event, id: string, rights: WorkspaceRights | null) => {
     assertMainFrame(event);
     if (typeof id !== 'string') throw new Error('工作区 ID 无效。');
     return updateWorkspace(id, rights);

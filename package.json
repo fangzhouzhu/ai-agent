@@ -14,7 +14,7 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.renderer.json",
     "test:model-settings": "node scripts/test-model-settings.mjs && node --test scripts/test-model-discovery.mjs scripts/test-model-auto-save.mjs",
-    "test:projects": "node --test scripts/test-projects.mjs scripts/test-project-agent.mjs",
+    "test:projects": "node --test scripts/test-projects.mjs scripts/test-project-agent.mjs scripts/test-project-permissions.mjs",
     "test:project-activity-ui": "node scripts/test-project-activity-ui.mjs",
     "test:changes": "node --test scripts/test-code-changes.mjs",
     "test:messages": "node --test scripts/test-message-presentation.mjs scripts/test-model-network.mjs",

@@ -119,7 +119,7 @@ export type ChatToolApprovalRequestEvent = {
   preview?: string;
 };
 
-export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; allowDelete: boolean; builtin?: boolean };
+export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; allowDelete: boolean; execution?: 'isolated' | 'host'; builtin?: boolean };
 export type Project = { id: string; name: string; root: string; createdAt: number };
 export type ProjectEntry = { name: string; path: string; directory: boolean };
 export type ProjectFile = { content: string; version: string };
@@ -510,7 +510,7 @@ const api = {
   workspaces: {
     list: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:list'),
     pick: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:pick'),
-    update: (id: string, rights: { allowWrite: boolean; allowDelete: boolean } | null): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:update', id, rights),
+    update: (id: string, rights: Pick<WorkspaceGrant, 'allowWrite' | 'allowDelete' | 'execution'> | null): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:update', id, rights),
   },
   sendMessage: (
     history: ChatMessage[],

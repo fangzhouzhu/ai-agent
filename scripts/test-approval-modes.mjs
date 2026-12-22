@@ -19,9 +19,9 @@ function environment() {
 
 test('regular and task defaults are separate and updates preserve the other choice', () => {
   const { modes } = environment()
-  assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'auto', task: 'full' })
+  assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'auto', task: 'ask' })
   modes.setApprovalMode('ask', 'regular')
-  assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'ask', task: 'full' })
+  assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'ask', task: 'ask' })
   modes.setApprovalMode('auto', 'task')
   assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'ask', task: 'auto' })
   assert.throws(() => modes.setApprovalMode('unknown', 'task'), /无效/)
@@ -43,6 +43,7 @@ test('legacy single-mode settings preserve the previous choice for both scenario
 test('concurrent regular and task runs use independent approval choices through async calls', async () => {
   const { modes } = environment()
   modes.setApprovalMode('ask', 'regular')
+  modes.setApprovalMode('full', 'task')
   const observed = await Promise.all(['regular', 'task'].map(scope => modes.withApprovalScope(scope, async () => {
     await new Promise(resolve => setImmediate(resolve))
     return [modes.getApprovalMode(), modes.resolveApprovalRequirement(['write'], true)]

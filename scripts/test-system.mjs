@@ -371,6 +371,7 @@ test('background tasks retain agent identity and use task approvals instead of l
   const store = load('src/main/storage.ts')
   await store.saveAgentProfile({ ...store.listAgentProfiles()[0], id: 'offline', name: '离线助手', tools: { enabledToolNames: [], allowNetwork: false, allowWrite: false, allowDelete: false, requireConfirmationForRisky: true } })
   const runner = load('src/main/taskRunner.ts')
+  load('src/main/runtime/approvalMode.ts').setApprovalMode('full', 'task')
   const id = runner.createAndRunTask('普通任务', 'offline')
   await until(() => !runner.hasActiveTasks())
   assert.equal(runner.getTask(id).agentProfileId, 'offline')

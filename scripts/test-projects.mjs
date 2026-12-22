@@ -28,8 +28,8 @@ test('opening, renaming and removing projects persist without deleting source or
   assert.equal(project.root, fs.realpathSync.native(folder))
   assert.equal(projects.openProject(folder).id, project.id)
   assert.equal(projects.listProjects().length, 1)
-  assert.equal(access.listWorkspaces().find(item => item.id === project.id).allowWrite, true)
-  assert.equal(access.listWorkspaces().find(item => item.id === project.id).allowDelete, true)
+  assert.equal(access.listWorkspaces().find(item => item.id === project.id).allowWrite, false)
+  assert.equal(access.listWorkspaces().find(item => item.id === project.id).allowDelete, false)
   const storage = load('src/main/storage.ts')
   const meta = { id: 'test-project-chat', title: '代码对话', agentProfileId: null, projectId: project.id, createdAt: 1, updatedAt: 1 }
   await storage.saveConversation(meta, [])
@@ -101,6 +101,7 @@ test('source selection defers project creation and creation requires the same wi
 test('editor saves refuse stale versions, deleted files and accidental overwrite', async () => {
   const { folder, projects, load } = environment()
   const project = projects.openProject(folder)
+  load('src/main/runtime/workspaces.ts').updateWorkspace(project.id, { allowWrite: true, allowDelete: false })
   const created = await projects.saveProjectFile(project.id, 'main.ts', 'const a = 1\r\n', null)
   const saved = await projects.saveProjectFile(project.id, 'main.ts', 'const a = 2\r\n', created.version)
   assert.equal(saved.content, 'const a = 2\r\n')

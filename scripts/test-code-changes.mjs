@@ -20,6 +20,7 @@ function environment() {
   const projects = load('src/main/runtime/projects.ts'), grant = projects.openProject(project)
   const context = load('src/main/runtime/projectContext.ts'), changes = load('src/main/runtime/codeChanges.ts')
   const executor = load('src/main/runtime/ToolExecutor.ts'), access = load('src/main/runtime/workspaces.ts')
+  access.updateWorkspace(grant.id, { allowWrite: true, allowDelete: true })
   const run = work => context.withProjectRoot(project, work)
   const edit = (filePath, searchText, replaceText, extra = {}) => executor.executeTool('replace_in_file', { filePath, searchText, replaceText }, { confirm: async () => true, ...extra })
   return { project, data, load, grant, access, context, changes, executor, run, edit }

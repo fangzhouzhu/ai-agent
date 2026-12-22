@@ -5,8 +5,9 @@ import { prepareFileOperation, validateFileOperation } from './fileOperations';
 import { readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { currentProjectRoot } from './projectContext';
-import { assertWorkspaceAccess } from './workspaces';
-import { assertToolAllowed } from './toolPermissions';
+import { assertWorkspaceAccess, projectExecution, trackWorkspaceCommand } from './workspaces';
+import { isProjectOperationAllowed } from './toolPermissions';
+import { restrictedNode } from './restrictedNode';
 import { toolPolicies } from '../tools/policy';
 import { resolveApprovalRequirement } from './approvalMode';
 import { runWithSignal } from './async';
@@ -66,13 +67,22 @@ export async function runProjectCommand(command: string, options: {
   if (!root) throw new Error('未选择代码项目。');
   if (isRestorePending()) throw new Error('请在恢复数据后重启应用，再执行命令。');
   options.signal?.throwIfAborted();
-  assertToolAllowed('run_project_command');
-  const cwd = assertWorkspaceAccess(root, 'write');
-  assertWorkspaceAccess(root, 'delete');
   if (typeof command !== 'string' || !command.trim() || Buffer.byteLength(command) > 16_384 || /[\x00]/.test(command)) throw new Error('命令不能为空或超过 16 KiB。');
   if (options.stdin !== undefined && (typeof options.stdin !== 'string' || Buffer.byteLength(options.stdin) > 1_000_000)) throw new Error('命令输入必须是不超过 1 MB 的文本。');
 
-  const native = options.native;
+  const native = options.native && { ...options.native };
+  const mode = native ? undefined : projectExecution(root);
+  const operation = native ? (native.action === 'create_file' || native.action === 'replace_text' ? 'write' : 'read') : mode;
+  const authorize = () => {
+    if (!operation || (!native && projectExecution(root) !== mode)) throw new Error('项目未授权该命令或授权已变更。请在设置 → 权限审批中检查文件夹权限。');
+    if (!isProjectOperationAllowed(operation)) throw new Error('当前智能体权限禁止该项目操作。');
+    const cwd = assertWorkspaceAccess(root, operation === 'host' || operation === 'write' ? 'write' : 'read');
+    if (operation === 'host') assertWorkspaceAccess(cwd, 'delete');
+    if (native) assertWorkspaceAccess(native.target, operation === 'write' ? 'write' : 'read');
+    return cwd;
+  };
+  const cwd = authorize();
+  const isolated = operation === 'isolated' ? restrictedNode(command, options.stdin) : undefined;
   let replacement: { content: string; plan: NonNullable<ReturnType<typeof prepareFileOperation>> } | undefined;
   if (native?.action === 'replace_text') {
     const file = assertWorkspaceAccess(native.target, 'write');
@@ -87,27 +97,28 @@ export async function runProjectCommand(command: string, options: {
     replacement = { content, plan: prepareFileOperation('write_file', { filePath: file, content, existingOnly: true })! };
   }
   const warning = replacement?.plan.preview ?? (native ? '项目文件操作：' + native.action + ' ' + native.target
-    : options.protectExisting ? '新建任务中的自定义命令可能覆盖或删除已有文件，请核对后再执行。' : '命令拥有本机终端进程可访问的权限。');
-  let approved = !resolveApprovalRequirement(toolPolicies.run_project_command.risk, true);
+    : isolated ? 'Windows AppContainer 隔离执行，仅读取指定脚本，不授权网络和子进程。'
+    : '宿主终端拥有本机用户权限，可访问项目外文件和网络，可能覆盖或删除文件。');
+  const policy = { ...toolPolicies.run_project_command };
+  if (operation === 'read') policy.risk = ['read'];
+  if (operation === 'write') policy.risk = ['write'];
+  if (isolated) policy.risk = ['system'];
+  let approved = !resolveApprovalRequirement(policy.risk, operation !== 'read');
   if (!approved) {
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');
     approved = await runWithSignal(() => options.confirm!({
       toolName: 'run_project_command',
       args: { command, cwd },
-      policy: toolPolicies.run_project_command,
+      policy,
       preview: `工作目录：${cwd}\n\n${warning}\n\n${command}${options.stdin === undefined ? '' : `\n\n标准输入：${Buffer.byteLength(options.stdin)} 字节`}`,
     }), { signal: options.signal });
   }
   options.signal?.throwIfAborted();
   if (!approved) return { status: 'cancelled', output: '', durationMs: Date.now() - started };
-  assertToolAllowed('run_project_command');
-  assertWorkspaceAccess(cwd, 'write');
-  assertWorkspaceAccess(cwd, 'delete');
   const run = async () => {
     options.signal?.throwIfAborted();
     if (isRestorePending()) throw new Error('请在恢复数据后重启应用，再执行命令。');
-    assertWorkspaceAccess(cwd, 'write');
-    assertWorkspaceAccess(cwd, 'delete');
+    authorize();
     const executionStarted = Date.now();
     if (native) {
       const { action, target } = native;
@@ -165,16 +176,19 @@ export async function runProjectCommand(command: string, options: {
       return { status: 'completed' as const, output, readRange, totalLines, outputTruncated, durationMs: Date.now() - executionStarted, exitCode: 0 };
     }
     const controller = new AbortController();
-    const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+    const revoked = new AbortController();
+    const signal = AbortSignal.any([controller.signal, revoked.signal, ...(options.signal ? [options.signal] : [])]);
+    const untrack = trackWorkspaceCommand(cwd, revoked);
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 120_000);
     const outputLimit = 65_536;
     try {
       return await new Promise<ProjectCommandResult>(resolve => {
         const windows = process.platform === 'win32';
-        const { executable, args, fallback } = projectShell(command);
-        const child = spawn(executable, args, { cwd, detached: !windows, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+        if (!isolated && operation !== 'host') throw new Error('未授权宿主终端。');
+        const { executable, args, fallback } = isolated ? { ...isolated, fallback: undefined } : projectShell(command);
+        const child = spawn(executable, args, { cwd: isolated?.cwd ?? cwd, env: isolated?.env, detached: !windows, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
         child.stdin.on('error', () => { /* A process may exit without consuming input. */ });
-        child.stdin.end(options.stdin, 'utf8');
+        child.stdin.end(isolated?.source ?? options.stdin, 'utf8');
         const stdout: Buffer[] = [], stderr: Buffer[] = [];
         let outputBytes = 0, truncated = false, launchError = '';
         const append = (bytes: Buffer, channel: Buffer[]) => {
@@ -203,15 +217,16 @@ export async function runProjectCommand(command: string, options: {
         child.on('error', error => { launchError = `无法启动命令行：${error.message}`; });
         child.on('close', code => {
           signal.removeEventListener('abort', abort);
-          const cancelled = Boolean(options.signal?.aborted);
+          const cancelled = revoked.signal.aborted || Boolean(options.signal?.aborted);
           const timedOut = signal.aborted && !cancelled;
-          const error = cancelled ? '命令已停止。' : timedOut ? '命令执行超时，进程已终止。' : launchError || (code === 0 ? undefined : `命令退出码：${String(code)}`);
+          const error = revoked.signal.aborted ? '文件夹权限已变更，命令已停止。' : cancelled ? '命令已停止。' : timedOut ? '命令执行超时，进程已终止。' : launchError || (code === 0 ? undefined : `命令退出码：${String(code)}`);
           const errorOutput = Buffer.concat(stderr).toString('utf8').trimEnd();
           const output = [Buffer.concat(stdout).toString('utf8').trimEnd(), errorOutput && `stderr:\n${errorOutput}`, truncated && '…（输出超过 64 KiB，已截断）'].filter(Boolean).join('\n');
           resolve({ status: cancelled ? 'cancelled' : code === 0 && !launchError && !timedOut ? 'completed' : 'failed', output, error, durationMs: Date.now() - executionStarted, exitCode: code, fallback });
         });
       });
     } finally {
+      untrack();
       clearTimeout(timer);
     }
   };

@@ -83,7 +83,8 @@ export async function runCase(task, live, transcript = task.steps) {
       },
     } }, { TextDecoder, fetch: request })
     const runner = load('src/main/runtime/projectCommandRunner.ts').runProjectCommand
-    load('src/main/runtime/projects.ts').openProject(project)
+    const grant = load('src/main/runtime/projects.ts').openProject(project)
+    if (group !== 'read') load('src/main/runtime/workspaces.ts').updateWorkspace(grant.id, { allowWrite: true, allowDelete: true, execution: 'host' })
     const context = load('src/main/runtime/projectContext.ts')
     const agent = load('src/main/projectAgent.ts')
     let answer, ids, rejected, conflict, disconnected

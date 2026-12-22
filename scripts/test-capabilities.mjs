@@ -13,6 +13,7 @@ function setup({ settings = {}, names = [], offline = false, shell = true, proje
   };
   const load = createTsLoader({
     '../storage': { getModelSettings: () => settings },
+    './workspaces': { projectExecution: () => 'host' },
     './projects': { getProject: () => { if (!project) throw new Error('项目目录授权已撤销'); return {}; } },
     electron: { app: {} },
     'node:child_process': { execFile },

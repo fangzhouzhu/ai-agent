@@ -15,10 +15,11 @@ test('catalog has at least 30 unique tasks and consistent fixtures', () => {
   }
 })
 test('detects an actual edit outside the allowed change set', async () => {
-  const result = await runCase(cases.find(t => t.id === 'port'), null,
-    [{ ...edit, filePath: 'server.js', search: '4317', stdin: '9999' }])
-  assert.equal(result.diff[0].after, 'const port = 9999')
-  assert.ok(result.failures.includes('scope'))
+  const fixture = { ...sum, initial: { ...sum.initial, 'server.js': 'const port = 4317' } }
+  const result = await runCase(fixture, null,
+    [edit, { ...edit, filePath: 'server.js', search: '4317', stdin: '9999' }, verify])
+  assert.equal(result.diff.find(d => d.file === 'server.js').after, 'const port = 9999')
+  assert.deepEqual(result.failures, ['scope'])
 })
 test('correct bytes alone do not satisfy a mandatory check', async () => {
   const result = await runCase(sum, null, [read, edit])

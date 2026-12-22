@@ -4,6 +4,7 @@ import AppIcon from './AppIcon'
 import { useAppDialog } from './AppDialogProvider'
 import CustomSelect from './CustomSelect'
 import styles from './ApprovalSettings.module.css'
+import type { WorkspaceGrant } from '../../../preload'
 
 const options: { value: ApprovalMode; label: string }[] = [
   { value: 'ask', label: '手动审批' },
@@ -12,8 +13,68 @@ const options: { value: ApprovalMode; label: string }[] = [
 ]
 const descriptions: Record<ApprovalMode, string> = {
   ask: '读取可直接执行，修改文件、联网和运行脚本前询问。',
-  auto: '信任项目中的文件操作自动执行，其他风险操作询问。',
+  auto: '文件读取直接执行，项目命令和写入按风险询问。',
   full: '在当前访问范围内自动执行，不再逐次询问。',
+}
+
+const accessOptions = [
+  { value: 'read', label: '只读' },
+  { value: 'edit', label: '读取和编辑' },
+  { value: 'files', label: '编辑和删除' },
+  { value: 'isolated', label: '编辑和隔离运行' },
+  { value: 'host', label: '宿主终端' },
+  { value: 'revoke', label: '撤销授权' },
+]
+
+function FolderAccess() {
+  const { confirm } = useAppDialog()
+  const [folders, setFolders] = useState<WorkspaceGrant[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const api = window.electronAPI.workspaces
+  const run = async (action: () => Promise<WorkspaceGrant[]>) => {
+    setBusy(true)
+    setError('')
+    try { setFolders((await action()).filter(folder => !folder.builtin)) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
+    finally { setBusy(false) }
+  }
+  useEffect(() => { void run(() => api.list()) }, [])
+  const change = async (folder: WorkspaceGrant, value: string) => {
+    if (busy) return
+    if (value === 'revoke') {
+      if (await confirm({ title: '撤销文件夹授权？', message: folder.root, tone: 'danger',
+        description: '项目和磁盘文件会保留。需要再次访问时，请重新授权此文件夹。', confirmText: '撤销授权' })) {
+        await run(() => api.update(folder.id, null))
+      }
+      return
+    }
+    if (value === 'host' && !await confirm({
+      title: '允许使用宿主终端？', tone: 'danger', confirmText: '允许宿主终端',
+      message: folder.root,
+      description: '允许写入、删除，并以当前系统用户身份执行命令。可访问其他文件夹、网络和系统配置。完全访问模式不会逐次询问。',
+    })) return
+    await run(() => api.update(folder.id, {
+      allowWrite: value !== 'read', allowDelete: value === 'host' || value === 'files',
+      execution: value === 'host' || value === 'isolated' ? value : undefined,
+    }))
+  }
+  return <section className={styles.folders} aria-label="文件夹权限" aria-busy={busy}>
+    <h2>文件夹权限</h2>
+    <p className={styles.subtitle}>新文件夹默认只读。隔离运行仅支持 Windows 上的单文件 Node.js 脚本，禁用项目文件访问、联网和子进程。宿主终端可访问项目外的资源。</p>
+    {error && <div role="alert" className={styles.error}>{error}<button type="button" onClick={() => void run(() => api.list())}>重新加载</button></div>}
+    {busy && <p role="status">正在更新文件夹权限…</p>}
+    {!busy && !error && folders?.length === 0 && <p className={styles.subtitle}>打开项目后可在这里设置权限。</p>}
+    <div className={styles.rows}>{folders?.map(folder => {
+      const current = folder.execution ?? (folder.allowDelete ? 'files' : folder.allowWrite ? 'edit' : 'read')
+      return <div key={folder.id} className={styles.row}>
+        <div className={styles.copy}><h3>{folder.root}</h3></div>
+        <CustomSelect ariaLabel={folder.root + ' 文件夹权限'} rootClassName={styles.select}
+          value={current} options={accessOptions} disabled={busy} onChange={value => void change(folder, value)} />
+      </div>
+    })}</div>
+    <button type="button" disabled={busy} className={styles.authorize} onClick={() => void run(() => api.pick())}>授权文件夹</button>
+  </section>
 }
 
 export default function ApprovalSettings({ compactScope, disabled }: { compactScope?: ApprovalScope; disabled?: boolean }) {
@@ -82,5 +143,6 @@ export default function ApprovalSettings({ compactScope, disabled }: { compactSc
     {!settings && !error && <p role="status" className={styles.subtitle}>正在加载…</p>}
     {retry}
     {saving && <p role="status" className={styles.subtitle}>正在保存…</p>}
+    <FolderAccess />
   </section>
 }

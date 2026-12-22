@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getModelSettings } from '../storage';
 import { getProject } from './projects';
+import { projectExecution } from './workspaces';
 import { projectShell } from './projectCommandRunner';
 import type { CapabilityKind, CapabilityResult } from '../../shared/capabilities';
 
@@ -13,7 +14,9 @@ export async function checkCapability(kind: CapabilityKind, projectId?: string):
     if (kind === 'project') {
       action = 'tools';
       if (!projectId) throw new Error('请先打开项目并授权目录。');
-      getProject(projectId);
+      const mode = projectExecution(getProject(projectId).root);
+      if (mode !== 'host') return { kind, status: 'available', message: mode === 'isolated'
+        ? '项目目录已就绪。仅允许隔离的 Node 命令，执行时检查运行环境。' : '项目目录已就绪，未授权终端。' };
       const { executable, args } = projectShell('exit 0');
       await promisify(execFile)(executable, args, { timeout: 5000, windowsHide: true });
       return { kind, status: 'available', message: '项目目录与系统终端已就绪。' };

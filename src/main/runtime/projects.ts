@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { TextDecoder } from 'node:util';
-import { addWorkspace, updateWorkspace, listWorkspaces, assertWorkspaceAccess, containsPath } from './workspaces';
+import { addWorkspace, listWorkspaces, assertWorkspaceAccess, containsPath } from './workspaces';
 import { atomicWriteJsonSync } from './persistence';
 import { prepareFileOperation, validateFileOperation, withFileOperationLock } from './fileOperations';
 import { isRestorePending } from '../storage';
@@ -29,7 +29,7 @@ export function getProject(id: string): Project {
   const project = listProjects().find(item => item.id === id);
   if (!project) throw new Error('项目不存在，请重新打开项目。');
   const grant = listWorkspaces().find(item => item.root === project.root);
-  if (!grant) throw new Error('项目目录授权已撤销，请重新打开项目。');
+  if (!grant) throw new Error('项目目录授权已撤销，请在设置 → 权限审批中重新授权文件夹。');
   assertWorkspaceAccess(project.root);
   return project;
 }
@@ -40,12 +40,11 @@ export function openProject(folder: string, name?: string): Project {
   const root = fs.realpathSync.native(folder);
   const projects = listProjects();
   if (name !== undefined && projects.some(item => item.root === root)) throw new Error('此文件夹已属于现有项目，请从项目列表中选择。');
+  const existing = projects.find(item => item.root === root);
+  if (existing) return getProject(existing.id);
   const grants = addWorkspace(folder);
   const grant = grants.find(item => !item.builtin && item.root === root);
   if (!grant) throw new Error('不能将应用内部目录作为项目。');
-  updateWorkspace(grant.id, { allowWrite: true, allowDelete: true });
-  const existing = projects.find(item => item.root === root);
-  if (existing) return existing;
   const project = { id: projects.some(item => item.id === grant.id) ? randomUUID() : grant.id, name: name?.trim() ?? path.basename(root), root, createdAt: Date.now() };
   atomicWriteJsonSync(storePath(), JSON.stringify([...projects, project]));
   return project;
@@ -69,10 +68,9 @@ export function editProject(id: string, name: string, folder?: string): Project 
   if (!current) throw new Error('项目不存在。');
   const root = folder === undefined ? current.root : fs.realpathSync.native(folder);
   if (projects.some(item => item.id !== id && item.root === root)) throw new Error('此文件夹已属于其他项目。');
-  if (folder !== undefined) {
+  if (folder !== undefined && root !== current.root) {
     const grant = addWorkspace(root).find(item => !item.builtin && item.root === root);
     if (!grant) throw new Error('不能将应用内部目录作为项目。');
-    updateWorkspace(grant.id, { allowWrite: true, allowDelete: true });
   }
   const updated = { ...current, name: name.trim(), root };
   atomicWriteJsonSync(storePath(), JSON.stringify(projects.map(item => item.id === id ? updated : item)));
@@ -84,6 +82,7 @@ function projectPath(id: string, relative: string, write = false): string {
   const project = getProject(id);
   const target = path.resolve(project.root, relative);
   if (!containsPath(project.root, target)) throw new Error('路径超出当前项目。');
+  if (write) assertWorkspaceAccess(project.root, 'write');
   const checked = assertWorkspaceAccess(target, write ? 'write' : 'read');
   if (!containsPath(project.root, checked)) throw new Error('路径超出当前项目。');
   return checked;

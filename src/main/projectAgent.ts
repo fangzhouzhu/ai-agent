@@ -4,11 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { ChatOllama } from '@langchain/ollama';
 import { HumanMessage, SystemMessage, AIMessage, ToolMessage } from '@langchain/core/messages';
 import { currentProjectRoot, projectReference } from './runtime/projectContext';
-import { assertWorkspaceAccess, hasTrustedProjectAccess } from './runtime/workspaces';
+import { assertWorkspaceAccess, hasTrustedProjectAccess, projectExecution } from './runtime/workspaces';
 import { lacksToolSupport } from '../shared/modelErrors';
 import { prepareHistory } from '../shared/chatContext';
 import { markTruncatedReply, splitTruncatedReply, stripPendingTag, stripPrivateReasoning } from '../shared/assistantText';
-import { isToolAllowed } from './runtime/toolPermissions';
+import { isToolAllowed, isProjectOperationAllowed } from './runtime/toolPermissions';
 import { ProjectReadCache } from './runtime/projectReadCache';
 import { runProjectCommand } from './runtime/projectCommandRunner';
 import { captureCodeBefore, recordCodeChanges } from './runtime/codeChanges';
@@ -168,14 +168,21 @@ export async function chatWithProjectAgent(options: {
     if (content.length > published.length) options.onToken(content.slice(published.length));
     return content;
   };
-  if (!isToolAllowed(commandName) || !hasTrustedProjectAccess()) return finish('当前工作目录没有终端执行权限。请检查工作区授权。');
+  if (!isProjectOperationAllowed('read')) return finish('当前智能体未获项目工具授权。');
+  assertWorkspaceAccess(root);
+  const execution = projectExecution(root);
+  const access = [
+    hasTrustedProjectAccess() && isProjectOperationAllowed('write') ? '可以创建和精确替换文件。' : '只读项目。仅用 list_files、read_text 查看文件，禁止写入或删除。',
+    execution === 'isolated' ? '仅支持 Windows 隔离命令 node --check 文件.js、node 文件.js 或 node -（源码通过 stdin 提交）。脚本仅从标准输入读取，不能访问项目文件、网络或子进程。'
+      : execution === 'host' && isToolAllowed(commandName) ? '已授权宿主终端。' : '禁止 Shell 命令。需要调整时请到设置的权限审批中修改文件夹权限。',
+  ].join('');
 
   const protectExisting = wantsNewArtifact(options.message, options.history);
   const created = new Set<string>();
   const reference = projectReference();
   const recentHistory = prepareHistory(options.history).recent;
   const messages: CompatibleMessage[] = [
-    { role: 'system', content: [options.systemPrompt, agentPrompt, protectExisting ? '当前是新建任务。保留所有原件，用 create_file 创建独立文件。' : '', '当前目录：' + root].join('\n\n') },
+    { role: 'system', content: [options.systemPrompt, agentPrompt, access, protectExisting ? '当前是新建任务。保留所有原件，用 create_file 创建独立文件。' : '', '当前目录：' + root].join('\n\n') },
     ...(reference ? [{ role: 'user' as const, content: reference }] : []),
     ...recentHistory.map(item => ({
       role: item.role, content: item.role === 'assistant' ? visibleAnswer(splitTruncatedReply(item.content).text) : item.content,
@@ -264,10 +271,9 @@ export async function chatWithProjectAgent(options: {
       && (args?.purpose === undefined || args?.purpose === 'verify');
     let readKey: string | undefined;
     let signature: string | undefined;
-    if (cacheable && isToolAllowed(commandName) && hasTrustedProjectAccess() && !isRestorePending()) {
+    if (cacheable && isProjectOperationAllowed('read') && !isRestorePending()) {
       try {
-        assertWorkspaceAccess(root, 'write');
-        assertWorkspaceAccess(root, 'delete');
+        assertWorkspaceAccess(root);
         const files = readTargets.map(item => {
           if (path.isAbsolute(item.target) || (batch && /[*?\[\]]/.test(item.target))) throw new Error('需要项目内的字面路径。');
           return assertWorkspaceAccess(item.target, 'read');

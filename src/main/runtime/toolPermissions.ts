@@ -29,6 +29,13 @@ export function getToolPermissions(): AgentToolPermissions {
   return permissions.getStore() ?? defaultToolPermissions;
 }
 
+export function isProjectOperationAllowed(operation: 'read' | 'write' | 'isolated' | 'host'): boolean {
+  if (operation === 'host') return isToolAllowed('run_project_command');
+  const current = getToolPermissions();
+  if (current.enabledToolNames.length && !current.enabledToolNames.includes('run_project_command')) return false;
+  return operation !== 'write' || current.allowWrite;
+}
+
 export function isToolAllowed(name: string): boolean {
   if (!Object.prototype.hasOwnProperty.call(toolPolicies, name)) return false;
   const policy = toolPolicies[name];

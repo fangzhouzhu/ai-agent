@@ -17,7 +17,7 @@ export function getApprovalSettings(): ApprovalSettings {
     if (saved && validMode(saved.mode)) return { regular: saved.mode, task: saved.mode };
     throw new Error('审批模式配置无效。');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { regular: 'auto', task: 'full' };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { regular: 'auto', task: 'ask' };
     throw error;
   }
 }

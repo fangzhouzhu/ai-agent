@@ -6,7 +6,8 @@ import { atomicWriteJsonSync } from './persistence';
 import { isRestorePending } from '../storage';
 import { currentProjectRoot } from './projectContext';
 
-export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; allowDelete: boolean; builtin?: boolean };
+export type WorkspaceRights = { allowWrite: boolean; allowDelete: boolean; execution?: 'isolated' | 'host' };
+export type WorkspaceGrant = WorkspaceRights & { id: string; root: string; builtin?: boolean };
 export type FileAccess = 'read' | 'write' | 'delete';
 
 export function artifactRoot(): string {
@@ -69,6 +70,7 @@ function userGrants(): WorkspaceGrant[] {
     throw new Error('工作区授权数据无法读取，已停止文件访问；请修复授权数据后重试。');
   }
   if (!Array.isArray(grants) || grants.some(grant => !grant || typeof grant.id !== 'string' || typeof grant.root !== 'string' || !path.isAbsolute(grant.root) || path.dirname(grant.root) === grant.root ||
+    (grant.execution !== undefined && grant.execution !== 'isolated' && grant.execution !== 'host') ||
     typeof grant.allowWrite !== 'boolean' || typeof grant.allowDelete !== 'boolean')) throw new Error('项目访问记录无效，无法执行文件操作。');
   return grants;
 }
@@ -90,13 +92,32 @@ export function addWorkspace(selectedFolder: string): WorkspaceGrant[] {
   return listWorkspaces();
 }
 
-export function updateWorkspace(id: string, rights: { allowWrite: boolean; allowDelete: boolean } | null): WorkspaceGrant[] {
+const activeCommands = new Map<string, Set<AbortController>>();
+
+export function trackWorkspaceCommand(root: string, controller: AbortController): () => void {
+  const commands = activeCommands.get(root) ?? new Set<AbortController>();
+  activeCommands.set(root, commands);
+  commands.add(controller);
+  return () => {
+    commands.delete(controller);
+    if (!commands.size) activeCommands.delete(root);
+  };
+}
+
+export function updateWorkspace(id: string, rights: WorkspaceRights | null): WorkspaceGrant[] {
   if (isRestorePending()) throw new Error('备份恢复后请重启再修改授权。');
   if (rights !== null && (!rights || typeof rights.allowWrite !== 'boolean' || typeof rights.allowDelete !== 'boolean')) throw new Error('工作区权限格式无效。');
+  if (rights?.execution !== undefined && rights.execution !== 'isolated' &&
+    !(rights.execution === 'host' && rights.allowWrite && rights.allowDelete)) throw new Error('命令授权无效。');
   const grants = userGrants();
-  if (!grants.some(grant => grant.id === id)) throw new Error('授权不存在或不可修改。');
-  const next = rights === null ? grants.filter(grant => grant.id !== id) : grants.map(grant => grant.id === id ? { ...grant, allowWrite: rights.allowWrite, allowDelete: rights.allowDelete } : grant);
+  const previous = grants.find(grant => grant.id === id);
+  if (!previous) throw new Error('授权不存在或不可修改。');
+  const next = rights === null ? grants.filter(grant => grant.id !== id) : grants.map(grant => grant.id === id ? { ...grant, allowWrite: rights.allowWrite, allowDelete: rights.allowDelete, execution: rights.execution } : grant);
   atomicWriteJsonSync(storePath(), JSON.stringify(next));
+  if (!rights || previous.execution !== rights.execution || previous.allowWrite !== rights.allowWrite ||
+    previous.allowDelete !== rights.allowDelete) {
+    activeCommands.get(previous.root)?.forEach(controller => controller.abort());
+  }
   return listWorkspaces();
 }
 
@@ -104,20 +125,27 @@ export function assertWorkspaceAccess(input: string, access: FileAccess = 'read'
   const projectRoot = currentProjectRoot();
   if (projectRoot) input = path.resolve(projectRoot, input);
   const lexical = path.resolve(input);
+  if (projectRoot && !containsPath(projectRoot, lexical)) throw new Error('文件路径超出当前项目。');
   const target = canonicalPath(input);
-  if (projectRoot && (!containsPath(projectRoot, lexical) || !containsPath(projectRoot, target))) throw new Error('文件路径超出当前项目。');
+  if (projectRoot && !containsPath(projectRoot, target)) throw new Error('文件路径超出当前项目。');
   assertSystemBoundary(target);
   const grants = listWorkspaces().filter(grant => {
     const anchor = path.resolve(grant.root);
     const realRoot = canonicalPath(grant.root);
     return path.relative(anchor, realRoot) === '' && containsPath(anchor, lexical) && containsPath(realRoot, target);
   });
-  if (!grants.some(grant => access === 'read' || (access === 'write' ? grant.allowWrite : grant.allowDelete))) {
-    throw new Error(`未授权${access === 'read' ? '读取' : access === 'write' ? '写入' : '删除'}路径：${input}。请先打开文件所在项目。`);
+  const specific = grants.sort((a, b) => b.root.length - a.root.length)[0];
+  const permits = (grant?: WorkspaceGrant) => grant && (access === 'read' || (access === 'write' ? grant.allowWrite : grant.allowDelete));
+  // A parent grant cannot restore a revoked project grant. A writable child
+  // cannot raise the ceiling of a read-only project either.
+  const scope = projectRoot && !containsPath(artifactRoot(), projectRoot)
+    ? grants.find(grant => grant.root === projectRoot) : specific;
+  if (!scope || !permits(specific) || !permits(scope)) {
+    throw new Error(`未授权${access === 'read' ? '读取' : access === 'write' ? '写入' : '删除'}路径：${input}。请检查设置 → 权限审批中的文件夹权限。`);
   }
   // Reject links even if they currently point inside the grant. Descendant
   // traversal also calls this check, so a later junction cannot widen access.
-  const root = grants.sort((a, b) => b.root.length - a.root.length)[0].root;
+  const root = scope.root;
   let cursor = lexical;
   while (containsPath(root, cursor)) {
     try {
@@ -135,8 +163,11 @@ export function assertNotWorkspaceRoot(target: string): void {
   if (listWorkspaces().some(grant => path.relative(canonicalPath(grant.root), canonicalPath(target)) === '')) throw new Error('不能移动、删除或覆盖工作区根目录。');
 }
 
-// Opening a project grants persistent write access. Recheck that grant for
-// every operation so revoking access also ends automatic project approval.
+export function projectExecution(root: string): WorkspaceRights['execution'] {
+  if (containsPath(artifactRoot(), root)) return 'isolated';
+  return listWorkspaces().find(grant => grant.root === root)?.execution;
+}
+
 export function hasTrustedProjectAccess(): boolean {
   const root = currentProjectRoot();
   if (!root) return false;
