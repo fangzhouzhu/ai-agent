@@ -63,16 +63,26 @@ async function check(url) {
   assert.equal(await read('ui-accent-on'), '#000000')
   await edit('#appearance-accent', '#314159')
   assert.equal(await read('ui-accent-on'), '#FFFFFF')
-  await run('document.querySelector("#appearance-foreground").focus()')
+  const preset = '#appearance-foreground-preset'
   web.debugger.attach('1.3')
-  for (const [key, code] of [['Tab', 9], ['ArrowDown', 40]]) {
+  const press = async (key, code) => {
     for (const type of ['keyDown', 'keyUp']) {
-      await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code })
+      await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, text: key === 'Enter' && type === 'keyDown' ? '\r' : undefined })
     }
     await settle()
-    assert.ok(await run('document.activeElement.matches("[name=appearance-foreground]:checked:focus-visible")'))
   }
-  web.debugger.detach()
+  await press('Tab', 9)
+  assert.equal(await run('document.activeElement.id'), preset.slice(1))
+  await press('Enter', 13)
+  assert.equal(await run('document.activeElement.getAttribute("role")'), 'option')
+  await press('ArrowDown', 40)
+  await press('Escape', 27)
+  assert.equal(await run('document.activeElement.id'), preset.slice(1))
+  assert.equal(await read('ui-color-body'), '#333333')
+  await press('Enter', 13)
+  assert.equal(await run('document.activeElement.getAttribute("role")'), 'option')
+  await press('ArrowDown', 40)
+  await press('Enter', 13)
   assert.equal(await read('ui-color-body'), '#111111')
   await load()
   assert.equal(await read('appearance-accent'), '#314159')
@@ -84,13 +94,20 @@ async function check(url) {
       await run('document.querySelector("#appearance-foreground").scrollIntoView({block:"center"})')
       await settle()
       assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'))
-      assert.equal(await run('document.querySelectorAll("[name=appearance-foreground]").length'), 6)
+      await click(preset)
+      assert.equal(await run('document.querySelectorAll("[role=option]").length'), 6)
+      assert.ok(await run('Array.from(document.querySelectorAll("[role=option]")).every(el => el.getBoundingClientRect().right <= innerWidth)'))
+      await web.capturePage()
+      await settle()
       fs.writeFileSync(path.join(__dirname, mode + width + '.png'), (await web.capturePage()).toPNG())
+      await press('Escape', 27)
     }
   }
+  web.debugger.detach()
   assert.equal(await read('appearance-accent'), '#ffffff')
   assert.equal(await run('document.querySelector("[name=appearance-accent]:checked").ariaLabel'), '白色')
   await edit('#appearance-foreground', '#DDAAFF')
+  assert.equal(await run('document.querySelector("#appearance-foreground-preset").textContent'), '自定义')
   await edit('#appearance-accent', '#F0DDAA')
   await click('[name=appearance-mode][value=light]')
   assert.equal(await read('appearance-accent'), '#314159')

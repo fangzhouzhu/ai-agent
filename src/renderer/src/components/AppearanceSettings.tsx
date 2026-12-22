@@ -77,6 +77,15 @@ const foregroundPresets = [
   { label: '暖棕', light: '#594237', dark: '#EAD2BF' },
 ]
 
+function renderColor({ label, value }: { label: string; value: string }) {
+  return (
+    <span className={styles.colorOption}>
+      <span className={styles.colorDot} style={{ backgroundColor: value }} />
+      {label}
+    </span>
+  )
+}
+
 function ColorField({ id, label, value, onChange }: {
   id: string
   label: string
@@ -137,6 +146,11 @@ export default function AppearanceSettings() {
   const accent = dark ? 'darkAccent' : 'lightAccent'
   const customAccent = preferences[accent]
   const foreground = dark ? 'darkForeground' : 'lightForeground'
+  const foregroundColor = preferences[foreground].toUpperCase()
+  const foregroundOptions = foregroundPresets.map(preset => ({ label: preset.label, value: preset[mode] }))
+  if (!foregroundOptions.some(option => option.value === foregroundColor)) {
+    foregroundOptions.push({ label: '自定义', value: foregroundColor })
+  }
   const isDefault = Object.entries(DEFAULT_APPEARANCE).every(([key, value]) => preferences[key as keyof AppearancePreferences] === value)
 
   function accentLabel(key: AppearancePreferences['accent']) {
@@ -221,34 +235,20 @@ export default function AppearanceSettings() {
                   onChange={color => update({ [accent]: color })} />
               </div>
             </fieldset>
-            <fieldset className={styles.fieldset}>
-              <legend>前景色</legend>
+            <div className={`${styles.row} ${styles.foregroundRow}`}>
+              <div>
+                <label htmlFor="appearance-foreground-preset">前景色</label>
+                <p>{dark ? '深色' : '浅色'}模式的主要文字颜色</p>
+              </div>
               <div className={styles.colorRow}>
-                <span className={styles.colorHint}>{dark ? '深色' : '浅色'}模式的主要文字颜色</span>
-                <ColorField key={foreground} id="appearance-foreground" label="前景色" value={preferences[foreground]}
+                <CustomSelect id="appearance-foreground-preset" ariaLabel="前景色预设"
+                  rootClassName={styles.foregroundSelect} options={foregroundOptions} value={foregroundColor}
+                  renderValue={renderColor} renderOption={renderColor}
+                  onChange={color => update({ [foreground]: color })} />
+                <ColorField key={foreground} id="appearance-foreground" label="前景色" value={foregroundColor}
                   onChange={color => update({ [foreground]: color })} />
               </div>
-              <ul className={styles.colorList}>
-                {foregroundPresets.map(preset => {
-                  const color = preset[mode]
-                  return (
-                    <li key={preset.label}>
-                      <label className={styles.choice}>
-                        <input type="radio" name="appearance-foreground" value={color}
-                          checked={preferences[foreground].toUpperCase() === color}
-                          onChange={() => update({ [foreground]: color })} />
-                        <span className={styles.colorOption}>
-                          <span className={styles.colorDot} style={{ backgroundColor: color }} />
-                          <span style={{ color }}>{preset.label}</span>
-                          <code>{color}</code>
-                          <AppIcon name="check" size={15} />
-                        </span>
-                      </label>
-                    </li>
-                  )
-                })}
-              </ul>
-            </fieldset>
+            </div>
           </section>
 
           <section className={styles.panel} aria-labelledby="appearance-reading-heading">
