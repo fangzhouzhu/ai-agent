@@ -7,7 +7,7 @@ export type ScheduleChange =
   | { action: 'save'; plan: Plan; id?: string }
   | { action: 'toggle' | 'delete' | 'run'; id: string }
 
-export function nextOccurrence(plan: Plan, after: number): number {
+export function nextOccurrence(plan: Pick<Plan, "time" | "frequency" | "weekday">, after: number): number {
   const [hour, minute] = plan.time.split(':').map(Number)
   const date = new Date(after)
   date.setMinutes(minute, 0, 0)

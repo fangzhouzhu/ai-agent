@@ -5,6 +5,7 @@ import { createTsLoader } from './lib/load-typescript.mjs'
 
 let stored = []
 const api = createTsLoader({
+  './logger': { writeAppLog() {} },
   electron: { app: { getPath: () => '.' } },
   './persistence': { readActiveConfig: () => stored, atomicWriteJsonSync: (_, json) => { stored = JSON.parse(json) } }
 })('src/main/runtime/mcp.ts')
@@ -47,6 +48,14 @@ test('SDK negotiates with a local server, discovers tools and honours cancellati
   assert.equal(calls, 0)
   host.confirm = async () => true
   assert.match(await api.runMcp('test','echo',host), /test-value/)
+  assert.equal(calls, 1)
+  await api.changeConnection({ action: 'connect', name: 'other', url })
+  assert.equal(new Set(api.registeredTools().map(t => t.id)).size, 2)
+  host.confirm = async () => {
+    for (let i = 0; i < 2; i++) await api.changeConnection({ action: 'toggle', name: 'test' })
+    return true
+  }
+  await assert.rejects(api.runMcp('test','echo',host))
   assert.equal(calls, 1)
   await api.changeConnection({ action: 'toggle', name: 'test' })
   await assert.rejects(api.runMcp('test','echo',host), /启用/)

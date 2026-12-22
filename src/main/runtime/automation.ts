@@ -1,3 +1,4 @@
+import { dispatchCoding } from './codingSchedules'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -70,6 +71,7 @@ export function dispatchDue(now = Date.now()) {
 
 export function startSchedules() {
   const tick = () => {
+    void dispatchCoding().catch(error => writeAppLog('error', 'coding-schedule', '编码调度失败', String(error)))
     try { dispatchDue() } catch (e) { writeAppLog('error', 'schedules', '自动化调度失败', String(e)) }
   }
   tick()

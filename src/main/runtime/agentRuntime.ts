@@ -61,6 +61,7 @@ type DispatchOptions<T> = {
 type Outcome<T> = ToolReceipt & ({ executed: true; value: T } | { executed: false; message: string });
 
 export class AgentRuntime {
+  private sequence = 0;
   constructor(readonly state: RunState, readonly signal?: AbortSignal,
     private readonly observe?: (receipt: ToolReceipt) => void) {}
 
@@ -88,7 +89,8 @@ export class AgentRuntime {
     const { runId, round } = this.state;
     const steps = this.state.steps ??= [];
     const name = call.function.name;
-    const stepId = runId + ':' + (steps.length + 1);
+    this.sequence = Math.max(this.sequence, steps.length) + 1;
+    const stepId = runId + ':' + this.sequence;
     const started = Date.now();
     const finish = (status: Status, effect?: string): ToolReceipt => {
       const receipt = { runId, round, stepId, callId: call.id, name, status, effect, durationMs: Date.now() - started };

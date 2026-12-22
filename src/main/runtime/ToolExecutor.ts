@@ -111,7 +111,7 @@ export async function executeTool(
           catch (error) { return `${String(output)}\n变更预览记录保存失败：${(error as Error).message}。文件操作结果以上述工具返回为准。`; }
           return output;
         };
-        return filePlan ? withFileOperationLock(invoke) : invoke();
+        return filePlan ? withFileOperationLock(invoke, !filePlan.mutates) : invoke();
       },
       { signal: options.signal, timeoutMs: options.timeoutMs ?? executionTimeout.tool, label: `工具 ${toolName}` },
     );

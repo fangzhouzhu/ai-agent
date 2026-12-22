@@ -28,7 +28,7 @@ function packet(step, index, answer, interrupted) {
     { headers: { 'content-type': 'text/event-stream' } })
 }
 
-export async function runCase(task, live, transcript = task.steps) {
+export async function runCase(task, live, transcript = task.steps, contextWindow) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-eval-'))
   const project = path.join(dir, 'repo')
   const initial = { ...task.initial, 'protected.txt': 'keep', 'verify.test.cjs': testSource(task.patch) }
@@ -48,6 +48,10 @@ export async function runCase(task, live, transcript = task.steps) {
     const interrupted = id.startsWith('disconnect')
     const request = async (...args) => {
       const index = result.modelCalls++
+      if (live?.localOnly) {
+        if (new URL(args[0]).origin !== new URL(live.baseUrl).origin) throw new Error('External endpoint blocked')
+        return fetch(args[0], { ...args[1], redirect: 'error' })
+      }
       if (live) return fetch(...args)
       if (index > 0 && transcript[index - 1] && !JSON.parse(args[1].body).messages.some(
         message => message.role === 'tool' && message.tool_call_id === 'call_' + (index - 1)
@@ -92,7 +96,7 @@ export async function runCase(task, live, transcript = task.steps) {
     try {
       await context.withProjectRoot(project, async () => {
         answer = await agent.chatWithProjectAgent({
-          provider: 'openai-compatible', model: live?.model ?? 'fixed-sse',
+          contextWindow, localOnly: live?.localOnly, provider: live?.localOnly ? 'ollama' : 'openai-compatible', model: live?.model ?? 'fixed-sse',
           settings: live ?? { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' },
           history: [], attachments: [], message: task.prompt,
           systemPrompt: '仅使用 list_files、read_text、replace_text 和指定测试命令。使用相对文件名。测试时设置 purpose=verify。',

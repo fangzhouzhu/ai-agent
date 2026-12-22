@@ -1,3 +1,4 @@
+import { Worktrees } from './worktrees';
 import { lspQuery } from './lsp';
 import { join } from 'node:path';
 import { lstatSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { assertWorkspaceAccess } from './workspaces';
 import { textAt } from './changeSet';
 import { toolPolicies } from '../tools/policy';
 
-export const actionCommand = /^\/(git|review|symbol|lsp|ui)(?:\s|$)/;
+export const actionCommand = /^\/(git|review|symbol|lsp|ui|tree)(?:\s|$)/;
 export async function projectAction(message: string, confirm: Confirm, signal?: AbortSignal) {
   const root = currentProjectRoot();
   if (!root || !isProjectOperationAllowed('read')) throw new Error('当前对话不能访问项目。');
@@ -31,6 +32,15 @@ export async function projectAction(message: string, confirm: Confirm, signal?: 
     return allowed;
   };
   const run = async () => {
+    if (verb === '/tree') {
+      const trees = new Worktrees(approve, signal);
+      if (action === 'create') return JSON.stringify(await trees.create());
+      if (action === 'list') return (await trees.list()).join('\n') || '没有独立工作树。';
+      if (action === 'status') return JSON.stringify(await trees.treeStatus(rest[0]));
+      if (action === 'apply') return trees.apply(rest[0], rest.slice(1).join(' '));
+      if (action === 'remove') return trees.remove(rest[0]);
+      throw new Error('使用 /tree create、list、status、apply 或 remove。');
+    }
     if (verb === '/lsp') return lspQuery(first.slice(5).trim(), approve, signal);
     if (verb === '/symbol') return symbols(first.slice(8).trim(), signal);
     if (verb === '/ui') {

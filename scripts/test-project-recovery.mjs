@@ -447,3 +447,12 @@ test('configured context window preserves earlier constraints, user goal and pai
   }
   assert.match(costReport(env.store), /计价 未知/)
 })
+
+test('local project route survives restarts until explicitly cleared', t => {
+  const { boot } = fixture(t)
+  boot([]).store.setLocal('model:3b')
+  const session = boot([])
+  assert.equal(session.store.local(),'model:3b')
+  session.store.setLocal()
+  assert.equal(boot([]).store.local(),undefined)
+})

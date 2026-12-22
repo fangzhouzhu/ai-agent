@@ -9,13 +9,22 @@ import { isCodeFile, validateCodeEdit } from './codeValidation';
 type Access = { path: string; access: FileAccess; tree?: boolean; search?: boolean };
 export type FileOperationPlan = { args: Record<string, unknown>; accesses: Access[]; states: string[]; preview: string; mutates: boolean };
 const MAX_BYTES = 50 * 1024 * 1024;
-let queue: Promise<unknown> = Promise.resolve();
+let writer: Promise<void> = Promise.resolve();
+const readers = new Set<Promise<void>>();
 
-// Keep the lock until the underlying operation settles, even if its caller
-// has timed out. New operations check cancellation after acquiring the lock.
-export function withFileOperationLock<T>(work: () => Promise<T>): Promise<T> {
-  const operation = queue.catch(() => undefined).then(work);
-  queue = operation;
+// A pending writer closes the current group to new readers. Wait for the actual
+// operation to settle even when the caller times out or cancels.
+export function withFileOperationLock<T>(work: () => Promise<T>, shared = false): Promise<T> {
+  const ready = shared || !readers.size ? writer : Promise.all([writer, ...readers]);
+  const operation = ready.then(() => work());
+  const settled = operation.then(() => {}, () => {});
+  if (shared) {
+    readers.add(settled);
+    void settled.then(() => readers.delete(settled));
+  } else {
+    writer = settled;
+    readers.clear();
+  }
   return operation;
 }
 

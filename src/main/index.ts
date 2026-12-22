@@ -1,6 +1,11 @@
+import { verifyLocal } from './runtime/localRoute';
+import { delegate } from './runtime/delegation';
+import { scheduleCommand } from './runtime/codingSchedules';
+import { managePlugin, activePlugin } from './runtime/plugins';
+import { chatWithProjectAgent } from './projectAgent';
 import { actionCommand, projectAction } from './runtime/projectActions';
 import { configureBudget, costReport } from './runtime/projectBudget';
-import { probeModel } from './runtime/modelGateway';
+import { connection, probeModel } from './runtime/modelGateway';
 import { useExistingProfile, renameProfileFiles } from './runtime/profileUpgrade'
 import { applyPendingMove } from './runtime/dataLocation'
 import { registerStorageSettings } from './ipc/storageSettings'
@@ -74,7 +79,7 @@ import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailab
 import { assertMainFrame } from './ipc/registerWorkspaceIpc';
 import { listSchedules, updateSchedule, startSchedules } from './runtime/automation';
 import { listOutputs, previewOutput } from './runtime/outputs';
-import { changeConnection, connections, runMcp } from './runtime/mcp';
+import { changeConnection, connections, registeredTools, runMcp } from './runtime/mcp';
 import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
@@ -908,7 +913,7 @@ ipcMain.handle(
     const projectId = conversation?.projectId;
     const selectedKnowledgeBaseId = conversation?.knowledgeBaseId;
     const checkpointStore = projectId && conversationId ? projectRunStore(conversationId) : undefined;
-    const commandWorkspace = !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history);
+    const commandWorkspace = !/^\/(mcp|plugin)\b/.test(message.trim()) && !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history);
     const manageCheckpoint = checkpointStore && retryContext === undefined &&
       (/^\/(?:checkpoint|discard)$/.test(message.trim()) || replayCommand.test(message.trim()));
     const root = manageCheckpoint ? undefined : projectId ? getProject(projectId).root
@@ -921,7 +926,7 @@ ipcMain.handle(
       ...defaultToolPermissions,
       enabledToolNames: Object.keys(toolPolicies).filter(name => !fileToolNames.has(name) || ['open_url', 'open_path', 'reveal_in_folder'].includes(name)),
     };
-    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(permissions, async () => {
+    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(projectId && profile ? profile.tools : permissions, async () => {
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();
@@ -1112,11 +1117,13 @@ ipcMain.handle(
       requestApproval(request, { webContents, conversationId: requestConversationId, signal });
 
     try {
+      const pinned = checkpointStore?.local();
+      if (pinned && retryContext !== undefined) throw new Error('本地限定会话请使用 /resume 或重新提交，不执行通用在线重试。');
       if (checkpointStore && retryContext === undefined) {
         const command = message.trim();
         if (/^\/(budget|cost)(?:\s|$)/.test(command)) {
           emitToken(command.startsWith('/budget')
-            ? configureBudget(checkpointStore, getAgentProvider(), getAgentModel(), command.slice(7).trim())
+            ? configureBudget(checkpointStore, pinned ? 'ollama' : getAgentProvider(), pinned ?? getAgentModel(), command.slice(7).trim())
             : costReport(checkpointStore, command.slice(5).trim()));
           emitDone();
           return;
@@ -1137,10 +1144,59 @@ ipcMain.handle(
           emitDone();
           return;
         }
+        if (/^\/local(?:\s|$)/.test(command)) {
+          const value = command.slice(6).trim();
+          if (value === 'off') {
+            if (!await requestToolApproval({ toolName: 'local off', args: {}, preview: '解除本地限定后，会话历史可能发送到当前在线模型。' })) {
+              emitToken('已保留本地限定。');
+            } else { checkpointStore.setLocal(); emitToken('已解除本地限定。'); }
+          } else if (value) {
+            assertModelAvailable(getModelSettingsSnapshot(), 'ollama', value);
+            checkpointStore.setLocal(await verifyLocal(value, signal));
+            emitToken('当前项目对话已限定本机模型 ' + value + '，不会回退在线模型。');
+          } else emitToken(pinned ? '本地限定 · ' + pinned : '使用当前模型设置。');
+          emitDone();
+          return;
+        }
+        if (/^\/schedule(?:\s|$)/.test(command)) {
+          emitToken(await scheduleCommand(command, projectId!, conversationId!, requestToolApproval, signal));
+          emitDone();
+          return;
+        }
+        if (/^\/plugin(?:\s|$)/.test(command) && !command.startsWith('/plugin run ')) {
+          emitToken(await managePlugin(command, requestToolApproval, signal));
+          emitDone();
+          return;
+        }
+        if (pinned && /^\/(mcp|plugin|lsp)\b/.test(command)) throw new Error('本地限定会话禁止外部服务。');
+        if (pinned && !actionCommand.test(command)) {
+          assertModelAvailable(getModelSettingsSnapshot(), 'ollama', pinned);
+          await verifyLocal(pinned, signal);
+        }
+        if (command.startsWith('/delegate ')) {
+          const provider = pinned ? 'ollama' : getAgentProvider();
+          const model = pinned ?? getAgentModel();
+          assertModelAvailable(getModelSettingsSnapshot(), provider, model);
+          const settings = connection(provider, getModelSettingsSnapshot().online ?? {});
+          emitToken(await delegate(command.slice(10), { provider, model, request: (messages, maxTokens, signal) =>
+            invokeOpenAICompatibleChat({ settings, model, messages, maxTokens, signal, preserveMessages: true, onProjectProgress: () => {} })
+          }, requestToolApproval, signal));
+          emitDone();
+          return;
+        }
         if (actionCommand.test(command) || command === '/probe') {
           emitToken(command === '/probe'
-            ? await probeModel(getAgentProvider(), getModelSettingsSnapshot().online ?? {}, getAgentModel(), invokeOpenAICompatibleChat, signal)
+            ? await probeModel(pinned ? 'ollama' : getAgentProvider(), getModelSettingsSnapshot().online ?? {}, pinned ?? getAgentModel(), invokeOpenAICompatibleChat, signal)
             : await projectAction(command, requestToolApproval, signal));
+          emitDone();
+          return;
+        }
+        if (pinned) {
+          emitModelInfo({ model: pinned, scene: '项目对话 · 仅本地推理' });
+          await chatWithProjectAgent({ provider: 'ollama', localOnly: true, model: pinned, settings: {},
+            systemPrompt: profile?.systemPrompt ?? '', message: recoveryCommand.test(command) ? command : message,
+            history, attachments: requestAttachments, onToken: emitToken, onToolCall: emitToolCall,
+            onToolResult: emitToolResult, confirmTool: requestToolApproval, signal });
           emitDone();
           return;
         }
@@ -1173,20 +1229,30 @@ ipcMain.handle(
         return;
       }
       const mcp = /^\/mcp(?:\s+(\S+))?(?:\s+([\s\S]+))?$/i.exec(message.trim());
-      if (mcp) {
+      const pluginCall = /^\/plugin run ([a-z0-9-]+)\s+([\s\S]+)$/.exec(message.trim());
+      if (mcp?.[1] === 'list' && !mcp[2]) {
+        emitToken(JSON.stringify(registeredTools().map(t => t.id)));
+        emitDone();
+        return;
+      }
+      if (/^\/plugin\b/.test(message.trim()) && !pluginCall) throw new Error('/plugin run NAME TASK');
+      const plugin = pluginCall ? activePlugin(pluginCall[1]) : undefined;
+      if (mcp || plugin) {
         assertMainFrame(event);
-        if (root || fileIds?.length || requestAttachments.length || kbIds?.length || selectedKnowledgeBaseId) throw new Error('请在无附件、无知识库的普通对话中调用 MCP。');
+        if (fileIds?.length || requestAttachments.length || kbIds?.length || selectedKnowledgeBaseId) throw new Error('请在无附件、无知识库的对话中调用 MCP。');
         if (getAgentProvider() !== 'openai-compatible') throw new Error('MCP 需要支持工具调用的 OpenAI 兼容 Agent 模型。');
         const model = getAgentModel();
         const settings = getModelSettings();
         assertModelAvailable(settings, 'openai-compatible', model);
         const mcpProfile = settings.onlineProfiles?.find(item => item.id === settings.activeOnlineProfileId);
         const mcpThinkingLevel = modelThinkingLevel(mcpProfile, model);
-        emitModelInfo({ model, scene: 'MCP · ' + (mcp[1] || '插件'), routeMs: Date.now() - requestStartedAt });
-        const output = await runMcp(mcp[1], mcp[2] || '', {
+        const service = mcp?.[1] ?? plugin?.tools[0]?.split(':')[1] ?? '';
+        emitModelInfo({ model, scene: 'MCP · ' + (service || '插件'), routeMs: Date.now() - requestStartedAt });
+        const output = await withToolPermissions(profile?.tools ?? permissions, () => runMcp(service, mcp?.[2] ?? pluginCall?.[2] ?? '', {
+          plugin, model, provider: 'openai-compatible',
           signal, confirm: requestToolApproval, call: emitToolCall, result: emitToolResult,
-          infer: (messages, tools) => invokeOpenAICompatibleChat({ settings: settings.online ?? {}, model, messages, tools, signal, thinkingLevel: mcpThinkingLevel }),
-        });
+          infer: (messages, tools, signal) => invokeOpenAICompatibleChat({ settings: settings.online ?? {}, model, messages, tools, signal, maxTokens: 2048, onProjectProgress: () => {}, thinkingLevel: mcpThinkingLevel }),
+        }));
         emitToken(output);
         publishDiagnostics({ toolCount, toolTotalMs, totalMs: Date.now() - requestStartedAt });
         emitDone();

@@ -35,7 +35,9 @@ export class GitService {
       throw new Error('请打开含 .git 目录的仓库根目录。');
   }
 
-  private async git(...args: string[]): Promise<string> {
+  protected git(...args: string[]) { return this.gitAt(this.root, args); }
+
+  protected async gitAt(cwd: string, args: string[]): Promise<string> {
     this.signal?.throwIfAborted();
     assertWorkspaceAccess(this.root);
     const mutation = args[0] === 'add' || args[0] === 'commit';
@@ -43,13 +45,13 @@ export class GitService {
       // Even ls-files --modified can start an external clean filter. Disable them on all reads.
       const keys = await this.git('config', '--name-only', '--list', '-z');
       const filters = new Set(keys.split('\0').map(k => /^filter\.(.+)\.(?:clean|process|smudge)$/i.exec(k)?.[1]).filter(Boolean));
-      this.readOptions = [...filters].flatMap(name => ['-c', 'filter.' + name + '.clean=',
+      this.readOptions = [...filters].flatMap(name => ['-c', 'filter.' + name + '.clean=', '-c', 'filter.' + name + '.smudge=',
         '-c', 'filter.' + name + '.process=', '-c', 'filter.' + name + '.required=false']);
     }
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
-    const result = await execute(executable(), ['--no-pager', '--literal-pathspecs', '--work-tree=' + this.root, '--git-dir=' + path.join(this.root, '.git'), '-c', 'core.fsmonitor=false',
+    const result = await execute(executable(), ['--no-pager', '--literal-pathspecs', '--work-tree=' + cwd, '--git-dir=' + path.join(cwd, '.git'), '-c', 'core.fsmonitor=false',
       '-c', 'color.ui=false', ...(mutation ? [] : this.readOptions ?? []),
-      ...args], { cwd: this.root, signal: this.signal, timeout: 30000, maxBuffer: 4_000_000, windowsHide: true,
+      ...args], { cwd, signal: this.signal, timeout: 30000, maxBuffer: 4_000_000, windowsHide: true,
       env: { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', LC_ALL: 'C' } });
     return result.stdout;
   }
@@ -63,7 +65,7 @@ export class GitService {
     return file;
   }
 
-  private async head() {
+  protected async head() {
     const ref = (await this.git('rev-parse', '--verify', '--quiet', 'HEAD').catch(error => {
       if (error.code === 1) return '';
       throw error;

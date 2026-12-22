@@ -24,7 +24,9 @@ export function dataRoot() {
 }
 export function backupRoot() { return location().backupDir ?? join(profile(), 'sage-backups') }
 export function privateRoots() {
-  return [dataRoot(), backupRoot(), configPath(), configPath() + '.bak', ...(location().previous ?? [])]
+  const runtime = ['sage-mcp.json', 'sage-project-plugins.json', 'sage-code-schedules.json']
+    .flatMap(name => [join(profile(), name), join(profile(), name + '.bak')])
+  return [...runtime, join(profile(), 'coding-trees'), dataRoot(), backupRoot(), configPath(), configPath() + '.bak', ...(location().previous ?? [])]
 }
 function contains(base: string, path: string) {
   const rel = relative(base, path)

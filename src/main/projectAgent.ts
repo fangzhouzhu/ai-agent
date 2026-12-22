@@ -1,3 +1,5 @@
+import { totalmem } from 'node:os';
+import { localFetch } from './runtime/localRoute';
 import { constraints, estimateTokens, fitContext } from './runtime/modelContext';
 import { account, budgetPolicy, BudgetPause, preflight, windowSize } from './runtime/projectBudget';
 import { symbols } from './runtime/codeIndex';
@@ -154,6 +156,8 @@ function boundedProjectHistory(messages: CompatibleMessage[], budget: number, re
 }
 
 type ProjectAgentOptions = {
+  contextWindow?: number;
+  localOnly?: boolean;
   history: ChatMessage[]; message: string; systemPrompt: string;
   provider: ModelProvider; model: string; settings: OnlineProviderSettings;
   thinkingLevel?: ThinkingLevel;
@@ -172,6 +176,7 @@ export async function chatWithProjectAgent(options: ProjectAgentOptions): Promis
   const state = checkpoint?.run ?? newRun();
   const replay = new ProjectReplay(store?.replay, state);
   replay.emit('run', checkpoint?.restored ? 'resumed' : 'started');
+  replay.emit('route', 'completed', { operation: options.localOnly ? 'local_only' : options.provider === 'ollama' ? 'local_profile' : 'online_profile' });
   try {
     const { cwd, message } = taskDirectory(root, checkpoint?.request ?? options.message);
     return await withProjectDirectory(cwd, () =>
@@ -242,7 +247,11 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const inherited = constraints(options.history.filter((item, i) => i < omitted || item.content.length > 8000));
   const store = currentProjectStore();
   const policy = budgetPolicy(store, options.provider, options.model);
-  const window = windowSize(policy, options.model, options.provider === 'ollama');
+  const compact = options.localOnly && !policy.window && totalmem() <= 16 * 1024 ** 3;
+  const window = options.contextWindow ?? (compact ? 16384 : windowSize(policy, options.model, options.provider === 'ollama'));
+  if (options.localOnly) replay.emit('route', 'completed', {
+    operation: policy.window ? 'configured_window' : compact ? 'compact_memory' : 'balanced_memory',
+  });
   const messages: CompatibleMessage[] = [
     { role: 'system', content: [options.systemPrompt, agentPrompt, access, protectExisting ? '当前是新建任务。保留所有原件，用 create_file 创建独立文件。' : '', '项目根目录：' + root, '当前工作目录：' + cwd].join('\n\n') },
     ...(inherited ? [{ role: 'user' as const, content: '较早约束，仅供参考，以当前请求为准。\n' + inherited }] : []),
@@ -257,7 +266,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       + checkpoint.context + '\n已记录变更：' + [...currentProjectChanges()!.values()].map(item => item.relativePath).join('、') });
   }
   const local = options.provider === 'ollama'
-    ? new ChatOllama({ maxRetries: 0, model: options.model, baseUrl: ollamaBase, numCtx: window, numPredict: Math.min(8192, Math.floor(window / 4)) })
+    ? new ChatOllama({ maxRetries: 0, fetch: options.localOnly ? localFetch : undefined, model: options.model, baseUrl: ollamaBase, numCtx: window, numPredict: Math.min(8192, Math.floor(window / 4)) })
     : null;
   const llm = local?.bindTools([commandTool]);
   let answerOnly = false;
@@ -428,7 +437,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
               outcome.output += '\n变更记录未保存：' + (error as Error).message;
             }
             return outcome;
-          }) : undefined,
+          }) : action ? run => withFileOperationLock(run, true) : undefined,
         });
       }
     } catch (error) {
@@ -817,7 +826,21 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const batchOperations = new Set<string>();
     const sendResult = (call: CompatibleToolCall, content: string) =>
       messages.push({ role: 'tool', tool_call_id: call.id, content });
+    let warmed = 0;
     for (const [index, call] of calls.entries()) {
+      if (index >= warmed && !consecutiveFailures) {
+        const files: string[] = [];
+        for (const candidate of calls.slice(index, index + Math.min(4, commandLimit - runtime.state.calls))) {
+          const args = parseArguments(candidate.function.arguments);
+          if (candidate.function.name !== commandName || args?.command !== 'read_text' ||
+            typeof args.filePath !== 'string' || path.isAbsolute(args.filePath) ||
+            Object.keys(args).some(key => !['command', 'filePath'].includes(key)) ||
+            runtime.state.steps?.some(step => step.callId === candidate.id)) break;
+          files.push(args.filePath);
+        }
+        warmed = index + files.length;
+        if (files.length > 1) await withFileOperationLock(() => fileReads.warm([...new Set(files)], options.signal), true);
+      }
       options.signal?.throwIfAborted();
       if (runtime.state.calls >= commandLimit) {
         replay.emit('tool', 'budget');

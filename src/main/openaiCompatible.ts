@@ -510,6 +510,7 @@ export async function invokeOpenAICompatibleChat(options: {
     ? defaultMaxTokens : Math.max(512, Math.min(16384, Math.floor(options.maxTokens)));
 
   const response = await fetchModelResponse(`${resolved.baseUrl}/chat/completions`, {
+    ...(settings.provider === "ollama" ? { redirect: "error" as const } : {}),
     method: "POST",
     headers: buildHeaders(resolved.apiKey),
     body: JSON.stringify({

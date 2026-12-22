@@ -1,3 +1,4 @@
+import { orderedTools } from './runtime/parallelTools';
 import { connection, ollamaBase } from './runtime/modelGateway';
 import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailability';
 import { extractMathExpression } from './queryRouting';
@@ -1103,27 +1104,31 @@ export async function chatWithAgent(
   const runtime = new AgentRuntime(newRun(), signal,
     receipt => writeAppLog('info', 'chat-tool', '对话工具回执', receipt));
   let cancelled = false;
-  const dispatch = async (call: CompatibleToolCall) => {
+  const dispatch = async (call: CompatibleToolCall, defer = false) => {
     if (cancelled) return '工具调用已取消。';
     const name = call.function.name;
     const outcome = await runtime.dispatch(call, limits, async (args, toolSignal) => {
-      onToolCall(name, args);
+      if (!defer) onToolCall(name, args);
       return executeTool(name, args, { signal: toolSignal, confirm: confirmTool });
     }, {
       maxRepeats: !isMutation(name) && name !== 'read_file' ? 2 : undefined,
       classify: value => value.status ?? 'completed',
     });
     const content = outcome.executed ? outcome.value.result : outcome.message;
-    onToolResult(name, content);
-    cancelled = outcome.status === 'cancelled';
+    if (!defer) onToolResult(name, content);
+    cancelled ||= outcome.status === 'cancelled';
     return content;
   };
   const runBatch = async (calls: CompatibleToolCall[], append: (id: string, content: string) => void) => {
     if (!validBatch(calls)) throw new Error('模型返回了无效或重复的工具调用，未执行这一批。');
-    for (const call of calls) {
-      append(call.id, await dispatch(call));
-      if (cancelled) break;
-    }
+    await orderedTools(calls, signal, dispatch, (call, value, buffered) => {
+      if (!buffered) return append(call.id, value);
+      let args: unknown;
+      try { args = JSON.parse(call.function.arguments); } catch { args = {}; }
+      onToolCall(call.function.name, args);
+      onToolResult(call.function.name, value);
+      append(call.id, value);
+    }, () => cancelled);
   };
   const preResults = webOnly ? [] : await preCallTools(history, userMessage, dispatch);
   signal?.throwIfAborted();

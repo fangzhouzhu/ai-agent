@@ -60,6 +60,7 @@ export class ConversationStore {
         'seq INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,' +
         'run TEXT NOT NULL, payload TEXT NOT NULL);' +
         'CREATE INDEX IF NOT EXISTS project_events_run ON project_events(chat,run,seq)')
+      this.db.exec('CREATE TABLE IF NOT EXISTS local_routes (chat TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, model TEXT NOT NULL)')
       this.db.exec('CREATE TABLE IF NOT EXISTS project_budgets (' +
         'chat TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, payload TEXT NOT NULL)')
     } catch (error) {
@@ -73,6 +74,11 @@ export class ConversationStore {
   projectRun(chat: string) {
     checkId(chat)
     return {
+      local: () => (this.db.prepare('SELECT model FROM local_routes WHERE chat=?').get(chat) as {model:string} | undefined)?.model,
+      setLocal: (model?: string) => {
+        if (model) this.db.prepare('INSERT INTO local_routes(chat,model) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET model=excluded.model').run(chat, model)
+        else this.db.prepare('DELETE FROM local_routes WHERE chat=?').run(chat)
+      },
       policy: () => (this.db.prepare('SELECT payload FROM project_budgets WHERE chat=?').get(chat) as Row | undefined)?.payload,
       configure: (value: string) => {
         this.db.prepare('INSERT INTO project_budgets(chat,payload) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET payload=excluded.payload')

@@ -9,19 +9,19 @@ export type ReplayStore = {
   events(run: string): { seq: number; payload: string }[];
 };
 
-const kinds = ['run', 'model', 'tool', 'approval', 'change', 'baseline', 'check', 'queue', 'usage'] as const;
+const kinds = ['run', 'model', 'tool', 'approval', 'change', 'baseline', 'check', 'queue', 'usage', 'route'] as const;
 const statuses = ['started', 'resumed', 'completed', 'partial', 'failed', 'timeout', 'cancelled', 'invalid',
   'cached', 'duplicate', 'budget', 'denied', 'approved', 'automatic', 'waiting', 'truncated', 'passed',
   'existing', 'skipped', 'stale', 'reconciled', 'discarded'] as const;
 const operations = ['read_file', 'list_directory', 'write_file', 'replace_in_file', 'apply_patch', 'verify_command',
   'search_files', 'search_file_content', 'run_project_command', 'verify_changes', 'test', 'lint', 'typecheck', 'build', 'check',
-  'browser', 'symbols', 'git', 'review'];
+  'browser', 'symbols', 'git', 'review', 'tree', 'code', 'research', 'mcp', 'plugin', 'schedule', 'configured_window', 'compact_memory', 'balanced_memory', 'local_only', 'local_profile', 'online_profile'];
 type Status = typeof statuses[number];
 type Event = import('./projectBudget').Usage & {
   kind: typeof kinds[number]; status: Status; at: number; round: number;
   step?: number; operation?: string; durationMs?: number; exitCode?: number; files?: number;
   changeIds?: string[]; editStep?: number;
-  gap?: boolean;
+  gap?: boolean; childId?: string;
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const integer = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined;
@@ -31,6 +31,7 @@ function project(value: Event): Event {
   if (!value || !kinds.includes(value.kind) || !statuses.includes(value.status) ||
     !Number.isSafeInteger(value.at) || !Number.isSafeInteger(value.round)) throw new Error('回放事件格式无效。');
   return { kind: value.kind, status: value.status, at: value.at, round: value.round, gap: value.gap === true || undefined,
+    childId: typeof value.childId === 'string' && uuid.test(value.childId) ? value.childId : undefined,
     input: integer(value.input), output: integer(value.output), total: integer(value.total),
     estimate: integer(value.estimate), retries: integer(value.retries), requestMs: integer(value.requestMs),
     micros: integer(value.micros), estimatedMicros: integer(value.estimatedMicros),

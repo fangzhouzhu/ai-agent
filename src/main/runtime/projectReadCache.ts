@@ -1,4 +1,8 @@
-import { readFileSync, type Stats } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { assertWorkspaceAccess } from './workspaces';
+import { isProjectOperationAllowed } from './toolPermissions';
+import { isRestorePending } from '../storage';
+import { statSync, readFileSync, type Stats } from 'node:fs';
 import type { ProjectCommandResult } from '../../shared/projectCommands';
 
 type Interval = { start: number; end: number };
@@ -16,6 +20,25 @@ export class ProjectReadCache {
   private files = new Map<string, FileReads>();
   private snapshots = new Map<string, { signature: string; source: string }>();
   private hits = 0;
+
+  // Only warm plain reads that need no approval. The runner rechecks access and file identity on consumption.
+  async warm(paths: string[], signal?: AbortSignal) {
+    if (paths.length < 2 || !isProjectOperationAllowed('read') || isRestorePending()) return;
+    await Promise.all(paths.slice(0, 4).map(async name => {
+      signal?.throwIfAborted();
+      try {
+        const file = assertWorkspaceAccess(name);
+        const stat = statSync(file);
+        if (!stat.isFile() || stat.nlink > 1 || stat.size > 65536) return;
+        const signature = JSON.stringify([stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs, stat.size]);
+        if (this.snapshots.get(file)?.signature === signature) return;
+        const source = await readFile(file, { encoding: 'utf8', signal });
+        if (this.snapshots.size >= 4) this.snapshots.delete(this.snapshots.keys().next().value!);
+        this.snapshots.set(file, { signature, source });
+      } catch { /* The ordered runner reports errors with the original call ID. */ }
+    }));
+    signal?.throwIfAborted();
+  }
 
   source(file: string, stat: Stats) {
     const signature = JSON.stringify([stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs, stat.size]);
