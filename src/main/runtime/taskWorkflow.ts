@@ -13,6 +13,7 @@ export type WorkflowModelResult = { content: string; toolCalls: CompatibleToolCa
 export interface WorkflowHost {
   system(): string;
   planPrompt: string;
+  needsEvidence?(): boolean;
   model(messages: CompatibleMessage[], tools: boolean, maxTokens: number): Promise<WorkflowModelResult>;
   execute(name: string, args: Record<string, unknown>): Promise<string>;
   validateTool(name: string, args: Record<string, unknown>): string | null;
@@ -57,7 +58,10 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
     }
     if (!rawPlan) throw new WorkflowBlockedError('规划阶段未返回完整正文，状态已保存，可继续重试。', 'EMPTY_PLAN');
     state.plan = host.acceptPlan(rawPlan);
-    state.messages = [{ role: 'system', content: host.system() }, { role: 'user', content: `${host.planPrompt}\n\n执行计划：\n${state.plan}\n按计划执行。完成采集后输出带来源的结果，不在采集阶段生成 PDF/PPT。` }];
+    const instruction = host.needsEvidence?.() === false
+      ? '按计划完成原任务，直接交付用户要求的答案或产物，不强制搜索或引用。'
+      : '按计划执行。完成采集后输出带来源的结果，不在采集阶段生成 PDF/PPT。';
+    state.messages = [{ role: 'system', content: host.system() }, { role: 'user', content: `${host.planPrompt}\n\n执行计划：\n${state.plan}\n${instruction}` }];
     host.event('plan', '执行计划', state.plan);
     await enter('working');
   }
@@ -131,7 +135,7 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
     host.event('thinking', '整理已有资料', '进入独立汇总阶段，停止追加工具调用；保留已有来源和未解决问题。');
     for (let attempt = 0; attempt < 2; attempt++) {
       await host.ready();
-      const response = await host.model([...state.messages, { role: 'user', content: '现在输出最终正文，不调用工具。基于已获得的原文资料，逐项说明结论、来源链接、适用日期及未核实事项。资料不足时如实列出缺口，不编造。不要只给思考或计划。' }], false, attempt ? 16384 : 8192);
+      const response = await host.model([...state.messages, { role: 'user', content: host.needsEvidence?.() === false ? '直接输出原任务的最终答案，不调用工具，不要只给思考或计划。' : '现在输出最终正文，不调用工具。基于已获得的原文资料，逐项说明结论、来源链接、适用日期及未核实事项。资料不足时如实列出缺口，不编造。不要只给思考或计划。' }], false, attempt ? 16384 : 8192);
       if (response.content.trim()) state.draft = response.content.trim();
       await host.save(state);
       if (response.content.trim() && response.finishReason !== 'length') { await enter('checking'); break; }

@@ -1,5 +1,6 @@
 import { FormTextarea } from './FormField'
-import React, { useEffect, useRef } from 'react'
+import React, { useRef } from 'react'
+import StreamingMarkdown from './StreamingMarkdown'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -25,6 +26,7 @@ interface Props {
   isLast: boolean
   readOnly?: boolean
   onCopy: (message: Message) => void
+  onStreamLayout?: () => void
   onEdit: (messageId: string, content: string) => void
   onRegenerate: (messageId: string) => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
@@ -1004,13 +1006,13 @@ const MessageBubble: React.FC<Props> = ({
   isLast,
   readOnly = false,
   onCopy,
+  onStreamLayout,
   onEdit,
   onRegenerate,
   onAttachmentsReuse,
   onPreviewFile,
 }) => {
   const isUser = message.role === 'user'
-  const cursorRef = useRef<HTMLSpanElement>(null)
   const editInputRef = useRef<HTMLTextAreaElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState('')
@@ -1026,12 +1028,6 @@ const MessageBubble: React.FC<Props> = ({
       setCitationAnchor(prev => prev?.key === key ? null : { key, rect })
     },
   }), [citationSources, citationAnchor])
-
-  useEffect(() => {
-    if (!message.isStreaming && cursorRef.current) {
-      cursorRef.current.style.display = 'none'
-    }
-  }, [message.isStreaming])
 
   const handleSave = () => {
     const next = draft.trim()
@@ -1151,13 +1147,10 @@ const MessageBubble: React.FC<Props> = ({
           {!showReplyBody ? (
             <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
           ) : message.isStreaming ? (
-            <>
+            <div className="markdown-body">
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
-              <pre className={styles.assistantText}>
-                {displayContent || ' '}
-                <span ref={cursorRef} className={styles.cursor} />
-              </pre>
-            </>
+              <StreamingMarkdown key={message.id} text={displayContent} onLayout={onStreamLayout} />
+            </div>
           ) : (
             <div className="markdown-body">
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />

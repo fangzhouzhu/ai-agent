@@ -51,7 +51,7 @@ test('tool protocol validates batches, orphan results, duplicate IDs and unfinis
   assert.throws(() => assertCompatibleToolHistory([{ role: 'assistant', tool_calls: [call('a', 'fetch_url', {}), call('a', 'fetch_url', {})] }]), /重复/);
 });
 
-async function runScenario(t, prompt, respond, execute) {
+async function runScenario(t, prompt, respond, execute, verify = async () => ({ passed: true, checkedAt: Date.now(), checks: [] })) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-general-task-'));
   const requests = [], executed = [];
   const createLoader = () => createTsLoader({
@@ -62,7 +62,7 @@ async function runScenario(t, prompt, respond, execute) {
     './tools/policy': { getDefaultArtifactDir: () => root },
     './runtime/toolPermissions': { withToolPermissions: (_permissions, work) => work(), filterAllowedTools: tools => tools, describeAllowedTools: () => 'fetch_url, web_search, write_file, generate_pdf' },
     './runtime/ToolExecutor': { executeTool: async (_task, args) => { executed.push([_task, args]); return { result: execute(_task, args) }; } },
-    './runtime/artifactValidation': { ...load('src/main/runtime/artifactValidation.ts'), verifyTaskArtifacts: async () => ({ passed: true, checkedAt: Date.now(), checks: [] }) },
+    './runtime/artifactValidation': { ...load('src/main/runtime/artifactValidation.ts'), verifyTaskArtifacts: verify },
     './openaiCompatible': { OPENAI_COMPATIBLE_TOOLS: [], invokeOpenAICompatibleChat: async options => {
       assertCompatibleToolHistory(options.messages);
       requests.push(JSON.parse(JSON.stringify(options)));
@@ -222,5 +222,36 @@ test('a new runtime resumes persisted tool results after model failure without r
   assert.equal(restarted.getTask(result.task.id).status, 'completed');
   assert.equal(result.executed.length, 2);
   assert.equal(JSON.stringify(restarted.listTasks()).includes('internal protocol field'), false);
-  assert.equal(restarted.getTask(result.task.id).evidence.length, 2);
+  const recovered = restarted.getTask(result.task.id);
+  assert.equal(recovered.evidence.length, 2);
+  const [initial, recovery] = recovered.attempts;
+  assert.equal(initial.firstStep, 0);
+  assert.ok(initial.endedAt >= initial.startedAt);
+  assert.equal(recovery.resumed, true);
+  assert.equal(recovered.steps[recovery.firstStep - 1].type, 'error');
+  assert.equal(recovered.steps.at(-1).type, 'thinking');
+});
+
+test('self-contained arithmetic delivers the answer even with negative search instructions or a mistaken research plan', async t => {
+  for (const [prompt, mode] of [['请计算 17 + 25，不要联网，不需要来源，只输出数字。', 'response'], ['17+25 等于多少？', 'research']]) {
+    const { task, requests, executed } = await runScenario(t, prompt, n => ({
+      content: n === 1 ? `TASK_MODE: ${mode}\n1. 直接计算` : '42', toolCalls: [],
+    }), undefined, load('src/main/runtime/artifactValidation.ts').verifyTaskArtifacts);
+    assert.equal(task.verification.passed, true);
+    assert.equal(task.steps.find(step => step.type === 'output').content, '42');
+    assert.equal(task.result, '42');
+    assert.equal(task.status, 'completed');
+    assert.equal(task.strategy.mode, 'response');
+    assert.equal(task.evidenceIssues.length, 0);
+    assert.equal(requests.length, 2);
+    assert.equal(executed.length, 0);
+    assert.doesNotMatch(requests[1].messages.at(-1).content, /完成采集后输出带来源/);
+  }
+  assert.equal(resolve('请算一下 6 × 7，只返回数字', new Date(), [], 'research').evidenceRequired, false);
+  assert.equal(resolve('不要联网，计算 6 + 7', new Date(), ['medical'], 'research').evidenceRequired, true);
+  assert.equal(resolve('不要联网，研究最新医疗指南').requireOfficialSource, true);
+  assert.equal(resolve('计算 17+25 并联网核实').evidenceRequired, true);
+  for (const prompt of ['计算 17+25 并联网核实', '不要联网，研究最新医疗指南', '搜索 17+25 的来源', '比较 17+25 家企业']) {
+    assert.equal(resolve(prompt, new Date(), [], 'research').evidenceRequired, true);
+  }
 });

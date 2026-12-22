@@ -112,10 +112,11 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
     }
   }, [loadRevision])
 
-  useLayoutEffect(() => {
+  const followStream = React.useCallback(() => {
     const chat = chatRef.current
     if (chat && !awayFromLatest) chat.scrollTop = chat.scrollHeight
-  }, [messages, awayFromLatest])
+  }, [awayFromLatest])
+  useLayoutEffect(followStream, [messages, followStream])
 
   const isBound = status?.status === 'bound'
   const showRestartGateway = shouldShowGatewayRestart(status, gatewayState)
@@ -275,6 +276,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
                   key={chat.id}
                   message={chat}
                   isLoading={Boolean(chat.isStreaming)}
+                  onStreamLayout={followStream}
                   isLast={chat.role === 'user' ? index === lastUserIdx : index === lastAiIdx}
                   readOnly
                   onCopy={async (message) => {

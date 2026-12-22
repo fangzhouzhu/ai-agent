@@ -34,7 +34,7 @@ function environment(overrides = {}) {
     // These tests use fake tools without filesystem behavior. Real workspace
     // and revision integration is covered by test-file-safety.mjs.
     './fileOperations': { prepareFileOperation: () => null, validateFileOperation: () => {}, withFileOperationLock: work => work() },
-    './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'mock' }) },
+    './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getModelSettingsSnapshot: () => ({}), getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'mock' }) },
     ...overrides,
   }
   const load = createTsLoader(mocks)

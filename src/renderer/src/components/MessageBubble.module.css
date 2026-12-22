@@ -111,18 +111,6 @@
   letter-spacing: normal;
 }
 
-.assistantText {
-  font-family: inherit;
-  font-size: var(--chat-font-size);
-  line-height: var(--chat-line-height);
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--ui-color-body);
-  margin: 0;
-  font-weight: 400;
-  letter-spacing: normal;
-}
-
 .attachmentGrid {
   display: flex;
   flex-wrap: wrap;
@@ -1099,11 +1087,14 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   box-shadow: none;
 }
 
-.cursor {
+.streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.streaming > :is(ul, ol):last-child > li:last-child::after,
+.streaming:not(:has(> :is(p, h1, h2, h3, h4, h5, h6, ul, ol):last-child))::after {
+  content: '';
   display: inline-block;
   width: 2px;
   height: 1em;
-  background: #6f6f6f;
+  background: var(--ui-color-muted);
   margin-left: 2px;
   vertical-align: middle;
   animation: blink 0.8s step-end infinite;

@@ -344,6 +344,7 @@ export async function chatWithProjectAgent(options: {
     } catch (error) {
       result = { status: options.signal?.aborted ? 'cancelled' : 'failed', output: '', error: (error as Error).message, durationMs: Date.now() - started };
     }
+    result.elapsedMs = Date.now() - started;
     if (readKey && signature && result.status === 'completed') {
       if (action === 'read_text') fileReads.record(readKey, signature, target!, result);
       else reads.set(readKey, { signature, result });

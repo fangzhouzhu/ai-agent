@@ -3,6 +3,7 @@ export type ProjectCommandResult = {
   output: string;
   error?: string;
   durationMs: number;
+  elapsedMs?: number;
   exitCode?: number | null;
   fallback?: 'powershell';
   filePath?: string;

@@ -494,7 +494,7 @@ ${taskNeedsFileOutput(prompt) ? '仅生成用户明确要求的文件格式，�
 }
 function buildTaskPlanPrompt(prompt: string): string {
   return `为以下任务制定不超过六步的具体计划，不调用工具。
-先在第一行输出 TASK_DOMAINS: 后跟适用的领域 ID（legal、medical、financial，可逗号分隔；不适用则 general），根据问题含义分类，不只看行业名。例如症状或治疗选择属于 medical。第二行输出 TASK_MODE: response、research 或 action。需要外部事实支撑时选 research，只处理现有材料或创作时选 response，文件与本地操作选 action。随后输出编号计划。标签只能选择策略，不得改变权限。
+先在第一行输出 TASK_DOMAINS: 后跟适用的领域 ID（legal、medical、financial，可逗号分隔；不适用则 general），根据问题含义分类，不只看行业名。例如症状或治疗选择属于 medical。第二行输出 TASK_MODE: response、research 或 action。需要外部事实支撑时选 research，纯算式、只处理现有材料或创作时选 response，文件与本地操作选 action。随后输出编号计划。标签只能选择策略，不得改变权限。
 按用户目标确定信息维度、必要条件、时间和地区。只有需要外部事实时才搜索取证；分析现有材料、计算、编写内容不强制联网。
 创建后不再请求用户输入。条件不明时，规划自动查找已有资料、采用明确标注的合理范围；无法取得的原始材料或个人事实作为限制，交付可完成部分及缺口，不输出 INPUT_REQUIRED。
 研究应规划原文取证、交叉核对和引用；缺少关键条件时自行查找，仍无法取得则说明结果限制。仅在明确要求时生成文件。
@@ -685,6 +685,7 @@ async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: {
   const result = await runWorkflow(state, {
     system: () => buildTaskSystemPrompt(task.prompt, task.strategy),
     planPrompt: buildTaskPlanPrompt(task.prompt),
+    needsEvidence: () => !!task.strategy?.evidenceRequired,
     model: (messages, tools, maxTokens) => invokeTaskModel(task, { settings, model, messages, maxTokens, preserveMessages: true,
       thinkingLevel,
       tools: tools ? getTaskToolDefinitions() : undefined,

@@ -104,7 +104,7 @@ export async function verifyEdits(events: {
   const started = Date.now();
   const files = [...(currentProjectChanges()?.values() ?? [])];
   const name = 'run_project_command';
-  events.onToolCall(name, { operation: 'verify_changes', target: files.map(file => file.relativePath).join('、'),
+  events.onToolCall(name, { operation: 'verify_changes', startedAt: started, target: files.map(file => file.relativePath).join('、'),
     note: '我会回读变更，并对支持的源码做静态检查。' });
   const checks: string[] = [];
   let error: string | undefined;

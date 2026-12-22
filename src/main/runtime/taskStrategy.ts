@@ -15,13 +15,22 @@ export const domainPolicies = [
     hosts: ['sec.gov', 'csrc.gov.cn', 'pbc.gov.cn', 'sse.com.cn', 'szse.cn', 'hkexnews.hk', 'fca.org.uk'] },
 ] as const;
 
+// Override planner hints only for a whole arithmetic request, never for
+// numbers embedded in a question that may require external facts.
+function isArithmeticRequest(text: string) {
+  const expression = text.normalize('NFKC')
+    .replace(/请|帮我|直接|计算|算一下|算出|求值|等于|是多少|多少|只需|只|仅|输出|返回|回复|回答|给出|最终|答案|结果|数字|不要解释|无需解释|范围与要求|[\s,。!?:;]/g, '');
+  return /^[\d()+*/×÷.-]+$/.test(expression) && /\d\)*[+*/×÷-]\(*\d/.test(expression);
+}
+
 export function resolveTaskStrategy(prompt: string, now = new Date(), domainHints: string[] = [], modeHint?: 'response' | 'research' | 'action'): TaskStrategy {
   // Model hints can add a known domain; they cannot remove rule-matched protections.
   const policies = domainPolicies.filter(policy => policy.match.test(prompt) || domainHints.includes(policy.id));
   const suppliedMaterial = /(?:以下|这份|附件|本地|提供的|上传的).*(?:材料|文档|合同|报告|文件|内容)|(?:总结|翻译|润色|改写).*(?:材料|文档|合同|报告|文本)/i.test(prompt);
-  const explicitResearch = /搜索|检索|调研|研究|调查|核实|查证|联网|来源|最新|最近|近期|近[一二三四五六七八九十\d]+个?月|行情|research|latest|recent/i.test(prompt);
+  const researchIntent = prompt.replace(/(?:不需要|无需|不要|不用|禁止|不得|不必|不允许|不)\s*(?:进行|提供|附上|标注|引用|使用)?\s*(?:联网(?:搜索|检索|查询)?|搜索|检索|查证|来源)/g, '');
+  const explicitResearch = /搜索|检索|调研|研究|调查|核实|查证|联网|来源|最新|最近|近期|近[一二三四五六七八九十\d]+个?月|行情|research|latest|recent/i.test(researchIntent);
   const creative = /(?:写|编写|创作).*(?:诗|故事|小说|文案|广告|口号)|翻译|润色|改写/.test(prompt);
-  const evidenceRequired = modeHint === 'research' || explicitResearch || (policies.length > 0 && !suppliedMaterial && !creative);
+  const evidenceRequired = explicitResearch || (modeHint === 'research' && !isArithmeticRequest(researchIntent)) || (policies.length > 0 && !suppliedMaterial && !creative);
   const mode = evidenceRequired ? 'research' : modeHint === 'action' ? 'action' : /修改|写入|创建|删除|移动|运行|执行|生成|导出|保存|create|generate|execute/i.test(prompt) ? 'action' : 'response';
   const timeSensitive = /最新|最近|近期|今年|当前|明天|今天|近[一二三四五六七八九十\d]+个?月|latest|recent|current/i.test(prompt);
   const month = /(?:最近|近)\s*([1-9]\d?|一|二|两|三|四|五|六|七|八|九|十)\s*个?月/.exec(prompt)?.[1];

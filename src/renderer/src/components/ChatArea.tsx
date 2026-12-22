@@ -95,6 +95,12 @@ const ChatArea: React.FC<Props> = ({
     setShowScrollToBottom(messages.length > 0 && !nearBottom)
   }, [messages.length])
 
+  // Batched Markdown can change height between message updates.
+  const followStream = useCallback(() => {
+    const container = scrollRef.current
+    if (container && isNearBottomRef.current && !jumpTarget) container.scrollTop = container.scrollHeight
+  }, [jumpTarget])
+
   const rememberAnchor = useCallback(() => {
     const container = scrollRef.current
     if (!container) return
@@ -254,6 +260,7 @@ const ChatArea: React.FC<Props> = ({
                           isLoading={isLoading}
                           isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
                           onCopy={copy}
+                          onStreamLayout={msg.isStreaming ? followStream : undefined}
                           onEdit={edit}
                           onRegenerate={regenerate}
                           onAttachmentsReuse={onAttachmentsReuse && reuse}

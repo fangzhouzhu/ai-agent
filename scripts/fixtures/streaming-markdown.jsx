@@ -1,0 +1,92 @@
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import ChatArea from '../../src/renderer/src/components/ChatArea'
+import styles from '../../src/renderer/src/components/ChatArea.module.css'
+import '../../src/renderer/src/styles/global.css'
+
+const host = document.getElementById('root')
+const root = createRoot(host)
+const query = selector => host.querySelector(selector)
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const check = (ok, label) => { if (!ok) throw new Error(label) }
+async function until(test, label) {
+  for (let i = 0; i < 100; i++) {
+    if (test()) return
+    await wait(20)
+  }
+  throw new Error(label)
+}
+
+window.runTests = async show => {
+  const pause = () => wait(show ? 1200 : 0)
+  let copied
+  let code
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { code = value } } })
+  for (const theme of ['light', 'dark']) {
+    document.documentElement.dataset.theme = theme
+    host.style.width = theme === 'dark' ? '420px' : '100%'
+    let content = ''
+    const render = (chunk, status = 'stream') => {
+      content += chunk
+      const message = {
+        id: theme, role: 'assistant', content,
+        isStreaming: status === 'stream', isStopped: status === 'stop',
+      }
+      flushSync(() => root.render(<ChatArea key={theme} messages={[message]} isLoading={message.isStreaming}
+        onCopyMessage={m => { copied = m.content }} />))
+    }
+    render('<think>private</think>#')
+    render('# Heading\r')
+    render('\n\n- one\n- tw')
+    await until(() => query('h2')?.textContent === 'Heading' && query('li:nth-child(2)')?.textContent === 'tw', 'heading and list')
+    check(!host.textContent.includes('private'), 'hidden reasoning')
+    await pause()
+    render('o\n\n| A | B |\n| --')
+    await until(() => query('.markdown-body').textContent.includes('| A'), 'incomplete table stays visible')
+    render('- | --- |\n| x | y |\n\n``')
+    await until(() => query('td:nth-child(2)')?.textContent === 'y', 'GFM table')
+    await pause()
+    render('`js\n# literal\n\n- item\n| a | b |\n``')
+    await until(() => query('pre code')?.textContent.includes('- item'), 'open fence')
+    check(!query('h1') && !query('[aria-label="复制代码"]'), 'literal code without Prism toolbar')
+    await pause()
+    render('`\n\n**bold')
+    await until(() => query('.markdown-body p')?.textContent === '**bold', 'unclosed emphasis')
+    render('**')
+    await until(() => query('strong')?.textContent === 'bold', 'emphasis completed')
+    await pause()
+    render('', 'done')
+    check(query('table') && query('h2') && query('strong'), 'final markdown')
+    query('[aria-label="复制代码"]').click()
+    check(code === '# literal\n\n- item\n| a | b |', 'copy code')
+    query('[aria-label="复制消息"]').click()
+    check(copied === content.replace('<think>private</think>', ''), 'copy visible source')
+    await pause()
+
+    content = ''
+    render('## Long\n\n' + 'paragraph text '.repeat(180) + '\n\n~~~md\n\n# inside\n\n~~~\n\n- start')
+    const scroll = query('.' + styles.scroll)
+    render('\n- next\n\n' + 'line\n\n'.repeat(50) + 'end')
+    await until(() => query('.markdown-body').textContent.endsWith('end') &&
+      scroll.scrollHeight > scroll.clientHeight && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 2, 'follow delayed layout')
+    check(query('pre code').textContent.includes('# inside') && !query('h1'), 'long prefix fence')
+    const prefix = query('h2')
+    scroll.scrollTop = 50
+    // Hidden Electron windows can defer native scroll events until shown.
+    scroll.dispatchEvent(new Event('scroll'))
+    await wait(80)
+    render('\n\n## More')
+    await until(() => query('.markdown-body').textContent.endsWith('More'), 'long update')
+    await wait(50)
+    check(Math.abs(scroll.scrollTop - 50) < 2, 'preserve scrollback')
+    check(query('h2') === prefix, 'reuse stable heading')
+    render('\n\n```js\nconst x')
+    render(' = 1', 'stop')
+    await wait(150)
+    check(host.textContent.includes('已停止生成') && query('.markdown-body').textContent.includes('const x = 1'), 'stop flushes last chunk')
+    query('[aria-label="复制消息"]').click()
+    check(copied === content, 'no synthetic closing fence')
+    await pause()
+  }
+}
