@@ -55,6 +55,11 @@ async function check(url) {
     await settle()
   }
   await load()
+  const systemFont = await run('getComputedStyle(document.body).fontFamily')
+  assert.match(systemFont, /Segoe UI.*Roboto.*Noto Sans.*Arial.*PingFang SC.*Microsoft YaHei.*Noto Sans SC.*Noto Sans CJK SC.*sans-serif.*Noto Color Emoji/)
+  assert.ok(await run(`[...document.querySelectorAll('button, input, select, textarea')].every(el =>
+    getComputedStyle(el).fontFamily === getComputedStyle(document.body).fontFamily)`))
+  assert.notEqual(await run('getComputedStyle(document.querySelector("code")).fontFamily'), systemFont)
   await click('[name=appearance-mode][value=light]')
   await edit('#appearance-accent', '#ABCDE')
   assert.equal(await run('document.querySelector("#appearance-accent").ariaInvalid'), 'true')
