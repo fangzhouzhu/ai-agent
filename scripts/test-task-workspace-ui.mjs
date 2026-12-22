@@ -142,7 +142,48 @@ try {
   await js('document.documentElement.dataset.theme="light"');
   await click('进行中');
   assert.ok(await win.webContents.executeJavaScript('document.querySelector("main").innerText.includes("查看全部任务")'));
-  await click('新建');await click('新建任务');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.activeElement.id'),'task-goal');fs.writeFileSync(path.join(${JSON.stringify(output)},'create.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);win.setSize(720,900);await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'narrow.png'),(await win.webContents.capturePage()).toPNG());assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
+  await click('新建');await click('新建任务');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.activeElement.id'),'task-goal');fs.writeFileSync(path.join(${JSON.stringify(output)},'create.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);win.setSize(720,900);await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'narrow.png'),(await win.webContents.capturePage()).toPNG());
+  const formatText='document.querySelector("#task-delivery-format").textContent.trim()';
+  assert.equal(await js('document.querySelectorAll("form textarea").length'),1);
+  assert.equal(await js(formatText),'自动');
+  for(const theme of ['light','dark']){
+    await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
+    for(const width of [1000,500]){
+      win.setContentSize(width,600);
+      await settle();
+      assert.ok(await js('["#task-delivery-format","form button[type=submit]"].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight})'),theme+' creation controls at '+width);
+    }
+  }
+  win.webContents.debugger.attach('1.3');
+  await js('window.electronAPI.task.create=async request=>{window.createdRequest=request;return "fixture"};document.querySelector("#task-goal").focus()');
+  await win.webContents.debugger.sendCommand('Input.insertText',{text:'比较方案，限三个月内的资料'});
+  await press('Tab',9);
+  assert.equal(await js('document.activeElement.id'),'task-delivery-format');
+  await press('Enter',13);
+  await press('Escape',27);
+  assert.equal(await js('document.activeElement.id'),'task-delivery-format');
+  await press('Tab',9);
+  assert.equal(await js('document.activeElement.type'),'submit');
+  await press('Enter',13);
+  assert.equal(await js('window.createdRequest'),'比较方案，限三个月内的资料');
+  await click('新建');await click('新建任务');
+  await win.webContents.capturePage();
+  await settle();
+  assert.equal(await js('document.activeElement.id'),'task-goal');
+  await win.webContents.debugger.sendCommand('Input.insertText',{text:'整理资料'});
+  await press('Tab',9);
+  await press('Enter',13);
+  assert.equal(await js('document.activeElement.textContent.trim()'),'自动');
+  await press('ArrowDown',40);
+  assert.equal(await js('document.activeElement.textContent.trim()'),'PDF');
+  await press('Enter',13);
+  assert.equal(await js(formatText),'PDF');
+  await click('开始任务');
+  assert.equal(await js('window.createdRequest'),'整理资料\\n\\n请生成 PDF 文件。');
+  await click('新建');await click('新建任务');
+  assert.equal(await js(formatText),'自动');
+  win.webContents.debugger.detach();
+  assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [electronFile], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve); });
   if (code !== 0) throw new Error(`UI verification failed: ${code}`);

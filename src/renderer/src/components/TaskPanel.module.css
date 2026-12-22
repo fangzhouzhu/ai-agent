@@ -179,7 +179,7 @@
   font-weight:650;
 }
 
-.compose form label {
+.compose form > label {
   display:block;
   font-weight:600;
   font-size:13px;
@@ -191,21 +191,22 @@
 .composeBottom {
   display:flex;
   justify-content:space-between;
-  align-items:end;
-  margin-top:18px;
-  gap:16px;
+  align-items:center;
+  flex-wrap:wrap;
+  margin-top:12px;
+  gap:12px;
 }
 
-.composeBottom label {
-  margin:0!important;
-  font-weight:400!important;
-  color:var(--ui-color-secondary,light-dark(#78818c, var(--dark-text-accent)));
+.outputFormat {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  color:var(--ui-color-muted);
 }
 
-.formatSelect {
-  width:160px;
-  display:block;
-  margin-top:7px;
+.outputFormat .formatSelect {
+  width:120px;
 }
 
 .primary {
@@ -614,7 +615,6 @@ details.extra { border-top:1px solid var(--ui-border); padding:7px 0; }
   .eventBody { margin-left:6px; }
   .event small { display:none; }
   .event summary { grid-template-columns:62px 24px minmax(0,1fr) 16px; }
-  .composeBottom { flex-wrap:wrap; }
 }
 @container (max-width:610px) {
   .layout { flex-direction:column; }

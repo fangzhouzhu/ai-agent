@@ -124,8 +124,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const [filter, setFilter] = useState('all');
     const [tab, setTab] = useState('result');
     const [goal, setGoal] = useState('');
-    const [requirements, setRequirements] = useState('');
-    const [format, setFormat] = useState('text');
+    const [format, setFormat] = useState('auto');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -217,7 +216,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const create = () => action(async () => {
         if (!goal.trim())
             return false;
-        const request = [goal.trim(), requirements.trim() ? `范围与要求：\n${requirements.trim()}` : '', format !== 'text' ? `请生成 ${format} 文件。` : ''].filter(Boolean).join('\n\n');
+        const request = format === 'auto' ? goal.trim() : `${goal.trim()}\n\n请生成 ${format} 文件。`;
         const id = await window.electronAPI.task.create(request);
         const list = await window.electronAPI.task.list();
         setTasks(list);
@@ -225,8 +224,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         setFilter('all');
         select(id);
         setGoal('');
-        setRequirements('');
-        setFormat('text');
+        setFormat('auto');
     });
     const rerun = async (id: string) => {
         if (!await confirm({ title: '重新执行任务', message: '将按原任务要求从头执行，当前执行记录会重置，已生成的文件会保留。', confirmText: '重新执行' }))
@@ -332,14 +330,30 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         <h1>新建任务</h1>
         <form onSubmit={event => { event.preventDefault(); void create(); }}>
           <label htmlFor="task-goal">需要完成什么？</label>
-          <FormTextarea id="task-goal" spellCheck={false} value={goal} maxLength={24000} onChange={event => setGoal(event.target.value)} placeholder="例如：比较两种方案，列出依据、差异与适用条件……" rows={5} required onKeyDown={event => { if (!event.nativeEvent.isComposing && goal.trim() && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          <FormTextarea id="task-goal" spellCheck={false} value={goal} maxLength={24000} onChange={event => setGoal(event.target.value)} placeholder="描述任务目标、具体要求和期望的成果……" rows={5} required onKeyDown={event => { if (!event.nativeEvent.isComposing && goal.trim() && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
             void create();
         } }}/>
-          <details className={styles.extra}><summary><DisclosureChevron />补充要求（选填）</summary>
-          <FormTextarea id="task-scope" aria-label="范围与要求" spellCheck={false} value={requirements} maxLength={24000} onChange={event => setRequirements(event.target.value)} placeholder="时间、地区、已有资料、重点问题，或希望避开的内容" rows={3}/>
-          </details>
-          <div className={styles.composeBottom}><div><label htmlFor="task-delivery-format">交付方式</label><FormSelect id="task-delivery-format" ariaLabel="交付方式" className={styles.formatSelect} value={format} onChange={setFormat} options={[{value:"text",label:"按目标交付"},{value:"PDF",label:"PDF 报告"},{value:"Markdown",label:"Markdown 文档"},{value:"PPTX",label:"PPT 演示文稿"}]} /></div><button className={styles.primary} disabled={busy || !goal.trim()} type="submit" title="Ctrl / ⌘ + Enter 开始任务">{busy ? '正在创建…' : '开始任务'}</button></div>
+          <div className={styles.composeBottom}>
+            <div className={styles.outputFormat}>
+              <label htmlFor="task-delivery-format">输出格式</label>
+              <FormSelect
+                id="task-delivery-format"
+                ariaLabel="输出格式"
+                size="compact"
+                className={styles.formatSelect}
+                value={format}
+                onChange={setFormat}
+                options={[
+                  { value: 'auto', label: '自动' },
+                  { value: 'PDF', label: 'PDF' },
+                  { value: 'Markdown', label: 'Markdown' },
+                  { value: 'PPTX', label: 'PPTX' },
+                ]}
+              />
+            </div>
+            <button className={styles.primary} disabled={busy || !goal.trim()} type="submit" title="Ctrl / ⌘ + Enter 开始任务">{busy ? '正在创建…' : '开始任务'}</button>
+          </div>
         </form>
       </div> : <React.Fragment key={selected.id}>
         <header className={styles.header}>
