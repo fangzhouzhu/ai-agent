@@ -128,13 +128,13 @@
   opacity: .6;
 }
 
-.groupHeading { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; gap: 9px; padding: 10px 8px; margin-top: 3px; background: var(--ui-surface-card); color: light-dark(#3a444d, var(--dark-text)); }
+.groupHeading { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; gap: 9px; padding: 10px 8px; margin-top: 3px; background: var(--ui-surface-card); color: var(--ui-color-primary); }
 .menu [role="group"] + [role="group"] { border-top: 1px solid light-dark(#eef0f2, var(--dark-border)); margin-top: 6px; padding-top: 3px; }
 .groupIcon { display: grid; place-items: center; width: 27px; height: 27px; flex-shrink: 0; border-radius: 7px; background: light-dark(#f6f7f8, var(--dark-surface-raised)); }
 .groupCopy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; font-size: 12px; font-weight: 600; }
 .groupCopy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.groupCopy small { font-size: 10px; font-weight: 400; color: light-dark(#929aa2, var(--dark-text-muted)); }
-.groupCount { font-size: 10px; color: light-dark(#929aa2, var(--dark-text-muted)); padding: 2px 5px; border-radius: 4px; background: light-dark(#f4f5f6, var(--dark-surface-raised)); }
+.groupCopy small { font-size: 10px; font-weight: 400; color: var(--ui-color-muted); }
+.groupCount { font-size: 10px; color: var(--ui-color-muted); padding: 2px 5px; border-radius: 4px; background: light-dark(#f4f5f6, var(--dark-surface-raised)); }
 
 .search {
   position: sticky;

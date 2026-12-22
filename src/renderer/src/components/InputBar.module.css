@@ -51,9 +51,9 @@
 .uploadBtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; border: none; border-radius: 50%; background: light-dark(#f2f2f2, var(--dark-surface-raised)); color: var(--ui-color-body); padding: 0; cursor: pointer; }
 
 .addMenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 8; padding: 7px; border: 1px solid light-dark(#e8e8e8, var(--dark-border)); border-radius: 18px; background: light-dark(#fff, var(--dark-surface)); box-shadow: 0 4px 20px #2525250a; max-height: min(320px, 50vh); overflow-y: auto; }
-.addMenuHeading { padding: 3px 6px 7px; color: light-dark(#999, var(--dark-text-muted)); font-size: 13px; }
+.addMenuHeading { padding: 3px 6px 7px; color: var(--ui-color-muted); font-size: 13px; }
 .addMenuItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 6px; border: 0; border-radius: 13px; background: transparent; color: var(--ui-color-body); font-family: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.addMenuItem svg { flex-shrink: 0; color: light-dark(#858585, var(--dark-text-muted)); }
+.addMenuItem svg { flex-shrink: 0; color: var(--ui-color-muted); }
 .addMenuItem:hover:not(:disabled), .addMenuItem:focus-visible { background: light-dark(#f2f3f3, var(--dark-surface-hover)); outline: none; }
 .uploadBtn:focus-visible { outline: 2px solid light-dark(#999, var(--dark-border-strong)); outline-offset: 2px; }
 .addMenuItem:disabled { opacity: .65; cursor: default; }

@@ -209,8 +209,8 @@
   position: fixed;
   min-width: 180px;
   padding: 4px;
-  background: #fff;
-  border: 1px solid #dfe5ec;
+  background: var(--ui-surface-card);
+  border: 1px solid var(--ui-border);
   border-radius: 8px;
   box-shadow: 0 10px 28px rgba(24, 36, 48, 0.18);
   z-index: 9999;
@@ -227,7 +227,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #111823;
+  color: var(--ui-color-body);
   text-align: left;
   cursor: pointer;
   font: inherit;
@@ -235,7 +235,7 @@
 }
 
 .imageContextMenuItem:hover {
-  background: #eef3f8;
+  background: var(--ui-hover);
 }
 
 .imageContextKey {
@@ -244,7 +244,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #4b6b82;
+  color: var(--ui-color-secondary);
   flex-shrink: 0;
 }
 
@@ -491,7 +491,7 @@
 .processToggle { font-size: 17px; line-height: 1; transform: rotate(90deg); transition: transform .16s; }
 .processToggle[data-expanded='true'] { transform: rotate(-90deg); }
 .processDetails { display: flex; flex-direction: column; gap: 1px; padding: 3px 0 3px 14px; margin: 2px 0 4px 6px; border-left: 1px solid light-dark(#e3e9ee, var(--dark-border)); max-height: 360px; overflow: auto; overscroll-behavior: contain; }
-.moreToolRuns { padding: 6px 8px; align-self: flex-start; border: 0; border-radius: 5px; background: transparent; color: light-dark(#315d7e, var(--dark-text-accent)); font: inherit; font-size: 13px; cursor: pointer; }
+.moreToolRuns { padding: 6px 8px; align-self: flex-start; border: 0; border-radius: 5px; background: transparent; color: var(--ui-color-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .moreToolRuns:hover { background: light-dark(#edf3f8, var(--dark-surface-hover)); }
 
 .taskPanel {

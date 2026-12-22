@@ -4,7 +4,6 @@
   margin-inline: auto;
   padding: clamp(20px, 3vw, 40px);
   color: var(--ui-color-body);
-  --appearance-muted: light-dark(#52606c, var(--dark-text-muted));
 }
 
 .heading, .previewHeader, .row {
@@ -16,7 +15,7 @@
 
 .heading { flex-wrap: wrap; margin-bottom: 24px; }
 .heading h2 { font-size: var(--ui-page-title-size); line-height: 1.25; font-weight: var(--ui-page-title-weight); }
-.heading p { margin-top: 6px; color: var(--appearance-muted); font-size: var(--ui-control-font-size); }
+.heading p { margin-top: 6px; color: var(--ui-color-muted); font-size: var(--ui-control-font-size); }
 
 .reset {
   display: inline-flex;
@@ -119,7 +118,7 @@
 .swatch::before { content: ''; position: absolute; inset: 7px; background: var(--swatch); border-radius: 50%; }
 .swatch svg { position: relative; visibility: hidden; }
 .choice input:checked + .swatch svg { visibility: visible; }
-.accentName { margin-inline-start: 2px; color: var(--appearance-muted); font-size: 12px; }
+.accentName { margin-inline-start: 2px; color: var(--ui-color-muted); font-size: 12px; }
 .modeChoice:hover .modeCard, .choice:hover :is(.preset, .swatch) { border-color: var(--ui-border-strong); }
 .modeChoice input:checked + .modeCard, .choice input:checked + :is(.preset, .swatch) {
   border-color: var(--ui-color-accent);
@@ -133,7 +132,7 @@
 }
 
 .row { min-height: 53px; padding-block: 8px; border-top: 1px solid var(--ui-border); }
-.row p { margin-top: 2px; color: var(--appearance-muted); font-size: 12px; }
+.row p { margin-top: 2px; color: var(--ui-color-muted); font-size: 12px; }
 .foreground { position: relative; flex: none; margin-block: 4px; }
 .foreground input[type="text"] { width: 8.5em; padding-left: 34px; color: var(--ui-color-primary); }
 .foreground input[type="color"] {
@@ -150,7 +149,7 @@
 .foreground input::-webkit-color-swatch-wrapper { padding: 0; }
 .foreground input::-webkit-color-swatch { border-radius: 50%; border: 1px solid var(--ui-border); }
 .foreground input[type="color"]:focus-visible { outline: 2px solid var(--ui-border-active); outline-offset: 2px; }
-.sizeField { display: flex; align-items: center; gap: 8px; flex: none; font-size: var(--ui-control-font-size); color: var(--appearance-muted); }
+.sizeField { display: flex; align-items: center; gap: 8px; flex: none; font-size: var(--ui-control-font-size); color: var(--ui-color-muted); }
 .sizeField input { width: 4.8em; padding-inline: 8px; }
 .foreground input[aria-invalid="true"], .sizeField input[aria-invalid="true"] { border-color: var(--ui-color-danger); }
 .select {
@@ -175,7 +174,7 @@
   top: 3px;
   left: 3px;
   border-radius: 50%;
-  background: var(--appearance-muted);
+  background: var(--ui-color-muted);
   transition: transform 140ms ease;
 }
 .switch input:checked + span { background: var(--ui-color-accent); border-color: var(--ui-color-accent); }
@@ -183,7 +182,7 @@
 
 .preview { position: sticky; top: 16px; }
 .previewHeader { margin-bottom: 12px; }
-.previewHeader > span { font-size: 12px; color: var(--appearance-muted); }
+.previewHeader > span { font-size: 12px; color: var(--ui-color-muted); }
 .previewWindow { overflow: hidden; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-bg-page); }
 .previewTitle { display: flex; align-items: center; gap: 7px; padding: 8px 11px; background: var(--ui-shell); border-bottom: 1px solid var(--ui-border); font-size: var(--ui-font-size); }
 .previewTitle svg { color: var(--ui-color-accent); }
@@ -200,7 +199,7 @@
 .previewMessages[data-compact='true'] { gap: 6px; padding-block: 8px; }
 .previewMessages code { font: var(--code-font-size)/1.6 var(--ui-font-mono); padding: 6px 9px; background: var(--ui-surface-card-soft); border-radius: 6px; }
 .previewUser { justify-self: end; padding: 5px 9px; background: var(--ui-surface-accent); border-radius: 10px 10px 3px 10px; }
-.previewComposer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 9px 9px; padding: 5px 6px 5px 9px; border: 1px solid var(--ui-border); border-radius: 8px; font-size: 12px; color: var(--appearance-muted); }
+.previewComposer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 9px 9px; padding: 5px 6px 5px 9px; border: 1px solid var(--ui-border); border-radius: 8px; font-size: 12px; color: var(--ui-color-muted); }
 .previewSend { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; background: var(--ui-color-accent); color: var(--ui-accent-on); }
 
 @container (max-width: 630px) {

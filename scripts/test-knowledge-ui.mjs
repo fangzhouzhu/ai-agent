@@ -60,12 +60,14 @@ async function check(url, output) {
   ]) {
     for (const theme of ['light', 'dark']) {
       win.setContentSize(width, height)
-      await js(`window.updateAppearance({ theme: '${theme}', palette: '${palette}', accent: '${accent}', reduceMotion: true })
+      const foreground = theme === 'light' ? 'rgb(86, 42, 94)' : 'rgb(230, 205, 246)'
+      await js(`window.updateAppearance({ lightForeground: '#562A5E', darkForeground: '#E6CDF6', theme: '${theme}', palette: '${palette}', accent: '${accent}', reduceMotion: true })
         document.getElementById('root').style.width = 'auto'
         document.getElementById('root').style.marginLeft = '${sidebar}px'`)
       await settle()
       await js('document.getAnimations().forEach(animation => animation.finish())')
       await settle()
+      assert.equal(await js('getComputedStyle(document.querySelector("h1")).color'), foreground)
       assert.ok(await js(`(() => {
         const title = getComputedStyle(document.querySelector('h1'))
         const probe = document.createElement('span')
