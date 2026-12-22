@@ -1,10 +1,11 @@
+import { modelRequest, modelTimeout } from './modelGateway';
 import { fingerprint } from './toolGuard';
 import { randomUUID } from 'node:crypto';
 import type { CompatibleToolCall } from '../openaiCompatible';
 import { runWithSignal } from './async';
 
 // Executor timeouts start after approval. Waiting for the user is cancellable but untimed.
-export const executionTimeout = { model: 120_000, projectModel: 300_000, tool: 45_000, command: 120_000 } as const;
+export const executionTimeout = { model: modelTimeout.normal, projectModel: modelTimeout.project, tool: 45_000, command: 120_000 } as const;
 
 type Args = Record<string, unknown>;
 export type RunLimits = { rounds: number; calls: number };
@@ -78,7 +79,7 @@ export class AgentRuntime {
   }
 
   model<T>(invoke: (signal: AbortSignal) => Promise<T>, timeoutMs: number = executionTimeout.model, label = '模型响应') {
-    return runWithSignal(invoke, { signal: this.signal, timeoutMs, label });
+    return modelRequest(invoke, this.signal, timeoutMs, label);
   }
 
   async dispatch<T>(call: CompatibleToolCall, limits: RunLimits | 'external', invoke: (args: Args, signal: AbortSignal) => Promise<T>,

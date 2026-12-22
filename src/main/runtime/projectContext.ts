@@ -3,7 +3,7 @@ import type { CodeChange } from '../../shared/codeChanges';
 
 // Each concurrent chat carries its own project; never change process.cwd().
 export type ProjectRunStore = { read(): string | undefined; save(payload: string): void; clear(): void;
-  replay?: import('./projectReplay').ReplayStore };
+  replay: import('./projectReplay').ReplayStore; policy(): string | undefined; configure(value: string): void };
 const context = new AsyncLocalStorage<{ root?: string; cwd?: string; notes: string; reference?: string; changes: Map<string, CodeChange>; store?: ProjectRunStore }>();
 export const currentProjectDirectory = () => context.getStore()?.cwd ?? currentProjectRoot();
 export function withProjectDirectory<T>(cwd: string, work: () => Promise<T>): Promise<T> {

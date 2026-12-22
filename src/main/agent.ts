@@ -1,3 +1,4 @@
+import { connection, ollamaBase } from './runtime/modelGateway';
 import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailability';
 import { extractMathExpression } from './queryRouting';
 import type { EvidenceSource } from '../shared/evidence';
@@ -96,7 +97,7 @@ const modelConfig: ModelConfig = {
   activeOnlineProfileId: null,
 };
 
-const OLLAMA_BASE_URL = "http://localhost:11434";
+const OLLAMA_BASE_URL = ollamaBase;
 const OLLAMA_FALLBACK_BASE_URL = "http://127.0.0.1:11434";
 const OLLAMA_REQUEST_TIMEOUT_MS = 90_000;
 
@@ -251,7 +252,7 @@ export function describeRouteModel(routeKey: RouteKey): string {
 }
 
 export function getOnlineSettings(): OnlineProviderSettings {
-  return { ...modelConfig.online };
+  return connection("openai-compatible", modelConfig.online);
 }
 
 /** Resolve the per-model thinking override saved in the active profile for an online model. */
@@ -274,7 +275,7 @@ export function getModel(): string {
 function buildLLM(modelName: string, streaming = false): ChatOllama {
   return new ChatOllama({
     model: modelName,
-    baseUrl: OLLAMA_BASE_URL,
+    baseUrl: OLLAMA_BASE_URL, maxRetries: 0,
     streaming,
     // verbose: true, // 在主进程终端打印请求/响应详情
   });
@@ -339,7 +340,7 @@ async function fetchOllamaApi(
   path: string,
   init: RequestInit,
 ): Promise<Response> {
-  const urls = [`${OLLAMA_BASE_URL}${path}`, `${OLLAMA_FALLBACK_BASE_URL}${path}`];
+  const urls = process.env.SAGE_OLLAMA_URL ? [OLLAMA_BASE_URL + path] : [`${OLLAMA_BASE_URL}${path}`, `${OLLAMA_FALLBACK_BASE_URL}${path}`];
   let lastError: unknown = null;
   const timeoutSignal = AbortSignal.timeout(OLLAMA_REQUEST_TIMEOUT_MS);
   const mergedSignal = init.signal
@@ -1078,7 +1079,7 @@ export async function chatWithAgent(
   if (currentProjectRoot()) {
     return chatWithProjectAgent({
       history, message: userMessage, systemPrompt: buildSystemPrompt(skill, { enableTools: false }),
-      provider: route.provider, model: route.model, settings: modelConfig.online,
+      provider: route.provider, model: route.model, settings: connection("openai-compatible", modelConfig.online),
       thinkingLevel: onlineThinkingLevel(route.model),
       attachments, signal, onToken, onToolCall, onToolResult, confirmTool,
     });
@@ -1203,7 +1204,7 @@ export async function chatWithAgent(
       let streamed = false;
       const response = await runtime.model(signal => invokeOpenAICompatibleChat({
         onContent: stream ? chunk => { streamed = true; stream.append(chunk); } : undefined,
-        settings: modelConfig.online,
+        settings: connection("openai-compatible", modelConfig.online),
         model: route.model,
         messages,
         tools: filterAllowedTools(OPENAI_COMPATIBLE_TOOLS, tool => tool.function.name),
@@ -1231,7 +1232,7 @@ export async function chatWithAgent(
           },
         ];
         return streamOpenAICompatibleChat({
-          settings: modelConfig.online,
+          settings: connection("openai-compatible", modelConfig.online),
           model: route.model,
           messages: fallbackMessages,
           thinkingLevel: onlineThinkingLevel(route.model),
@@ -1302,7 +1303,7 @@ export async function chatWithAgent(
     ];
 
     return streamOpenAICompatibleChat({
-      settings: modelConfig.online,
+      settings: connection("openai-compatible", modelConfig.online),
       model: route.model,
       messages: summaryMessages,
       thinkingLevel: onlineThinkingLevel(route.model),
@@ -1419,7 +1420,7 @@ export async function chatWithRag(
 忽略旧文件或已移除文件的信息。${skillPrompt ? `\n\n${skillPrompt}` : ""}`;
   if (route.provider === "openai-compatible") {
     return streamOpenAICompatibleChat({
-      settings: modelConfig.online,
+      settings: connection("openai-compatible", modelConfig.online),
       model: route.model,
       messages: [
         { role: "system", content: ragPrompt },
@@ -1507,7 +1508,7 @@ export async function chatStream(
       ? LIGHTWEIGHT_CHAT_SYSTEM_PROMPT
       : buildSystemPrompt(skill, { enableTools: false });
     return streamOpenAICompatibleChat({
-      settings: modelConfig.online,
+      settings: connection("openai-compatible", modelConfig.online),
       model: route.model,
       messages: [
         {

@@ -1,3 +1,4 @@
+import { ollamaBase } from './modelGateway';
 import { assertModelAvailable } from '../../shared/modelAvailability';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -30,7 +31,7 @@ export async function checkCapability(kind: CapabilityKind, projectId?: string):
       if (!['http:', 'https:'].includes(url.protocol)) throw new Error('在线服务地址必须使用 HTTP 或 HTTPS。');
       return { kind, status: 'available', message: '在线连接信息已配置，实际连通性以对话结果为准。无需安装 Ollama。' };
     }
-    const response = await fetch('http://localhost:11434/api/tags', { signal: AbortSignal.timeout(5000) });
+    const response = await fetch(ollamaBase + '/api/tags', { signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error(`Ollama 返回 HTTP ${response.status}`);
     const data = await response.json() as { models?: { name: string }[] };
     const names = (data.models ?? []).map(model => model.name);

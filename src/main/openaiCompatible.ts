@@ -502,7 +502,7 @@ export async function invokeOpenAICompatibleChat(options: {
       : message)
     : trimmedMessages;
   const isZhipu =
-    providerHint.includes("智谱") || providerHint.includes("bigmodel");
+    /智谱|zhipu|bigmodel/.test(providerHint);
   const defaultMaxTokens = options.onContent
     ? (isZhipu ? 4096 : 8192)
     : hasTools ? (isZhipu ? 1024 : 1400) : isZhipu ? 1200 : 1800;

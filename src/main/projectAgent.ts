@@ -1,3 +1,7 @@
+import { constraints, estimateTokens, fitContext } from './runtime/modelContext';
+import { account, budgetPolicy, BudgetPause, preflight, windowSize } from './runtime/projectBudget';
+import { symbols } from './runtime/codeIndex';
+import { connection, ollamaBase } from './runtime/modelGateway';
 import * as path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -42,7 +46,7 @@ const duplicateRoundAllowance = 4;
 const commandLimit = 48;
 const commandSchema = z.object({
   edits: patchSchema.optional().describe('apply_patch 专用，每个文件一项。'),
-  command: z.string().min(1).describe('内置命令 create_file、replace_text、read_text、list_files 或已授权的终端命令。'),
+  command: z.string().min(1).describe('查找 JS/TS 符号用 definition 文件:行:列 或 references 文件:行:列（从 1 开始），内置命令 create_file、replace_text、read_text、list_files 或已授权的终端命令。'),
   stdin: z.string().optional().describe('原始 UTF-8 标准输入或要写入的内容。'),
   filePath: z.string().optional().describe('工作目录中的相对路径。'),
   startLine: z.number().int().positive().optional().describe('read_text 起始行，默认第 1 行。'),
@@ -174,7 +178,7 @@ export async function chatWithProjectAgent(options: ProjectAgentOptions): Promis
       runProjectSession({ ...options, message, history: checkpoint?.restored ? checkpoint.history : options.history },
         root, cwd, checkpoint, options.message === '/resume retry', state, replay));
   } catch (error) {
-    replay.emit('run', options.signal?.aborted ? 'cancelled' : 'failed');
+    replay.emit('run', options.signal?.aborted ? 'cancelled' : error instanceof BudgetPause ? 'budget' : 'failed');
     throw error;
   }
 }
@@ -234,9 +238,14 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const protectExisting = wantsNewArtifact(options.message, options.history);
   const created = checkpoint?.created ?? new Set<string>();
   const reference = projectReference();
-  const recentHistory = prepareHistory(options.history).recent;
+  const { recent: recentHistory, omitted } = prepareHistory(options.history);
+  const inherited = constraints(options.history.filter((item, i) => i < omitted || item.content.length > 8000));
+  const store = currentProjectStore();
+  const policy = budgetPolicy(store, options.provider, options.model);
+  const window = windowSize(policy, options.model, options.provider === 'ollama');
   const messages: CompatibleMessage[] = [
     { role: 'system', content: [options.systemPrompt, agentPrompt, access, protectExisting ? '当前是新建任务。保留所有原件，用 create_file 创建独立文件。' : '', '项目根目录：' + root, '当前工作目录：' + cwd].join('\n\n') },
+    ...(inherited ? [{ role: 'user' as const, content: '较早约束，仅供参考，以当前请求为准。\n' + inherited }] : []),
     ...(reference ? [{ role: 'user' as const, content: reference }] : []),
     ...recentHistory.map(item => ({
       role: item.role, content: item.role === 'assistant' ? visibleAnswer(splitTruncatedReply(item.content).text) : item.content,
@@ -248,7 +257,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       + checkpoint.context + '\n已记录变更：' + [...currentProjectChanges()!.values()].map(item => item.relativePath).join('、') });
   }
   const local = options.provider === 'ollama'
-    ? new ChatOllama({ maxRetries: 0, model: options.model, baseUrl: 'http://localhost:11434' })
+    ? new ChatOllama({ maxRetries: 0, model: options.model, baseUrl: ollamaBase, numCtx: window, numPredict: Math.min(8192, Math.floor(window / 4)) })
     : null;
   const llm = local?.bindTools([commandTool]);
   let answerOnly = false;
@@ -304,7 +313,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const listRoot = (!target || target === '.') && args?.stdin === undefined && /^(?:dir|ls|get-childitem)(?:\s+\.)?$/i.test(command?.trim() ?? '');
     const action = read ? 'read_text' : listRoot ? 'list_files' : legacyCreate || command === 'create_file' ? 'create_file'
       : command === 'read_text' || command === 'list_files' || command === 'replace_text' ? command : undefined;
-    const operation = action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
+    const semantic = /^(definition|references) /.test(command ?? '');
+    const operation = semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command'
         : /^rg\s+--files\b/.test(command ?? '') ? 'search_files' : /^rg\s/.test(command ?? '') ? 'search_file_content' : commandName;
     replay.begin(command === 'apply_patch' ? 'apply_patch' : operation);
@@ -353,7 +363,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     options.onToolCall(commandName, {
       operation, command: legacyCreate && requestedTarget !== target ? 'create_file' : command?.slice(0, 16_384),
       note: [typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note,
-        !action && command !== 'apply_patch' && projectExecution(root) === 'host' ? commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
+        !action && !semantic && command !== 'apply_patch' && projectExecution(root) === 'host' ? commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
       phase, startedAt: started,
     } satisfies ProjectCommandInput);
     let result: ProjectCommandResult;
@@ -366,7 +376,9 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         throw new Error('读取起始行和行数必须为正整数。');
       }
       if (args?.edits && command !== 'apply_patch') throw new Error('edits 仅可用于 apply_patch。');
-      if (command === 'apply_patch') {
+      if (semantic) {
+        result = { status: 'completed', output: symbols(command, options.signal), durationMs: Date.now() - started };
+      } else if (command === 'apply_patch') {
         if (!args?.edits || target || args.stdin !== undefined) throw new Error('apply_patch 请用 edits 指定修改。');
         result = await runProjectPatch(args.edits, { approval: replay.approval, checkpoint: checkpoint?.hooks(false), protectExisting, confirm: options.confirmTool, signal: options.signal });
         if (result.status === 'completed') {
@@ -533,7 +545,6 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   while (runtime.nextRound({ rounds: roundLimit, calls: stopReason ? Infinity : commandLimit })) {
     const round = runtime.state.round - 1;
     const roundKind = remaining.length ? 'queue' : 'model';
-    replay.emit(roundKind, 'started');
     options.signal?.throwIfAborted();
     if (round === roundLimit - 1 && !stopReason) stopReason = '已用完探索轮次。';
     const finalizing = Boolean(stopReason);
@@ -541,7 +552,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const recovering = Boolean(lastFailure);
     const startedAt = Date.now();
     const retrying = !finalizing && previousPartial !== undefined;
-    const maxTokens = llm ? undefined : (finalizing || retrying || longGeneration) ? 16_384 : 8192;
+    const maxTokens = Math.min(Math.floor(window / 4), !llm && (finalizing || retrying || longGeneration) ? 16_384 : 8192);
     const roundInfo = { runId, round: round + 1, provider: options.provider, requestedModel: options.model,
       requestedMaxOutputTokens: maxTokens ?? null, isTruncationRetry: retrying };
     const coverage = fileReads.progress();
@@ -560,7 +571,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       role: 'user',
       content: '上一轮生成达到长度上限，截断的调用未执行。请根据现有工具结果继续，并保留已完成的操作。待完成的操作每轮只提交一个完整的工具调用，将长文件写入拆成较小步骤。任务已完成时简短汇报。',
     }] : messages;
-    const modelMessages = textOnly ? requestMessages : boundedProjectHistory(requestMessages, evidenceBudget, reusedCalls);
+    let modelMessages = textOnly ? requestMessages : boundedProjectHistory(requestMessages, evidenceBudget, reusedCalls);
     if (round > 0 && !textOnly && coverage) {
       modelMessages.splice(modelMessages.indexOf(originalRequest) + 1, 0, { role: 'user',
         content: '当前探索进度。已读取的范围不必重读，优先补齐用户要求中尚未核实的调用关系。证据充足就直接回答。\n' + coverage });
@@ -598,13 +609,34 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         phase: status ?? (finalizing ? '正在总结已有结果' : preview ? '正在回复' : characters ? '正在准备操作' : '正在思考') });
     };
     let response: Result;
+    let retries = 0;
+    const overhead = 128 + (textOnly ? 0 : estimateTokens(commandTool));
+    let inputEstimate = 0;
+    if (!remaining.length) {
+      checkpoint?.model();
+      try {
+        const stateSummary = [...currentProjectChanges()!.values()].map(c => '变更 ' + c.relativePath).concat(unresolved(),
+          ...evidence.filter(e => e.result.status === 'failed').map(e => e.label + ' 失败 ' + (e.result.error ?? e.result.output).slice(0, 180))).join('\n');
+        const fitted = fitContext(modelMessages, originalRequest, window - maxTokens - overhead, stateSummary);
+        modelMessages = fitted.messages;
+        inputEstimate = fitted.input + overhead;
+        preflight(store, runId, policy, inputEstimate, maxTokens);
+      } catch (error) {
+        runtime.state.round--;
+        checkpoint?.model();
+        throw error;
+      }
+    }
+    replay.emit(roundKind, 'started');
     try {
-      if (!remaining.length) checkpoint?.model();
       response = remaining.length ? { content: '', toolCalls: remaining.splice(0) } : await runtime.model(async signal => {
         if (!llm) return invokeOpenAICompatibleChat({
-          settings: options.settings, model: options.model, messages: modelMessages, tools: textOnly ? undefined : [commandTool],
+          settings: connection(options.provider, options.settings), model: options.model, messages: modelMessages, tools: textOnly ? undefined : [commandTool],
           maxTokens, preserveMessages: true, signal, onProjectProgress: progress,
-          onRetry: notice => progress(0, '', '连接重试 ' + (notice.attempt + 1) + '/' + notice.limit),
+          onRetry: notice => {
+            retries++;
+            progress(0, '', '连接重试 ' + (notice.attempt + 1) + '/' + notice.limit);
+          },
           thinkingLevel: options.thinkingLevel,
         });
         let streamed = '';
@@ -641,6 +673,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     } catch (error) {
       const status = options.signal?.aborted ? 'cancelled' : 'failed';
       const durationMs = Date.now() - startedAt;
+      if (roundKind === 'model') replay.emit('usage', status, account(policy, undefined, inputEstimate, estimateTokens(partialContent), durationMs, retries + Number(retrying)));
       replay.emit(roundKind, status, { durationMs });
       options.onToolResult('project_model_round', JSON.stringify({
         status, output: '', durationMs, error: (error as Error).message,
@@ -663,6 +696,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       throw error;
     }
     const durationMs = Date.now() - startedAt;
+    if (roundKind === 'model') replay.emit('usage', 'completed', account(policy, response.metadata, inputEstimate,
+      estimateTokens([response.content, response.toolCalls, response.reasoningContent]), durationMs, retries + Number(retrying)));
     const rawAnswer = visibleAnswer(response.content);
     const answer = summaryBody(rawAnswer);
     const truncated = response.finishReason === 'length' || response.finishReason === 'max_tokens';
@@ -804,7 +839,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         isCheck = purpose === 'verify' || !!check;
         targets = Array.isArray(edits) ? edits.map(item => item.filePath) : typeof filePath === 'string' ? [filePath] : [];
         isEdit = command === 'apply_patch' || command === 'create_file' || command === 'replace_text' || (protectExisting && isLegacyCreate(command, filePath));
-        knownRead = typeof command === 'string' && (/^(?:list_files|read_text|(?:dir|ls|get-childitem)(?:\s+\.)?)$/i.test(command.trim())
+        knownRead = typeof command === 'string' && (/^(definition|references) /.test(command) || /^(?:list_files|read_text|(?:dir|ls|get-childitem)(?:\s+\.)?)$/i.test(command.trim())
           || Boolean(literalProjectRead(command) || literalProjectReadList(command)));
         key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount, edits?.map((item: z.infer<typeof patchSchema>[number]) => [item.filePath, item.action, item.search, item.content])]);
       } catch { /* Invalid arguments are handled by runCommand. */ }

@@ -9,14 +9,15 @@ export type ReplayStore = {
   events(run: string): { seq: number; payload: string }[];
 };
 
-const kinds = ['run', 'model', 'tool', 'approval', 'change', 'baseline', 'check', 'queue'] as const;
+const kinds = ['run', 'model', 'tool', 'approval', 'change', 'baseline', 'check', 'queue', 'usage'] as const;
 const statuses = ['started', 'resumed', 'completed', 'partial', 'failed', 'timeout', 'cancelled', 'invalid',
   'cached', 'duplicate', 'budget', 'denied', 'approved', 'automatic', 'waiting', 'truncated', 'passed',
   'existing', 'skipped', 'stale', 'reconciled', 'discarded'] as const;
 const operations = ['read_file', 'list_directory', 'write_file', 'replace_in_file', 'apply_patch', 'verify_command',
-  'search_files', 'search_file_content', 'run_project_command', 'verify_changes', 'test', 'lint', 'typecheck', 'build', 'check'];
+  'search_files', 'search_file_content', 'run_project_command', 'verify_changes', 'test', 'lint', 'typecheck', 'build', 'check',
+  'browser', 'symbols', 'git', 'review'];
 type Status = typeof statuses[number];
-type Event = {
+type Event = import('./projectBudget').Usage & {
   kind: typeof kinds[number]; status: Status; at: number; round: number;
   step?: number; operation?: string; durationMs?: number; exitCode?: number; files?: number;
   changeIds?: string[]; editStep?: number;
@@ -30,6 +31,9 @@ function project(value: Event): Event {
   if (!value || !kinds.includes(value.kind) || !statuses.includes(value.status) ||
     !Number.isSafeInteger(value.at) || !Number.isSafeInteger(value.round)) throw new Error('回放事件格式无效。');
   return { kind: value.kind, status: value.status, at: value.at, round: value.round, gap: value.gap === true || undefined,
+    input: integer(value.input), output: integer(value.output), total: integer(value.total),
+    estimate: integer(value.estimate), retries: integer(value.retries), requestMs: integer(value.requestMs),
+    micros: integer(value.micros), estimatedMicros: integer(value.estimatedMicros),
     editStep: integer(value.editStep), changeIds: Array.isArray(value.changeIds)
       ? value.changeIds.filter(id => typeof id === 'string' && uuid.test(id)).slice(0, 100) : undefined,
     step: integer(value.step), operation: operations.includes(value.operation ?? '') ? value.operation : undefined,

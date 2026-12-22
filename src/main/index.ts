@@ -1,3 +1,6 @@
+import { actionCommand, projectAction } from './runtime/projectActions';
+import { configureBudget, costReport } from './runtime/projectBudget';
+import { probeModel } from './runtime/modelGateway';
 import { useExistingProfile, renameProfileFiles } from './runtime/profileUpgrade'
 import { applyPendingMove } from './runtime/dataLocation'
 import { registerStorageSettings } from './ipc/storageSettings'
@@ -1111,6 +1114,13 @@ ipcMain.handle(
     try {
       if (checkpointStore && retryContext === undefined) {
         const command = message.trim();
+        if (/^\/(budget|cost)(?:\s|$)/.test(command)) {
+          emitToken(command.startsWith('/budget')
+            ? configureBudget(checkpointStore, getAgentProvider(), getAgentModel(), command.slice(7).trim())
+            : costReport(checkpointStore, command.slice(5).trim()));
+          emitDone();
+          return;
+        }
         if (replayCommand.test(command)) {
           emitToken(await replayNotice(checkpointStore.replay, command, async (run, json) => {
             const result = await dialog.showSaveDialog({ title: '导出脱敏项目回放', defaultPath: 'replay-' + run + '.json',
@@ -1124,6 +1134,13 @@ ipcMain.handle(
         const notice = checkpointNotice(checkpointStore, command);
         if (notice) {
           emitToken(notice);
+          emitDone();
+          return;
+        }
+        if (actionCommand.test(command) || command === '/probe') {
+          emitToken(command === '/probe'
+            ? await probeModel(getAgentProvider(), getModelSettingsSnapshot().online ?? {}, getAgentModel(), invokeOpenAICompatibleChat, signal)
+            : await projectAction(command, requestToolApproval, signal));
           emitDone();
           return;
         }

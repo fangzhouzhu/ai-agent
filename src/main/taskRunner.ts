@@ -1,3 +1,4 @@
+import { connection } from './runtime/modelGateway';
 import { dataRoot } from './runtime/dataLocation'
 import type { ApprovalScope } from '../shared/approvalMode';
 import { withApprovalScope } from './runtime/approvalMode';
@@ -617,15 +618,7 @@ async function runTask(task: Task): Promise<void> {
       const provider = getAgentProvider();
       const model = getAgentModel();
 
-      if (provider === "openai-compatible") {
-        await runTaskWithOpenAI(task, model);
-      } else {
-        // Ollama 同样走 OpenAI-compatible 路径（Ollama 支持 /v1 兼容接口）
-        await runTaskWithOpenAI(task, model, {
-          baseUrl: "http://localhost:11434/v1",
-          apiKey: "ollama",
-        });
-      }
+      await runTaskWithOpenAI(task, model, provider);
     }));
 
     taskSignal(task);
@@ -681,12 +674,12 @@ async function saveWorkflow(task: Task, state: WorkflowState): Promise<void> {
   taskSignal(task);
   pushUpdate(task);
 }
-async function runTaskWithOpenAI(task: Task, model: string, settingsOverride?: { baseUrl: string; apiKey: string }): Promise<void> {
+async function runTaskWithOpenAI(task: Task, model: string, provider: import("./storage").ModelProvider): Promise<void> {
   const { getOnlineSettings, getModelSettingsSnapshot } = await import('./agent');
-  const settings = { ...getOnlineSettings(), ...settingsOverride };
+  const settings = connection(provider, getOnlineSettings());
   const activeProfile = getModelSettingsSnapshot().onlineProfiles?.find(p => p.id === getModelSettingsSnapshot().activeOnlineProfileId);
   const { modelThinkingLevel } = await import('../shared/modelAvailability');
-  const thinkingLevel = modelThinkingLevel(activeProfile, model);
+  const thinkingLevel = provider === "ollama" ? undefined : modelThinkingLevel(activeProfile, model);
   const state = task._workflow ?? newWorkflow();
   task._workflow = state;
   const evidence = task.evidence ?? (task.evidence = []);

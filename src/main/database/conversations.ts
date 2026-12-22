@@ -60,6 +60,8 @@ export class ConversationStore {
         'seq INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,' +
         'run TEXT NOT NULL, payload TEXT NOT NULL);' +
         'CREATE INDEX IF NOT EXISTS project_events_run ON project_events(chat,run,seq)')
+      this.db.exec('CREATE TABLE IF NOT EXISTS project_budgets (' +
+        'chat TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, payload TEXT NOT NULL)')
     } catch (error) {
       this.close()
       throw error
@@ -71,6 +73,11 @@ export class ConversationStore {
   projectRun(chat: string) {
     checkId(chat)
     return {
+      policy: () => (this.db.prepare('SELECT payload FROM project_budgets WHERE chat=?').get(chat) as Row | undefined)?.payload,
+      configure: (value: string) => {
+        this.db.prepare('INSERT INTO project_budgets(chat,payload) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET payload=excluded.payload')
+          .run(chat, value)
+      },
       replay: {
         append: (run: string, payload: string, start: boolean) => this.transaction(() => {
           this.db.prepare('INSERT INTO project_events(chat,run,payload) VALUES(?,?,?)').run(chat, run, payload)
