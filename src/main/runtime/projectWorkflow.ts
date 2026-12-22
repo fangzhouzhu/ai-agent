@@ -97,6 +97,7 @@ export function failureAdvice(result: ProjectCommandResult, command?: string): s
 }
 
 export async function verifyEdits(events: {
+  record?: (result: ProjectCommandResult) => void;
   onToolCall: (name: string, args: unknown) => void;
   onToolResult: (name: string, result: string) => void;
   signal?: AbortSignal;
@@ -128,6 +129,8 @@ export async function verifyEdits(events: {
     error = (cause as Error).message.replace(/文件未修改，.*$/, '已写入的文件需要修正。');
   }
   const result: ProjectCommandResult = { status: events.signal?.aborted ? 'cancelled' : error ? 'failed' : 'completed', output: checks.join('\n'), error, durationMs: Date.now() - started };
+  result.exitCode = result.status === 'completed' ? 0 : 1;
+  events.record?.(result);
   events.onToolResult(name, JSON.stringify(result));
   events.signal?.throwIfAborted();
   return result;

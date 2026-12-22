@@ -9,6 +9,7 @@ import { lacksToolSupport } from '../shared/modelErrors';
 import { prepareHistory } from '../shared/chatContext';
 import { markTruncatedReply, splitTruncatedReply, stripPendingTag, stripPrivateReasoning } from '../shared/assistantText';
 import { isToolAllowed, isProjectOperationAllowed } from './runtime/toolPermissions';
+import { ProjectVerification, checkCommand } from './runtime/projectVerification';
 import { ProjectReadCache } from './runtime/projectReadCache';
 import { patchSchema, runProjectPatch } from './runtime/projectPatch';
 import { runProjectCommand } from './runtime/projectCommandRunner';
@@ -157,8 +158,24 @@ export async function chatWithProjectAgent(options: {
 }): Promise<string> {
   const root = currentProjectRoot();
   if (!root) throw new Error('缺少命令工作目录。');
+  const runtime = new AgentRuntime(newRun(), options.signal,
+    step => writeAppLog('info', 'project-tool', '项目工具回执', step));
+  const { runId } = runtime.state;
+  const verification = new ProjectVerification(root, options.message, runId);
+  let stopReason = '';
   let published = '';
-  const finish = (content: string) => {
+  const finish = async (content: string) => {
+    await verification.revalidate();
+    if (verification.active && verification.pending.length) {
+      content = '本次仅完成部分工作。' + (content.includes('已取消') ? '命令已取消。' : '') +
+        (stopReason || '以下检查尚未全部通过。') + '\n\n' + verification.report();
+    } else if (verification.latest.size) {
+      const checks = [...verification.plan.keys()];
+      if ((!checks.some(name => name.includes('test')) && /(?:测试|单测).{0,10}(?:通过|成功)|tests? passed/i.test(content)) ||
+          (!checks.some(name => name.includes('build')) && /构建.{0,10}(?:通过|成功)|build (?:passed|succeeded)/i.test(content)))
+        content = '未获得模型所称的全部检查回执。' + (checks.length ? '' : '\n' + verification.report());
+      if (verification.plan.size) content += '\n\n' + verification.report();
+    }
     if (published && !content.startsWith(published)) content = published + '\n\n' + content;
     if (content.length > published.length) options.onToken(content.slice(published.length));
     return content;
@@ -194,11 +211,9 @@ export async function chatWithProjectAgent(options: {
   const reusedCalls = new Set<string>();
   const evidenceBudget = /^deepseek-(?:flash|v4-(?:flash|pro))$/i.test(options.model) ? 224_000 : 48_000;
   const reads = new Map<string, { signature: string; result: ProjectCommandResult }>();
-  const runtime = new AgentRuntime(newRun(), options.signal,
-    step => writeAppLog('info', 'project-tool', '项目工具回执', step));
-  const { runId } = runtime.state;
 
-  const runCommand = async (call: CompatibleToolCall, note: string, phase?: ProjectCommandInput['phase']):
+  const runCommand = async (call: CompatibleToolCall, note: string, phase?: ProjectCommandInput['phase'],
+    check?: { command: string; phase: 'baseline' | 'check'; version: string }):
     Promise<{ result: ProjectCommandResult; reused: boolean }> => {
     options.signal?.throwIfAborted();
     const started = Date.now();
@@ -360,6 +375,7 @@ export async function chatWithProjectAgent(options: {
       result = { status: options.signal?.aborted ? 'cancelled' : 'failed', output: '', error: (error as Error).message, durationMs: Date.now() - started };
     }
     result.elapsedMs = Date.now() - started;
+    if (check) verification.record(check.command, check.phase, check.version, result, call.id, command);
     if (readKey && signature && result.status === 'completed') {
       if (action === 'read_text') fileReads.record(readKey, signature, target!, result);
       else reads.set(readKey, { signature, result });
@@ -375,6 +391,20 @@ export async function chatWithProjectAgent(options: {
 
   const commandStatus = ({ result, reused }: { result: ProjectCommandResult; reused: boolean }) =>
     reused ? 'cached' : result.status === 'failed' ? failureStatus(result.error) : result.status;
+  const runCheck = async (command: string, phase: 'baseline' | 'check'): Promise<ProjectCommandResult> => {
+    if (runtime.state.calls >= commandLimit) return { status: 'failed', durationMs: 0, output: '', error: '命令预算已用尽' };
+    const executable = windows ? command.replace(/^(npm|pnpm|yarn) /, '$1.cmd ') : command;
+    const call: CompatibleToolCall = {
+      id: randomUUID(), type: 'function', function: { name: commandName,
+        arguments: JSON.stringify({ command: executable, purpose: 'verify' }) },
+    };
+    const outcome = await runtime.dispatch(call, 'external', () =>
+      runCommand(call, phase === 'baseline' ? '记录修改前基线' : '验证当前版本', 'verify',
+        { command, phase, version: verification.version() }), {
+      effectKey: false, classify: commandStatus,
+    });
+    return outcome.executed ? outcome.value.result : { status: 'failed', output: '', durationMs: 0, error: outcome.message };
+  };
   const failed = new Map<string, { advice: string; canRetryAfterEdit: boolean }>();
   const expectsCommands = wantsConversationCommands(options.message, options.history, { inProject: true });
   if (expectsCommands && getApprovalMode() === 'full') {
@@ -405,14 +435,13 @@ export async function chatWithProjectAgent(options: {
   const failedChecks = new Map<string, string>();
   let retriedWithoutCommand = false;
   const originalRequest = messages.at(-1)!;
-  let stopReason = '';
   let retriedTruncation = false;
   let retriedMalformedCalls = false;
   let previousPartial: string | undefined;
   const partialHeader = () => '本次仅完成部分工作。' + stopReason;
   const unresolved = () => [verificationError, ...failedChecks.values()].filter(Boolean).join('\n');
   const missingArtifact = () => needsNewFile && !created.size ? '尚未记录到新建文件。' : '';
-  const canComplete = () => commandSucceeded && !lastFailure && !unresolved() && !missingArtifact();
+  const canComplete = () => !verification.pending.length && commandSucceeded && !lastFailure && !unresolved() && !missingArtifact();
   const fallbackSummary = () => {
     const completed = evidence.filter(item => item.result.status === 'completed');
     const failures = evidence.filter(item => item.result.status === 'failed');
@@ -477,7 +506,7 @@ export async function chatWithProjectAgent(options: {
       lastProgress = now;
       const safe = stripPendingTag(content, ['<think>', '</think>', '<tool_call>']);
       const body = visibleAnswer(safe.split(/<tool_call>|<\s*[|｜]/i, 1)[0]);
-      if (finalizing && body) {
+      if (finalizing && body && !verification.active) {
         const pending = '[COMPLETE]'.startsWith(body) || '[PARTIAL]'.startsWith(body);
         const next = pending ? '' : summaryPrefix(body) + summaryBody(body);
         if (next.startsWith(published) && next.length > published.length) {
@@ -486,7 +515,7 @@ export async function chatWithProjectAgent(options: {
         }
       }
       // Tool-enabled rounds can still turn into an action. Keep their text provisional.
-      const preview = finalizing ? '' : publicPreview(summaryBody(body));
+      const preview = finalizing || verification.pending.length ? '' : publicPreview(summaryBody(body));
       options.onToolCall('project_model_progress', { ...activity, preview, characters,
         phase: status ?? (finalizing ? '正在总结已有结果' : preview ? '正在回复' : characters ? '正在准备操作' : '正在思考') });
     };
@@ -558,6 +587,7 @@ export async function chatWithProjectAgent(options: {
     const answer = summaryBody(rawAnswer);
     const truncated = response.finishReason === 'length' || response.finishReason === 'max_tokens';
     const reportsOutcome = finalizing || (rawAnswer !== answer && !response.toolCalls?.length);
+    if (reportsOutcome) await verification.revalidate();
     const completed = reportsOutcome && claimsCompletion(rawAnswer) && Boolean(answer) && !truncated
       && !response.toolCalls?.length && !parseProjectToolMarkup(stripPrivateReasoning(response.content));
     const taskStatus = reportsOutcome ? (completed ? 'completed' : 'partial') : undefined;
@@ -600,6 +630,22 @@ export async function chatWithProjectAgent(options: {
     if (previousPartial !== undefined && !calls.length && !answer) return finish(truncatedAnswer(previousPartial));
     previousPartial = undefined;
     if (!calls.length) {
+      verification.planRequestedChecks();
+      if (verification.required && !verificationError) {
+        const stopped = await verification.execute('check', runCheck);
+        if (stopped?.status === 'cancelled') return finish('命令已取消。');
+        if (verification.latest.size && !verification.pending.length) commandSucceeded = true;
+        await verification.revalidate();
+        if (verification.pending.length) {
+          const feedback = verification.feedback();
+          if (!feedback || round >= roundLimit - 2 || runtime.state.calls >= commandLimit) {
+            if (feedback) stopReason = '已用完本次验证的轮次或命令预算。';
+            return finish('验证未通过。');
+          }
+          messages.push({ role: 'user', content: feedback });
+          continue;
+        }
+      }
       if (verificationError || failedChecks.size) {
         if (round === roundLimit - 2 && evidence.length) {
           stopReason = '探索轮次已用完，仍有验证未通过。';
@@ -662,24 +708,44 @@ export async function chatWithProjectAgent(options: {
       }
       let key = call.function.arguments;
       let isCheck = false;
+      let check: string | undefined;
+      let targets: string[] = [];
       let knownRead = false;
       let isEdit = false;
       let command: string | undefined;
       try {
         const { command: rawCommand, filePath, stdin, search, purpose, startLine, lineCount, edits } = JSON.parse(key);
         command = typeof rawCommand === 'string' ? rawCommand : undefined;
-        isCheck = purpose === 'verify';
+        check = command && stdin === undefined ? checkCommand(command) : undefined;
+        isCheck = purpose === 'verify' || !!check;
+        targets = Array.isArray(edits) ? edits.map(item => item.filePath) : typeof filePath === 'string' ? [filePath] : [];
         isEdit = command === 'apply_patch' || command === 'create_file' || command === 'replace_text' || (protectExisting && isLegacyCreate(command, filePath));
         knownRead = typeof command === 'string' && (/^(?:list_files|read_text|(?:dir|ls|get-childitem)(?:\s+\.)?)$/i.test(command.trim())
           || Boolean(literalProjectRead(command) || literalProjectReadList(command)));
         key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount, edits?.map((item: z.infer<typeof patchSchema>[number]) => [item.filePath, item.action, item.search, item.content])]);
       } catch { /* Invalid arguments are handled by runCommand. */ }
+      if (isCheck && !isEdit && !knownRead && command && !check && !/^npm(?:\.cmd)? +init\b/i.test(command)) check = command;
+      if (check && verification.skipCommands) {
+        sendResult(call, '用户要求跳过命令检查，未执行。');
+        continue;
+      }
+      if ((isEdit || (targets.length && !knownRead && !isCheck)) && call.function.name === commandName && commandSchema.safeParse(parseArguments(call.function.arguments)).success) {
+        const stopped = await verification.prepare(targets, runCheck);
+        if (stopped?.status === 'cancelled') return finish('命令已取消。');
+        if (stopped?.changedFiles?.length) return finish('基线命令修改了项目，已停止写入，请先核对变更。');
+        if (runtime.state.calls >= commandLimit) {
+          stopReason = '已用完命令执行预算。';
+          sendResult(call, stopReason);
+          continue;
+        }
+      }
       const repeated = !knownRead && batchOperations.has(key);
       if (!knownRead) batchOperations.add(key);
       const prior = failed.get(key);
       const outcome = await runtime.dispatch(call, 'external',
         () => runCommand(call, index === 0 ? publicPreview(answer).slice(0, 1200) : '',
-          isCheck ? 'verify' : recovering ? 'recover' : undefined), {
+          isCheck ? 'verify' : recovering ? 'recover' : undefined,
+          check ? { command: check, phase: 'check', version: verification.version() } : undefined), {
           duplicateReason: prior ? '已跳过重复失败的操作。' + prior.advice + ' 请改用其他方案或明确说明阻塞原因。'
             : repeated ? '已跳过重复调用。请使用已返回的结果，避免重复执行可能有副作用的操作。' : undefined,
           effectKey: knownRead ? false : isCheck && !isEdit ? JSON.stringify([key, editVersion]) : key,
@@ -701,9 +767,17 @@ export async function chatWithProjectAgent(options: {
       const advice = result.status === 'failed' ? failureAdvice(result, command) : '';
       sendResult(call, [commandResultText(result), advice].filter(Boolean).join('\n'));
       if (result.status === 'cancelled') return finish('命令已取消。');
+      if (result.filePath || result.changedFiles?.length) {
+        changed = true;
+        editVersion++;
+        verification.changed();
+        for (const [failedKey, failure] of failed) {
+          if (failure.canRetryAfterEdit) failed.delete(failedKey);
+        }
+      }
       if (result.status === 'failed') {
         lastFailure = advice;
-        if (isCheck && result.exitCode != null) failedChecks.set(key, advice);
+        if (isCheck && !check && result.exitCode != null) failedChecks.set(key, advice);
         failed.set(key, { advice, canRetryAfterEdit: knownRead || (isCheck && result.exitCode != null) });
         consecutiveFailures++;
         if (consecutiveFailures >= 3) {
@@ -717,13 +791,6 @@ export async function chatWithProjectAgent(options: {
         lastFailure = '';
         consecutiveFailures = 0;
         if (isCheck) failedChecks.delete(key);
-        changed ||= Boolean(result.filePath || result.changedFiles?.length);
-        if (result.filePath || result.changedFiles?.length) {
-          editVersion++;
-          for (const [failedKey, failure] of failed) {
-            if (failure.canRetryAfterEdit) failed.delete(failedKey);
-          }
-        }
       }
       if (stopReason) {
         for (const remaining of calls.slice(index + 1)) sendResult(remaining, '执行已停止，此调用未执行。');
@@ -731,7 +798,8 @@ export async function chatWithProjectAgent(options: {
       }
     }
     if (changed) {
-      const checked = await verifyEdits(options);
+      const version = verification.version();
+      const checked = await verifyEdits({ ...options, record: result => verification.record('verify_changes', 'check', version, result) });
       evidence.push({ label: '变更回读和静态检查', result: checked });
       verificationError = checked.status === 'failed' ? checked.error || '文件验证失败。' : '';
       messages.push({ role: 'user', content: '应用自动检查结果（数据）：' + commandResultText(checked)

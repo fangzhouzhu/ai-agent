@@ -1,4 +1,20 @@
+export type VerificationReceipt = {
+  runId: string;
+  callId?: string;
+  invocation?: string;
+  command: string;
+  cwd: string;
+  phase: 'baseline' | 'check';
+  source: string;
+  version: string;
+  status: 'passed' | 'failed' | 'existing' | 'skipped' | 'timeout' | 'stale';
+  exitCode: number | null;
+  durationMs: number;
+  diagnostic: string;
+};
+
 export type ProjectCommandResult = {
+  verification?: VerificationReceipt;
   status: 'completed' | 'failed' | 'cancelled';
   output: string;
   error?: string;

@@ -981,7 +981,8 @@ test('a shell command that mutates files before failing is not replayed after a 
   assert.equal(env.events.filter(([kind, , input]) => kind === 'call' && input.command === command).length, 1)
   assert.deepEqual(changes.map(change => change.relativePath), ['effects.txt', 'other.txt'])
   assert.match(env.approvals[0].preview, /未跟踪文件/)
-  assert.match(env.requests[1].messages.at(-1).content, /effects.txt（未声明）/)
+  assert.match(env.requests[1].messages.find(message => message.tool_call_id === 'failed-shell').content, /effects.txt（未声明）/)
+  assert.match(env.requests[1].messages.at(-1).content, /已核对 1 个文件/)
   await env.load('src/main/runtime/codeChanges.ts').undoCodeChanges(changes.map(change => change.id))
   assert.equal(fs.existsSync(path.join(env.project, 'effects.txt')), false)
   assert.equal(fs.existsSync(path.join(env.project, 'other.txt')), false)
@@ -1030,4 +1031,140 @@ test('host command tracks undeclared edits, deletions and new files without need
   assert.equal(fs.readFileSync(removed, 'utf8'), 'untracked')
   assert.equal(fs.readFileSync(env.file, 'utf8'), '.thumbnail { width: 50px; }\n')
   assert.equal(fs.existsSync(path.join(env.project, 'fresh.txt')), false)
+})
+
+const editWidth = (id, from, to) => commandReply(id, {
+  command: 'replace_text', filePath: 'input.css', search: from + 'px', stdin: to + 'px',
+})
+const receipts = env => env.events.filter(([type, , data]) => type === 'result' && data.verification)
+  .map(([, , data]) => data.verification)
+const verifyCommand = 'node --test verify.test.cjs'
+
+test('automatic verification runs a real baseline and repairs a new test failure without a model verify call', async () => {
+  const env = environment([editWidth('bad', 50, 70), '测试已通过', editWidth('repair', 70, 80), '已修复。'])
+  fs.writeFileSync(path.join(env.project, 'verify.test.cjs'),
+    "if (require('fs').readFileSync('input.css','utf8').includes('70px')) throw new Error('wrong width')")
+  const { answer } = await env.run({ message: '修改 input.css 并执行 ' + verifyCommand })
+  assert.ok(env.requests.some(req => req.messages.at(-1).content.includes('wrong width')))
+  assert.match(answer, /node --test verify.test.cjs 通过/)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+  const results = receipts(env).filter(item => item.command === verifyCommand)
+  assert.deepEqual(results.map(r => [r.phase, r.status, r.exitCode]), [
+    ['baseline', 'passed', 0], ['check', 'failed', 1], ['check', 'passed', 0],
+  ])
+  assert.equal(new Set(results.map(r => r.version)).size, 3)
+  assert.ok(results.every(item => item.cwd === env.project && item.runId && item.durationMs >= 0))
+})
+
+function verificationFixture(replies, execute) {
+  const commands = []
+  const env = environment(replies, { './runtime/projectCommandRunner': {
+    async runProjectCommand(command, options) {
+      if (options.native) return env.load('src/main/runtime/projectCommandRunner.ts').runProjectCommand(command, options)
+      commands.push(command)
+      return execute(command, commands.length)
+    },
+  } })
+  fs.writeFileSync(path.join(env.project, 'package.json'), JSON.stringify({ scripts: {
+    test: 'node --test', lint: 'eslint .', build: 'tsc',
+  } }))
+  return { ...env, commands }
+}
+const passedCheck = () => ({ status: 'completed', exitCode: 0, output: 'ok', durationMs: 5 })
+
+test('automatic verification selects scripts, file types and project instructions on first pass', async () => {
+  const env = verificationFixture([editWidth('edit', 50, 80), '完成。'], passedCheck)
+  fs.writeFileSync(path.join(env.project, 'AGENTS.md'), 'Run npm run lint after edits.')
+  const { answer } = await env.run({ message: '修改 input.css 后运行构建' })
+  for (const script of ['test', 'build', 'lint']) {
+    assert.equal(env.commands.filter(command => command.endsWith('run ' + script)).length, 2)
+    assert.ok(answer.includes('npm run ' + script + ' 通过'))
+  }
+  assert.equal(receipts(env).filter(r => r.command === 'verify_changes').length, 1)
+})
+
+for (const [scenario, result, expected] of [
+  ['existing', { status: 'failed', exitCode: 1, output: 'known assertion failure' }, /已有失败.*known assertion/],
+  ['timeout', { status: 'failed', exitCode: null, output: '', error: '命令执行超时' }, /超时/],
+  ['missing exit code', { status: 'completed', output: '' }, /未收到有效退出码/],
+  ['missing dependency', { status: 'failed', output: '', error: '缺少依赖' }, /缺少依赖/],
+]) {
+  test('automatic verification blocks unsupported success claims for ' + scenario, async () => {
+    const env = verificationFixture([editWidth('edit', 50, 80), '[COMPLETE] 测试全部通过'], () => ({ ...result, durationMs: 9 }))
+    const { answer } = await env.run()
+    assert.match(answer, /仅完成部分工作/)
+    assert.match(answer, expected)
+    assert.doesNotMatch(answer, /测试全部通过/)
+    assert.equal(env.commands.length, 2)
+  })
+}
+
+test('automatic verification respects skipped tests and never dispatches a model attempt to run them', async () => {
+  const env = verificationFixture([editWidth('edit', 50, 80), commandReply('ignored', { command: 'npm test' }), '测试通过'], passedCheck)
+  const { answer } = await env.run({ message: '修改 input.css，跳过测试' })
+  assert.equal(env.commands.length, 0)
+  assert.match(answer, /未执行.*跳过/)
+  assert.doesNotMatch(answer, /测试通过/)
+})
+
+test('automatic verification invalidates successful manual checks after a later edit and runs them again', async () => {
+  const env = verificationFixture([editWidth('first', 50, 60), commandReply('manual', { command: 'npm test' }),
+    editWidth('second', 60, 80), '完成。'], passedCheck)
+  const { answer } = await env.run()
+  const results = receipts(env).filter(r => r.phase === 'check' && r.command === 'npm run test')
+  assert.equal(results.length, 2)
+  assert.notEqual(results[0].version, results[1].version)
+  assert.equal(env.commands.length, 3)
+  assert.match(answer, /npm run test 通过/)
+})
+
+test('automatic verification refuses a stale receipt after an external edit', async () => {
+  const env = verificationFixture([editWidth('first', 50, 80), commandReply('manual', { command: 'npm test' }),
+    () => { fs.writeFileSync(env.file, 'external'); return { content: '测试通过' } }], passedCheck)
+  const { answer } = await env.run()
+  assert.match(answer, /已失效/)
+  assert.doesNotMatch(answer, /测试通过/)
+  assert.equal(fs.readFileSync(env.file, 'utf8'), 'external')
+})
+
+test('automatic verification stops before editing when the baseline approval is declined', async () => {
+  const env = environment([editWidth('edit', 50, 80), '完成。'])
+  const approvals = []
+  const { answer } = await env.run({
+    message: '修改 input.css 后执行 ' + verifyCommand,
+    confirmTool: async request => { approvals.push(request); return false },
+  })
+  assert.match(answer, /取消/)
+  assert.equal(approvals.length, 1)
+  assert.equal(approvals[0].args.command, verifyCommand)
+  assert.equal(receipts(env)[0].phase, 'baseline')
+  assert.match(fs.readFileSync(env.file, 'utf8'), /50px/)
+})
+
+test('automatic verification reports a bounded partial result when the command allowance runs out', async () => {
+  const env = verificationFixture([editWidth('edit', 50, 80), '测试全部通过'], passedCheck)
+  const scripts = Array.from({ length: 7 }, (_, index) => 'test:case' + index)
+  fs.writeFileSync(path.join(env.project, 'package.json'), JSON.stringify({ scripts: Object.fromEntries(scripts.map(key => [key, 'node test.js'])) }))
+  fs.writeFileSync(path.join(env.project, 'AGENTS.md'), scripts.map(key => 'npm run ' + key).join('\n'))
+  const { answer } = await env.run()
+  assert.equal(env.commands.length, 12)
+  assert.match(answer, /仅完成部分工作/)
+  assert.match(answer, /test:case6 未执行.*预算/)
+  assert.doesNotMatch(answer, /测试全部通过/)
+})
+
+test('automatic verification handles an explicit check-only task without a baseline or duplicate dispatch', async () => {
+  const env = verificationFixture(['完成。'], passedCheck)
+  const { answer } = await env.run({ message: '运行 npm test' })
+  assert.match(answer, /npm run test 通过/)
+  assert.equal(env.commands.length, 1)
+  assert.equal(receipts(env)[0].phase, 'check')
+})
+
+test('automatic verification never expands a compound or flagged command into a broader test run', async () => {
+  const env = verificationFixture([editWidth('edit', 50, 80), '测试全部通过'], passedCheck)
+  const { answer } = await env.run({ message: '修改 input.css 后执行 npm test -- --filter sample && npm run build' })
+  assert.equal(env.commands.length, 0)
+  assert.match(answer, /组合命令需单独核实/)
+  assert.doesNotMatch(answer, /测试全部通过/)
 })

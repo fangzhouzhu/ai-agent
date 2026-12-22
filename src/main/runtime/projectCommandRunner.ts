@@ -188,7 +188,10 @@ export async function runProjectCommand(command: string, options: {
         const windows = process.platform === 'win32';
         if (!isolated && operation !== 'host') throw new Error('未授权宿主终端。');
         const { executable, args, fallback } = isolated ? { ...isolated, fallback: undefined } : projectShell(command);
-        const child = spawn(executable, args, { cwd: isolated?.cwd ?? cwd, env: isolated?.env, detached: !windows, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+        // A nested Node test runner otherwise may skip its suite and still exit successfully.
+        const env: NodeJS.ProcessEnv = { ...(isolated?.env ?? process.env) };
+        delete env.NODE_TEST_CONTEXT;
+        const child = spawn(executable, args, { cwd: isolated?.cwd ?? cwd, env, detached: !windows, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
         child.stdin.on('error', () => { /* A process may exit without consuming input. */ });
         child.stdin.end(isolated?.source ?? options.stdin, 'utf8');
         const stdout: Buffer[] = [], stderr: Buffer[] = [];
