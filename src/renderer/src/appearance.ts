@@ -31,7 +31,11 @@ export type AppearancePreferences = {
   palette: AppearancePalette
   accent: keyof typeof ACCENT_COLORS
   font: keyof typeof FONT_FAMILIES
+  lightForeground: string
+  darkForeground: string
+  uiFontSize: number
   fontSize: number
+  codeFontSize: number
   lineSpacing: keyof typeof CHAT_LINE_SPACING
   wrapCode: boolean
   compact: boolean
@@ -43,20 +47,39 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
   palette: 'default',
   accent: 'default',
   font: 'system',
-  fontSize: 14,
+  lightForeground: '#5E5C58',
+  darkForeground: '#E5E8EC',
+  uiFontSize: 16,
+  fontSize: 15,
+  codeFontSize: 12,
   lineSpacing: 'standard',
   wrapCode: false,
   compact: false,
   reduceMotion: false,
 }
 
-export const CHAT_FONT_SIZES = Array.from({ length: 13 }, (_, index) => index + 12)
+export const FONT_SIZE_LIMITS = {
+  uiFontSize: { min: 12, max: 20 },
+  fontSize: { min: 12, max: 24 },
+  codeFontSize: { min: 10, max: 24 },
+} as const
+
+function readSize(key: keyof typeof FONT_SIZE_LIMITS, value: unknown) {
+  const { min, max } = FONT_SIZE_LIMITS[key]
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+    ? value : DEFAULT_APPEARANCE[key]
+}
+
 const storageKey = 'sage-appearance'
-const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+export const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 const systemMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
 function hasOption<T extends object>(options: T, value: unknown): value is keyof T {
   return typeof value === 'string' && Object.hasOwn(options, value)
+}
+
+export function isForeground(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 }
 
 function readAppearance(): AppearancePreferences {
@@ -70,7 +93,11 @@ function readAppearance(): AppearancePreferences {
     palette: isAppearancePalette(saved.palette) ? saved.palette : DEFAULT_APPEARANCE.palette,
     accent: hasOption(ACCENT_COLORS, saved.accent) ? saved.accent : DEFAULT_APPEARANCE.accent,
     font: hasOption(FONT_FAMILIES, saved.font) ? saved.font : DEFAULT_APPEARANCE.font,
-    fontSize: typeof fontSize === 'number' && CHAT_FONT_SIZES.includes(fontSize) ? fontSize : DEFAULT_APPEARANCE.fontSize,
+    lightForeground: isForeground(saved.lightForeground) ? saved.lightForeground : DEFAULT_APPEARANCE.lightForeground,
+    darkForeground: isForeground(saved.darkForeground) ? saved.darkForeground : DEFAULT_APPEARANCE.darkForeground,
+    uiFontSize: readSize('uiFontSize', saved.uiFontSize),
+    fontSize: readSize('fontSize', fontSize),
+    codeFontSize: readSize('codeFontSize', saved.codeFontSize),
     lineSpacing: hasOption(CHAT_LINE_SPACING, saved.lineSpacing) ? saved.lineSpacing : DEFAULT_APPEARANCE.lineSpacing,
     wrapCode: saved.wrapCode === true,
     compact: saved.compact === true,
@@ -100,12 +127,15 @@ function applyTheme() {
   root.dataset.theme = theme
   root.dataset.palette = appearance.palette
   root.style.setProperty('--title-bar-background', WINDOW_PALETTES[appearance.palette][theme])
+  root.style.setProperty('--ui-color-body', theme === 'dark' ? appearance.darkForeground : appearance.lightForeground)
   root.style.setProperty('--appearance-accent', ACCENT_COLORS[appearance.accent][theme])
   if (windowPaletteChanged) window.electronAPI?.setWindowTheme?.(theme, appearance.palette)
 }
 
 function applyAppearance() {
   const root = document.documentElement
+  root.style.setProperty('--ui-font-size', `${appearance.uiFontSize}px`)
+  root.style.setProperty('--code-font-size', `${appearance.codeFontSize}px`)
   root.style.setProperty('--chat-font-size', `${appearance.fontSize}px`)
   root.style.setProperty('--chat-line-height', String(CHAT_LINE_SPACING[appearance.lineSpacing].height))
   root.dataset.wrapCode = String(appearance.wrapCode)

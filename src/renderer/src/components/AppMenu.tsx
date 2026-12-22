@@ -44,14 +44,19 @@ export default function AppMenu({ label, position, returnFocusTo, onClose, items
       if (!menu.current?.contains(event.target as Node) && !returnEl.current?.contains(event.target as Node)) onCloseRef.current()
     }
     const scroll = document.getElementById('sidebar-navigation')
+    // Focusing an offscreen trigger can queue a scroll event before the menu opens.
+    const initialTop = scroll?.scrollTop
+    const onScroll = () => {
+      if (scroll?.scrollTop !== initialTop) onCloseRef.current()
+    }
     document.addEventListener('pointerdown', outside)
     window.addEventListener('resize', onCloseRef.current)
-    scroll?.addEventListener('scroll', onCloseRef.current)
+    scroll?.addEventListener('scroll', onScroll)
     const frame = requestAnimationFrame(() => menu.current?.querySelector('button')?.focus())
     return () => {
       document.removeEventListener('pointerdown', outside)
       window.removeEventListener('resize', onCloseRef.current)
-      scroll?.removeEventListener('scroll', onCloseRef.current)
+      scroll?.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(frame)
     }
   }, [position])

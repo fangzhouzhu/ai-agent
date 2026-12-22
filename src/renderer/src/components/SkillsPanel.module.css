@@ -89,6 +89,8 @@
 }
 .promptHead > h3 { margin: 0; font-size: 18px; }
 .promptHead button { padding-inline: 18px; }
+.markdown { font-size: var(--chat-font-size); }
+.markdown code { font: var(--code-font-size)/1.65 var(--ui-font-mono); }
 .markdown :is(h1, h2, h3, h4, h5, h6) {
   margin: 18px 0 8px;
   color: var(--ui-color-primary);
@@ -110,7 +112,7 @@
   padding: 14px;
   background: var(--ui-surface-card-soft);
   border-radius: 8px;
-  font: 13px/1.7 var(--ui-font-mono);
+  font: var(--code-font-size)/1.7 var(--ui-font-mono);
   white-space: pre-wrap;
 }
 

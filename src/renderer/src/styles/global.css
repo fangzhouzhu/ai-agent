@@ -7,7 +7,8 @@
 :root {
   color-scheme: light;
   --title-bar-background: #f7f7f8;
-  --chat-font-size: 14px;
+  --chat-font-size: 15px;
+  --code-font-size: 12px;
   --chat-line-height: 1.8;
   --chat-code-white-space: pre;
   --chat-code-overflow-wrap: normal;
@@ -36,7 +37,7 @@
   --ui-font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --ui-bg-page: #ffffff;
   --ui-color-primary: #182631;
-  --ui-color-body: #293745;
+  --ui-color-body: #5e5c58;
   --ui-color-secondary: #47586a;
   --ui-color-muted: #607184;
   --ui-color-subtle: #687687;
@@ -67,7 +68,8 @@
   --ui-radius-xl: 14px;
   --ui-radius-shell: 20px;
   --ui-radius-pill: 999px;
-  --ui-nav-font-size: 14px;
+  --ui-font-size: 16px;
+  --ui-control-font-size: calc(var(--ui-font-size) - 1px);
   --ui-page-title-size: 22px;
   --ui-page-title-weight: 650;
 }
@@ -84,7 +86,7 @@ body {
   font-family: var(--ui-font-family);
   background-color: var(--ui-bg-page);
   color: var(--ui-color-body);
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   line-height: 1.6;
   -webkit-font-smoothing: auto;
   font-weight: 400;
@@ -134,7 +136,7 @@ samp {
   min-width: 0;
   max-width: 100%;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ui-control-font-size);
   color: var(--ui-control-ink);
   background: transparent;
   border: var(--ui-field-border);
@@ -189,7 +191,7 @@ samp {
   background: transparent;
   color: var(--ui-color-body);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ui-control-font-size);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -320,7 +322,6 @@ button[aria-haspopup="menu"]:focus-visible {
   --ui-surface-card: #fffaf2;
   --ui-surface-card-soft: #f4ebdd;
   --ui-color-primary: #2c241c;
-  --ui-color-body: #2c241c;
   --ui-border: #e3d6c6;
 }
 
@@ -408,7 +409,7 @@ button[aria-haspopup="menu"]:focus-visible {
   border-radius: 6px;
   padding: 0.1em 0.4em;
   font-family: var(--ui-font-mono);
-  font-size: 0.92em;
+  font-size: var(--code-font-size);
   color: var(--ui-color-accent);
 }
 
@@ -426,7 +427,6 @@ button[aria-haspopup="menu"]:focus-visible {
   border: none;
   padding: 0;
   color: var(--ui-color-body);
-  font-size: 0.9em;
 }
 
 .markdown-body blockquote {

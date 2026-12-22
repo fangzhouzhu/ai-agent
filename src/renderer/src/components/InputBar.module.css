@@ -42,7 +42,7 @@
   background: transparent;
   border: 0;
   border-radius: var(--ui-radius-md);
-  font-size: var(--ui-nav-font-size);
+  font-size: var(--ui-font-size);
   color: var(--ui-color-body);
   cursor: pointer;
 }

@@ -51,7 +51,7 @@
 .card h3 { font-size:14px; color:var(--ui-color-primary); margin-bottom:6px; }
 .muted { color:var(--ui-color-muted); font-size:12px; overflow-wrap:anywhere; }
 .error { color:var(--ui-color-danger); overflow-wrap:anywhere; }
-.code { font:12px/1.65 var(--ui-font-mono); white-space:pre-wrap; overflow-wrap:anywhere; max-height:55vh; overflow:auto; padding:12px; border-radius:8px; background:var(--ui-surface-card-soft); }
+.code { font: var(--code-font-size)/1.65 var(--ui-font-mono); white-space:pre-wrap; overflow-wrap:anywhere; max-height:55vh; overflow:auto; padding:12px; border-radius:8px; background:var(--ui-surface-card-soft); }
 .browser { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--ui-surface-card); }
 .browserTabs { display:flex; align-items:center; gap:4px; flex:none; height:46px; padding:0 8px; border-bottom:1px solid var(--ui-border); }
 .strip { display:flex; width:max-content; gap:4px; overflow-x:auto; scrollbar-width:none; padding:5px 0; }

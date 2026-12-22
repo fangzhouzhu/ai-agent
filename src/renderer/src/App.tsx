@@ -2421,7 +2421,7 @@ const App: React.FC = () => {
       }} />
   )
   const matchingSettings = [
-    { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 字体 字号 行距 布局 动画 代码 换行' },
+    { id: DEFAULT_SETTINGS_TAB, icon: 'settings' as const, label: '外观设置', keywords: ' 颜色 主题 深色 浅色 背景 强调色 前景 文字颜色 字体 界面字号 内容字体大小 代码字体大小 聊天字号 行距 布局 动画 代码 换行' },
     { id: 'models', icon: 'sliders' as const, label: '模型设置', keywords: ' API Key 密钥 模型 服务商 本地 Ollama' },
     { id: 'wechat', icon: 'wechat' as const, label: '微信 Bot', keywords: ' 机器人 绑定 二维码' },
     { id: 'tools', icon: 'shield' as const, label: '权限审批', keywords: ' 工具 安全 自动 手动 访问' },

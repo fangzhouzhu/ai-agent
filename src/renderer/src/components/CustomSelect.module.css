@@ -13,7 +13,7 @@
   color: var(--ui-color-body);
   min-height: 36px;
   padding: 6px 10px;
-  font-size: 13px;
+  font-size: var(--ui-control-font-size);
   cursor: pointer;
   width: 100%;
   display: inline-flex;
@@ -98,7 +98,7 @@
   color: var(--ui-color-body);
   cursor: pointer;
   padding: 9px 10px;
-  font-size: 13px;
+  font-size: var(--ui-control-font-size);
   text-align: left;
 }
 
@@ -190,7 +190,7 @@
   background: transparent;
   color: var(--ui-color-body);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--ui-control-font-size);
 }
 .tabs button:hover { background: var(--ui-hover); }
 .tabs button[aria-selected="true"] { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }

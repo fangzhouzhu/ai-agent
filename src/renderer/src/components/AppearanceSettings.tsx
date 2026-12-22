@@ -1,9 +1,10 @@
-import { useState, type CSSProperties } from 'react'
+import { useState, useSyncExternalStore, type CSSProperties } from 'react'
 import {
-  ACCENT_COLORS, CHAT_FONT_SIZES, CHAT_LINE_SPACING, DEFAULT_APPEARANCE, FONT_FAMILIES,
-  getAppearance, updateAppearance, type AppearancePreferences,
+  ACCENT_COLORS, FONT_SIZE_LIMITS, CHAT_LINE_SPACING, DEFAULT_APPEARANCE, FONT_FAMILIES,
+  getAppearance, isForeground, systemTheme, updateAppearance, type AppearancePreferences,
 } from '../appearance'
 import AppIcon from './AppIcon'
+import { FormInput, FormNumberInput } from './FormField'
 import CustomSelect from './CustomSelect'
 import styles from './AppearanceSettings.module.css'
 
@@ -20,8 +21,85 @@ const palettes = [
 ] as const
 
 const fontOptions = Object.entries(FONT_FAMILIES).map(([value, label]) => ({ value, label }))
-const fontSizeOptions = CHAT_FONT_SIZES.map(size => ({ value: String(size), label: `${size} px${size === 14 ? '（默认）' : ''}` }))
+const sizeFields = [
+  { key: 'uiFontSize', label: '界面字号', description: '调整 Sage 菜单、导航和控件的基础字号' },
+  { key: 'fontSize', label: '内容字体大小', description: '调整聊天和页面正文的基础字号' },
+  { key: 'codeFontSize', label: '代码字体大小', description: '调整聊天和差异视图中代码的基础字号' },
+] as const
+
+function FontSizeRow({ field, value, onChange }: {
+  field: typeof sizeFields[number]
+  value: number
+  onChange: (size: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const { min, max } = FONT_SIZE_LIMITS[field.key]
+  const id = 'appearance-' + field.key
+  return (
+    <div className={styles.row}>
+      <div>
+        <label htmlFor={id}>{field.label}</label>
+        <p id={id + '-hint'}>{field.description}</p>
+        {draft !== null && <p role="status">请输入 {min} 至 {max} 之间的整数</p>}
+      </div>
+      <div className={styles.sizeField}>
+        <FormNumberInput id={id} aria-describedby={id + '-hint'} aria-invalid={draft !== null}
+          min={min} max={max} step={1} required value={draft ?? value}
+          onChange={event => {
+            const input = event.currentTarget
+            if (!input.validity.valid) return setDraft(input.value)
+            setDraft(null)
+            onChange(input.valueAsNumber)
+          }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+          }} />
+        <span>px</span>
+      </div>
+    </div>
+  )
+}
+
 const lineSpacingOptions = Object.entries(CHAT_LINE_SPACING).map(([value, { label }]) => ({ value, label }))
+
+function subscribeTheme(listener: () => void) {
+  systemTheme.addEventListener('change', listener)
+  return () => systemTheme.removeEventListener('change', listener)
+}
+
+function ForegroundRow({ dark, value, onChange }: {
+  dark: boolean
+  value: string
+  onChange: (color: string) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const invalid = draft !== null && !isForeground(draft)
+  return (
+    <div className={styles.row}>
+      <div>
+        <label htmlFor="appearance-foreground">前景</label>
+        <p>设置{dark ? '深色' : '浅色'}模式的主要文字颜色</p>
+        {invalid && <p role="status">请输入 # 加六位十六进制色值</p>}
+      </div>
+      <div className={styles.foreground}>
+        <input type="color" aria-label="选择前景色" value={value}
+          onChange={event => onChange(event.target.value.toUpperCase())} />
+        <FormInput type="text" id="appearance-foreground" value={draft ?? value} spellCheck={false}
+          aria-invalid={invalid}
+          onChange={event => {
+            const color = event.target.value
+            setDraft(color)
+            if (isForeground(color)) onChange(color.toUpperCase())
+          }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+          }} />
+      </div>
+    </div>
+  )
+}
 
 function AppearanceSwitch({ id, label, description, checked, onChange }: {
   id: string
@@ -47,6 +125,9 @@ function AppearanceSwitch({ id, label, description, checked, onChange }: {
 export default function AppearanceSettings() {
   const [preferences, setPreferences] = useState(getAppearance)
   const [notice, setNotice] = useState('')
+  const systemDark = useSyncExternalStore(subscribeTheme, () => systemTheme.matches)
+  const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark'
+  const foreground = dark ? 'darkForeground' : 'lightForeground'
   const isDefault = Object.entries(DEFAULT_APPEARANCE).every(([key, value]) => preferences[key as keyof AppearancePreferences] === value)
 
   function update(patch: Partial<AppearancePreferences>) {
@@ -122,6 +203,8 @@ export default function AppearanceSettings() {
                 <span className={styles.accentName} aria-hidden="true">{ACCENT_COLORS[preferences.accent].label}</span>
               </div>
             </fieldset>
+            <ForegroundRow key={foreground} dark={dark} value={preferences[foreground]}
+              onChange={color => update({ [foreground]: color })} />
           </section>
 
           <section className={styles.panel} aria-labelledby="appearance-reading-heading">
@@ -132,12 +215,10 @@ export default function AppearanceSettings() {
                 value={preferences.font} options={fontOptions}
                 onChange={font => update({ font: font as AppearancePreferences['font'] })} />
             </div>
-            <div className={styles.row}>
-              <label htmlFor="appearance-font-size">聊天字号</label>
-              <CustomSelect id="appearance-font-size" ariaLabel="聊天字号" rootClassName={styles.select}
-                value={String(preferences.fontSize)} options={fontSizeOptions}
-                onChange={value => update({ fontSize: Number(value) })} />
-            </div>
+            {sizeFields.map(field => (
+              <FontSizeRow key={field.key} field={field} value={preferences[field.key]}
+                onChange={size => update({ [field.key]: size })} />
+            ))}
             <div className={styles.row}>
               <label htmlFor="appearance-line-spacing">消息行距</label>
               <CustomSelect id="appearance-line-spacing" ariaLabel="消息行距" rootClassName={styles.select}
@@ -153,13 +234,14 @@ export default function AppearanceSettings() {
         <section className={styles.preview} aria-labelledby="appearance-preview-heading">
           <header className={styles.previewHeader}>
             <h3 id="appearance-preview-heading">实时预览</h3>
-            <span>{preferences.fontSize} px</span>
+            <span>正文 {preferences.fontSize} px</span>
           </header>
           <div className={styles.previewWindow}>
             <div className={styles.previewTitle}><AppIcon name="chat" size={16} /> 对话示例</div>
             <div className={styles.previewMessages} data-compact={preferences.compact}>
               <p className={styles.previewUser}>帮我整理今天的安排。</p>
               <p>上午处理待办，下午留一段时间阅读和整理笔记。</p>
+              <code>const hours = 2</code>
             </div>
             <div className={styles.previewComposer} aria-hidden="true">
               <span>输入消息…</span><span className={styles.previewSend}><AppIcon name="send" size={15} /></span>

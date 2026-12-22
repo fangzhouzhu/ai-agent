@@ -328,9 +328,9 @@
 .answer .markdown > ol > li > p { margin:0; }
 .answer .markdown > ol > li > strong:first-child { color:var(--ui-color-primary); }
 
-.answer .markdown { font-size:15px; line-height:1.85; }
+.answer .markdown { line-height:1.85; }
 .answer .markdown > :first-child { margin-top:0; }
-.answer .markdown > p:only-child { font-size:17px; color:var(--ui-color-primary); }
+.answer .markdown > p:only-child { font-size:1.13em; color:var(--ui-color-primary); }
 .answer[data-short=true] .markdown > p:only-child {
   font-size:clamp(22px,4cqi,34px); line-height:1.5; font-weight:600;
 }
@@ -369,8 +369,9 @@ details.extra { border-top:1px solid var(--ui-border); padding:7px 0; }
   font-size:12px;
 }
 
+.markdown code { font: var(--code-font-size)/1.65 var(--ui-font-mono); }
 .markdown {
-  font-size:13px;
+  font-size:var(--chat-font-size);
   line-height:1.9;
   overflow-wrap:anywhere;
   color:var(--ui-color-body,light-dark(#35444f, var(--dark-text-accent)));
@@ -585,7 +586,7 @@ details.extra { border-top:1px solid var(--ui-border); padding:7px 0; }
 .event[data-kind=output] .eventIcon { color:var(--ui-color-success); }
 .event[data-kind=error] :is(.eventIcon,strong,small) { color:var(--ui-color-danger); font-weight:600; }
 .eventBody { margin:0 6px 10px 104px; padding:12px; background:var(--ui-surface-card-soft); border-radius:8px; }
-.eventBody pre { margin:0; max-height:360px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.7 var(--ui-font-mono); }
+.eventBody pre { margin:0; max-height:360px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font: var(--code-font-size)/1.7 var(--ui-font-mono); }
 
 .empty {
   padding:65px 20px;
