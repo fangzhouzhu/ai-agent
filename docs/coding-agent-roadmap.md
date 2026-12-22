@@ -2,7 +2,7 @@
 
 目标是让用户在本地仓库提出需求后，能核对 Agent 读了什么、改了什么、运行了哪些检查，并能在中断后继续或安全撤销。
 
-**P0 已完成 6/6，P1 已完成 9/9，下一步是 P2-3 工具并行**。保留原评审的任务编号，以下按建议实施顺序排列。复选框代表整项验收通过，已有部分实现的任务也需补齐剩余条件。
+**P0 已完成 6/6，P1 已完成 9/9，P2 已实现 7/7、已验收 6/7**。P2-7 已通过固定回放和本机协议测试，真实模型对比待测。保留原评审的任务编号，以下按建议实施顺序排列。
 
 ## 如何使用
 
@@ -325,13 +325,69 @@ src/app.test.ts
 
 | 完成项与估算 | 依赖和实施入口 | 实现与验收 | 主要风险 |
 | --- | --- | --- | --- |
-| P2-3 工具并行 · 4–7 日 | P0-1、P0-3，`runtime/ToolExecutor.ts` | 独立读取并行，关联写入加锁。验证乱序回执正确配对、取消后不再派发 | 并发冲突 |
-| P2-2 工作树隔离 · 7–12 日 | P1-6，GitService、`runtime/projects.ts` | 每个并行编码任务使用独立 Git Worktree。两个任务修改同一文件互不覆盖，清理前保护未合并改动 | 合并冲突 |
-| P2-1 子 Agent 委派 · 10–15 日 | P2-2、P1-8，AgentRuntime、`runtime/taskScheduler.ts` | 分配调研、编码和审查任务。独立上下文、权限和预算，父任务能取消子任务并核对结果 | 成本放大和权限扩张 |
-| P2-4 MCP 统一注册 · 6–10 日 | P0-1、P0-2，`runtime/mcp.ts`、工具注册表 | 共用权限、回执和预算，保留显式确认。禁用服务后旧调用失效，工具冲突可区分 | 外部工具可信度 |
-| P2-5 插件生命周期 · 8–15 日 | P2-4，`skills.ts`、`agentSkillImport.ts` | 声明版本、工具和权限，验证安装、禁用、升级、卸载，升级新增权限需重新确认 | 依赖和权限变更 |
-| P2-6 自动化编码 · 5–8 日 | P0-5、P1-9，`runtime/automation.ts`、`taskRunner.ts` | 支持定时审查与测试。重启或重复触发同一计划时不重复写入，失败可追踪 | 无人值守审批 |
-| P2-7 本地模型优化 · 6–10 日 | P0-6、P1-4、P1-8，模型网关、`evals/` | 用相同任务比较准确率、时延和资源占用。记录路由依据，本地限定任务不会自动切到云端 | 硬件差异 |
+| P2-3 工具并行 · 已完成 · 4–7 日 | P0-1、P0-3，`runtime/ToolExecutor.ts` | 独立读取并行，关联写入加锁。验证乱序回执正确配对、取消后不再派发 | 并发冲突 |
+| P2-2 工作树隔离 · 已完成 · 7–12 日 | P1-6，GitService、`runtime/projects.ts` | 每个并行编码任务使用独立 Git Worktree。两个任务修改同一文件互不覆盖，清理前保护未合并改动 | 合并冲突 |
+| P2-1 子 Agent 委派 · 已完成 · 10–15 日 | P2-2、P1-8，AgentRuntime、`runtime/taskScheduler.ts` | 分配调研、编码和审查任务。独立上下文、权限和预算，父任务能取消子任务并核对结果 | 成本放大和权限扩张 |
+| P2-4 MCP 统一注册 · 已完成 · 6–10 日 | P0-1、P0-2，`runtime/mcp.ts`、工具注册表 | 共用权限、回执和预算，保留显式确认。禁用服务后旧调用失效，工具冲突可区分 | 外部工具可信度 |
+| P2-5 插件生命周期 · 已完成 · 8–15 日 | P2-4，`skills.ts`、`agentSkillImport.ts` | 声明版本、工具和权限，验证安装、禁用、升级、卸载，升级新增权限需重新确认 | 依赖和权限变更 |
+| P2-6 自动化编码 · 已完成 · 5–8 日 | P0-5、P1-9，`runtime/automation.ts`、`taskRunner.ts` | 支持定时审查与测试。重启或重复触发同一计划时不重复写入，失败可追踪 | 无人值守审批 |
+| P2-7 本地模型优化 · 已实现，实测待验收 · 6–10 日 | P0-6、P1-4、P1-8，模型网关、`evals/` | 用相同任务比较准确率、时延和资源占用。记录路由依据，本地限定任务不会自动切到云端 | 硬件差异 |
+
+### P2 使用与验收范围
+
+下列命令在项目对话中逐条发送。若存在未完成的编码检查点，先核实 `/checkpoint`，再选择恢复或放弃。不要将审批过的宿主命令视为沙箱。
+
+#### 并行读取、委派与工作树
+
+- [工具调度](../src/main/runtime/parallelTools.ts) 对白名单内的连续只读工具最多并发 4 个，按输入顺序配对结果。项目会话对连续的简单 `read_text` 请求并发预读 64 KiB 以内的普通文件，仍逐条校验、计入调用预算并生成回执。[文件锁](../src/main/runtime/fileOperations.ts) 允许多个读者同时进入，写入独占。取消阻止后续派发，已发生的外部操作不会自动撤销。
+- [委派](../src/main/runtime/delegation.ts) 每批 1–6 项，全局最多同时运行 2 项。每项独立请求一次模型，只提供指定文件和任务，不继承整段对话，不向子模型开放 Shell。单项默认 8192 Token，包含输入及输出。父任务先按整批预算预检，再核对唯一原文证据。调研与审查只读，编码只允许替换一段，JS/TS 还检查语法。结论的业务正确性需另行验证。
+- [工作树](../src/main/runtime/worktrees.ts) 要求项目有宿主执行权限和初始提交。每个编码子任务从已提交的 HEAD 创建独立工作树，未提交内容不会复制。创建、写入及应用分别确认。文件用相对路径和正斜线，编码目标为已跟踪、不超过 100 KB 的 UTF-8 普通文件。父任务取消或失败后用 `/tree list` 找回已创建的工作树。
+
+```text
+/delegate [{"role":"research","task":"定位超时常量","file":"src/main/runtime/modelGateway.ts","tokens":8192},{"role":"review","task":"检查超时处理","file":"src/main/runtime/modelGateway.ts"}]
+/delegate [{"role":"code","task":"完善超时提示","file":"src/main/runtime/modelGateway.ts"}]
+/tree list
+/tree status ID
+/tree apply ID src/main/runtime/modelGateway.ts
+/tree remove ID
+```
+
+也可用 `/tree create` 单独创建。应用只处理指定文件，要求主目录内容仍匹配工作树基准，应用后仍需在主目录执行验证。应用不会丢弃工作树内的修改，清理前需自行核对并保全改动。有未提交、未跟踪、忽略文件或未合并提交时拒绝移除。
+
+#### MCP 与插件
+
+1. 在插件中心连接本机 HTTP 服务，已有旧连接先刷新以保存工具定义签名。`/mcp list` 查看形如 `mcp:demo:echo` 的工具标识，`/mcp demo 处理这段文本` 只向指定服务发起请求。需要 OpenAI 兼容 Agent 模型。外部工具按网络、写入及删除风险检查，项目还需要宿主权限。每次调用都需确认，禁用再启用也会使旧请求失效。已发送给服务器的操作不能靠禁用撤销。
+2. 声明式插件使用项目内的 `SKILL.md`，安装后配置保存在本机，按名称使用。每个插件至多引用一个服务，不加载任意脚本。纯提示词插件可将下列两组列表都改成 `[]`。
+
+```yaml
+---
+name: demo-helper
+description: 通过指定工具回显文本
+version: 1.0.0
+tools: ["mcp:demo:echo"]
+permissions: [network, write, delete]
+---
+只回显用户指定的文本，说明工具是否成功。
+```
+
+3. 发送 `/plugin install demo/SKILL.md` 后可用 `/plugin list`、`/plugin run demo-helper 回显 hello`、`/plugin disable demo-helper`、`/plugin enable demo-helper` 和 `/plugin uninstall demo-helper`。修改版本后用 `/plugin upgrade demo/SKILL.md`。升级展示新增权限，拒绝时保留旧版本。扩展调用使用执行内核的回执与去重，最多 6 轮、12 次调用，项目对话还受 `/budget` 限制。
+
+#### 定时审查与测试
+
+- `/schedule review daily 09:00` 执行本地 Git 差异规则审查。`/schedule test hourly 00:30 checks.js` 在每小时第 30 分钟运行创建时确认的独立脚本。测试仅支持 Windows 隔离 Node 执行，不提供宿主命令回退或完整仓库依赖。脚本内容变动必须重新创建计划。
+- `/schedule list` 查看下次时间、最近结果和运行 ID，用 `/replay ID` 查看事件，`/schedule remove ID` 删除计划。客户端运行时按本地时间调度，超过 90 秒的错过时段跳过。派发前先持久化下一次时间，崩溃后不会重跑同一时段，已领取但未完成的任务需核对回放。不会无人值守修改代码。
+
+#### 本地限定与对比评估
+
+- `/local 模型名` 绑定当前项目对话，`/local` 查看，`/local off` 需确认解除。校验回环地址、Ollama 模型元数据、重定向和已禁用模型，核验失败停止推理。限定的是模型路由，不能代替对命令本身的网络隔离。项目推理回放记录路由和窗口依据，物理内存不超过 16 GiB 默认 16384，否则 32768，可用 `/budget {"window":16384}` 指定。
+- `npm run evals:local` 对相同的 24 个非故障任务进行两档固定回放，输出 `out/local-replay.json`。有本地模型后，在 PowerShell 将以下占位名换成已安装且支持工具的模型，再运行真实比较。只访问本机 Ollama，结果另存为 `out/local-models.json`。
+
+```powershell
+$env:SAGE_LOCAL_MODELS = '模型A,模型B'
+npm run evals:local -- --live
+```
+
+报告按模型、窗口列出通过数、每题耗时、模型调用次数、客户端 CPU 时间和任务边界采样的最大 RSS。真实模式额外尝试从 `/api/ps` 读取模型驻留字节和显存。客户端指标包含测试框架、临时仓库和编译开销，不能据此推断模型推理速度或显存峰值。
 
 ## 验证与进度记录
 
@@ -365,4 +421,25 @@ src/app.test.ts
 | P1-6 | 已完成 | `9808bce` · [GitService](../src/main/runtime/gitService.ts) | 首次提交和混合暂存仓库均只提交指定文件 |
 | P1-5 | 已完成 | `9808bce` · [只读审查](../src/main/runtime/codeReview.ts) | 工作区与分支植入缺陷准确定位，仓库文件、HEAD 与索引保持不变 |
 | P1-7 | 已完成 | `9808bce` · [浏览器验证](../src/main/runtime/browserCheck.ts) | Electron 2/2，覆盖失败重试与失败截图 |
-| P1-8 | 已完成 | `9808bce` · [预算和用量](../src/main/runtime/projectBudget.ts) | 预算暂停、恢复与估算分列通过。P1 完成，下一步 P2-3 |
+| P1-8 | 已完成 | `9808bce` · [预算和用量](../src/main/runtime/projectBudget.ts) | 预算暂停、恢复与估算分列通过。P1 完成 |
+| P2-3 | 已完成 | `0e496b2` · [调度](../src/main/runtime/parallelTools.ts) · [文件锁](../src/main/runtime/fileOperations.ts) | 乱序配对、取消、共享读和写入排队通过 |
+| P2-2 | 已完成 | `0e496b2` · [工作树](../src/main/runtime/worktrees.ts) | 两个临时工作树修改相同路径，验证独立应用、主目录冲突和未合并保护 |
+| P2-1 | 已完成 | `0e496b2` · [委派](../src/main/runtime/delegation.ts) | 三种角色、预算预留、父任务取消、错误证据及越权输出拦截通过 |
+| P2-4 | 已完成 | `0e496b2` · [MCP](../src/main/runtime/mcp.ts) | 本机 SDK 测试覆盖同名工具、拒绝、批准及审批中禁用后重新启用 |
+| P2-5 | 已完成 | `0e496b2` · [插件](../src/main/runtime/plugins.ts) | 安装、拒绝新增权限、确认升级、禁用、启用、旧版本失效与卸载通过 |
+| P2-6 | 已完成 | `0e496b2` · [编码计划](../src/main/runtime/codingSchedules.ts) | 模拟时钟与执行器验证重复触发、重启、脚本变化、授权变化和失败回放 |
+| P2-7 | 已实现，待真实模型验收 | `0e496b2` · [本地路由](../src/main/runtime/localRoute.ts) · [对比脚本](../scripts/compare-local-models.mjs) | 会话重启保留绑定，模拟 Ollama 原生协议通过。补测真实模型后再判定性能 |
+
+### P2 验证记录
+
+在 Windows、Node 24.19.0 上，以 `dev@2d4489c` 为修改前基线。下表为 `0e496b2` 的最终固定回放，每档一次，期间同时运行工程回归。两档使用相同的预制 SSE 回答，数据仅用于检查评估链路，不能用于选择真实模型或窗口。
+
+| 客户端窗口 | 通过 | 每题平均耗时 | 客户端 CPU 总时间 | 采样最大 RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 16384 | 24/24 | 1275 ms | 27001 ms | 546 MiB |
+| 32768 | 24/24 | 1103 ms | 22015 ms | 549 MiB |
+
+- `npm run test:coding-p2` 11/11，覆盖 [P2 专项](../scripts/test-project-p2.mjs) 和 [MCP](../scripts/test-mcp.mjs)。`npm run evals:coding` 30/30。类型检查和生产构建通过。
+- 项目 81/81、恢复 23/23、执行内核 10/10、后台任务 40/40、变更集 20/20、系统 95/95、信任与退出 11/11、存储 14/14、消息 18/18、可用性 10/10。P1 专项 9/9，浏览器场景 2/2。
+- `npm run test:workbench` 的 Node 测试 8/8，Electron UI 在修改前后均未找到 `details[aria-label="项目执行过程"]`，读取 `.open` 失败。尚未逐条人工点验桌面命令。
+- 本机找不到 Ollama 命令，访问 `127.0.0.1:11434/api/tags` 超时。真实评估需要运行中的回环 Ollama 服务及本机已安装的工具调用模型。未将测试数据发送给云端。
