@@ -23,7 +23,8 @@ import type { MainView } from './components/Sidebar'
 import ExtensionCenter from './components/ExtensionCenter'
 import TaskPanel from './components/TaskPanel'
 import WechatBotPanel from './components/WechatBotPanel'
-import CustomSelect from './components/CustomSelect'
+import WechatBotSettings from './components/WechatBotSettings'
+import type { WechatBotStatus } from '../../preload'
 import RetrievalSettings from './components/RetrievalSettings'
 import ModelSettings from './components/ModelSettings'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
@@ -234,20 +235,7 @@ type AgentProfile = {
   updatedAt: number
 }
 
-type WechatBotBindStatus = 'idle' | 'waiting_scan' | 'bound' | 'error' | 'unbound'
-
-type BotBindState = {
-  status: WechatBotBindStatus
-  message: string
-  qrcode?: string
-  qrContent?: string
-  qrDataUrl?: string
-  token?: string
-  botId?: string
-  userId?: string
-  nickname?: string
-  updatedAt?: number
-}
+type WechatBotBindStatus = WechatBotStatus['status']
 
 type TraceSummary = {
   traceId: string
@@ -564,7 +552,6 @@ const App: React.FC = () => {
   const [modelConfig, setModelConfig] = useState<ModelRouteConfig>(defaultModelConfig)
   const [draftModelConfig, setDraftModelConfig] = useState<ModelRouteConfig>(defaultModelConfig)
   const [agents, setAgents] = useState<AgentProfile[]>([])
-  const [wechatBotConfig, setWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [draftWechatBotConfig, setDraftWechatBotConfig] = useState<WechatBotConfig>(defaultWechatBotConfig)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(DEFAULT_SETTINGS_TAB)
   const [settingsSearch, setSettingsSearch] = useState('')
@@ -604,10 +591,6 @@ const App: React.FC = () => {
   const currentSettingsErrors = Object.entries(settingsLoadErrors).filter(([id]) => SETTINGS_GROUP_IDS[settingsTab]?.includes(id))
   const currentSettingsLoading = SETTINGS_GROUP_IDS[settingsTab]?.some(id => settingsLoading[id]) ?? false
   const loadedSettingsTabs = useRef(new Set<string>())
-  const [botBindState, setBotBindState] = useState<BotBindState>({
-    status: 'idle',
-    message: '',
-  })
   const [ragContextId, setRagContextId] = useState(() => uuidv4())
   const [currentView, setCurrentView] = useState<MainView>('chat')
   const viewBeforeSettings = useRef<MainView>('chat')
@@ -668,8 +651,7 @@ const App: React.FC = () => {
       } },
       { id: 'wechat', group: 'wechat', label: '微信配置', load: () => window.electronAPI.getWechatBotSettings(), apply: (saved) => {
         const next = normalizeWechatBotConfig(saved)
-        setWechatBotConfig(next); setDraftWechatBotConfig(next)
-        setBotBindState({ ...next, status: next.status ?? 'idle', message: next.nickname ? `已绑定微信 ClawBot：${next.nickname}` : '' })
+        setDraftWechatBotConfig(next)
       } },
       { id: 'traces', group: 'diagnostics', label: '运行记录', load: () => window.electronAPI.diagnostics.listTraces(), apply: (traces: TraceSummary[]) => {
         setTraceSummaries(traces)
@@ -1156,10 +1138,6 @@ const App: React.FC = () => {
   const updateWechatBotConfig = useCallback((patch: Partial<WechatBotConfig>) => {
     const next = { ...draftWechatBotConfig, ...patch }
     setDraftWechatBotConfig(next)
-    setBotBindState((prev) => ({
-      ...prev,
-      message: '',
-    }))
     setModelSaveError('')
     if (settingsLoading.wechat || currentView !== 'settings') return
     if (wechatSaveTimer.current) clearTimeout(wechatSaveTimer.current)
@@ -1168,7 +1146,6 @@ const App: React.FC = () => {
       try {
         const saved = normalizeWechatBotConfig(await window.electronAPI.saveWechatBotSettings(next))
         if (version === wechatSaveVersion.current) {
-          setWechatBotConfig(saved)
           setDraftWechatBotConfig(saved)
         }
       } catch (error) {
@@ -1365,127 +1342,19 @@ const App: React.FC = () => {
     [modelConfig]
   )
 
-  const handleRefreshWechatBotQr = useCallback(async () => {
-    try {
-      const result = await window.electronAPI.refreshWechatBotQr()
-      setBotBindState({
-        status: result.status,
-        message: result.message,
-        qrcode: result.qrcode,
-        qrContent: result.qrContent,
-        qrDataUrl: result.qrDataUrl,
-        token: result.token,
-        botId: result.botId,
-        userId: result.userId,
-        nickname: result.nickname,
-        updatedAt: result.updatedAt,
-      })
-    } catch (error) {
-      setBotBindState({
-        status: 'error',
-        message: error instanceof Error ? error.message : 'ClawBot 二维码刷新失败',
-        updatedAt: Date.now(),
-      })
-    }
-  }, [])
-
-  const handleUnbindWechatBot = useCallback(async () => {
-    const result = await window.electronAPI.unbindWechatBot()
-    setDraftWechatBotConfig((prev) => ({
-      ...prev,
-      enabled: false,
-      token: '',
-      botId: undefined,
-      userId: undefined,
-      nickname: undefined,
-      status: result.status,
-      boundAt: undefined,
-    }))
-    setWechatBotConfig((prev) => ({
-      ...prev,
-      enabled: false,
-      token: '',
-      botId: undefined,
-      userId: undefined,
-      nickname: undefined,
-      status: result.status,
-      boundAt: undefined,
-    }))
-    setBotBindState({
-      status: result.status,
-      message: result.message,
-      updatedAt: result.updatedAt,
-    })
-  }, [])
-
-  const applyWechatBotStatus = useCallback((status: {
-    status: WechatBotBindStatus
-    message: string
-    qrcode?: string
-    qrContent?: string
-    qrDataUrl?: string
-    token?: string
-    botId?: string
-    userId?: string
-    nickname?: string
-    updatedAt: number
-  }) => {
-    setBotBindState({
-      status: status.status,
-      message: status.message,
-      qrcode: status.qrcode,
-      qrContent: status.qrContent,
-      qrDataUrl: status.qrDataUrl,
-      token: status.token,
-      botId: status.botId,
-      userId: status.userId,
-      nickname: status.nickname,
-      updatedAt: status.updatedAt,
-    })
-
+  const applyWechatBotStatus = useCallback((status: WechatBotStatus) => {
     if (status.status === 'bound') {
-      setDraftWechatBotConfig((prev) => ({
-        ...prev,
-        enabled: true,
-        token: status.token ?? prev.token,
-        botId: status.botId,
-        userId: status.userId,
-        nickname: status.nickname,
-        status: 'bound',
+      setDraftWechatBotConfig(prev => ({
+        ...prev, enabled: true, status: 'bound', token: status.token ?? prev.token,
+        botId: status.botId, userId: status.userId, nickname: status.nickname,
+      }))
+    } else if (status.status === 'unbound') {
+      setDraftWechatBotConfig(prev => ({
+        ...prev, enabled: false, status: 'unbound', token: '', qrcode: '', qrContent: '',
+        botId: undefined, userId: undefined, nickname: undefined, boundAt: undefined,
       }))
     }
   }, [])
-
-  useEffect(() => {
-    if (currentView !== 'settings' || settingsTab !== 'wechat') return
-
-    let disposed = false
-    const syncStatus = async () => {
-      const status = await window.electronAPI.getWechatBotStatus()
-      if (disposed) return
-      applyWechatBotStatus(status)
-    }
-
-    const enterWechatTab = async () => {
-      const status = await window.electronAPI.getWechatBotStatus()
-      if (disposed) return
-
-      applyWechatBotStatus(status)
-
-      if (status.status !== 'bound' && !status.qrDataUrl) {
-        const refreshed = await window.electronAPI.refreshWechatBotQr()
-        if (disposed) return
-        applyWechatBotStatus(refreshed)
-      }
-    }
-
-    void enterWechatTab()
-    const timer = window.setInterval(() => void syncStatus(), 3000)
-    return () => {
-      disposed = true
-      window.clearInterval(timer)
-    }
-  }, [applyWechatBotStatus, currentView, settingsTab])
 
   const selectableModels = models.filter(model => !/embed/i.test(model) && draftModelConfig.localEnabled !== false && !draftModelConfig.localDisabledModels?.includes(model))
   const activeOnlineProfile = draftModelConfig.onlineProfiles.find(item => item.id === draftModelConfig.activeOnlineProfileId) ?? null
@@ -2803,120 +2672,16 @@ const App: React.FC = () => {
             )}
 
             {settingsTab === 'wechat' && (
-              <>
-                <div className={styles.modalSection}>
-                  <div className={styles.modalLabel}>微信 ClawBot 绑定</div>
-                  <div className={styles.hintCard}>
-                    使用微信「设置 - 插件 - ClawBot」扫描下方二维码完成绑定。这里不是个人微信登录页，二维码来自微信 ClawBot 绑定服务。
-                    绑定后请从左侧“微信ClawBot”入口调试对话和复制 OpenClaw Gateway 配置。
-                  </div>
-                </div>
-
-                <div className={styles.modalSection}>
-                  <div className={styles.modalLabel}>微信 ClawBot 模型</div>
-                  <div className={styles.fieldGrid}>
-                    <div className={styles.fieldItem}>
-                      <label htmlFor="wechat-reply-model">回复模型</label>
-                      <CustomSelect
-                        id="wechat-reply-model"
-                        ariaLabel="回复模型"
-                        rootClassName={styles.fieldSelectWrap}
-                        value={selectedWechatModelValue}
-                        onChange={(value) => {
-                          if (!value) {
-                            updateWechatBotConfig({ chatModel: undefined, chatProvider: undefined })
-                            return
-                          }
-                          const selected = JSON.parse(value) as {
-                            provider: ModelProvider
-                            model: string
-                          }
-                          updateWechatBotConfig({
-                            chatModel: selected.model,
-                            chatProvider: selected.provider,
-                          })
-                        }}
-                        options={[
-                          { value: '', label: '跟随当前全局聊天模型' },
-                          ...wechatModelOptions.map((option) => ({
-                            value: option.value,
-                            label: option.label,
-                          })),
-                        ]}
-                      />
-                      <div className={styles.fieldHint}>
-                        可为微信 ClawBot 单独指定回复模型；留空时默认跟随当前全局聊天模型。
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={styles.modalSection}>
-                  <div className={styles.modalLabel}>绑定二维码</div>
-                  <div className={styles.profileToolbar}>
-                    <button
-                      className={styles.secondaryBtn}
-                      onClick={() => void handleRefreshWechatBotQr()}
-                    >
-                      刷新二维码
-                    </button>
-                    <button
-                      className={`${styles.secondaryBtn} ${styles.dangerBtn}`}
-                      onClick={() => void handleUnbindWechatBot()}
-                    >
-                      解绑
-                    </button>
-                    {botBindState.message && (
-                      <span
-                        className={`${styles.statusNote} ${
-                          botBindState.status === 'bound'
-                            ? styles.statusSuccess
-                            : botBindState.status === 'error'
-                              ? styles.statusError
-                              : ''
-                        }`}
-                      >
-                        {botBindState.message}
-                      </span>
-                    )}
-                  </div>
-
-                  {botBindState.qrDataUrl ? (
-                    <div className={styles.qrWrap}>
-                      <img className={styles.qrImage} src={botBindState.qrDataUrl} alt="微信 ClawBot 绑定二维码" />
-                      <div className={styles.qrMeta}>
-                        <div>请使用微信 ClawBot 扫码完成绑定。</div>
-                        <div>绑定状态：{botBindState.status === 'bound' ? '已绑定' : '等待扫码'}</div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className={styles.emptyHint}>点击“刷新二维码”获取微信 ClawBot 绑定二维码。</div>
-                  )}
-
-                  {(botBindState.updatedAt || draftWechatBotConfig.updatedAt) && (
-                    <div className={styles.metricsGrid}>
-                      <div className={styles.metricCard}>
-                        <div className={styles.metricLabel}>更新时间</div>
-                        <div className={styles.metricValue}>
-                          {new Date(botBindState.updatedAt ?? draftWechatBotConfig.updatedAt ?? Date.now()).toLocaleString('zh-CN')}
-                        </div>
-                      </div>
-                      <div className={styles.metricCard}>
-                        <div className={styles.metricLabel}>当前状态</div>
-                        <div className={styles.metricValue}>
-                          {botBindState.status === 'bound'
-                            ? '已绑定'
-                            : botBindState.status === 'error'
-                              ? '绑定异常'
-                              : botBindState.status === 'unbound'
-                                ? '已解绑'
-                                : '等待扫码'}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
+              <WechatBotSettings
+                model={selectedWechatModelValue}
+                options={wechatModelOptions}
+                disabled={currentSettingsLoading || !!settingsLoadErrors.wechat}
+                onStatus={applyWechatBotStatus}
+                onModelChange={value => {
+                  const selected = wechatModelOptions.find(option => option.value === value)
+                  updateWechatBotConfig({ chatModel: selected?.model, chatProvider: selected?.provider })
+                }}
+              />
             )}
             {settingsTab === 'storage' && <StorageSettings busy={isBackupBusy} onExport={handleExportBackup} onImport={handleImportBackup} />}
             {settingsTab === 'tools' && <ApprovalSettings />}

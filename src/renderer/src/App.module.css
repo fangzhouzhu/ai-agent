@@ -557,31 +557,6 @@ aside + .main {
   gap: 10px;
 }
 
-.qrWrap {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.qrImage {
-  width: 208px;
-  height: 208px;
-  border-radius: 8px;
-  border: 1px solid rgba(201, 201, 201, 0.76);
-  background: #ffffff;
-  padding: 10px;
-  box-shadow: 0 12px 28px rgba(80, 80, 80, 0.1);
-}
-
-.qrMeta {
-  max-width: 360px;
-  color: var(--ui-color-body);
-  font-size: 12px;
-  line-height: 1.7;
-}
-
 .metricCard {
   padding: 11px 13px;
 }
@@ -981,7 +956,7 @@ aside + .main {
 }
 .windowSidebarToggle:hover { background: light-dark(#e6edf3, var(--dark-surface-accent)); }
 
-.modal .fieldHint, .modal .emptyHint, .modal .qrMeta, .modal .bindGuideCard, .modal .embedNote, .modal .hintCard { font-size: 13px; font-weight: 400; line-height: 1.8; color: var(--ui-color-muted); }
+.modal .fieldHint, .modal .emptyHint, .modal .bindGuideCard, .modal .embedNote, .modal .hintCard { font-size: 13px; font-weight: 400; line-height: 1.8; color: var(--ui-color-muted); }
 .modal label, .modal .toggleRow, .modal .modalSubtitle { font-size: 14px; font-weight: 400; line-height: 1.7; }
 .modal button { font-weight: 400; }
 .modal .secondaryBtn, .modal .primaryBtn { font-size: 14px; border-radius: 8px; box-shadow: none; padding: 8px 14px; }
