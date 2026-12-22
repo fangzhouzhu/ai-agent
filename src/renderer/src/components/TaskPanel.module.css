@@ -10,7 +10,7 @@
   min-height:0;
   background:var(--ui-surface-glass-strong,light-dark(#fff, var(--dark-surface)));
   color:var(--ui-color-primary);
-  font-size:13px;
+  font-size:var(--ui-font-size);
   overflow:hidden;
 }
 
@@ -82,7 +82,7 @@
 .mode { padding:3px; border-radius:9px; background:var(--ui-surface-card-soft); }
 .mode button,.workspace .create,.sort,.origin,.origin strong {
   display:flex; align-items:center; justify-content:center; gap:7px;
-  border:0; border-radius:7px; background:transparent; color:var(--ui-color-secondary);
+  border:0; border-radius:7px; background:transparent; color:var(--ui-color-body);
 }
 .mode button { flex:1; padding:6px 0; }
 .mode button[aria-current] {
@@ -100,8 +100,8 @@
 .search > svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; }
 .search input { padding-left:32px; height:32px; }
 .filters,.tabs { border-bottom:1px solid var(--ui-border); }
-.filters { justify-content:space-between; margin-bottom:8px; }
-.filters button { padding:8px 6px; color:var(--ui-color-secondary); border:0; background:transparent; }
+.filters { flex-wrap:wrap; justify-content:space-between; margin-bottom:8px; }
+.filters button { padding:8px 4px; color:var(--ui-color-body); border:0; background:transparent; }
 .filters button:hover { color:var(--ui-color-accent); }
 .filters button[aria-pressed=true],.tabs button[aria-pressed=true] {
   color:var(--ui-color-accent); font-weight:650; box-shadow:inset 0 -2px var(--ui-color-accent);
@@ -129,7 +129,7 @@
 .planRow .taskCard { padding-right:45px; }
 .planRow [role=switch] {
   position:absolute; right:10px; top:50%; transform:translateY(-50%);
-  width:34px; height:19px; padding:3px; border:0; border-radius:12px; background:var(--ui-color-subtle);
+  width:34px; height:19px; padding:3px; border:0; border-radius:12px; background:var(--ui-inactive-ink);
 }
 .planRow [role=switch]::before {
   content:''; display:block; background:var(--ui-bg-page); width:13px; height:13px; border-radius:50%;

@@ -54,12 +54,16 @@ async function check(url, output, automationOnly) {
     fs.writeFileSync(path.join(output, file + '.png'), (await win.webContents.capturePage()).toPNG())
     assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'))
   }
-  async function checkForeground(selector) {
+  async function checkForeground(...selectors) {
     const initialTheme = await js('document.documentElement.dataset.theme')
-    for (const [theme, color] of [['light', 'rgb(86, 42, 94)'], ['dark', 'rgb(230, 205, 246)']]) {
+    for (const [theme, color] of [['light', 'rgb(0, 0, 0)'], ['light', 'rgb(86, 42, 94)'], ['dark', 'rgb(230, 205, 246)']]) {
       await js(`document.documentElement.dataset.theme = '${theme}'
         document.documentElement.style.setProperty('--ui-color-body', '${color}')`)
-      assert.equal(await js(`getComputedStyle(document.querySelector('${selector}')).color`), color, selector)
+      await js('document.body.offsetHeight; document.getAnimations().filter(a => a instanceof CSSTransition).forEach(a => a.finish())')
+      for (const selector of selectors) {
+        const colors = await js(`Array.from(document.querySelectorAll('${selector}'), el => getComputedStyle(el).color)`)
+        assert.ok(colors.length && colors.every(actual => actual === color), selector + ' expected ' + color + ', got ' + colors)
+      }
     }
     await js(`document.documentElement.style.removeProperty('--ui-color-body')
       document.documentElement.dataset.theme = '${initialTheme ?? 'light'}'`)
@@ -71,7 +75,8 @@ async function check(url, output, automationOnly) {
     await js('window.failHistoryOnce=true')
     await js("document.documentElement.style.setProperty('--appearance-accent','light-dark(#126851,#71d7b4)')")
     await click('任务中心')
-    await checkForeground('aside[aria-label=任务列表] h2')
+    await checkForeground('aside[aria-label=任务列表] h2', '#app-sidebar [aria-label=资料空间]',
+      '[aria-label=任务中心视图] button:not([aria-current])', '[aria-label=筛选任务] button[aria-pressed=false]', 'input[aria-label=搜索任务]')
     await click('定时计划')
     assert.ok(await js('document.querySelector("main").innerText.includes("无法读取完整执行记录")'))
     await click('重试')
@@ -158,7 +163,7 @@ async function check(url, output, automationOnly) {
   }
   async function checkLibrary() {
     await click('资料空间')
-    await checkForeground('main h1')
+    await checkForeground('main h1', '[aria-label=资料分类] button[aria-pressed=false]', 'input[aria-label=搜索资料]')
     assert.ok(await js('document.querySelector("main h1").textContent === "资料空间"'))
     assert.ok(await js('!!document.querySelector("#app-sidebar [aria-label=资料空间][aria-current=page]")'))
     await click('更多')
@@ -321,7 +326,7 @@ async function check(url, output, automationOnly) {
   await js("document.documentElement.dataset.theme='light'")
   win.setSize(1090,780)
   await click('插件')
-  await checkForeground('h1')
+  await checkForeground('h1', '[aria-label=插件类型] [aria-selected=false]')
   const checkSkillDialog = async title => {
     assert.equal(await js('document.querySelector("dialog:modal h3")?.textContent'), title)
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '技能名称')

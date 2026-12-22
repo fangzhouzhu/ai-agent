@@ -302,7 +302,6 @@ textarea.textarea:enabled:is(:hover, :focus) {
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface-card);
   box-shadow: var(--ui-shadow-sm);
-  backdrop-filter: blur(14px);
 }
 
 .contextMenuItem {

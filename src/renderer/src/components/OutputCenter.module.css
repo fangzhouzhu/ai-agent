@@ -7,8 +7,8 @@
   overflow:hidden;
   container-type:inline-size;
   background:var(--ui-bg-page);
-  color:var(--ui-color-muted);
-  font-size:13px;
+  color:var(--ui-color-body);
+  font-size:var(--ui-font-size);
 }
 .content, .results { max-width:1344px; margin-inline:auto; width:90%; }
 .content { flex:none; padding-top:16px; }
@@ -30,7 +30,7 @@
 .heading .create { gap:4px; padding:0 16px; min-height:32px; border-radius:20px; font-weight:600; }
 .toolbar { gap:8px; justify-content:space-between; margin:10px 0 18px; align-items:flex-start; }
 .filters { gap:4px; flex-wrap:wrap; }
-.filters button, .tools button, .item .star { border-radius:20px; min-height:32px; padding:0 12px; color:var(--ui-color-muted); }
+.filters button, .tools button, .item .star { border-radius:20px; min-height:32px; padding:0 10px; color:var(--ui-color-body); }
 .filters button:hover, .item:hover, .item:focus-within { background:var(--ui-surface-card-soft); }
 .filters button[aria-pressed=true], .tools button[aria-pressed=true] {
   background:var(--ui-surface-accent);

@@ -33,14 +33,16 @@
   --dark-text-success: #8bd1ac;
   --dark-text-danger: #f0a0ac;
   --dark-text-warning: #f1c58d;
-  --ui-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ui-font-family: -apple-system-body, ui-sans-serif, -apple-system, system-ui, 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
   --ui-font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --ui-bg-page: #ffffff;
-  --ui-color-body: #333333;
+  --ui-color-body: #3D3D3D;
   --ui-color-primary: var(--ui-color-body);
-  --ui-color-secondary: color-mix(in srgb, var(--ui-color-body) 90%, var(--ui-bg-page));
-  --ui-color-muted: color-mix(in srgb, var(--ui-color-body) 80%, var(--ui-bg-page));
-  --ui-color-subtle: color-mix(in srgb, var(--ui-color-body) 75%, var(--ui-bg-page));
+  /* The selected foreground is exact. Only hints and inactive controls fade. */
+  --ui-color-secondary: var(--ui-color-body);
+  --ui-color-muted: var(--ui-color-body);
+  --ui-color-subtle: var(--ui-color-body);
+  --ui-inactive-ink: color-mix(in srgb, var(--ui-color-body) 75%, var(--ui-bg-page));
   --ui-color-accent: var(--appearance-accent);
   --ui-color-accent-strong: var(--appearance-accent);
   --ui-color-success: #35806c;
@@ -69,7 +71,9 @@
   --ui-radius-shell: 20px;
   --ui-radius-pill: 999px;
   --ui-font-size: 14px;
-  --ui-control-font-size: calc(var(--ui-font-size) - 1px);
+  --ui-control-font-size: var(--ui-font-size);
+  --ui-font-weight: 500;
+  --ui-menu-line-height: calc(var(--ui-font-size) + 6px);
   --ui-page-title-size: 22px;
   --ui-page-title-weight: 650;
 }
@@ -89,7 +93,7 @@ body {
   font-size: var(--ui-font-size);
   line-height: 1.6;
   -webkit-font-smoothing: auto;
-  font-weight: 400;
+  font-weight: var(--ui-font-weight);
   font-synthesis: none;
 }
 
@@ -122,7 +126,7 @@ samp {
   --ui-control-bg-strong: #ffffff;
   --ui-control-border: var(--ui-border);
   --ui-control-ink: var(--ui-color-body);
-  --ui-control-placeholder: var(--ui-color-muted);
+  --ui-control-placeholder: var(--ui-inactive-ink);
   --ui-field-border: 1px solid var(--ui-border-strong);
   --ui-field-border-hover: color-mix(in srgb, var(--ui-color-accent) 45%, var(--ui-border-strong));
   --ui-field-border-focus: color-mix(in srgb, var(--ui-border-active) 75%, var(--ui-border-strong));
@@ -194,6 +198,7 @@ samp {
   color: var(--ui-color-body);
   font: inherit;
   font-size: var(--ui-control-font-size);
+  line-height: 1.4;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -510,9 +515,7 @@ button[aria-haspopup="menu"]:focus-visible {
   inset-block-start: 100%;
   height: 24px;
   pointer-events: none;
-  background: color-mix(in srgb, var(--ui-bg-page) 90%, transparent);
-  backdrop-filter: blur(8px);
-  mask-image: linear-gradient(to bottom, #000, transparent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--ui-bg-page) 90%, transparent), transparent);
 }
 
 :root[data-theme='dark'] .provider-monochrome { filter: invert(1); }

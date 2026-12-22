@@ -76,6 +76,8 @@ async function check(url, output) {
     await js('document.activeElement.blur()')
     await settle()
     await wait(200)
+    assert.equal(await js('getComputedStyle(document.querySelector("[aria-label=打开设置]").parentElement, "::before").backdropFilter'), 'none')
+    assert.deepEqual(await js('(() => { const s = getComputedStyle(document.querySelector("[aria-label=任务中心] span:last-child")); return [s.fontSize, s.lineHeight, s.fontWeight] })()'), ['14px', '20px', '500'])
     await capture('home-' + theme)
     await checkBorders()
     await js('document.querySelector("[role=separator]").focus()')

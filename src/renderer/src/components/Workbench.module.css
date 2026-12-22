@@ -1,6 +1,6 @@
 .split { display:flex; position:relative; flex:1; min-height:0; min-width:0; container-type:inline-size; }
 .chat { display:flex; flex-direction:column; flex:1; min-width:0; }
-.panel, .page { color:var(--ui-color-body); background:var(--ui-surface-card); font-size:13px; overflow:auto; line-height:1.65; }
+.panel, .page { color:var(--ui-color-body); background:var(--ui-surface-card); font-size: var(--ui-font-size); overflow:auto; line-height:1.65; }
 .resize { position:absolute; top:0; bottom:0; width:6px; touch-action:none; cursor:col-resize; z-index:5; }
 .resize[data-side=left] { right:0; }
 .resize[data-side=right] { left:0; }

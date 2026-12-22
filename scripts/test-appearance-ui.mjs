@@ -78,7 +78,7 @@ async function check(url) {
   await press('ArrowDown', 40)
   await press('Escape', 27)
   assert.equal(await run('document.activeElement.id'), preset.slice(1))
-  assert.equal(await read('ui-color-body'), '#333333')
+  assert.equal(await read('ui-color-body'), '#3D3D3D')
   await press('Enter', 13)
   assert.equal(await run('document.activeElement.getAttribute("role")'), 'option')
   await press('ArrowDown', 40)

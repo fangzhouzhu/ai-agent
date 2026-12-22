@@ -145,6 +145,9 @@ try {
   await click('新建');await click('新建任务');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.activeElement.id'),'task-goal');fs.writeFileSync(path.join(${JSON.stringify(output)},'create.png'),(await win.webContents.capturePage()).toPNG());assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);win.setSize(720,900);await new Promise(r=>setTimeout(r,150));assert.equal(await win.webContents.executeJavaScript('document.documentElement.scrollWidth>innerWidth'),false);fs.writeFileSync(path.join(${JSON.stringify(output)},'narrow.png'),(await win.webContents.capturePage()).toPNG());
   const formatText='document.querySelector("#task-delivery-format").textContent.trim()';
   assert.equal(await js('document.querySelectorAll("form textarea").length'),1);
+  await js('document.documentElement.style.setProperty("--ui-color-body", "#000000")');
+  assert.deepEqual(await js('(()=>{const s=getComputedStyle(document.querySelector("#task-goal"));return [s.color,s.fontSize,s.fontWeight]})()'),['rgb(0, 0, 0)','14px','500']);
+  await js('document.documentElement.style.removeProperty("--ui-color-body")');
   assert.equal(await js(formatText),'自动');
   for(const theme of ['light','dark']){
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));

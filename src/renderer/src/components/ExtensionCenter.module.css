@@ -60,7 +60,7 @@
   background: transparent;
   color: var(--ui-color-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ui-font-size);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;

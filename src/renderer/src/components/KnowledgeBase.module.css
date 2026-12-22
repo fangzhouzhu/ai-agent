@@ -9,7 +9,7 @@
   overflow: hidden;
   background: var(--ui-surface-card);
   color: var(--ui-color-primary);
-  font-size: 13px;
+  font-size: var(--ui-font-size);
 }
 
 .container :is(h1, h2, p) { margin: 0; }
@@ -248,7 +248,7 @@
 .dialog footer { justify-content: flex-end; border-top: 1px solid var(--ui-border); padding-block: 14px; }
 .fields { display: grid; padding: 2px 24px 22px; gap: 16px; overflow: auto; overflow-wrap: anywhere; }
 .fields label { display: grid; gap: 7px; font-weight: 600; }
-.fields :is(input, textarea) { font-weight: 400; border-radius: 7px; }
+.fields :is(input, textarea) { font-weight: var(--ui-font-weight); border-radius: 7px; }
 
 @container documents (max-width: 590px) {
   .docTableHeader { display: none; }

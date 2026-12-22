@@ -1,4 +1,4 @@
-.page { padding: clamp(14px, 3vw, 26px); color: var(--ui-color-body); font-size: 13px; }
+.page { padding: clamp(14px, 3vw, 26px); color: var(--ui-color-body); font-size: var(--ui-font-size); }
 .page h2, .page h3, .page strong { margin: 0; font-weight: 600; color: var(--ui-color-primary); }
 .page h2 { font-size: var(--ui-page-title-size); font-weight: var(--ui-page-title-weight); }
 .page h3 { font-size: 14px; }

@@ -51,7 +51,7 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
   font: 'system',
   lightAccent: null,
   darkAccent: null,
-  lightForeground: '#333333',
+  lightForeground: '#3D3D3D',
   darkForeground: '#E5E8EC',
   uiFontSize: 14,
   fontSize: 14,

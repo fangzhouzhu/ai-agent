@@ -105,7 +105,7 @@ aside + .main {
 
 .settingsSearchBox { position: relative; margin-bottom: 6px; color: var(--ui-color-muted); }
 .settingsSearchBox > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
-.settingsSearchBox input { padding-left: 32px; font-size: var(--ui-font-size); color: var(--ui-color-body); --ui-control-placeholder: var(--ui-color-body); }
+.settingsSearchBox input { padding-left: 32px; font-size: var(--ui-font-size); color: var(--ui-color-body); }
 
 .settingsNavItem { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ui-color-body); padding: 6px 10px; text-align: left; cursor: pointer; transition: background .16s, border-color .16s; min-height: 32px; }
 
@@ -120,7 +120,7 @@ aside + .main {
 .settingsNavItemActive .settingsNavIcon { color: inherit; background: transparent; box-shadow: none; }
 
 .settingsNavItemActive .settingsNavText { font-weight: 600; }
-.settingsNavText { min-width: 0; overflow-wrap: anywhere; font-size: var(--ui-font-size); font-weight: 400; white-space: normal; }
+.settingsNavText { min-width: 0; overflow-wrap: anywhere; font-size: var(--ui-font-size); line-height: var(--ui-menu-line-height); white-space: normal; }
 
 .modalContent {
   flex: 1;
