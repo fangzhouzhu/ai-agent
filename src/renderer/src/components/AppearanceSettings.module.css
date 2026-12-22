@@ -56,7 +56,8 @@
 .fieldset legend { margin-bottom: 7px; }
 
 .modeChoices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.modeChoice, .choice, .switch { cursor: pointer; }
+/* Keep the hidden focus target inside its label as the settings pane scrolls. */
+.modeChoice, .choice, .switch { position: relative; cursor: pointer; }
 .modeChoice { min-width: 0; }
 .modeChoice input, .choice input, .switch input, .visuallyHidden {
   position: absolute;
