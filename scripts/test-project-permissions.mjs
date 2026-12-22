@@ -30,6 +30,42 @@ function setup(t, packaged = false) {
   return { dir, root, projects, project, workspace, run, grant, load }
 }
 
+test('trusted projects persist independent modes and auto creates HTML without approving host commands', async t => {
+  const { root, project, workspace, load, run, grant, projects } = setup(t)
+  const modes = load('src/main/runtime/approvalMode.ts')
+  const { withProjectRoot } = load('src/main/runtime/projectContext.ts')
+  modes.setApprovalMode('full')
+  const native = { action: 'create_file', target: 'page.html' }
+  const create = () => run('create_file', { native, stdin: '<svg/>', confirm: undefined })
+  const second = path.join(path.dirname(root), 'second')
+  fs.mkdirSync(second)
+  projects.openProject(second, 'second', 'auto')
+  assert.equal(await withProjectRoot(second, async () => modes.getApprovalMode()), 'auto')
+  assert.throws(() => grant('invalid'), /无效/)
+  grant('ask')
+  await assert.rejects(create(), /确认/)
+  grant('auto')
+  assert.equal(projects.openProject(root).id, project.id)
+  await create()
+  assert.equal(fs.readFileSync(path.join(root, 'page.html'), 'utf8'), '<svg/>')
+  await assert.rejects(run('node --version', { confirm: undefined }), /确认/)
+  assert.equal((await run('node --version', { confirm: async () => false })).status, 'cancelled')
+  assert.equal((await run('node --version')).status, 'completed')
+  assert.equal(modes.getApprovalMode(), 'full')
+  assert.equal(await withProjectRoot(root, async () => modes.getApprovalMode()), 'auto')
+  assert.equal(await withProjectRoot(root, () => modes.withApprovalScope('task', async () => modes.getApprovalMode())), 'ask')
+  modes.setApprovalMode('ask')
+  grant('full')
+  assert.equal((await run('node --version', { confirm: undefined })).status, 'completed')
+  grant('ask')
+  assert.equal(workspace.projectExecution(root), undefined)
+  assert.equal(await withProjectRoot(second, async () => modes.getApprovalMode()), 'auto')
+  await assert.rejects(run('node --version', { confirm: async () => { grant('auto'); return true } }), /审批模式已变更/)
+  grant('ask')
+  await assert.rejects(run('node --version', { confirm: undefined }), /确认/)
+  assert.equal(workspace.listWorkspaces().find(item => item.id === project.id).approvalMode, 'ask')
+})
+
 test('read-only survives reopen, overlapping grants, full approval and restrictive agent profiles', async t => {
   const { root, projects, project, workspace, run, grant, load } = setup(t)
   const parent = workspace.addWorkspace(path.dirname(root)).find(g => g.root === path.dirname(root))

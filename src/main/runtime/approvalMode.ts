@@ -1,3 +1,5 @@
+import { currentProjectRoot } from './projectContext';
+import { listWorkspaces } from './workspaces';
 import { dataRoot } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -23,7 +25,12 @@ export function getApprovalSettings(): ApprovalSettings {
 }
 
 export function getApprovalMode(scope: ApprovalScope = scopeContext.getStore() ?? 'regular'): ApprovalMode {
-  return getApprovalSettings()[scope];
+  return projectApprovalMode(scope) ?? getApprovalSettings()[scope];
+}
+
+export function projectApprovalMode(scope: ApprovalScope = scopeContext.getStore() ?? 'regular'): ApprovalMode | undefined {
+  const root = currentProjectRoot();
+  return root && scope === 'regular' ? listWorkspaces().find(grant => grant.root === root)?.approvalMode : undefined;
 }
 
 export function setApprovalMode(mode: ApprovalMode, scope: ApprovalScope = 'regular'): ApprovalMode {

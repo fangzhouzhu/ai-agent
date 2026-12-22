@@ -1,3 +1,4 @@
+import type { ApprovalMode } from '../../shared/approvalMode';
 import { dataRoot, privateRoots } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -7,7 +8,7 @@ import { isRestorePending } from '../storage';
 import { currentProjectDirectory, currentProjectRoot } from './projectContext';
 
 export type WorkspaceRights = { allowWrite: boolean; allowDelete: boolean; execution?: 'isolated' | 'host' };
-export type WorkspaceGrant = WorkspaceRights & { id: string; root: string; builtin?: boolean };
+export type WorkspaceGrant = WorkspaceRights & { approvalMode?: ApprovalMode; id: string; root: string; builtin?: boolean };
 export type FileAccess = 'read' | 'write' | 'delete';
 
 export function artifactRoot(): string {
@@ -70,6 +71,8 @@ function userGrants(): WorkspaceGrant[] {
     throw new Error('工作区授权数据无法读取，已停止文件访问；请修复授权数据后重试。');
   }
   if (!Array.isArray(grants) || grants.some(grant => !grant || typeof grant.id !== 'string' || typeof grant.root !== 'string' || !path.isAbsolute(grant.root) || path.dirname(grant.root) === grant.root ||
+    (grant.approvalMode !== undefined && (!['ask', 'auto', 'full'].includes(grant.approvalMode) ||
+      !grant.allowWrite || !grant.allowDelete || grant.execution !== (grant.approvalMode === 'full' ? 'host' : undefined))) ||
     (grant.execution !== undefined && grant.execution !== 'isolated' && grant.execution !== 'host') ||
     typeof grant.allowWrite !== 'boolean' || typeof grant.allowDelete !== 'boolean')) throw new Error('项目访问记录无效，无法执行文件操作。');
   return grants;
@@ -79,14 +82,19 @@ export function listWorkspaces(): WorkspaceGrant[] {
   return [{ id: 'artifacts', root: artifactRoot(), allowWrite: true, allowDelete: true, builtin: true }, ...userGrants().map(grant => ({ ...grant, builtin: false }))];
 }
 
-export function addWorkspace(selectedFolder: string): WorkspaceGrant[] {
+export function addWorkspace(selectedFolder: string, mode?: ApprovalMode): WorkspaceGrant[] {
   if (isRestorePending()) throw new Error('备份恢复后请重启再修改授权。');
   const root = canonicalPath(selectedFolder);
   assertSystemBoundary(root);
   if (!fs.statSync(root).isDirectory() || path.dirname(root) === root) throw new Error('请选择具体的工作目录，不能授权整个磁盘。');
   const grants = userGrants();
-  if (!grants.some(grant => grant.root === root)) {
-    grants.push({ id: randomUUID(), root, allowWrite: false, allowDelete: false });
+  const existing = grants.find(grant => grant.root === root);
+  if (existing && mode && !existing.approvalMode && !existing.allowWrite && !existing.execution) {
+    return updateWorkspace(existing.id, mode);
+  }
+  if (!existing) {
+    const rights = mode ? modeRights(mode) : { allowWrite: false, allowDelete: false };
+    grants.push({ id: randomUUID(), root, ...rights });
     atomicWriteJsonSync(storePath(), JSON.stringify(grants));
   }
   return listWorkspaces();
@@ -104,7 +112,13 @@ export function trackWorkspaceCommand(root: string, controller: AbortController)
   };
 }
 
-export function updateWorkspace(id: string, rights: WorkspaceRights | null): WorkspaceGrant[] {
+function modeRights(mode: ApprovalMode): WorkspaceRights & { approvalMode: ApprovalMode } {
+  if (!['ask', 'auto', 'full'].includes(mode)) throw new Error('审批模式无效。');
+  return { approvalMode: mode, allowWrite: true, allowDelete: true, execution: mode === 'full' ? 'host' : undefined };
+}
+
+export function updateWorkspace(id: string, change: WorkspaceRights | ApprovalMode | null): WorkspaceGrant[] {
+  const rights = typeof change === 'string' ? modeRights(change) : change;
   if (isRestorePending()) throw new Error('备份恢复后请重启再修改授权。');
   if (rights !== null && (!rights || typeof rights.allowWrite !== 'boolean' || typeof rights.allowDelete !== 'boolean')) throw new Error('工作区权限格式无效。');
   if (rights?.execution !== undefined && rights.execution !== 'isolated' &&
@@ -112,9 +126,11 @@ export function updateWorkspace(id: string, rights: WorkspaceRights | null): Wor
   const grants = userGrants();
   const previous = grants.find(grant => grant.id === id);
   if (!previous) throw new Error('授权不存在或不可修改。');
-  const next = rights === null ? grants.filter(grant => grant.id !== id) : grants.map(grant => grant.id === id ? { ...grant, allowWrite: rights.allowWrite, allowDelete: rights.allowDelete, execution: rights.execution } : grant);
+  const approvalMode = typeof change === 'string' ? change : undefined;
+  const next = rights === null ? grants.filter(grant => grant.id !== id) : grants.map(grant =>
+    grant.id === id ? { ...grant, approvalMode, allowWrite: rights.allowWrite, allowDelete: rights.allowDelete, execution: rights.execution } : grant);
   atomicWriteJsonSync(storePath(), JSON.stringify(next));
-  if (!rights || previous.execution !== rights.execution || previous.allowWrite !== rights.allowWrite ||
+  if (!rights || previous.approvalMode !== approvalMode || previous.execution !== rights.execution || previous.allowWrite !== rights.allowWrite ||
     previous.allowDelete !== rights.allowDelete) {
     for (const [cwd, commands] of activeCommands)
       if (containsPath(previous.root, cwd)) commands.forEach(controller => controller.abort());
@@ -164,14 +180,17 @@ export function assertNotWorkspaceRoot(target: string): void {
   if (listWorkspaces().some(grant => path.relative(canonicalPath(grant.root), canonicalPath(target)) === '')) throw new Error('不能移动、删除或覆盖工作区根目录。');
 }
 
-export function projectExecution(root: string): WorkspaceRights['execution'] {
+// Only the interactive command runner may request one-off host access.
+export function projectExecution(root: string, interactive = false): WorkspaceRights['execution'] {
   if (containsPath(artifactRoot(), root)) return 'isolated';
   const grants = listWorkspaces();
-  const mode = grants.find(grant => grant.root === root)?.execution;
+  const execution = (grant: WorkspaceGrant) => grant.execution ?? (interactive && grant.approvalMode ? 'host' : undefined);
+  const project = grants.find(grant => grant.root === root);
+  const mode = project && execution(project);
   const cwd = currentProjectDirectory();
   if (!mode || !cwd || cwd === root || currentProjectRoot() !== root) return mode;
   const nested = grants.filter(grant => containsPath(root, grant.root) && containsPath(grant.root, cwd));
-  if (nested.some(grant => !grant.execution)) return undefined;
+  if (nested.some(grant => !execution(grant))) return undefined;
   return nested.some(grant => grant.execution === 'isolated') ? 'isolated' : mode;
 }
 

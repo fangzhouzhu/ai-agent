@@ -13,7 +13,7 @@ import { assertWorkspaceAccess, projectExecution, trackWorkspaceCommand } from '
 import { isProjectOperationAllowed } from './toolPermissions';
 import { restrictedNode } from './restrictedNode';
 import { toolPolicies } from '../tools/policy';
-import { resolveApprovalRequirement } from './approvalMode';
+import { projectApprovalMode, resolveApprovalRequirement } from './approvalMode';
 import { runWithSignal } from './async';
 import { isRestorePending } from '../storage';
 import type { ToolApprovalRequest } from './ToolExecutor';
@@ -77,10 +77,12 @@ export async function runProjectCommand(command: string, options: {
   if (options.stdin !== undefined && (typeof options.stdin !== 'string' || Buffer.byteLength(options.stdin) > 1_000_000)) throw new Error('命令输入必须是不超过 1 MB 的文本。');
 
   const native = options.native && { ...options.native };
-  const mode = native ? undefined : projectExecution(root);
+  const approvalMode = projectApprovalMode();
+  const mode = native ? undefined : projectExecution(root, true);
   const operation = native ? (native.action === 'create_file' || native.action === 'replace_text' ? 'write' : 'read') : mode;
   const authorize = () => {
-    if (!operation || (!native && projectExecution(root) !== mode)) throw new Error('项目未授权该命令或授权已变更。请在设置 → 权限审批中检查文件夹权限。');
+    if (approvalMode !== projectApprovalMode()) throw new Error('项目审批模式已变更，请重试。');
+    if (!operation || (!native && projectExecution(root, true) !== mode)) throw new Error('项目未授权该命令或授权已变更。请在设置 → 权限审批中检查文件夹权限。');
     if (!isProjectOperationAllowed(operation)) throw new Error('当前智能体权限禁止该项目操作。');
     const cwd = assertWorkspaceAccess(currentProjectDirectory() ?? root, operation === 'host' || operation === 'write' ? 'write' : 'read');
     if (operation === 'host') assertWorkspaceAccess(cwd, 'delete');
@@ -116,7 +118,10 @@ export async function runProjectCommand(command: string, options: {
     if (native.action === 'create_file' && before !== null) throw new Error('文件已经存在。');
     checkpoint.prepare([{ filePath, before, after: replacement?.content ?? options.stdin ?? '' }]);
   } else checkpoint?.prepare();
-  let approved = !checkpoint?.forceApproval && !resolveApprovalRequirement(policy.risk, operation !== 'read');
+  const automaticEdit = operation === 'write' && approvalMode === 'auto';
+  const needsHostConsent = operation === 'host' && projectExecution(root) !== 'host';
+  let approved = !checkpoint?.forceApproval && !needsHostConsent &&
+    !resolveApprovalRequirement(policy.risk, operation !== 'read' && !automaticEdit);
   if (!approved) {
     options.approval?.('waiting');
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');

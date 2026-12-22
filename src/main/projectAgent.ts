@@ -233,11 +233,11 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       replay.complete(state.steps[state.steps.length - 1]);
     }
   }
-  const execution = projectExecution(root);
+  const execution = projectExecution(root, true);
   const access = [
     hasTrustedProjectAccess() && isProjectOperationAllowed('write') ? '可以创建和精确替换文件。' : '只读项目。仅用 list_files、read_text 查看文件，禁止写入或删除。',
     execution === 'isolated' ? '仅支持 Windows 隔离命令 node --check 文件.js、node 文件.js 或 node -（源码通过 stdin 提交）。脚本仅从标准输入读取，不能访问项目文件、网络或子进程。'
-      : execution === 'host' && isToolAllowed(commandName) ? '已授权宿主终端。' : '禁止 Shell 命令。需要调整时请到设置的权限审批中修改文件夹权限。',
+      : execution === 'host' && isToolAllowed(commandName) ? '可请求运行宿主终端命令。' : '禁止 Shell 命令。需要调整时请到设置的权限审批中修改文件夹权限。',
   ].join('');
 
   const protectExisting = wantsNewArtifact(options.message, options.history);
@@ -372,7 +372,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     options.onToolCall(commandName, {
       operation, command: legacyCreate && requestedTarget !== target ? 'create_file' : command?.slice(0, 16_384),
       note: [typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note,
-        !action && !semantic && command !== 'apply_patch' && projectExecution(root) === 'host' ? commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
+        !action && !semantic && command !== 'apply_patch' && projectExecution(root, true) === 'host' ? commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
       phase, startedAt: started,
     } satisfies ProjectCommandInput);
     let result: ProjectCommandResult;
@@ -417,7 +417,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
           protectExisting,
           stdin: typeof args?.stdin === 'string' ? args.stdin : undefined,
           signal: options.signal, confirm: options.confirmTool,
-          wrapExecution: !action && projectExecution(root) === 'host' ? run => withFileOperationLock(async () => {
+          wrapExecution: !action && projectExecution(root, true) === 'host' ? run => withFileOperationLock(async () => {
             const isNew = filePath && !existsSync(filePath);
             const outcome = await trackCommandChanges(run, filePath);
             if (isNew && outcome.filePath) created.add(outcome.filePath);

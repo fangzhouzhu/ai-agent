@@ -5,7 +5,7 @@ import { applyCodeEdits, diffText } from './codeChanges';
 import { withFileOperationLock } from './fileOperations';
 import { assertWorkspaceAccess } from './workspaces';
 import { getToolPermissions, isProjectOperationAllowed } from './toolPermissions';
-import { resolveApprovalRequirement } from './approvalMode';
+import { projectApprovalMode, resolveApprovalRequirement } from './approvalMode';
 import { runWithSignal } from './async';
 import { toolPolicies } from '../tools/policy';
 import type { ToolApprovalRequest } from './ToolExecutor';
@@ -28,7 +28,9 @@ export async function runProjectPatch(input: unknown, options: {
   const started = Date.now();
   const patch = patchSchema.parse(input);
   const needsDelete = patch.some(item => item.action !== 'replace');
+  const approvalMode = projectApprovalMode();
   const authorize = () => {
+    if (approvalMode !== projectApprovalMode()) throw new Error('项目审批模式已变更，请重试。');
     options.signal?.throwIfAborted();
     if (!isProjectOperationAllowed('write') || (needsDelete && !getToolPermissions().allowDelete))
       throw new Error('当前智能体权限禁止写入或回滚删除。');
@@ -68,7 +70,8 @@ export async function runProjectPatch(input: unknown, options: {
   const policy = { ...toolPolicies.run_project_command, displayName: '项目变更集' };
   policy.risk = needsDelete ? ['write', 'delete'] : ['write'];
   options.checkpoint?.prepare(edits);
-  if (options.checkpoint?.forceApproval || resolveApprovalRequirement(policy.risk, true)) {
+  const automaticEdit = approvalMode === 'auto' && !patch.some(item => item.action === 'delete');
+  if (options.checkpoint?.forceApproval || resolveApprovalRequirement(policy.risk, !automaticEdit)) {
     options.approval?.('waiting');
     if (!options.confirm) throw new Error('变更集需要用户确认。');
     const approved = await runWithSignal(() => options.confirm!({

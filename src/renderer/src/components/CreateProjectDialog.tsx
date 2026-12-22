@@ -10,7 +10,7 @@ export default function CreateProjectDialog({ project, onClose, onCreated, onRem
   const nameInput = useRef<HTMLInputElement>(null)
   const titleId = useId()
   const [name, setName] = useState(project?.name ?? '')
-  const [source, setSource] = useState<{ token?: string; path: string } | null>(project ? { path: project.root } : null)
+  const [source, setSource] = useState<{ token?: string; path: string; mode?: string } | null>(project ? { path: project.root } : null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -59,7 +59,8 @@ export default function CreateProjectDialog({ project, onClose, onCreated, onRem
         {source ? <><div className={styles.folder}><AppIcon name="folder" size={18} /><span title={source.path}>{project ? source.path.split(/[\\/]/).filter(Boolean).at(-1) : source.path}</span><button type="button" className={styles.close} aria-label="移除源文件夹" disabled={busy} onClick={() => setSource(null)}><AppIcon name="close" size={14} /></button></div><button type="button" className={styles.add} disabled={busy} onClick={() => void pickSource()}>更换文件夹</button></> : <>{!project && <span className={styles.hint}>在此电脑上添加文件夹</span>}<button type="button" className={styles.add} disabled={busy} onClick={() => void pickSource()}><AppIcon name="plus" size={15} />{project ? '添加文件夹' : '添加'}</button></>}
       </div>
       {error && <p className={styles.error} role="alert">{error}</p>}
-      <footer className={styles.footer}>{project && <button type="button" className={styles.remove} disabled={busy} title="仅移除项目记录，保留磁盘文件和聊天记录" onClick={() => void remove()}>移除本地项目</button>}<button type="button" className={styles.cancel} disabled={busy} onClick={onClose}>取消</button><button type="submit" className={styles.create} disabled={busy || !name.trim() || !source}>{busy ? '处理中…' : project ? '保存' : '创建项目'}</button></footer>
+      {source?.token && <p className={styles.hint}>请仅信任熟悉的文件夹。{source.mode === 'ask' ? 'Sage 可读取文件，编辑前会询问。' : 'Sage 可读取、新建和编辑文件。'}删除和运行命令前会询问。已授权的文件夹沿用原设置。</p>}
+      <footer className={styles.footer}>{project && <button type="button" className={styles.remove} disabled={busy} title="仅移除项目记录，保留磁盘文件和聊天记录" onClick={() => void remove()}>移除本地项目</button>}<button type="button" className={styles.cancel} disabled={busy} onClick={onClose}>取消</button><button type="submit" className={styles.create} disabled={busy || !name.trim() || !source}>{busy ? '处理中…' : source?.token ? (project ? '信任并保存' : '信任并创建') : project ? '保存' : '创建项目'}</button></footer>
     </form>
   </dialog>
 }

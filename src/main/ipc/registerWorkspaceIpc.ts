@@ -2,7 +2,7 @@ import { app, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { type WorkspaceRights, addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
+import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listProjects, openProject, editProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
 import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
 import { readFilePreview } from '../runtime/filePreview';
@@ -20,12 +20,14 @@ export function assertMainFrame(event: IpcMainInvokeEvent): void {
 }
 
 export function registerWorkspaceIpcHandlers(): void {
-  const projectSources = new Map<number, { token: string; path: string }>();
+  // Broad access is always an explicit, per-folder choice.
+  const initialMode = (): 'ask' | 'auto' => getApprovalMode() === 'ask' ? 'ask' : 'auto';
+  const projectSources = new Map<number, { token: string; path: string; mode: ApprovalMode }>();
   ipcMain.handle('projects:edit', (event, id: string, name: string, token?: string) => {
     assertMainFrame(event);
     const source = token === undefined ? undefined : projectSources.get(event.sender.id);
     if (token !== undefined && (!source || source.token !== token)) throw new Error('请重新选择项目源文件夹。');
-    const project = editProject(id, name, source?.path);
+    const project = editProject(id, name, source?.path, source?.mode);
     if (source) projectSources.delete(event.sender.id);
     return project;
   });
@@ -34,7 +36,7 @@ export function registerWorkspaceIpcHandlers(): void {
     const selection = await dialog.showOpenDialog({ title: '添加项目源文件夹', properties: ['openDirectory', 'createDirectory'] });
     assertMainFrame(event);
     if (selection.canceled || !selection.filePaths[0]) return null;
-    const source = { token: randomUUID(), path: selection.filePaths[0] };
+    const source = { token: randomUUID(), path: selection.filePaths[0], mode: initialMode() };
     projectSources.set(event.sender.id, source);
     return source;
   });
@@ -43,7 +45,7 @@ export function registerWorkspaceIpcHandlers(): void {
     const source = projectSources.get(event.sender.id);
     if (!source || source.token !== token) throw new Error('请先选择项目源文件夹。');
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) throw new Error('项目名称需为 1–100 个字符。');
-    const project = openProject(source.path, name);
+    const project = openProject(source.path, name, source.mode);
     projectSources.delete(event.sender.id);
     return project;
   });
@@ -65,9 +67,9 @@ export function registerWorkspaceIpcHandlers(): void {
   ipcMain.handle('projects:list', event => { assertMainFrame(event); return listProjects(); });
   ipcMain.handle('projects:pick', async event => {
     assertMainFrame(event);
-    const selection = await dialog.showOpenDialog({ title: '打开代码项目（允许处理此目录中的文件，删除时移入回收站）', properties: ['openDirectory', 'createDirectory'] });
+    const selection = await dialog.showOpenDialog({ title: '信任并打开项目（允许读写，删除和运行命令前询问）', properties: ['openDirectory', 'createDirectory'] });
     assertMainFrame(event);
-    return selection.canceled || !selection.filePaths[0] ? null : openProject(selection.filePaths[0]);
+    return selection.canceled || !selection.filePaths[0] ? null : openProject(selection.filePaths[0], undefined, initialMode());
   });
   ipcMain.handle('projects:update', (event, id: string, name: string | null) => { assertMainFrame(event); return updateProject(id, name); });
   ipcMain.handle('projects:directory', (event, id: string, relative: string) => { assertMainFrame(event); return listProjectDirectory(id, relative); });
@@ -76,13 +78,13 @@ export function registerWorkspaceIpcHandlers(): void {
   ipcMain.handle('workspaces:list', event => { assertMainFrame(event); return listWorkspaces(); });
   ipcMain.handle('workspaces:pick', async event => {
     assertMainFrame(event);
-    const selection = await dialog.showOpenDialog({ title: '授权 Agent 访问工作目录', properties: ['openDirectory'] });
+    const selection = await dialog.showOpenDialog({ title: '信任文件夹（允许读写，删除和运行命令前询问）', properties: ['openDirectory'] });
     assertMainFrame(event);
-    return selection.canceled || !selection.filePaths[0] ? listWorkspaces() : addWorkspace(selection.filePaths[0]);
+    return selection.canceled || !selection.filePaths[0] ? listWorkspaces() : addWorkspace(selection.filePaths[0], initialMode());
   });
-  ipcMain.handle('workspaces:update', (event, id: string, rights: WorkspaceRights | null) => {
+  ipcMain.handle('workspaces:update', (event, id: string, rights: ApprovalMode | null) => {
     assertMainFrame(event);
-    if (typeof id !== 'string') throw new Error('工作区 ID 无效。');
+    if (typeof id !== 'string' || (rights !== null && typeof rights !== 'string')) throw new Error('工作区 ID 无效。');
     return updateWorkspace(id, rights);
   });
 }

@@ -322,7 +322,7 @@ const Sidebar: React.FC<Props> = ({
             {!collapsed && <button type="button" className={styles.groupToggle} aria-label={projectsExpanded ? '收起项目列表' : '展开项目列表'} aria-expanded={projectsExpanded} aria-controls="project-list" onClick={() => setProjectsExpanded(value => !value)}>
               <span className={styles.chevron} data-expanded={projectsExpanded}><AppIcon name="chevronRight" size={14} /></span><span>项目</span>
             </button>}
-            <button type="button" className={styles.projectAdd} onClick={onOpenProject} title="打开本地项目（允许读写）" aria-label="打开本地项目"><AppIcon name="plus" size={16} /></button>
+            <button type="button" className={styles.projectAdd} onClick={onOpenProject} title="创建本地项目" aria-label="打开本地项目"><AppIcon name="plus" size={16} /></button>
           </div>
           {projectError && <div className={styles.emptyText} role="alert">{projectError}</div>}
           {projectActionError && <div className={styles.emptyText} role="alert">{projectActionError}</div>}

@@ -94,7 +94,7 @@ test('source selection defers project creation and creation requires the same wi
   assert.throws(() => handlers.get('projects:create')({ ...event, sender: { ...event.sender, id: 2 } }, source.token, 'name'), /先选择/)
   assert.throws(() => handlers.get('projects:create')(event, source.token, undefined), /项目名称/)
   handlers.get('projects:create')(event, source.token, 'name')
-  assert.deepEqual(created, [[root, 'name']])
+  assert.deepEqual(created, [[root, 'name', 'auto']])
   assert.throws(() => handlers.get('projects:create')(event, source.token, 'name'), /先选择/)
 })
 

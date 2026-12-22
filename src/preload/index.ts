@@ -119,7 +119,7 @@ export type ChatToolApprovalRequestEvent = {
   preview?: string;
 };
 
-export type WorkspaceGrant = { id: string; root: string; allowWrite: boolean; allowDelete: boolean; execution?: 'isolated' | 'host'; builtin?: boolean };
+export type WorkspaceGrant = { approvalMode?: import('../shared/approvalMode').ApprovalMode; id: string; root: string; allowWrite: boolean; allowDelete: boolean; execution?: 'isolated' | 'host'; builtin?: boolean };
 export type Project = { id: string; name: string; root: string; createdAt: number };
 export type ProjectEntry = { name: string; path: string; directory: boolean };
 export type ProjectFile = { content: string; version: string };
@@ -493,7 +493,7 @@ const api = {
   checkCapability: (kind: import('../shared/capabilities').CapabilityKind, projectId?: string): Promise<import('../shared/capabilities').CapabilityResult> => ipcRenderer.invoke('capabilities:check', kind, projectId),
   projects: {
     edit: (id: string, name: string, token?: string): Promise<Project> => ipcRenderer.invoke('projects:edit', id, name, token),
-    pickSource: (): Promise<{ token: string; path: string } | null> => ipcRenderer.invoke('projects:pick-source'),
+    pickSource: (): Promise<{ token: string; path: string; mode: 'ask' | 'auto' } | null> => ipcRenderer.invoke('projects:pick-source'),
     create: (token: string, name: string): Promise<Project> => ipcRenderer.invoke('projects:create', token, name),
     list: (): Promise<Project[]> => ipcRenderer.invoke('projects:list'),
     pick: (): Promise<Project | null> => ipcRenderer.invoke('projects:pick'),
@@ -510,7 +510,7 @@ const api = {
   workspaces: {
     list: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:list'),
     pick: (): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:pick'),
-    update: (id: string, rights: Pick<WorkspaceGrant, 'allowWrite' | 'allowDelete' | 'execution'> | null): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:update', id, rights),
+    update: (id: string, rights: import('../shared/approvalMode').ApprovalMode | null): Promise<WorkspaceGrant[]> => ipcRenderer.invoke('workspaces:update', id, rights),
   },
   sendMessage: (
     history: ChatMessage[],

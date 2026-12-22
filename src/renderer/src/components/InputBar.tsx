@@ -9,7 +9,7 @@ import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
 import AppIcon, { type IconName } from './AppIcon'
 import ProjectSelect from './ProjectSelect'
-import ApprovalSettings from './ApprovalSettings'
+import ApprovalSettings, { FolderApproval, FolderNotice, useFolderAccess } from './ApprovalSettings'
 import { isSiliconFlowChina, siliconFlowBilling, siliconFlowModelInfo, type SiliconFlowModelInfo } from '../siliconFlowModels'
 import ModelDetail, { modelBillingLabels } from './ModelDetail'
 
@@ -154,7 +154,7 @@ interface Props {
   inputRef?: React.RefObject<HTMLTextAreaElement>
   draft?: InputBarDraft
   onDraftChange?: React.Dispatch<React.SetStateAction<InputBarDraft>>
-  projects?: Array<{ id: string; name: string }>
+  projects?: Array<{ id: string; name: string; root?: string }>
   selectedProjectId?: string | null
   onSelectProject?: (id: string | null) => void
   onNewProject?: () => void
@@ -571,11 +571,14 @@ const InputBar: React.FC<Props> = ({
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
-  const handleSend = () => {
+  const projectRoot = projects.find(item => item.id === selectedProjectId)?.root
+  const access = useFolderAccess(projectRoot)
+  const handleSend = async () => {
     const skillPrefix = selectedSkills.map((skill) => `#${skill.name}`).join(' ')
     const message = [skillPrefix, input.trim()].filter(Boolean).join(' ').trim()
     if ((!message && imageAttachments.length === 0) || isBusy) return
 
+    if (projectRoot && (access.busy || (!access.current?.approvalMode && !await access.ensure()))) return
     setInput('')
     setImageAttachments([])
     setSelectedSkills([])
@@ -896,6 +899,7 @@ const InputBar: React.FC<Props> = ({
             )}
           </div>
 
+          {projectRoot && <FolderNotice access={access} />}
           <div className={styles.composerFooter}>
             <div className={styles.footerControls}>
               <button
@@ -921,7 +925,7 @@ const InputBar: React.FC<Props> = ({
               >
                 <AppIcon name="plus" size={19} />
               </button>
-              <ApprovalSettings compactScope="regular" disabled={isBusy} />
+              {projectRoot ? <FolderApproval access={access} disabled={isBusy} /> : <ApprovalSettings compactScope="regular" disabled={isBusy} />}
             </div>
 
             <div className={styles.footerActions}>
@@ -1010,7 +1014,7 @@ const InputBar: React.FC<Props> = ({
                 <button
                   className={styles.sendBtn}
                   onClick={handleSend}
-                  disabled={(!input.trim() && selectedSkills.length === 0 && imageAttachments.length === 0) || isBusy}
+                  disabled={(!input.trim() && selectedSkills.length === 0 && imageAttachments.length === 0) || isBusy || Boolean(projectRoot && (access.busy || !access.current))}
                   title="发送消息"
                 >
                   <AppIcon name="send" size={20} />

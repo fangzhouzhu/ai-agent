@@ -1,3 +1,4 @@
+import type { ApprovalMode } from '../../shared/approvalMode';
 import { dataRoot } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -34,7 +35,7 @@ export function getProject(id: string): Project {
   return project;
 }
 
-export function openProject(folder: string, name?: string): Project {
+export function openProject(folder: string, name?: string, mode?: ApprovalMode): Project {
   if (isRestorePending()) throw new Error('备份恢复后请重启再打开项目。');
   if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) throw new Error('项目名称需为 1–100 个字符。');
   const root = fs.realpathSync.native(folder);
@@ -42,7 +43,7 @@ export function openProject(folder: string, name?: string): Project {
   if (name !== undefined && projects.some(item => item.root === root)) throw new Error('此文件夹已属于现有项目，请从项目列表中选择。');
   const existing = projects.find(item => item.root === root);
   if (existing) return getProject(existing.id);
-  const grants = addWorkspace(folder);
+  const grants = addWorkspace(folder, mode);
   const grant = grants.find(item => !item.builtin && item.root === root);
   if (!grant) throw new Error('不能将应用内部目录作为项目。');
   const project = { id: projects.some(item => item.id === grant.id) ? randomUUID() : grant.id, name: name?.trim() ?? path.basename(root), root, createdAt: Date.now() };
@@ -60,7 +61,7 @@ export function updateProject(id: string, name: string | null): Project[] {
   return next;
 }
 
-export function editProject(id: string, name: string, folder?: string): Project {
+export function editProject(id: string, name: string, folder?: string, mode?: ApprovalMode): Project {
   if (isRestorePending()) throw new Error('备份恢复后请重启再修改项目。');
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) throw new Error('项目名称需为 1–100 个字符。');
   const projects = listProjects();
@@ -69,7 +70,7 @@ export function editProject(id: string, name: string, folder?: string): Project 
   const root = folder === undefined ? current.root : fs.realpathSync.native(folder);
   if (projects.some(item => item.id !== id && item.root === root)) throw new Error('此文件夹已属于其他项目。');
   if (folder !== undefined && root !== current.root) {
-    const grant = addWorkspace(root).find(item => !item.builtin && item.root === root);
+    const grant = addWorkspace(root, mode).find(item => !item.builtin && item.root === root);
     if (!grant) throw new Error('不能将应用内部目录作为项目。');
   }
   const updated = { ...current, name: name.trim(), root };

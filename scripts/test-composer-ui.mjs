@@ -16,6 +16,7 @@ fs.writeFileSync(fixture, `import React, {useState} from 'react'; import {create
 import ChatArea from '../src/renderer/src/components/ChatArea'; import ProjectWorkbench from '../src/renderer/src/components/ProjectWorkbench'; import {Action} from '../src/renderer/src/components/Workbench'; import desk from '../src/renderer/src/components/Workbench.module.css';
 window.modes={regular:'auto',task:'full'};
 window.electronAPI={
+  workspaces:{list:async()=>[{id:'a',root:'project-a',approvalMode:window.projectMode}],update:async(id,value)=>{window.projectMode=value;return window.electronAPI.workspaces.list()}},
   approvalMode:{getSettings:async()=>({...window.modes}),set:async(mode,scope)=>window.modes[scope]=mode},
   getModelDetails:async ({model,profileId})=>{
     if(model==='test'&&!profileId)return {type:'对话',quantization:'Q4_K_M',context:8192};
@@ -57,7 +58,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
     onRegenerate={id=>window.retriedReply=id} />
 </section>
 </React.Profiler></div><ProjectActivity />
-<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','custom/example:free','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'or',name:'OpenRouter',provider:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1/',apiKey:'fixture-or',models:['openrouter/auto','openrouter/free','example/model:free']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
+<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent',root:'project-a'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','custom/example:free','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'or',name:'OpenRouter',provider:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1/',apiKey:'fixture-or',models:['openrouter/auto','openrouter/free','example/model:free']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 try {
   await server.listen();
@@ -78,8 +79,8 @@ assert.ok(await js('document.querySelector("textarea").value.includes("直接输
 await js('(()=>{const el=document.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(el,el.value.replace("直接输入测试长对话",""));el.dispatchEvent(new Event("input",{bubbles:true}));})()');
 await wait();
 const click=async text=>{await js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+')?.click()');await wait()};
-await click('自动审批');
-await js('document.querySelector("[role=option][title=手动审批]").click()');await wait();
+await click('帮我批准');
+await js('document.querySelector("[role=option][title=请求批准]").click()');await wait();
 assert.deepEqual(await js('window.modes'),{regular:'ask',task:'full'});
 const noModeSwitch = async () => assert.equal(await js('Array.from(document.querySelectorAll("button")).some(b=>["任务","对话","项目"].includes(b.textContent.trim()))'),false);
 await noModeSwitch();
@@ -87,7 +88,7 @@ await click('选择项目/知识库');assert.equal(await js('document.activeElem
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"money");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();
 assert.equal(await js('document.querySelectorAll("[role=option]").length'),3);
 await click('moneyBoom');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
-assert.equal(await js('document.querySelector("[aria-label=常规审批模式]").textContent.trim()'),'手动审批');
+assert.equal(await js('document.querySelector("[aria-label=常规审批模式]").textContent.trim()'),'请求批准');
 await noModeSwitch();
 await click('moneyBoom');await js('document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("[role=dialog]"))'),false);
 await click('moneyBoom');await click('不在项目中工作');assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
@@ -110,7 +111,14 @@ await js('document.querySelector("[role=tab][aria-selected=true]").focus();docum
 assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索知识库');
 await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();
 assert.match(await js('document.activeElement.getAttribute("aria-label")'),/ai-agent.*产品手册/);
-await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();assert.equal((await js('window.sent')).project,'a');assert.equal((await js('window.sent')).kb,'kb1');
+await js('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');await wait();
+assert.equal(await js('document.activeElement.textContent.trim()'),'取消');
+await click('取消');
+assert.equal(await js('document.querySelector("textarea").value'),'第一行\\n第二行');
+await js('document.querySelector("button[title=发送消息]").click()');await wait();
+await click('信任并继续');
+assert.equal(await js('window.projectMode'),'ask');
+assert.equal((await js('window.sent')).project,'a');assert.equal((await js('window.sent')).kb,'kb1');
 assert.equal(await js('Boolean(document.querySelector("button[aria-label^=选择项目]"))'),false);
 await js('window.resetSent()');await wait();
 await js('window.beforeComposer=document.querySelector("textarea").getBoundingClientRect().top;window.beforeScroll=[];for(var el=document.querySelector("textarea");el;el=el.parentElement)window.beforeScroll.push(el.scrollTop)');

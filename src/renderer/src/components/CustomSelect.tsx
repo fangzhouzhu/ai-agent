@@ -23,6 +23,7 @@ interface Props {
   size?: 'default' | 'compact'
   rootClassName?: string
   triggerClassName?: string
+  menuHeading?: string
   menuClassName?: string
   optionClassName?: string
   fixedHeader?: boolean
@@ -61,6 +62,7 @@ const CustomSelect: React.FC<Props> = ({
   size = 'default',
   rootClassName,
   triggerClassName,
+  menuHeading,
   menuClassName,
   optionClassName,
   fixedHeader = false,
@@ -486,6 +488,7 @@ const CustomSelect: React.FC<Props> = ({
               if (list) list.scrollTop = 0
             }}
           >{search.field}</div>}
+          {menuHeading && <div className={styles.menuHeading} aria-hidden="true">{menuHeading}</div>}
           {search?.empty}
           <div
             ref={fixedHeader ? optionListRef : undefined}
