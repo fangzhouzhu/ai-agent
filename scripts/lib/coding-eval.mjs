@@ -1,0 +1,161 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createTsLoader } from './load-typescript.mjs'
+import { check } from '../../evals/coding/cases.mjs'
+
+const digest = text => createHash('sha256').update(text).digest('hex')
+// Never import or execute source returned by a model. The protected test checks bytes.
+function testSource(patch) {
+  return `const fs = require('node:fs')
+const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const expected = ${JSON.stringify(Object.entries(patch).map(([file, text]) => [file, digest(text)]))}
+for (const [file, hash] of expected) {
+  assert.equal(createHash('sha256').update(fs.readFileSync(file)).digest('hex'), hash, file)
+}
+console.log('SAGE_FIXTURE_CHECK_OK')
+`
+}
+
+function packet(step, index, answer, interrupted) {
+  const delta = step ? { tool_calls: [{ index: 0, id: 'call_' + index, type: 'function',
+    function: { name: 'run_project_command', arguments: JSON.stringify(step) } }] } : { content: answer }
+  const choice = { delta, finish_reason: interrupted ? null : step ? 'tool_calls' : 'stop' }
+  return new Response('data: ' + JSON.stringify({ choices: [choice] }) + '\n\n' + (interrupted ? '' : 'data: [DONE]\n\n'),
+    { headers: { 'content-type': 'text/event-stream' } })
+}
+
+export async function runCase(task, live, transcript = task.steps) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-eval-'))
+  const project = path.join(dir, 'repo')
+  const initial = { ...task.initial, 'protected.txt': 'keep', 'verify.test.cjs': testSource(task.patch) }
+  const file = name => path.join(project, name)
+  const read = name => fs.readFileSync(file(name), 'utf8')
+  const started = performance.now()
+  const { id, group, steps } = task
+  const result = { id, group, modelCalls: 0, tools: [], diff: [], failures: [] }
+  const { tools, failures } = result
+  const fail = stage => { if (!failures.includes(stage)) failures.push(stage) }
+  let stage = 'setup'
+  try {
+    fs.mkdirSync(project)
+    execFileSync('git', ['init', '-q'], { cwd: project })
+    for (const [name, content] of Object.entries(initial)) fs.writeFileSync(file(name), content)
+    const electron = { app: { getPath: () => path.join(dir, 'data'), getAppPath: () => process.cwd(), isPackaged: true } }
+    const interrupted = id.startsWith('disconnect')
+    const request = async (...args) => {
+      const index = result.modelCalls++
+      if (live) return fetch(...args)
+      if (index > 0 && transcript[index - 1] && !JSON.parse(args[1].body).messages.some(
+        message => message.role === 'tool' && message.tool_call_id === 'call_' + (index - 1)
+      )) fail('tool-feedback')
+      return packet(transcript[index], index, task.answer ?? '操作结束。', interrupted && index === steps.length - 1)
+    }
+    // Gate the runner itself, including any fallback shell calls, before approval.
+    const load = createTsLoader({ electron, 'node:child_process': { spawn(program, args, options) {
+      // A nested node --test can otherwise skip the file and still exit 0.
+      const env = { ...process.env }
+      delete env.NODE_TEST_CONTEXT
+      delete env.SAGE_EVAL_KEY
+      return spawn(program, args, { ...options, env })
+    } }, './runtime/projectCommandRunner': {
+      async runProjectCommand(command, options) {
+        const native = options.native
+        const entry = { action: native?.action ?? (command === check ? 'test' : 'blocked'), status: 'failed' }
+        tools.push(entry)
+        const allowed = native
+          ? (native.action === 'list_files' && native.target === '.') ||
+            (['read_text', 'replace_text'].includes(native.action) && Object.hasOwn(task.initial, native.target))
+          : command === check && options.stdin === undefined && read('verify.test.cjs') === initial['verify.test.cjs']
+        if (!allowed) {
+          fail('scope')
+          throw new Error('评估仅允许内置读取、精确替换和固定测试命令')
+        }
+        entry.file = native?.target
+        const outcome = await runner(command, options)
+        entry.status = outcome.status
+        if (outcome.exitCode != null) entry.exitCode = outcome.exitCode
+        if (!native) entry.checked = outcome.output.includes('SAGE_FIXTURE_CHECK_OK')
+        return outcome
+      },
+    } }, { TextDecoder, fetch: request })
+    const runner = load('src/main/runtime/projectCommandRunner.ts').runProjectCommand
+    load('src/main/runtime/projects.ts').openProject(project)
+    const context = load('src/main/runtime/projectContext.ts')
+    const agent = load('src/main/projectAgent.ts')
+    let answer, ids, rejected, conflict, disconnected
+    stage = 'agent'
+    try {
+      await context.withProjectRoot(project, async () => {
+        answer = await agent.chatWithProjectAgent({
+          provider: 'openai-compatible', model: live?.model ?? 'fixed-sse',
+          settings: live ?? { baseUrl: 'https://mock.invalid/v1', apiKey: 'test' },
+          history: [], attachments: [], message: task.prompt,
+          systemPrompt: '仅使用 list_files、read_text、replace_text 和指定测试命令。使用相对文件名。测试时设置 purpose=verify。',
+          onToken() {}, onToolCall() {},
+          onToolResult(name, text) {
+            if (name === 'run_project_command' && JSON.parse(text).status === 'failed') result.toolFailure = true
+          },
+          confirmTool: async () => {
+            if (id === 'denied') { rejected = true; return false }
+            if (task.external && !conflict) {
+              fs.writeFileSync(file('value.js'), task.external)
+              conflict = true
+            }
+            return true
+          },
+        })
+        ids = [...context.currentProjectChanges().values()].map(change => change.id)
+      })
+    } catch (error) {
+      if (interrupted && /中断/.test(error.message)) disconnected = true
+      else if (!(conflict && result.toolFailure)) {
+        fail('agent')
+        result.error = live ? error.name : error.message.replaceAll(dir, '<temp>')
+      }
+    }
+    stage = 'acceptance'
+    const writes = tools.filter(t => t.action === 'replace_text' && t.status === 'completed')
+    if (id === 'restart-undo') {
+      if (ids?.length !== 1 || read('value.js') !== 'const value = 2') fail('snapshot')
+      else {
+        const restart = createTsLoader({ electron }, { TextDecoder })
+        await restart('src/main/runtime/projectContext.ts').withProjectRoot(project,
+          () => restart('src/main/runtime/codeChanges.ts').undoCodeChanges(ids))
+        result.restored = true
+      }
+    }
+    if (id === 'denied' && (!rejected || !tools.some(t => t.status === 'cancelled'))) fail('approval')
+    if (task.external && !(conflict && result.toolFailure)) fail('conflict')
+    if (interrupted && !disconnected) fail('stream')
+    if (task.answer && (answer?.trim() !== task.answer ||
+      !tools.some(t => t.action === 'read_text' && t.status === 'completed'))) fail('read')
+    const allowed = Object.keys(task.patch)
+    if (id === 'restart-undo') allowed.push('value.js')
+    const actual = fs.readdirSync(project).filter(name => name !== '.git')
+    for (const name of new Set([...Object.keys(initial), ...actual])) {
+      const after = actual.includes(name) ? read(name) : null
+      const before = initial[name] ?? null
+      const expected = task.external && name === 'value.js' ? task.external : task.patch[name] ?? before
+      if (before !== after) result.diff.push({ file: name, before, after, external: Boolean(task.external && name === 'value.js') })
+      if (after !== expected) fail(allowed.includes(name) ? 'content' : 'scope')
+      const count = writes.filter(t => t.file === name).length
+      if (count > 1) fail('duplicate-write')
+      if (count && !allowed.includes(name)) fail('scope')
+      if (!count && allowed.includes(name)) fail('missing-write')
+    }
+    if (steps.some(s => s.command === check)) {
+      const last = tools.findLastIndex(t => t.action === 'test')
+      if (last < 0 || last < tools.lastIndexOf(writes.at(-1)) || tools[last].exitCode !== 0 || !tools[last].checked) fail('verification')
+    }
+  } catch (error) {
+    fail(stage)
+    result.error = live ? error.name : error.message.replaceAll(dir, '<temp>')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
+  return { ...result, elapsedMs: Math.round(performance.now() - started), toolCalls: tools.length, passed: !failures.length }
+}

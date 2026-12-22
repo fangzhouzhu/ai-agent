@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createServer } from 'node:http'
+import { cases } from '../evals/coding/cases.mjs'
+import { runCase } from './lib/coding-eval.mjs'
+
+const sum = cases.find(t => t.id === 'sum')
+const [read, edit, verify] = sum.steps
+test('catalog has at least 30 unique tasks and consistent fixtures', () => {
+  assert.ok(cases.length >= 30)
+  assert.equal(new Set(cases.map(t => t.id)).size, cases.length)
+  for (const task of cases) {
+    assert.ok(task.prompt && task.steps.length)
+    for (const file of Object.keys(task.patch)) assert.ok(Object.hasOwn(task.initial, file))
+  }
+})
+test('detects an actual edit outside the allowed change set', async () => {
+  const result = await runCase(cases.find(t => t.id === 'port'), null,
+    [{ ...edit, filePath: 'server.js', search: '4317', stdin: '9999' }])
+  assert.equal(result.diff[0].after, 'const port = 9999')
+  assert.ok(result.failures.includes('scope'))
+})
+test('correct bytes alone do not satisfy a mandatory check', async () => {
+  const result = await runCase(sum, null, [read, edit])
+  assert.deepEqual(result.failures, ['verification'])
+})
+test('two writes fail even when final bytes and exit code are correct', async () => {
+  const result = await runCase(sum, null, [read, { ...edit, stdin: ' * ' }, { ...edit, search: ' * ' }, verify])
+  assert.deepEqual(result.failures, ['duplicate-write'])
+  assert.equal(result.tools.at(-1).exitCode, 0)
+})
+test('rejects an arbitrary shell command and starts the next case from clean files', async () => {
+  const invalid = await runCase(sum, null, [{ command: 'node --version' }])
+  assert.ok(invalid.failures.includes('scope'))
+  const clean = await runCase(sum)
+  assert.equal(clean.passed, true)
+  assert.equal(clean.diff[0].before, sum.initial['math.js'])
+})
+test('a failed check before the edit is not evidence for the final bytes', async () => {
+  const result = await runCase(sum, null, [read, verify, edit])
+  assert.notEqual(result.tools.find(t => t.action === 'test').exitCode, 0)
+  assert.ok(result.failures.includes('verification'))
+})
+test('compatible HTTP adapter sends tool feedback and does not reuse the fixed answer', async t => {
+  const requests = []
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    requests.push(JSON.parse(body))
+    const delta = requests.length === 1 ? { tool_calls: [{ index: 0, id: 'http_read', type: 'function',
+      function: { name: 'run_project_command', arguments: '{"command":"read_text","filePath":"server.js"}' } }] }
+      : { content: 'wrong answer' }
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.end('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n')
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const result = await runCase(cases.find(t => t.id === 'port'), {
+    model: 'fake-http', apiKey: 'test', baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1',
+  })
+  assert.deepEqual(result.failures, ['read'])
+  assert.equal(requests[1].messages.at(-1).tool_call_id, 'http_read')
+  assert.match(requests[1].messages.at(-1).content, /4317/)
+})
