@@ -87,6 +87,19 @@ async function check(url) {
   await load()
   assert.equal(await read('appearance-accent'), '#314159')
   assert.equal(await read('ui-color-body'), '#111111')
+  const size = '#appearance-uiFontSize'
+  assert.equal(await read('ui-font-size'), '14px')
+  for (const [value, expected] of [[12, 12], [11, 12], [16, 16], [17, 16]]) {
+    await edit(size, String(value))
+    assert.equal(await read('ui-font-size'), expected + 'px')
+    assert.equal(await run(`document.querySelector('${size}').ariaInvalid`), String(value !== expected))
+  }
+  await run("localStorage.setItem('sage-appearance', JSON.stringify({...JSON.parse(localStorage.getItem('sage-appearance')),uiFontSize:20}))")
+  await load()
+  assert.equal(await read('ui-font-size'), '16px')
+  await run('document.querySelector("#appearance-accent").focus()')
+  await press('Tab', 9)
+  assert.equal(await run('document.activeElement.id'), preset.slice(1))
   for (const mode of ['light', 'dark']) {
     await click('[name=appearance-mode][value=' + mode + ']')
     for (const width of [1000, 820, 400, 330]) {

@@ -22,7 +22,7 @@ const palettes = [
 
 const fontOptions = Object.entries(FONT_FAMILIES).map(([value, label]) => ({ value, label }))
 const sizeFields = [
-  { key: 'uiFontSize', label: '界面字号', description: '调整 Sage 菜单、导航和控件的基础字号' },
+  { key: 'uiFontSize', label: '界面字号', description: `调整菜单、导航和控件的字号（${FONT_SIZE_LIMITS.uiFontSize.min}–${FONT_SIZE_LIMITS.uiFontSize.max} px）` },
   { key: 'fontSize', label: '内容字体大小', description: '调整聊天和页面正文的基础字号' },
   { key: 'codeFontSize', label: '代码字体大小', description: '调整聊天和差异视图中代码的基础字号' },
 ] as const

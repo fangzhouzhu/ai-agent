@@ -63,13 +63,15 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
 }
 
 export const FONT_SIZE_LIMITS = {
-  uiFontSize: { min: 12, max: 20 },
+  uiFontSize: { min: 12, max: 16 },
   fontSize: { min: 12, max: 24 },
   codeFontSize: { min: 10, max: 24 },
 } as const
 
 function readSize(key: keyof typeof FONT_SIZE_LIMITS, value: unknown) {
   const { min, max } = FONT_SIZE_LIMITS[key]
+  // Keep the largest available size for users of the former 17–20 px range.
+  if (key === 'uiFontSize' && typeof value === 'number' && Number.isInteger(value) && value > max && value <= 20) return max
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
     ? value : DEFAULT_APPEARANCE[key]
 }

@@ -33,7 +33,7 @@
   --dark-text-success: #8bd1ac;
   --dark-text-danger: #f0a0ac;
   --dark-text-warning: #f1c58d;
-  --ui-font-family: -apple-system-body, ui-sans-serif, -apple-system, system-ui, 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  --ui-font-family: -apple-system-body, ui-sans-serif, -apple-system, 'Segoe UI', 'Noto Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;
   --ui-font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --ui-bg-page: #ffffff;
   --ui-color-body: #3D3D3D;
@@ -72,7 +72,7 @@
   --ui-radius-pill: 999px;
   --ui-font-size: 14px;
   --ui-control-font-size: var(--ui-font-size);
-  --ui-font-weight: 500;
+  --ui-font-weight: 400;
   --ui-menu-line-height: calc(var(--ui-font-size) + 6px);
   --ui-page-title-size: 22px;
   --ui-page-title-weight: 650;
