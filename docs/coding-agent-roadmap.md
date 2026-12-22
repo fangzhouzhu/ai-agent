@@ -2,7 +2,7 @@
 
 目标是让用户在本地仓库提出需求后，能核对 Agent 读了什么、改了什么、运行了哪些检查，并能在中断后继续或安全撤销。
 
-**下一步是 P0-1 统一 Agent 执行内核**。先固化三个入口的工具回执和取消轨迹，迁移时保留 P0-2 的权限边界。保留原评审的任务编号，以下按建议实施顺序排列。复选框代表整项验收通过，已有部分实现的任务也需补齐剩余条件。
+**下一步是 P0-3 多文件修改与回滚**。先用包含用户已有修改的临时仓库验证变更预览、冲突检测和撤销。保留原评审的任务编号，以下按建议实施顺序排列。复选框代表整项验收通过，已有部分实现的任务也需补齐剩余条件。
 
 ## 如何使用
 
@@ -65,7 +65,17 @@
 
 ### P0-1 统一 Agent 执行内核 · 8–12 人日
 
-- [ ] 普通工具对话、项目编码和后台任务共用执行状态、工具回执、预算与取消协议。
+- [x] 普通工具对话、项目编码和后台任务共用执行状态、工具回执、预算与取消协议。
+
+**实现记录** [AgentRuntime](../src/main/runtime/agentRuntime.ts) 通过 `nextRound`、`model`、`dispatch` 和 `reserve` 管理模型轮次、超时、取消和工具预算。工具回执包含 `runId`、`stepId`、`callId`、轮次、状态和耗时。普通对话与项目分别记录到 `chat-tool` 和 `project-tool` 日志，后台任务将回执保存在 v2 检查点的可选 `steps` 中。旧检查点仍可读取。
+
+**工具和权限** [工具 Schema](../src/main/tools/schemas.ts) 与项目命令的 `commandSchema` 同时用于生成模型定义和执行校验。普通及后台工具仍由 `ToolExecutor` 执行审批，项目命令沿用 P0-2 的工作区授权与隔离。审批等待可取消，执行超时从审批通过后计算。项目按实际拆分的命令计数，后台的文档交付独立于资料采集预算。
+
+**回放与边界** [内核专项测试](../scripts/test-agent-runtime.mjs) 10/10。相同轨迹在三个入口的执行次数与完成、重复、失败、取消状态一致。另覆盖 SSE 残缺参数、模拟 Ollama 工具消息配对、拒绝授权、预算耗尽、检查点写入失败及模型断线恢复。相同写入按运行内的参数指纹去重，换调用 ID 仍能识别。无法据此判断不同 Shell 命令是否等价。后台遇到结果未知的写入会阻止自动重放。普通对话与项目的运行状态仅在内存中保存，跨进程续跑留给 P0-5。
+
+**验证记录** Windows x64、Node 24.19.0，类型检查和构建通过。固定 SSE 编码回放 30/30，评估器自检 7/7，系统 95/95、任务 40/40、变更 11/11、存储 14/14、消息 18/18、模型设置 11/11、知识库 13/13、工作台 Node 测试 8/8 及任务 UI 通过。本次未调用真实模型。
+
+**既有失败** 在修改前的 `1c997c0` 和本次修改后分别复现相同的三项失败。项目测试 59/60，GLM-5.3 思考参数触发 HTTP 400。工作台 UI 找不到“项目执行过程”元素。旧 `npm run evals` 的 `tool-file-create-001` 未观察到 `write_file` 调度。
 
 **入口** [agent.ts](../src/main/agent.ts)、[projectAgent.ts](../src/main/projectAgent.ts)、[taskRunner.ts](../src/main/taskRunner.ts)、[taskWorkflow.ts](../src/main/runtime/taskWorkflow.ts)、`runtime/ToolExecutor.ts`。
 
@@ -152,7 +162,7 @@
 
 | 组别 | 场景 | 仓库现有命令 |
 | --- | --- | --- |
-| A | 编码与变更 | `npm run typecheck`、`npm run test:projects`、`npm run test:changes` |
+| A | 编码与变更 | `npm run typecheck`、`npm run test:runtime`、`npm run test:projects`、`npm run test:changes` |
 | B | 权限与隔离 | `npm run test:system`、`npm run test:trust`、`npm run test:readiness` |
 | C | 工作流和恢复 | `npm run test:tasks`、`npm run test:storage`、`npm run test:workbench` |
 | D | 模型与检索 | `npm run test:messages`、`npm run test:model-settings`、`npm run test:knowledge`、`npm run evals` |
@@ -166,4 +176,4 @@
 | --- | --- | --- | --- |
 | P0-6 | 已完成 | `aed1b5b` · [评估说明](../evals/coding/README.md) | 固定回放 60/60，评估器 7/7。真实模型未运行 |
 | P0-2 | 已完成（Windows 单文件 Node） | `aeab9b8` · [文件夹权限与隔离](agent-permissions.md) | 权限专项 5/5，固定回放 30/30。通用宿主终端须单独授权 |
-| P0-1 | 待开始 | — | 先为普通工具对话、项目编码和后台任务建立统一回放与执行回执 |
+| P0-1 | 已完成 | `e181d59` · [执行内核](../src/main/runtime/agentRuntime.ts) · [回放测试](../scripts/test-agent-runtime.mjs) | 专项 10/10，编码回放 30/30。三项既有失败见上文。下一步 P0-3 |
