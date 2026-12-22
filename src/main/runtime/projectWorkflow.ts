@@ -4,6 +4,8 @@ import type { ProjectCommandResult } from '../../shared/projectCommands';
 import { currentProjectChanges } from './projectContext';
 import { assertWorkspaceAccess } from './workspaces';
 import { verifyProjectChanges } from './codeChanges';
+import { previewLocalHtml } from './browserCheck';
+import { projectApprovalMode } from './approvalMode';
 import { checkHtmlScripts, isCodeFile, validateCodeEdit } from './codeValidation';
 
 export function publicPreview(content: string): string {
@@ -80,6 +82,7 @@ export function failureAdvice(result: ProjectCommandResult, command?: string): s
 }
 
 export async function verifyEdits(events: {
+  preview?: boolean;
   record?: (result: ProjectCommandResult) => void;
   onToolCall: (name: string, args: unknown) => void;
   onToolResult: (name: string, result: string) => void;
@@ -91,6 +94,7 @@ export async function verifyEdits(events: {
   events.onToolCall(name, { operation: 'verify_changes', startedAt: started, target: files.map(file => file.relativePath).join('、'),
     note: '我会回读变更，并对支持的源码做静态检查。' });
   const checks: string[] = [];
+  let previews = 0;
   let error: string | undefined;
   try {
     await verifyProjectChanges();
@@ -101,8 +105,15 @@ export async function verifyEdits(events: {
       if (!existsSync(target)) { checks.push(label + ' 已删除。'); continue; }
       if (!isCodeFile(label) && !/\.html?$/i.test(label)) continue;
       const source = readFileSync(target, 'utf8');
-      if (/\.html?$/i.test(label)) checks.push(checkHtmlScripts(label, source));
-      else {
+      if (/\.html?$/i.test(label)) {
+        checks.push(checkHtmlScripts(label, source));
+        if (events.preview && projectApprovalMode() === 'auto' && previews < 3 && Buffer.byteLength(source) <= 1_000_000 &&
+            /<(?:svg|body|main|div|article|section)\b/i.test(source)) {
+          previews++;
+          checks.push(label + ' ' + await previewLocalHtml(source, events.signal));
+          assertWorkspaceAccess(target);
+        }
+      } else {
         validateCodeEdit(label, '', source);
         checks.push(label + ' 语法检查通过。');
       }

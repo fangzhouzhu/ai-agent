@@ -15,13 +15,15 @@ try {
   const harness = path.join(temp, 'run.cjs')
   fs.writeFileSync(harness, String.raw`
 const { app } = require('electron')
-const { checkPage, scenario } = require('./check.cjs')
+const { checkPage, scenario, previewLocalHtml } = require('./check.cjs')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 app.setPath('userData', __dirname)
 app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
+  assert.match(await previewLocalHtml('<svg width="100" height="30"></svg><script>document.body.innerHTML=""</script>'), /SVG 1/)
+  await assert.rejects(previewLocalHtml('<svg style="display:none"></svg>'), /SVG/)
   const html = '<input id="name"><button id="submit">Submit</button><div id="status">ready</div><button id="retry">Retry</button>' +
     '<script>const show = x => document.querySelector("#status").innerText=x;document.querySelector("#submit").onclick=()=>show("failed");' +
     'document.querySelector("#retry").onclick=()=>show(document.querySelector("#name").value + " "+ typeof require)</script>'

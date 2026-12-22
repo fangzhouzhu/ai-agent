@@ -35,7 +35,8 @@ import { isRestorePending, type ModelProvider, type OnlineProviderSettings } fro
 import type { ThinkingLevel } from '../shared/modelAvailability';
 import type { ProjectCommandInput, ProjectCommandResult } from '../shared/projectCommands';
 import { parseProjectToolMarkup, stripProjectToolMarkup } from '../shared/projectToolMarkup';
-import { getApprovalMode } from './runtime/approvalMode';
+import { getApprovalMode, projectApprovalMode } from './runtime/approvalMode';
+import { safeCheck, hostRisk } from './runtime/projectRisk';
 import { inspectProject, verifyEdits, failureAdvice, publicPreview, literalProjectRead, literalProjectReadBatch, literalProjectReadList } from './runtime/projectWorkflow';
 import { wantsConversationCommands, wantsNewArtifact } from './runtime/commandRouting';
 import { writeAppLog } from './runtime/logger';
@@ -235,6 +236,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   }
   const execution = projectExecution(root, true);
   const access = [
+    execution === 'host' && ['auto', 'ask'].includes(projectApprovalMode() ?? '') ?
+      '优先使用受限检查。生成 HTML 后应用自动检查静态布局。如需复查，运行 command="verify_html 页面.html"（相对路径放在命令中，不传 filePath），purpose=verify，使用内置隔离浏览器检查静态布局，不需要检测 Python、Playwright、Chrome 或安装工具。环境检测用 inspect_environment，单文件转译用 compile_ts 文件.ts。Windows 沙箱支持 node --check 文件.js、node -、node 脚本.js、node --test 和单一 Node 测试脚本，仅有源码副本，无 node_modules、网络、写入或子进程。不得把隔离检查说成完整构建或交互验证。' : '',
     hasTrustedProjectAccess() && isProjectOperationAllowed('write') ? '可以创建和精确替换文件。' : '只读项目。仅用 list_files、read_text 查看文件，禁止写入或删除。',
     execution === 'isolated' ? '仅支持 Windows 隔离命令 node --check 文件.js、node 文件.js 或 node -（源码通过 stdin 提交）。脚本仅从标准输入读取，不能访问项目文件、网络或子进程。'
       : execution === 'host' && isToolAllowed(commandName) ? '可请求运行宿主终端命令。' : '禁止 Shell 命令。需要调整时请到设置的权限审批中修改文件夹权限。',
@@ -290,7 +293,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     }
     const validated = commandSchema.safeParse(parsed);
     const args = validated.success ? validated.data : undefined;
-    const command = typeof args?.command === 'string' ? args.command : undefined;
+    const command = args && (args.command === 'verify_html' || args.command === 'compile_ts') && args.filePath
+      ? args.command + ' ' + args.filePath : args?.command;
     const paths = command && call.function.name === commandName && args?.stdin === undefined
       && (args?.filePath === undefined || args.filePath === '')
       && args?.startLine === undefined && args?.lineCount === undefined && Buffer.byteLength(command) <= 16_384
@@ -322,6 +326,9 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const listRoot = (!target || target === '.') && args?.stdin === undefined && /^(?:dir|ls|get-childitem)(?:\s+\.)?$/i.test(command?.trim() ?? '');
     const action = read ? 'read_text' : listRoot ? 'list_files' : legacyCreate || command === 'create_file' ? 'create_file'
       : command === 'read_text' || command === 'list_files' || command === 'replace_text' ? command : undefined;
+    const approvalMode = projectApprovalMode();
+    const restricted = !action && command && execution === 'host' && approvalMode
+      ? safeCheck(command, args?.stdin, approvalMode === 'full') : undefined;
     const semantic = /^(definition|references) /.test(command ?? '');
     const operation = semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command'
@@ -372,7 +379,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     options.onToolCall(commandName, {
       operation, command: legacyCreate && requestedTarget !== target ? 'create_file' : command?.slice(0, 16_384),
       note: [typeof args?.progress === 'string' && args.progress.trim() ? publicPreview(args.progress).slice(0, 500) : note,
-        !action && !semantic && command !== 'apply_patch' && projectExecution(root, true) === 'host' ? commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
+        restricted ? (restricted.kind === 'environment' ? '内置环境检测，不运行宿主命令。' : '受限验证，不写回项目。')
+          : !action && !semantic && command !== 'apply_patch' && projectExecution(root, true) === 'host' ? hostRisk(command ?? '') + '。' + commandWarning : ''].filter(Boolean).join('\n'), target: target?.slice(0, 512),
       phase, startedAt: started,
     } satisfies ProjectCommandInput);
     let result: ProjectCommandResult;
@@ -397,7 +405,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         if (targetError) throw targetError;
         if (target && path.isAbsolute(target)) throw new Error('filePath 必须是工作目录内的相对路径。');
         if (action && !target) throw new Error('内置命令需要 filePath。');
-        const filePath = target && action !== 'read_text' && action !== 'list_files' ? assertWorkspaceAccess(target, 'write') : undefined;
+        const filePath = !restricted && target && action !== 'read_text' && action !== 'list_files' ? assertWorkspaceAccess(target, 'write') : undefined;
         if (protectExisting && filePath && existsSync(filePath) && !created.has(filePath)) {
           throw new Error('新建任务不能覆盖已有文件，请用 create_file 另存。');
         }
@@ -511,7 +519,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const originalRequest = messages.at(-1)!;
   const verifyChanges = async () => {
     const version = verification.version();
-    const checked = await verifyEdits({ ...options, record: result => verification.record('verify_changes', 'check', version, result) });
+    const checked = await verifyEdits({ ...options, preview: !verification.skipCommands && projectApprovalMode() === 'auto', record: result => verification.record('verify_changes', 'check', version, result) });
     checkpoint?.reviewed();
     evidence.push({ label: '变更回读和静态检查', result: checked });
     verificationError = checked.status === 'failed' ? checked.error || '文件验证失败。' : '';

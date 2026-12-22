@@ -42,6 +42,18 @@ function environment(extra = {}) {
 
 const approve = { confirm: async () => true }
 
+test('automatic approval still requires consent for a trusted project deletion', async () => {
+  const { workspace, authorize, load, executor } = environment()
+  authorize('auto')
+  const target = path.join(workspace, 'keep.txt')
+  fs.writeFileSync(target, 'keep')
+  await load('src/main/runtime/projectContext.ts').withProjectRoot(workspace, async () => {
+    const result = await executor.executeTool('delete_file', { filePath: target }, { confirm: async () => false })
+    assert.equal(result.status, 'cancelled')
+  })
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep')
+})
+
 test('project searches do not hash unrelated large files or dependency trees', async () => {
   const env = environment()
   env.authorize()
@@ -279,9 +291,13 @@ test('workspace IPC retains native folder selection, rejects other frames and re
   assert.throws(() => env.handlers['workspaces:list']({ sender: { mainFrame: other }, senderFrame: other }), /来源无效/)
   selected = env.workspace
   const grants = await env.handlers['workspaces:pick'](event)
-  assert.ok(grants.some(grant => grant.root === env.access.canonicalPath(env.workspace) && !grant.allowWrite))
-  const grant = grants.find(item => !item.builtin)
-  env.handlers['workspaces:update'](event, grant.id, { allowWrite: true, allowDelete: false })
+  const grant = grants.find(item => item.root === env.access.canonicalPath(env.workspace))
+  assert.equal(grant.approvalMode, 'auto')
+  assert.equal(grant.allowWrite, true)
+  assert.equal(grant.execution, undefined)
+  assert.throws(() => env.handlers['workspaces:update'](event, grant.id, { allowWrite: true, allowDelete: false }), /无效/)
+  const changed = env.handlers['workspaces:update'](event, grant.id, 'ask')
+  assert.equal(changed.find(item => item.id === grant.id).approvalMode, 'ask')
   assert.equal(env.handlers['workspaces:revisions'], undefined)
   assert.equal(env.handlers['workspaces:restore-file'], undefined)
 })

@@ -73,7 +73,9 @@ export async function executeTool(
     const changesExisting = filePlan?.accesses.some((item, index) => item.access !== 'read' && filePlan.states[index] !== 'missing');
     let confirmed = false;
 
-    const needsApproval = () => resolveApprovalRequirement(policy?.risk ?? [], Boolean((requiresToolConfirmation(toolName) || changesExisting) && !(filePlan && hasTrustedProjectAccess())));
+    const deletes = filePlan?.accesses.some(item => item.access === 'delete');
+    const needsApproval = () => resolveApprovalRequirement(policy?.risk ?? [], Boolean(deletes ||
+      ((requiresToolConfirmation(toolName) || changesExisting) && !(filePlan && hasTrustedProjectAccess()))));
     if (needsApproval()) {
       if (!options.confirm) throw new Error(`工具 ${policy.displayName || toolName} 需要用户确认，当前执行入口不支持确认。`);
       const approved = await runWithSignal(() => options.confirm!({ toolName, args: JSON.parse(JSON.stringify(invocationArgs)), preview: filePlan?.preview, policy: policy && { ...policy, requiresConfirmation: true } }), { signal: options.signal });

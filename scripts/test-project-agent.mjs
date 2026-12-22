@@ -56,6 +56,26 @@ function environment(replies = [], overrides = {}) {
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 
+test('auto project creates and checks SVG HTML without host prompts and still asks for untrusted verification', async () => {
+  const html = '<html><body><svg width="20" height="20"></svg></body></html>'
+  const previews = []
+  const env = environment([
+    { content: '', toolCalls: [call('create', 'run_project_command', { command: 'create_file', filePath: 'bird.html', stdin: html })] },
+    { content: '', toolCalls: [call('inspect', 'run_project_command', { command: 'inspect_environment' })] },
+    { content: '', toolCalls: [call('verify', 'run_project_command', { command: 'verify_html', filePath: 'bird.html', purpose: 'verify' })] },
+    '已完成页面。',
+  ], { './browserCheck': { previewLocalHtml: async source => { previews.push(source); return '隔离浏览器已加载静态布局' } } })
+  const workspace = env.load('src/main/runtime/workspaces.ts')
+  workspace.updateWorkspace(workspace.listWorkspaces().find(item => item.root === env.project).id, 'auto')
+  await env.run({ message: '生成一个包含 SVG 的 HTML 页面' })
+  assert.equal(fs.readFileSync(path.join(env.project, 'bird.html'), 'utf8'), html)
+  assert.equal(env.approvals.length, 0)
+  assert.deepEqual(previews, [html, html])
+  assert.ok(env.events.some(([type, , result]) => type === 'result' && result.output?.includes('cairosvg')))
+  const result = await env.execute('npm install', { confirm: async () => false })
+  assert.equal(result.status, 'cancelled')
+})
+
 test('a project stream failure keeps the partial answer and does not replay completed commands', async () => {
   const env = environment([
     { content: '', toolCalls: [call('write', 'run_project_command', { command: 'create_file', filePath: 'network.txt', stdin: 'created once' })] },

@@ -67,7 +67,7 @@ export function registerWorkspaceIpcHandlers(): void {
   ipcMain.handle('projects:list', event => { assertMainFrame(event); return listProjects(); });
   ipcMain.handle('projects:pick', async event => {
     assertMainFrame(event);
-    const selection = await dialog.showOpenDialog({ title: '信任并打开项目（允许读写，删除和运行命令前询问）', properties: ['openDirectory', 'createDirectory'] });
+    const selection = await dialog.showOpenDialog({ title: '信任并打开项目（允许读写，删除和运行宿主命令前询问）', properties: ['openDirectory', 'createDirectory'] });
     assertMainFrame(event);
     return selection.canceled || !selection.filePaths[0] ? null : openProject(selection.filePaths[0], undefined, initialMode());
   });
@@ -78,7 +78,7 @@ export function registerWorkspaceIpcHandlers(): void {
   ipcMain.handle('workspaces:list', event => { assertMainFrame(event); return listWorkspaces(); });
   ipcMain.handle('workspaces:pick', async event => {
     assertMainFrame(event);
-    const selection = await dialog.showOpenDialog({ title: '信任文件夹（允许读写，删除和运行命令前询问）', properties: ['openDirectory'] });
+    const selection = await dialog.showOpenDialog({ title: '信任文件夹（允许读写，删除和运行宿主命令前询问）', properties: ['openDirectory'] });
     assertMainFrame(event);
     return selection.canceled || !selection.filePaths[0] ? listWorkspaces() : addWorkspace(selection.filePaths[0], initialMode());
   });

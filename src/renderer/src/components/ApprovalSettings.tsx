@@ -13,7 +13,7 @@ const options: { value: ApprovalMode; label: string }[] = [
 ]
 const descriptions: Record<ApprovalMode, string> = {
   ask: '读取可直接执行，修改文件、联网和运行脚本前询问。',
-  auto: '自动编辑项目文件，删除和运行命令前询问。',
+  auto: '自动编辑和隔离验证，删除和宿主命令需批准。',
   full: '在授权范围内执行操作，无需逐次批准。',
 }
 

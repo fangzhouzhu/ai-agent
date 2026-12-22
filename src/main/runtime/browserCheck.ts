@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BrowserWindow, session } from 'electron';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,13 +33,12 @@ function interact(step: Step) {
   return true;
 }
 
-export async function checkPage(runId: string, directory: string, html: string, steps: Step[], signal?: AbortSignal) {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
+function isolatedPage(runId: string, html: string, scripts: boolean) {
   const isolated = session.fromPartition('check-' + runId, { cache: false });
   isolated.setPermissionRequestHandler((_wc, _permission, done) => done(false));
   isolated.setPermissionCheckHandler(() => false);
   isolated.on('will-download', e => e.preventDefault());
-  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+  const policy = "default-src 'none'; script-src " + (scripts ? "'unsafe-inline'" : "'none'") + "; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
   const url = 'data:text/html;charset=utf-8,' + encodeURIComponent(
     '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + html);
   isolated.webRequest.onBeforeRequest((request, done) => done({ cancel: request.resourceType !== 'mainFrame' || request.url !== url }));
@@ -48,6 +48,32 @@ export async function checkPage(runId: string, directory: string, html: string, 
   const wc = win.webContents;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', e => e.preventDefault());
+  return { wc, url, close: async () => {
+    if (!win.isDestroyed()) win.destroy();
+    isolated.webRequest.onBeforeRequest(null);
+    await isolated.clearStorageData();
+  } };
+}
+
+// Automatic checks never run page scripts, save screenshots or send markup
+// outside the isolated session. Interactive scenarios remain opt-in.
+export async function previewLocalHtml(html: string, signal?: AbortSignal) {
+  const page = isolatedPage(randomUUID(), html, false);
+  try {
+    return await runWithSignal(async abort => {
+      await page.wc.loadURL(page.url);
+      abort.throwIfAborted();
+      const result = await page.wc.executeJavaScriptInIsolatedWorld(999, [{ code:
+        '({text:!!document.body.textContent.trim(),elements:document.body.querySelectorAll("*").length,svg:[...document.querySelectorAll("svg")].filter(x=>x.getBoundingClientRect().width && x.getBoundingClientRect().height).length})' }]);
+      if ((!result.elements && !result.text) || (/<svg[\s>]/i.test(html) && !result.svg)) throw new Error('页面没有正文元素或 SVG 布局尺寸为零。');
+      return '隔离浏览器已加载静态布局，正文元素 ' + result.elements + ' 个，有尺寸的 SVG ' + result.svg + ' 个。未运行页面脚本或检查动画。';
+    }, { signal, timeoutMs: 10000, label: '隔离页面检查' });
+  } finally { await page.close(); }
+}
+
+export async function checkPage(runId: string, directory: string, html: string, steps: Step[], signal?: AbortSignal) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const { wc, url, close } = isolatedPage(runId, html, true);
   const records: { step: number; action: string; passed: boolean; screenshot?: string }[] = [];
   const save = () => writeFileSync(join(directory, 'assertions.json'), JSON.stringify({ runId, records }, null, 2));
   const capture = async (action: string, passed: boolean) => {
@@ -79,10 +105,6 @@ export async function checkPage(runId: string, directory: string, html: string, 
   } catch {
     records.push({ step: records.length, action: steps[records.length - 1]?.action ?? 'load', passed: false });
     save();
-  } finally {
-    if (!win.isDestroyed()) win.destroy();
-    isolated.webRequest.onBeforeRequest(null);
-    await isolated.clearStorageData();
-  }
+  } finally { await close(); }
   return records;
 }

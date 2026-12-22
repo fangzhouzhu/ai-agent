@@ -11,7 +11,9 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { currentProjectDirectory, currentProjectRoot } from './projectContext';
 import { assertWorkspaceAccess, projectExecution, trackWorkspaceCommand } from './workspaces';
 import { isProjectOperationAllowed } from './toolPermissions';
-import { restrictedNode } from './restrictedNode';
+import { hostRisk, inspectEnvironment, safeCheck } from './projectRisk';
+import { snapshotProject, verifySource } from './projectSandbox';
+import { nodeLauncher, restrictedNode } from './restrictedNode';
 import { toolPolicies } from '../tools/policy';
 import { projectApprovalMode, resolveApprovalRequirement } from './approvalMode';
 import { runWithSignal } from './async';
@@ -79,7 +81,11 @@ export async function runProjectCommand(command: string, options: {
   const native = options.native && { ...options.native };
   const approvalMode = projectApprovalMode();
   const mode = native ? undefined : projectExecution(root, true);
-  const operation = native ? (native.action === 'create_file' || native.action === 'replace_text' ? 'write' : 'read') : mode;
+  if (mode && !isProjectOperationAllowed('read')) throw new Error('当前智能体权限禁止该项目操作。');
+  const check = mode === 'host' && approvalMode ? safeCheck(command, options.stdin, approvalMode === 'full') : undefined;
+  if (!native && !check && /^(?:inspect_environment|verify_html|compile_ts)(?:\s|$)/i.test(command.trim()))
+    throw new Error('内置检查参数无效或当前项目未授权，不能改用宿主终端。');
+  const operation = check ? 'isolated' : native ? (native.action === 'create_file' || native.action === 'replace_text' ? 'write' : 'read') : mode;
   const authorize = () => {
     if (approvalMode !== projectApprovalMode()) throw new Error('项目审批模式已变更，请重试。');
     if (!operation || (!native && projectExecution(root, true) !== mode)) throw new Error('项目未授权该命令或授权已变更。请在设置 → 权限审批中检查文件夹权限。');
@@ -90,7 +96,9 @@ export async function runProjectCommand(command: string, options: {
     return cwd;
   };
   const cwd = authorize();
-  const isolated = operation === 'isolated' ? restrictedNode(command, options.stdin) : undefined;
+  const isolated = check?.kind === 'stdin' ? restrictedNode(check.command, check.source)
+    : check?.kind === 'snapshot' ? { ...nodeLauncher(), source: '' }
+    : !check && operation === 'isolated' ? restrictedNode(command, options.stdin) : undefined;
   let replacement: { content: string; plan: NonNullable<ReturnType<typeof prepareFileOperation>> } | undefined;
   if (native?.action === 'replace_text') {
     const file = assertWorkspaceAccess(native.target, 'write');
@@ -105,12 +113,16 @@ export async function runProjectCommand(command: string, options: {
     replacement = { content, plan: prepareFileOperation('write_file', { filePath: file, content, existingOnly: true })! };
   }
   const warning = replacement?.plan.preview ?? (native ? '项目文件操作：' + native.action + ' ' + native.target
+    : check?.kind === 'environment' ? '仅查询固定的安装位置，不执行原命令或导入模块。'
+    : check?.kind === 'html' ? '隔离浏览器检查静态页面布局，禁止网络和页面脚本。'
+    : check?.kind === 'compile' ? '仅在内存中转译单个 TypeScript 文件。'
+    : check?.kind === 'snapshot' ? '在 Windows AppContainer 中运行项目源码只读副本，不开放网络、子进程或项目写入。'
     : isolated ? 'Windows AppContainer 隔离执行，仅读取指定脚本，不授权网络和子进程。'
-    : '宿主终端拥有本机用户权限，可访问项目外文件和网络，可能覆盖或删除文件。' + commandWarning);
+    : hostRisk(command) + '。宿主终端拥有本机用户权限，可访问项目外文件和网络，可能覆盖或删除文件。' + commandWarning);
   const policy = { ...toolPolicies.run_project_command };
   if (operation === 'read') policy.risk = ['read'];
   if (operation === 'write') policy.risk = ['write'];
-  if (isolated) policy.risk = ['system'];
+  if (operation === 'isolated') policy.risk = ['system'];
   const checkpoint = operation === 'read' ? undefined : options.checkpoint;
   if (checkpoint && native) {
     const filePath = assertWorkspaceAccess(native.target, 'write');
@@ -118,10 +130,10 @@ export async function runProjectCommand(command: string, options: {
     if (native.action === 'create_file' && before !== null) throw new Error('文件已经存在。');
     checkpoint.prepare([{ filePath, before, after: replacement?.content ?? options.stdin ?? '' }]);
   } else checkpoint?.prepare();
-  const automaticEdit = operation === 'write' && approvalMode === 'auto';
+  const automatic = approvalMode === 'auto' && (operation === 'write' || Boolean(check));
   const needsHostConsent = operation === 'host' && projectExecution(root) !== 'host';
   let approved = !checkpoint?.forceApproval && !needsHostConsent &&
-    !resolveApprovalRequirement(policy.risk, operation !== 'read' && !automaticEdit);
+    !resolveApprovalRequirement(policy.risk, operation !== 'read' && !automatic);
   if (!approved) {
     options.approval?.('waiting');
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');
@@ -196,11 +208,20 @@ export async function runProjectCommand(command: string, options: {
       }
       return { status: 'completed' as const, output, readRange, totalLines, outputTruncated, durationMs: Date.now() - executionStarted, exitCode: 0 };
     }
+    if (check?.kind === 'environment') {
+      return { status: 'completed' as const, output: inspectEnvironment(), exitCode: 0, durationMs: Date.now() - executionStarted };
+    }
+    if (check?.kind === 'html' || check?.kind === 'compile') {
+      const output = await verifySource(check, options.signal);
+      authorize();
+      return { status: 'completed' as const, output, exitCode: 0, durationMs: Date.now() - executionStarted };
+    }
+    const snapshot = check?.kind === 'snapshot' ? snapshotProject(check.entry, options.signal) : undefined;
     const controller = new AbortController();
     const revoked = new AbortController();
     const signal = AbortSignal.any([controller.signal, revoked.signal, ...(options.signal ? [options.signal] : [])]);
     const untrack = trackWorkspaceCommand(cwd, revoked);
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? executionTimeout.command);
+    const timer = setTimeout(() => controller.abort(), check ? Math.min(options.timeoutMs ?? 30000, 30000) : options.timeoutMs ?? executionTimeout.command);
     const outputLimit = 65_536;
     try {
       return await new Promise<ProjectCommandResult>(resolve => {
@@ -209,6 +230,11 @@ export async function runProjectCommand(command: string, options: {
         const { executable, args, fallback } = isolated ? { ...isolated, fallback: undefined } : projectShell(command);
         // A nested Node test runner otherwise may skip its suite and still exit successfully.
         const env: NodeJS.ProcessEnv = { ...(isolated?.env ?? process.env) };
+        if (check?.kind === 'snapshot' && snapshot) {
+          env.SAGE_SNAPSHOT = snapshot.root;
+          env.SAGE_TEST = check.test ? '1' : '0';
+          env.SAGE_ENTRY = check.entry;
+        }
         delete env.NODE_TEST_CONTEXT;
         const child = spawn(executable, args, { cwd: isolated?.cwd ?? cwd, env, detached: !windows, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
         child.stdin.on('error', () => { /* A process may exit without consuming input. */ });
@@ -245,14 +271,16 @@ export async function runProjectCommand(command: string, options: {
           const timedOut = signal.aborted && !cancelled;
           const error = revoked.signal.aborted ? '文件夹权限已变更，命令已停止。' : cancelled ? '命令已停止。' : timedOut ? '命令执行超时，进程已终止。' : launchError || (code === 0 ? undefined : `命令退出码：${String(code)}`);
           const errorOutput = Buffer.concat(stderr).toString('utf8').trimEnd();
-          const output = [Buffer.concat(stdout).toString('utf8').trimEnd(), errorOutput && `stderr:\n${errorOutput}`, truncated && '…（输出超过 64 KiB，已截断）'].filter(Boolean).join('\n');
+          const output = [check?.kind === 'snapshot' && 'Windows 沙箱执行 Node 源码副本，未运行 npm 生命周期，未复制依赖或写回项目。',
+            check?.kind === 'stdin' && 'Windows 沙箱单文件检查。', Buffer.concat(stdout).toString('utf8').trimEnd(), errorOutput && `stderr:\n${errorOutput}`, truncated && '…（输出超过 64 KiB，已截断）'].filter(Boolean).join('\n');
           resolve({ status: cancelled ? 'cancelled' : code === 0 && !launchError && !timedOut ? 'completed' : 'failed', output, error, durationMs: Date.now() - executionStarted, exitCode: code, fallback });
         });
       });
     } finally {
       untrack();
       clearTimeout(timer);
+      snapshot?.dispose();
     }
   };
-  return options.wrapExecution ? options.wrapExecution(run) : run();
+  return !check && options.wrapExecution ? options.wrapExecution(run) : run();
 }
