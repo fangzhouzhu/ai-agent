@@ -355,6 +355,18 @@ test('unsupported tools only fall back for chat and cannot run commands in the f
   assert.equal(env.approvals.length, 0)
 })
 
+test('a round flushes its last public sentence before a tool supplies a different progress note', async () => {
+  const env = environment([options => {
+    options.onProjectProgress(3, '我将按')
+    return { content: '<think>hidden</think>我将按照现有样式调整尺寸。<tool_call>private</tool_call>',
+      toolCalls: [call('read', 'run_project_command', { command: 'read_text', filePath: 'input.css', progress: '读取样式文件。' })] }
+  }, '已查看样式。'])
+  await env.run({ message: '查看 input.css' })
+  const updates = env.events.filter(event => event[1] === 'project_model_progress')
+  assert.equal(updates.at(-1)[2].preview, '我将按照现有样式调整尺寸。')
+  assert.doesNotMatch(JSON.stringify(updates), /hidden|private/)
+})
+
 test('round updates expose counts without reasoning or partial calls', async () => {
   const env = environment([options => {
     options.onProjectProgress(123, '<think>hidden</think>正在检查源文件。<tool_call>partial')

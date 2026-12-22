@@ -14,12 +14,10 @@ import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import ConversationActivity from './ConversationActivity'
 import { previewKindOf } from '../../../shared/preview'
-import ProjectCommandPanel, { hasProjectActivity, projectRun, ProjectStep, ProjectFiles } from './ProjectCommandPanel'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
-import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
-import { elapsedLabel, replyDuration, pairToolRuns, toolRunState, toolTarget } from '../messagePresentation'
+import { replyActivity, stripToolMarkup } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -33,30 +31,6 @@ interface Props {
   onRegenerate: (messageId: string) => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
   onPreviewFile?: (change: CodeChange) => void
-}
-
-const TOOL_META: Record<string, { icon: string; label: string }> = {
-  get_current_time: { icon: '🕒', label: '当前时间' },
-  web_search: { icon: '🔎', label: '联网搜索' },
-  fetch_url: { icon: '🌐', label: '网页抓取' },
-  calculator: { icon: '🧮', label: '计算器' },
-  unit_convert: { icon: '📏', label: '单位换算' },
-  read_file: { icon: '📄', label: '读取文件' },
-  write_file: { icon: '✍️', label: '写入文件' },
-  list_directory: { icon: '📁', label: '目录列表' },
-  delete_file: { icon: '🗑️', label: '删除文件' },
-  search_files: { icon: '🧭', label: '搜索文件' },
-  search_file_content: { icon: '🔎', label: '搜索内容' },
-  replace_in_file: { icon: '✍️', label: '修改文件' },
-  replace_regex_in_file: { icon: '✍️', label: '正则替换' },
-  append_file: { icon: '✍️', label: '追加内容' },
-  insert_into_file: { icon: '✍️', label: '插入内容' },
-  read_json: { icon: '📄', label: '读取 JSON' },
-  write_json: { icon: '✍️', label: '写入 JSON' },
-  read_csv: { icon: '📄', label: '读取 CSV' },
-  create_directory: { icon: '📁', label: '创建目录' },
-  path_stat: { icon: '📄', label: '文件信息' },
-  file_exists: { icon: '📄', label: '检查路径' },
 }
 
 const TASK_STATUS_LABELS: Record<NonNullable<Message['task']>['status'], string> = {
@@ -109,15 +83,6 @@ async function handleOpenLocalPath(filePath: string): Promise<void> {
   if (!revealError) return
 
   window.alert(`打开文件失败：${openError}\n定位文件失败：${revealError}`)
-}
-
-function stripToolMarkup(text: string): string {
-  return stripProjectToolMarkup(text)
-    .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, ' ')
-    .replace(/<arg_key>[\s\S]*?(?:<\/arg_key>|$)/gi, ' ')
-    .replace(/<arg_value>[\s\S]*?(?:<\/arg_value>|$)/gi, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
 }
 
 const ImagePreviewDialog: React.FC<{
@@ -449,79 +414,6 @@ const DocumentAttachmentList: React.FC<{ documents: DocumentAttachment[] }> = ({
   )
 }
 
-function describeOperation(run: ReturnType<typeof pairToolRuns>[number], streaming: boolean) {
-  const input = run.input as { attempt?: number; limit?: number; query?: string } | undefined
-  if (run.toolName === 'model_retry') {
-    return { label: `重试模型请求（${input?.attempt}/${input?.limit}）`, target: '', status: 'note' }
-  }
-  if (run.toolName === 'model_without_tools') {
-    return { label: '模型不支持工具调用，改用普通请求', target: '', status: 'note' }
-  }
-  const target = toolTarget(run.input) || (typeof input?.query === 'string' ? input.query : '')
-  return { label: TOOL_META[run.toolName]?.label ?? run.toolName, target, status: toolRunState(run.result, streaming) }
-}
-
-function ReplyProgress({ message, hasText }: { message: Message; hasText: boolean }) {
-  const operations = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-    .filter(run => run.toolName !== 'project_model_progress')
-    .map(run => describeOperation(run, true))
-  const pending = operations.filter(operation => operation.status === 'pending').at(-1)
-  const latest = operations.at(-1)
-  const active = pending ?? (latest?.status === 'note' && !hasText ? latest : undefined)
-  const status = pending ? `正在执行 · ${pending.label}`
-    : active?.label ?? (hasText ? '正在生成回复' : latest ? '正在整理工具结果' : '正在等待模型响应')
-  return <p className={styles.replyProgress} role="status">
-    <AppIcon name="activity" size={15} />
-    <span>{status}{active?.target && <> · <bdi>{active.target}</bdi></>}</span>
-  </p>
-}
-
-function ReplySteps({ message }: { message: Message }) {
-  const calls = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-    .filter(run => run.toolName !== 'project_model_progress' && run.toolName !== 'project_model_round')
-  if (!calls.length) {
-    const status = message.isStopped ? '已停止生成' : message.isError ? '回复未完成'
-      : message.content || message.attachments?.length ? '已生成回复' : '没有可显示的操作记录'
-    return <p className={styles.stepLabel}><AppIcon name="chat" size={14} />{status}</p>
-  }
-
-  const projects = calls.map(projectRun)
-  return <>
-    <ol className={styles.replySteps} aria-label="操作步骤">
-      {calls.map((run, index) => {
-        const project = projects[index]
-        if (project) return <ProjectStep key={index} run={project} message={message} />
-        const { label, target, status } = describeOperation(run, false)
-        const state = status === 'failed' ? '失败' : status === 'cancelled' ? '已取消'
-          : status === 'missing' ? '未记录结果' : status === 'returned' ? '已完成' : ''
-        const output = run.result && stripToolMarkup(stripPrivateReasoning(run.result))
-        const heading = <>
-          <AppIcon name={status === 'note' ? 'refresh' : 'code'} size={14} />
-          <span>{label}{target && <> · <bdi>{target}</bdi></>}{state && ' · ' + state}</span>
-        </>
-        return <li key={index}>
-          {output ? <details>
-            <summary className={styles.stepLabel}>{heading}<AppIcon name="chevronRight" size={13} /></summary>
-            <pre tabIndex={0} aria-label="工具结果">{output}</pre>
-          </details> : <div className={styles.stepLabel}>{heading}</div>}
-        </li>
-      })}
-    </ol>
-    {!message.fileChanges?.length && <ProjectFiles runs={projects.filter(run => run !== undefined)} />}
-  </>
-}
-
-function ReplyTiming({ message, children }: { message: Message; children?: ReactNode }) {
-  const [open, setOpen] = React.useState(false)
-  const total = replyDuration(message)
-  return (
-    <details className={styles.replyTiming} data-conversation={children ? true : undefined} aria-label="回答过程" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>{total === undefined ? '用时未记录' : '用时 ' + elapsedLabel(total)}<AppIcon name="chevronRight" size={13} /></summary>
-      {open && (message.task ? <TaskMessagePanel task={message.task} history /> : children ?? <ReplySteps message={message} />)}
-    </details>
-  )
-}
-
 const TaskMessagePanel: React.FC<{
   task: NonNullable<Message['task']>
   history?: boolean
@@ -673,6 +565,65 @@ const CopyIcon: React.FC = () => (
     <path d="M5 15V6a2 2 0 0 1 2-2h9" />
   </svg>
 )
+
+function CopyMessage({ onCopy }: { onCopy: () => void }) {
+  const [feedback, setFeedback] = React.useState('')
+  React.useEffect(() => {
+    if (!feedback) return
+    const id = window.setTimeout(() => setFeedback(''), 2000)
+    return () => window.clearTimeout(id)
+  }, [feedback])
+  return <>
+    <button type="button" className={styles.actionBtn} title={feedback || '复制消息'} aria-label="复制消息"
+      onClick={async () => {
+        try {
+          await onCopy()
+          setFeedback('已复制')
+        } catch {
+          setFeedback('复制失败，请重试')
+        }
+      }}>
+      {feedback === '已复制' ? <AppIcon name="check" size={16} /> : <CopyIcon />}
+    </button>
+    {feedback && <span className={styles.copyFeedback} role="status">{feedback}</span>}
+  </>
+}
+
+function AnswerFile({ change, thumbnail, onPreview }: {
+  change: CodeChange
+  thumbnail?: string
+  onPreview: (change: CodeChange) => void
+}) {
+  const [error, setError] = React.useState('')
+  const path = change.relativePath
+  const preview = previewKindOf(path)
+  const action = preview ? '预览' : '在文件夹中查看'
+  const name = path.split(/[\\/]/).at(-1) || path
+  const folder = path.slice(0, -name.length)
+  const open = async () => {
+    setError('')
+    try {
+      if (preview) return onPreview(change)
+      const reason = await window.electronAPI.revealInFolder(change.filePath)
+      if (reason) setError(reason)
+    } catch (cause) {
+      setError(String(cause))
+    }
+  }
+  return <div className={styles.answerFile}>
+    <button type="button" className={styles.answerPreview} onClick={open} title={path} aria-label={action + ' ' + path}>
+      {thumbnail ? <img alt="" src={thumbnail} /> : <span className={styles.fileIcon}>
+        <AppIcon name={preview === 'html' ? 'code' : preview === 'image' ? 'image' : 'document'} size={20} />
+      </span>}
+      <span className={styles.fileName}>
+        <bdi>{name}</bdi>
+        {folder && <small>{folder}</small>}
+      </span>
+      <span className={styles.fileAction}>{action}<AppIcon name={preview ? 'chevronRight' : 'folder'} size={15} /></span>
+    </button>
+    {error && <p role="alert">{error}</p>}
+  </div>
+}
 
 const EditIcon: React.FC = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -899,13 +850,11 @@ const MessageBubble: React.FC<Props> = ({
     )
   }
 
-  const hasActivity = !isUser && hasProjectActivity(message)
-  const conversationActivity = !projectMode && hasActivity && (message.isStreaming ||
-    message.toolCalls?.some(call => call.toolName === 'run_project_command' || call.toolName === 'run_project_script'))
-    ? <ConversationActivity message={message} onPreviewFile={onPreviewFile} /> : null
   const reply = splitTruncatedReply(message.content)
   const visibleReply = isUser ? message.content : stripPrivateReasoning(reply.text)
-  const displayContent = isUser ? visibleReply : linkifyLocalFilePaths(stripToolMarkup(visibleReply))
+  const answer = isUser ? visibleReply : stripToolMarkup(visibleReply)
+  const activity = !isUser && !taskActive ? replyActivity(message, answer) : null
+  const displayContent = isUser ? answer : linkifyLocalFilePaths(answer || activity?.draft || '')
   const diagnostic = message.replyError ? stripPrivateReasoning(message.replyError.message) : visibleReply
   const failure = !isUser && (message.isError || /^本轮未成功执行命令。模型未返回/.test(displayContent))
     ? modelFailure(diagnostic) : null
@@ -920,13 +869,18 @@ const MessageBubble: React.FC<Props> = ({
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper} ${readOnly ? styles.readOnly : ''}`}>
       <div className={styles.content}>
-        {!isUser && (message.task && taskActive
-          ? <TaskMessagePanel task={message.task} />
-          : !message.isStreaming
-            ? <ReplyTiming message={message}>{conversationActivity}</ReplyTiming>
-            : hasActivity
-              ? conversationActivity ?? <ProjectCommandPanel message={message} />
-              : <ReplyProgress message={message} hasText={hasTextContent} />)}
+        {message.task && taskActive && <TaskMessagePanel task={message.task} />}
+        {activity && <ConversationActivity
+          key={message.id}
+          message={message}
+          activity={activity}
+          hasText={hasTextContent}
+          isLast={isLast}
+          projectMode={projectMode}
+          onPreviewFile={onPreviewFile}
+        >
+          {message.task && <TaskMessagePanel task={message.task} history />}
+        </ConversationActivity>}
 
         {/* 消息内容 */}
         {isUser && (
@@ -1029,23 +983,18 @@ const MessageBubble: React.FC<Props> = ({
           <CitationPopover anchor={citationAnchor} evidence={evidence} onClose={() => setCitationAnchor(null)} />
         )}
         {!isUser && !message.isStreaming && !!message.fileChanges?.length && (
-          <CodeChangesCard previewOnly={!projectMode} changes={message.fileChanges} disabled={readOnly} beforeCard={active =>
-            onPreviewFile && active.map(change => {
-              const preview = previewKindOf(change.relativePath)
-              if (!preview && projectMode) return null
-              return <a key={change.id} className={styles.answerPreview} href={preview ? '#preview' : '#reveal'} onClick={async event => {
-                event.preventDefault()
-                if (preview) return onPreviewFile(change)
-                const error = await window.electronAPI.revealInFolder(change.filePath)
-                if (error) window.alert(error)
-              }}>
-                {!projectMode && <AppIcon name={preview === 'html' ? 'code' : preview === 'image' ? 'image' : 'document'} size={15} />}
-                {preview ? '预览' : '在文件夹中查看'} {change.relativePath}
-              </a>
-            })
-          } />
+          <CodeChangesCard changes={message.fileChanges} disabled={readOnly}
+            onPreviewFile={onPreviewFile}
+            renderFiles={projectMode ? undefined : active => onPreviewFile && active.map(change => (
+              <AnswerFile key={change.id} change={change} onPreview={onPreviewFile}
+                thumbnail={message.layoutPreview?.images.find(image => image.path === change.relativePath)?.src} />
+            ))}
+          />
         )}
 
+        {!isUser && !message.isStreaming && !message.isStopped && !failure && !hasTextContent &&
+          !attachments.length && !message.fileChanges?.length && !message.task && !reply.truncated &&
+          <p className={styles.emptyReply}>{readOnly ? '未收到回复正文。' : '未收到回复正文，可以重试。'}</p>}
         {!isUser && reply.truncated && <div className={styles.stoppedNotice} role="status">{truncatedReplyNotice}</div>}
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>
@@ -1058,10 +1007,9 @@ const MessageBubble: React.FC<Props> = ({
 
           {!isEditing && !readOnly && !message.isStreaming && (
             <div className={styles.actions}>
-              <button type="button" className={styles.actionBtn} title="复制消息" aria-label="复制消息"
-                onClick={() => onCopy(isUser ? message : { ...message, content: showReplyBody ? stripToolMarkup(visibleReply) : diagnostic })}>
-                <CopyIcon />
-              </button>
+              {(isUser || answer || diagnostic) && <CopyMessage
+                onCopy={() => onCopy(isUser ? message : { ...message, content: showReplyBody ? answer : diagnostic })}
+              />}
               {isUser && isLast && (
                 <button type="button" className={styles.actionBtn} onClick={() => { setDraft(message.content); setIsEditing(true) }} disabled={isLoading} title="编辑消息" aria-label="编辑消息">
                   <EditIcon />

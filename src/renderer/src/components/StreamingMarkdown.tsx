@@ -11,7 +11,7 @@ const components: Components = {
   img: ({ alt }) => <>{alt}</>,
 }
 
-const StableMarkdown = React.memo(function StableMarkdown({ text }: { text: string }) {
+export const StableMarkdown = React.memo(function StableMarkdown({ text }: { text: string }) {
   return <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{text}</ReactMarkdown>
 })
 

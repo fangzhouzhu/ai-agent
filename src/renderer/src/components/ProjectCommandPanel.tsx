@@ -1,7 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React from 'react'
 import type { Message } from '../types/conversation'
 import type { ProjectCommandInput, ProjectCommandResult } from '../../../shared/projectCommands'
-import { pairToolRuns } from '../messagePresentation'
+import { pairToolRuns, publicNote } from '../messagePresentation'
 import AppIcon from './AppIcon'
 import styles from './ProjectCommandPanel.module.css'
 
@@ -32,7 +32,7 @@ const phases = {
   verify: { title: '验证', icon: 'check' },
 } as const
 
-function readCommandResult(raw: string): ProjectCommandResult {
+export function readCommandResult(raw: string): ProjectCommandResult {
   try {
     const result = JSON.parse(raw)
     if (result && Object.hasOwn(statusLabels, result.status)) return result
@@ -59,19 +59,6 @@ export function CommandOutput({ command, result }: { command?: string; result?: 
   </>
 }
 
-function Timer({ startedAt }: { startedAt: number }) {
-  const age = () => Math.floor(Math.max(0, Date.now() - startedAt) / 1000)
-  const [seconds, setSeconds] = useState(age)
-  useEffect(() => {
-    const interval = setInterval(() => setSeconds(age()), 1000)
-    return () => clearInterval(interval)
-  }, [startedAt])
-  return <span className={styles.meta} aria-hidden="true">{seconds} 秒</span>
-}
-
-export const hasProjectActivity = (message: Message) => message.toolCalls?.some(({ toolName }) =>
-  toolName === 'project_model_round' || toolName === 'run_project_command' || toolName === 'run_project_script')
-
 export function projectRun(run: ReturnType<typeof pairToolRuns>[number], index: number) {
   if (run.toolName !== 'run_project_command' && run.toolName !== 'run_project_script') return undefined
   const input = run.input as ProjectCommandInput | undefined
@@ -95,7 +82,7 @@ export type ProjectRun = NonNullable<ReturnType<typeof projectRun>>
 export function ProjectStep({ run, message }: { run: ProjectRun; message: Message }) {
   const { input, command, operation, label, range, result } = run
   const state = result ? statusLabels[result.status] : message.isStreaming ? '进行中' : message.isStopped ? '已停止' : '未记录结果'
-  const note = [input?.note?.trim(), input?.notice].filter(Boolean).join('\n')
+  const note = [publicNote(input?.note), input?.notice].filter(Boolean).join('\n')
   return (
     <li>
       {note && <p className={styles.note}>{note}</p>}
@@ -124,97 +111,43 @@ export function ProjectFiles({ runs }: { runs: ProjectRun[] }) {
   ))}</>
 }
 
-const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
-  const streaming = Boolean(message.isStreaming)
-  const panel = useRef<HTMLDetailsElement>(null)
-  const userToggled = useRef(false)
-  const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-  const models = activity.filter(run => run.toolName === 'project_model_round')
-  const model = models.at(-1)
-  const modelInput = model?.input as { phase?: string; startedAt?: number; preview?: string; finalizing?: boolean; filesRead?: number; reusedReads?: number } | undefined
-  const pendingModel = streaming && model?.result === undefined ? modelInput : undefined
-  const runs = activity.map(projectRun).filter(run => run !== undefined)
-  const groups = new Map<keyof typeof phases, typeof runs>()
+// Projects also offer the phase index for navigating longer command histories.
+export default function ProjectCommandPanel({ message, runs }: { message: Message; runs: ProjectRun[] }) {
+  const groups = new Map<keyof typeof phases, ProjectRun[]>()
   for (const run of runs) {
     const steps = groups.get(run.phase)
     if (steps) steps.push(run)
     else groups.set(run.phase, [run])
   }
-  const hasDetails = Boolean(runs.length)
-  useLayoutEffect(() => {
-    const details = panel.current
-    if (!details || userToggled.current) return
-    const focused = document.activeElement
-    if (!details.contains(focused) || focused === details.firstElementChild) details.open = false
-  }, [hasDetails, streaming])
-
-  if (!runs.length && (!model || (!streaming && !modelInput?.finalizing && !message.isError && !message.isStopped))) return null
-
-  const activeStep = runs.at(-1)
-  const writing = Boolean(message.content || pendingModel?.preview)
-  const status = pendingModel?.finalizing ? '正在总结已有结果'
-    : writing ? '正在回复' : activeStep && !activeStep.result ? `正在${activeStep.operation.title}`
-    : pendingModel?.phase === '处理命令结果' ? '正在分析结果' : pendingModel?.phase ?? '正在整理结果'
-  const latest = activeStep?.label?.replace(/^rg\s+(?:--files|-n)\s*/, '')
-  const detail = activeStep && latest && !pendingModel?.finalizing && !writing
-    ? `${activeStep.result?.status === 'failed' ? '执行失败' : activeStep.result ? '刚刚完成' : '进行中'} · ${activeStep.operation.title} ${latest}`
-    : undefined
-  const outcome = model?.result && readCommandResult(model.result)
-  const panelStatus = streaming ? status : message.isStopped ? '已停止' : message.isError ? '执行中断'
-    : outcome && outcome.taskStatus === 'completed' ? '已完成'
-    : modelInput?.finalizing || (outcome && outcome.taskStatus === 'partial') ? '部分完成' : '执行记录'
-  const failedCount = runs.filter(run => run.result?.status === 'failed').length
-  const firstModel = models[0]?.input as { startedAt?: number } | undefined
-  const startTimes = [runs[0]?.input?.startedAt, firstModel?.startedAt].filter((time): time is number => Number.isFinite(time))
-  const startedAt = startTimes.length ? Math.min(...startTimes) : undefined
-  const overview = <>
-    {streaming ? <span className={styles.spinner} aria-hidden="true" /> : <AppIcon name="history" size={14} />}
-    <span role={streaming ? 'status' : undefined}>{panelStatus}</span>
-    {streaming && startedAt !== undefined && <Timer startedAt={startedAt} />}
-    {!!runs.length && <span className={styles.meta}>{runs.length} 项操作</span>}
-    {!!modelInput?.filesRead && <span className={styles.meta}>已读 {modelInput.filesRead} 个文件</span>}
-    {!!modelInput?.reusedReads && <span className={styles.meta}>复用 {modelInput.reusedReads} 次</span>}
-    {failedCount > 0 && <span className={styles.failure}>{failedCount} 项失败</span>}
-  </>
   return (
-    <>
-      {hasDetails ? (
-        <details ref={panel} className={styles.panel} aria-label="项目执行过程">
-          <summary className={styles.summary} onClick={() => { userToggled.current = true }}>
-            {overview}
-            <span className={styles.arrow} aria-hidden="true" />
-          </summary>
-          <div className={styles.timeline}>
-            {[...groups].map(([phase, steps]) => {
-              const { title, icon } = phases[phase]
-              const failed = steps.filter(step => step.result?.status === 'failed').length
-              const pending = streaming && steps.some(step => !step.result)
-              return (
-                <details key={phase} className={styles.stage}>
-                  <summary className={styles.summary}>
-                    <AppIcon name={icon} size={14} />
-                    <span>{title}</span>
-                    <span className={styles.meta}>{steps.length} 项操作</span>
-                    {failed > 0 && <span className={styles.failure}>{failed} 项失败</span>}
-                    {pending && <span className={styles.meta}>进行中</span>}
-                    <span className={styles.arrow} aria-hidden="true" />
-                  </summary>
-                  <ol className={styles.runs} aria-label={title}>
-                    {steps.map(run => <ProjectStep key={run.index} run={run} message={message} />)}
-                  </ol>
-                </details>
-              )
-            })}
-          </div>
-        </details>
-      ) : <div className={styles.overview}>{overview}</div>}
-      {streaming && detail && <div className={styles.current} title={detail}>{detail}</div>}
-      {streaming && !message.content && pendingModel?.preview && (
-        <p className={styles.draft}>{pendingModel.preview}</p>
-      )}
-      {!streaming && !message.fileChanges?.length && <ProjectFiles runs={runs} />}
-    </>
+    <details className={styles.panel} aria-label="项目执行过程">
+      <summary className={styles.summary}>
+        <AppIcon name="list" size={15} />
+        按阶段查看
+        <span className={styles.arrow} aria-hidden="true" />
+      </summary>
+      <div className={styles.timeline}>
+        {[...groups].map(([phase, steps]) => {
+          const { title, icon } = phases[phase]
+          const failed = steps.filter(step => step.result?.status === 'failed').length
+          const pending = message.isStreaming && steps.some(step => !step.result)
+          return (
+            <details key={phase} className={styles.stage}>
+              <summary className={styles.summary}>
+                <AppIcon name={icon} size={14} />
+                <span>{title}</span>
+                <span className={styles.meta}>{steps.length} 项操作</span>
+                {failed > 0 && <span className={styles.failure}>{failed} 项失败</span>}
+                {pending && <span className={styles.meta}>进行中</span>}
+                <span className={styles.arrow} aria-hidden="true" />
+              </summary>
+              <ol className={styles.runs} aria-label={title}>
+                {steps.map(run => <ProjectStep key={run.index} run={run} message={message} />)}
+              </ol>
+            </details>
+          )
+        })}
+      </div>
+    </details>
   )
 }
-
-export default ProjectCommandPanel

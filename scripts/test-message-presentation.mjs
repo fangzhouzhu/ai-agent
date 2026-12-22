@@ -4,6 +4,39 @@ import { createTsLoader } from './lib/load-typescript.mjs'
 
 const { replyDuration, elapsedLabel, pairToolRuns, cleanScene, toolRunState, toolTarget, readResultContent } = createTsLoader()('src/renderer/src/messagePresentation.ts')
 
+test('public introductions survive round completion and commands without duplicating an answer', () => {
+  const { replyActivity } = createTsLoader()('src/renderer/src/messagePresentation.ts')
+  const model = preview => ({ toolName: 'project_model_round', input: { preview } })
+  const command = note => ({ toolName: 'run_project_command', input: { note } })
+  const intro = '我将按照要求制作页面。'
+  const round = model('<think>private</think>' + intro + '<tool_call>private')
+  const message = { isStreaming: true, toolCalls: [round], toolResults: [] }
+  const render = (answer = '') => replyActivity(message, answer)
+  assert.equal(render().draft, intro)
+  message.toolResults.push({ toolName: round.toolName, result: '{}' })
+  assert.equal(render().draft, intro)
+  message.toolCalls.push(command('我将按照要求'), command('接下来检查布局。'), command('接下来检查布局。'))
+  assert.equal(render().draft, '')
+  assert.equal(render().count, 3)
+  const notes = answer => Array.from(render(answer).items, item => item.note).filter(Boolean)
+  assert.deepEqual(notes(), [intro, '接下来检查布局。'])
+  message.toolCalls.push(model('页面已生成'))
+  assert.equal(render().draft, '页面已生成')
+  message.isStreaming = false
+  assert.deepEqual(notes('页面已生成。'), [intro, '接下来检查布局。'])
+  assert.deepEqual(notes(''), [intro, '接下来检查布局。', '页面已生成'])
+  assert.doesNotMatch(JSON.stringify(render().items), /private/)
+})
+
+test('a longer command note completes a partial preview and a different note preserves both', () => {
+  const { replyActivity } = createTsLoader()('src/renderer/src/messagePresentation.ts')
+  const model = { toolName: 'project_model_round', input: { preview: '我会先检查' } }
+  const notes = note => Array.from(replyActivity({ toolCalls: [model,
+    { toolName: 'run_project_command', input: { note } }] }, '').items, item => item.note).filter(Boolean)
+  assert.deepEqual(notes('我会先检查目录。'), ['我会先检查目录。'])
+  assert.deepEqual(notes('读取入口文件。'), ['我会先检查', '读取入口文件。'])
+})
+
 test('tool records contain one entry per actual call and pair results by name', () => {
   const calls = [
     { toolName: 'read_file', input: { filePath: 'first.ts' } },

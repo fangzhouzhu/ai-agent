@@ -31,7 +31,9 @@
 }
 
 .assistantWrapper .content {
+  --reply-inset: 26px;
   align-items: flex-start;
+  padding-inline-start: var(--reply-inset);
 }
 
 .bubble {
@@ -776,64 +778,26 @@
 .userFooter { align-self: flex-end; justify-content: flex-end; }
 .readOnly .responseFooter { min-height: 22px; }
 .replyModel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-color-muted); font-size: 12px; }
-.replyTiming {
-  width: 100%;
-  min-width: 0;
-  color: var(--ui-color-muted);
-  font-size: var(--ui-control-font-size);
-  font-variant-numeric: tabular-nums;
-}
-.replyTiming > summary, .stepLabel {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 24px;
-  list-style: none;
-  border-radius: 4px;
-  overflow-wrap: anywhere;
-}
-.replyTiming[data-conversation] > summary { color: var(--ui-inactive-ink); }
-.replyTiming summary { cursor: pointer; }
-.replyTiming summary:is(:hover, :focus-visible), .replyTiming[open] > summary { color: var(--ui-color-body); }
-.replyTiming[open] > summary svg, details[open] > .stepLabel svg:last-child { transform: rotate(90deg); }
-.replySteps { display: grid; gap: 12px; margin-block: 12px; list-style: none; }
-.replySteps li { min-width: 0; }
-.replySteps li > p { padding: 0 0 6px; font-size: var(--chat-font-size); }
-.replySteps li > details > summary { padding-inline: 0; color: var(--ui-color-muted); }
-.replySteps .stepLabel svg { flex: none; }
-.replySteps .stepLabel + pre {
-  margin-block: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--ui-surface-card-soft);
-  color: var(--ui-color-body);
-  font: var(--code-font-size)/1.7 var(--ui-font-mono);
-  max-height: 260px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.replyProgress { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; color: var(--ui-color-body); font-size: 12px; overflow-wrap: anywhere; }
-.replyProgress svg { flex: none; }
+.emptyReply { color: var(--ui-inactive-ink); font-size: var(--chat-font-size); }
+.assistantWrapper .responseFooter { margin-top: 3px; color: var(--ui-inactive-ink); }
+.assistantWrapper .replyModel { color: inherit; order: 1; }
+.copyFeedback { font-size: 12px; white-space: nowrap; }
 
 @media (hover: hover) {
-  .responseFooter { opacity: 0; pointer-events: none; }
-  .wrapper:hover .responseFooter, .wrapper:focus-within .responseFooter { opacity: 1; pointer-events: auto; }
+  .userFooter { opacity: 0; pointer-events: none; }
+  .wrapper:is(:hover, :focus-within) .userFooter { opacity: 1; pointer-events: auto; }
 }
 
 .actions { display: flex; flex: none; gap: 3px; align-items: center; }
 
 .actionBtn {
-  width: 25px;
-  height: 25px;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   padding: 0;
   background: transparent;
-  color: var(--ui-color-body);
+  color: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -851,8 +815,8 @@
 }
 
 .actionBtn svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .editBarWrapper {
@@ -960,9 +924,7 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   }
 
 
-  .userBubble,
-  .aiBubble,
-  .processPanel {
+  .userBubble {
     max-width: 100%;
     width: auto;
   }
@@ -1001,16 +963,66 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
 :global(html[data-compact='true']) .wrapper { padding-block: 5px; }
 :global(html[data-compact='true']) .userBubble { padding-block: 5px; }
 :global(html[data-compact='true']) .imageOnlyBubble { padding: 0; }
-.answerPreview {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin: 4px 0 8px;
-  color: var(--ui-color-accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
+.aiBubble :global(.markdown-body) :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.25em 0 .45em;
+  font-weight: 650;
+  line-height: 1.45;
 }
-.answerPreview svg { vertical-align: -2px; margin-right: 5px; }
-.answerPreview:hover { color: var(--ui-action-hover); }
-.answerPreview:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.aiBubble :global(.markdown-body) :is(p, h1, h2, h3, h4, h5, h6, ol, ul):first-child { margin-top: 0; }
+.aiBubble :global(.markdown-body) :is(p, ol, ul):last-child { margin-bottom: 0; }
+.aiBubble :global(.markdown-body) p:has(> strong:only-child) { margin-bottom: .3em; }
+.aiBubble :global(.markdown-body) :is(ul, ol) { padding-inline-start: 1.45em; margin-block: .45em .85em; }
+.aiBubble :global(.markdown-body) li { padding-inline-start: .18em; }
+.aiBubble :global(.markdown-body) li::marker { color: var(--ui-inactive-ink); font-size: .9em; }
+.aiBubble :global(.markdown-body) table { display: block; overflow-x: auto; }
+.aiBubble :global(.markdown-body) :not(pre) > code {
+  padding: .12em .36em;
+  border: 0;
+  background: var(--ui-surface-card-soft);
+  color: var(--ui-color-primary);
+}
+
+.answerFile { width: min(100%, 436px); margin-block: 2px; }
+.answerFile p { margin-top: 4px; color: var(--ui-color-danger); font-size: 13px; overflow-wrap: anywhere; }
+.answerPreview {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--ui-surface-card);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  text-align: start;
+  cursor: pointer;
+}
+.answerPreview:hover { background: var(--ui-hover); border-color: var(--ui-border-strong); }
+.answerPreview img {
+  width: 64px;
+  height: 40px;
+  object-fit: contain;
+  background: var(--ui-surface-card-soft);
+  border-radius: var(--ui-radius-xs);
+}
+.fileIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--ui-surface-accent);
+  color: var(--ui-color-accent);
+  border-radius: var(--ui-radius-sm);
+}
+.fileName { min-width: 0; flex: 1; font-weight: 600; font-size: 13px; }
+.fileName > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fileName small { color: var(--ui-inactive-ink); font-size: 12px; font-weight: var(--ui-font-weight); }
+.fileAction {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ui-color-accent);
+  font-weight: 550;
+  font-size: 13px;
+}

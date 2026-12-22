@@ -1,5 +1,15 @@
 import type { Message } from './types/conversation'
+import { stripPrivateReasoning } from '../../shared/assistantText'
 import { stripProjectToolMarkup } from '../../shared/projectToolMarkup'
+
+export function stripToolMarkup(text: string): string {
+  return stripProjectToolMarkup(text)
+    .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, ' ')
+    .replace(/<arg_key>[\s\S]*?(?:<\/arg_key>|$)/gi, ' ')
+    .replace(/<arg_value>[\s\S]*?(?:<\/arg_value>|$)/gi, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
 
 export function replyDuration(message: Message) {
   const attempt = message.task?.attempts?.at(-1)
@@ -48,6 +58,57 @@ export function pairToolRuns(calls: NonNullable<Message['toolCalls']>, results: 
     pending.set(result.toolName, queue)
   }
   return calls.map(call => ({ ...call, result: pending.get(call.toolName)?.shift() }))
+}
+
+type ToolRun = ReturnType<typeof pairToolRuns>[number]
+type ModelProgress = { phase?: string; preview?: string; finalizing?: boolean; filesRead?: number; reusedReads?: number }
+export type ActivityItem = { index: number; note: string; run?: ToolRun }
+
+export function publicNote(value: unknown) {
+  if (typeof value !== 'string') return ''
+  return stripProjectToolMarkup(stripPrivateReasoning(value)).split(/<tool_call>|<arg_(?:key|value)>/i, 1)[0].trim()
+}
+
+// A round result and the next command/answer arrive separately. Keep the
+// draft visible across that gap. Once we know its destination, show it once.
+export function replyActivity(message: Message, answer: string) {
+  const calls = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
+  const items: ActivityItem[] = []
+  let model: ModelProgress | undefined
+  let modelResult: string | undefined
+  let draft = ''
+  let previousNote = ''
+  let count = 0
+  for (const [index, run] of calls.entries()) {
+    if (run.toolName === 'project_model_progress') continue
+    if (run.toolName === 'project_model_round') {
+      model = run.input as ModelProgress | undefined
+      modelResult = run.result
+      const preview = publicNote(model?.preview)
+      if (!preview) continue
+      if (index === calls.length - 1 && message.isStreaming && !answer) {
+        draft = preview
+      } else if (!answer.startsWith(preview) && preview !== previousNote) {
+        items.push({ index, note: preview })
+        previousNote = preview
+      }
+      continue
+    }
+    const project = run.toolName === 'run_project_command' || run.toolName === 'run_project_script'
+    const note = project ? publicNote((run.input as { note?: string })?.note) : ''
+    const last = items.at(-1)
+    // The command may repeat, extend, or abbreviate its introductory text.
+    if (last && !last.run && note && (last.note.startsWith(note) || note.startsWith(last.note))) {
+      if (note.length > last.note.length) last.note = note
+      previousNote = last.note
+    } else if (note && note !== previousNote) {
+      items.push({ index, note })
+      previousNote = note
+    }
+    items.push({ index, run, note: '' })
+    if (run.toolName !== 'model_retry' && run.toolName !== 'model_without_tools') count++
+  }
+  return { items, count, draft, model, modelResult }
 }
 
 export function cleanScene(scene: string): string {

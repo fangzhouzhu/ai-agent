@@ -22,7 +22,6 @@ import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import MessageBubble from '../src/renderer/src/components/MessageBubble'
 import { recordToolCall, toStoredMessage } from '../src/renderer/src/types/conversation'
-import ProjectCommandPanel from '../src/renderer/src/components/ProjectCommandPanel'
 import '../src/renderer/src/styles/global.css'
 
 const command = input => ({ toolName: 'run_project_command', input })
@@ -70,15 +69,20 @@ ctx.fillStyle = '#ffcf53'
 ctx.beginPath()
 ctx.arc(182, 45, 30, 0, Math.PI * 2)
 ctx.fill()
+const intro = model({ startedAt: Date.now(), preview: '<think>私有内容</think>我将按照要求绘制动画。' })
+const introduction = { id:'chat', role:'assistant', isStreaming:true, content:'', toolCalls:[intro] }
+const received = result('project_model_round', completed)
+const answer = '画面已生成。\n\n**画面内容**\n\n- 自行车沿着海岸向前行驶。\n- 车轮、脚踏和翅膀随节奏运动。\n\n**验证结果**\n\n已检查页面布局，脚本检查未通过。'
 const chat = recordToolCall({
-  id: 'chat', role: 'assistant', content: '', durationMs: 149000, fileChanges: [change],
-  toolCalls: [
+  id: 'chat', role: 'assistant', content: answer, durationMs: 149000, fileChanges: [change],
+  modelInfo: { model: 'deepseek · deepseek-flash' },
+  toolCalls: [intro,
     command({ operation:'write_file', command:'create_file', target:'demo.html', note:'我会把画面和动画放进一个独立的 HTML 文件。' }),
     command({ operation:'verify_command', command:'node --check ' + longPath, note:'文件已写入，我会检查脚本和页面布局。', notice:'受限验证，不写回项目。' }),
     command({ operation:'verify_command', command:'verify_html demo.html', note:'文件已写入，我会检查脚本和页面布局。' }),
     command({ operation:'verify_changes', target:'demo.html' }),
   ],
-  toolResults: [completed, failed, completed, completed].map(value => result('run_project_command', value)),
+  toolResults: [received, ...[completed, failed, completed, completed].map(value => result('run_project_command', value))],
 }, 'project_layout_preview', [{path:'demo.html',src:canvas.toDataURL('image/jpeg')}])
 window.stored = JSON.stringify(toStoredMessage(chat))
 
@@ -87,12 +91,24 @@ function Fixture() {
   const [, setRevision] = useState(0)
   window.setMode = setMode
   window.tick = () => setRevision(value => value + 1)
+  if (mode.startsWith('example')) {
+    const live = mode === 'example-live'
+    const sample = { ...chat, isStreaming: live, durationMs: 20000,
+      content: live ? '' : '海边骑行的动画已保存到 **demo.html**，可以直接预览。\n\n**动画效果**\n\n- 自行车向前行驶，车轮和脚踏同步旋转。\n- 背景中的海浪和云以不同速度移动。\n\n**验证结果**\n\n静态布局和脚本检查已通过，动画效果还需在预览中确认。',
+      toolCalls: chat.toolCalls.slice(0, live ? 4 : 5),
+      toolResults: [received, ...Array(live ? 2 : 4).fill(result('run_project_command',completed))],
+      layoutPreview: live ? undefined : chat.layoutPreview }
+    return <main style={{width:'min(100%, var(--fixture-width, 720px))', margin:'20px auto'}}>
+      <MessageBubble message={{id:'question',role:'user',content:'用 SVG 做一个海边骑行的动画，生成 HTML 文件。'}} />
+      <MessageBubble isLast message={sample} onPreviewFile={file=>window.previewed=file.filePath} />
+    </main>
+  }
   const runningCommand = mode === 'command-live'
   const current = { id: 'current', role: 'assistant', content: '', timestamp: 0, durationMs: 55000,
     toolCalls: runningCommand ? turns.slice(0, -1) : turns,
     toolResults: runningCommand ? results.slice(0, -1) : mode.endsWith('live') ? results
       : [...results, result('project_model_round', { ...completed, durationMs: 500, output: '收到模型回复',
-          taskStatus: mode === 'covered' ? 'completed' : undefined })],
+          taskStatus: mode === 'covered' ? 'completed' : 'partial' })],
     isStreaming: mode.endsWith('live') }
   const legacy = { id: 'legacy', role: 'assistant', content: '', timestamp: 0, isStopped: true,
     toolCalls: [
@@ -102,13 +118,17 @@ function Fixture() {
     toolResults: [result('run_project_script', { ...completed, output: '文件读取成功（第 2–4 行）\n旧记录' }), result('run_project_command', '旧版错误详情')] }
   return <main style={{ width: 'min(100%, var(--fixture-width, 720px))', margin: '0 auto' }}>
     <button id="before">前置按钮</button>
-    {mode.startsWith('chat') ? <MessageBubble onPreviewFile={file=>window.previewed=file.filePath}
-      message={mode==='chat-writing' ? {...chat,isStreaming:true,toolCalls:chat.toolCalls.slice(0,1),toolResults:[]}
-        : mode==='chat-live' ? {...chat,isStreaming:true,toolCalls:[...chat.toolCalls,model({preview:'<think>私有内容</think>正在整理说明。'})]}
+    {mode.startsWith('chat') ? <MessageBubble isLast key={mode === 'chat-history' ? 'history' : 'chat'}
+      onPreviewFile={file=>window.previewed=file.filePath} onCopy={value=>window.copied=value.content}
+      message={mode==='chat-draft' ? introduction
+        : mode==='chat-received' ? {...introduction,toolResults:[received]}
+        : mode==='chat-writing' ? {...introduction,toolCalls:chat.toolCalls.slice(0,2),toolResults:[received]}
+        : mode==='chat-live' ? {...chat,content:'',isStreaming:true,toolCalls:[...chat.toolCalls,model({preview:'<think>私有内容</think>画面已生成。'})]}
         : mode==='chat-history' ? JSON.parse(window.stored)
         : mode==='chat-files' ? {...chat,fileChanges:files}
-        : {...chat,content:'画面已生成。'}} />
-    : mode !== 'empty' && <ProjectCommandPanel key={mode === 'legacy' ? 'legacy' : mode.startsWith('new-') ? 'new' : 'current'}
+        : mode==='chat-empty' ? {id:'empty',role:'assistant',content:''}
+        : {...chat,toolCalls:[...chat.toolCalls,model({preview:'画面已生成。'})],toolResults:[...chat.toolResults, received]}} />
+    : mode !== 'empty' && <MessageBubble projectMode isLast key={mode.startsWith('new-') ? 'new' : mode}
       message={mode === 'legacy' ? legacy : current} />}
     <button id="after">后续按钮</button>
   </main>
@@ -150,7 +170,8 @@ app.whenReady().then(async () => {
     }
 
     assert.equal(await js(panel + '.open'), false)
-    assert.equal(await visible('用时'), false, '总用时由回答统一展示，执行面板不重复显示')
+    assert.equal(await js('document.body.innerText.split("用时 55秒").length'), 2)
+    assert.equal(await visible('部分完成'), true)
     assert.equal(await visible('项目概况'), false)
     await js('document.getElementById("before").focus()')
     await press('Tab', 9)
@@ -161,12 +182,16 @@ app.whenReady().then(async () => {
     assert.equal(await visible('模型请求'), false)
     assert.equal(await visible('操作用时'), false)
     assert.equal(await visible('返回 2 个工具调用'), false)
+    assert.equal(await visible('先检查项目目录。'), true)
+    assert.equal(await visible('换用已确认的路径。'), true)
+    const index = 'document.querySelector("[aria-label=项目执行过程]")'
+    await js(index + '.querySelector("summary").focus()')
+    await press('Enter', 13)
     assert.deepEqual(await js('Array.from(document.querySelectorAll("ol[aria-label]"),list=>list.getAttribute("aria-label"))'),
       ['项目概况', '项目探索', '调整执行方案', '验证'])
     assert.match(await js(findSummary('项目探索') + '.textContent'), /3 项操作.*1 项失败/)
-    assert.equal(await visible('先检查项目目录。'), false)
-    assert.equal(await visible('换用已确认的路径。'), false)
-    assert.equal(await visible('rg -n value'), false)
+    assert.equal(await js(index + '.innerText.includes("先检查项目目录。")'), false)
+    assert.equal(await js(index + '.innerText.includes("rg -n value")'), false)
     assert.equal(await visible('路径不存在'), false)
     await press('Tab', 9)
     assert.match(await js('document.activeElement.textContent'), /项目概况/)
@@ -174,7 +199,7 @@ app.whenReady().then(async () => {
     assert.match(await js('document.activeElement.textContent'), /项目探索/)
     await press('Enter', 13)
     assert.equal(await visible('核对项目入口。'), true)
-    assert.equal(await visible('换用已确认的路径。'), false)
+    assert.equal(await js(index + '.innerText.includes("换用已确认的路径。")'), false)
     await press('Tab', 9)
     assert.match(await js('document.activeElement.textContent'), /搜索内容/)
     await press('Enter', 13)
@@ -185,10 +210,11 @@ app.whenReady().then(async () => {
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '输出')
     await press('Tab', 9, 8)
     assert.match(await js('document.activeElement.textContent'), /搜索内容/)
-    await click('第 9–108 行')
+    const stageClick = text => js('Array.from(' + index + '.querySelectorAll("summary")).find(node => node.textContent.includes(' + JSON.stringify(text) + ')).click()')
+    await stageClick('第 9–108 行')
     assert.equal(await visible('value = true'), true)
-    await click('验证')
-    await click('node --check')
+    await stageClick('验证')
+    await stageClick('node --check')
     assert.equal(await visible('无输出'), true)
 
     for (const theme of ['light', 'dark']) {
@@ -203,49 +229,57 @@ app.whenReady().then(async () => {
       }
     }
 
-    await click('部分完成')
     await mode('live')
-    assert.equal(await js(panel + '.open'), false)
-    assert.equal(await visible('正在总结已有结果'), true)
+    assert.equal(await js(panel + '.open'), true)
+    assert.equal(await visible('正在整理结果'), true)
     assert.equal(await visible('正在汇总证据'), true)
-    await click('正在总结已有结果')
+    await click('正在整理结果')
     assert.equal(await visible('正在汇总证据'), true)
     await js('window.tick()')
     await paint()
-    assert.equal(await js(panel + '.open'), true)
+    assert.equal(await js(panel + '.open'), false)
     await mode('new-live')
-    assert.equal(await js(panel + '.open'), false)
+    assert.equal(await js(panel + '.open'), true)
     await mode('new-done')
-    assert.equal(await js(panel + '.open'), false)
+    assert.equal(await js(panel + '.open'), true)
     await mode('covered')
     assert.equal(await visible('已完成'), true)
     assert.equal(await visible('部分完成'), false)
+    await click('用时')
     assert.equal(await visible('已读 9 个文件'), true)
     assert.equal(await visible('复用 16 次'), true)
     await mode('command-live')
-    assert.equal(await js(panel + '.open'), false)
+    assert.equal(await js(panel + '.open'), true)
     assert.match(await js(panel + '.firstElementChild.textContent'), /正在验证/)
-    assert.equal(await visible('进行中 · 验证 node --check'), true)
-    await click('正在验证')
+    assert.equal(await visible('运行 node --check'), true)
+    await click('按阶段查看')
     assert.match(await js('document.querySelector("ol[aria-label=验证]").parentElement.firstElementChild.textContent'), /进行中/)
 
     await mode('legacy')
     assert.equal(await js(panel + '.open'), false)
-    await click('已停止')
     assert.equal(await visible('第 2–4 行'), false)
-    await click('项目探索')
+    await click('项操作')
+    await click('按阶段查看')
+    await stageClick('项目探索')
     assert.equal(await visible('第 2–4 行'), true)
-    await click('src/old.ts')
+    await stageClick('src/old.ts')
     assert.equal(await visible('旧记录'), true)
-    await click('终端命令')
-    await click('old-command')
+    await stageClick('终端命令')
+    await stageClick('old-command')
     assert.equal(await visible('旧版错误详情'), true)
     assert.equal(await visible('已停止'), true)
     assert.equal(await visible('NaN'), false)
     await mode('empty')
     assert.equal(await js(panel), null)
-
-    await mode('chat-writing')
+    let draftLeft
+    for (const step of ['chat-draft', 'chat-received', 'chat-writing']) {
+      await mode(step)
+      assert.equal(await js('document.body.innerText.split("我将按照要求绘制动画。").length'), 2, step)
+      const left = await js('document.querySelector("main p").getBoundingClientRect().left')
+      draftLeft ??= left
+      assert.equal(left, draftLeft, '说明文字转入执行过程时保持对齐')
+      assert.equal(await visible('私有内容'), false)
+    }
     assert.equal(await visible('进行中'), true)
     assert.equal(await visible('已创建'), false)
     assert.equal(await visible('用时'), false)
@@ -254,14 +288,16 @@ app.whenReady().then(async () => {
     assert.equal(await visible('私有内容'), false)
     assert.equal(await visible('受限验证'), false)
     assert.equal(await visible('路径不存在'), false)
-    assert.equal(await visible('正在思考'), true)
-    assert.equal(await visible('正在整理说明。'), true)
-    assert.match(await js('document.body.innerText'), /独立的 HTML.*已创建 demo.html.*检查脚本和页面布局.*检查生成结果.*1 项失败.*已预览.*正在思考/s)
+    assert.equal(await visible('正在回复'), true)
+    assert.equal(await visible('画面已生成。'), true)
+    assert.match(await js('document.body.innerText'), /独立的 HTML.*已创建 demo.html.*检查脚本和页面布局.*检查生成结果.*1 项失败.*已预览.*画面已生成/s)
     assert.equal(await js('document.body.innerText.split("检查脚本和页面布局").length'), 2)
-    assert.ok(await js('document.querySelector("img").naturalWidth === 240'))
+    assert.ok(await js('document.querySelector("img[alt*=静态布局]").naturalWidth === 240'))
     await js('document.querySelector("button[aria-label^=预览]")?.click()')
     assert.equal(await js('window.previewed'), 'output/demo.html')
     await js('document.getElementById("before").focus()')
+    await press('Tab', 9)
+    assert.match(await js('document.activeElement.textContent'), /项操作/)
     await press('Tab', 9)
     assert.match(await js('document.activeElement.textContent'), /已创建/)
     await press('Tab', 9)
@@ -294,27 +330,66 @@ app.whenReady().then(async () => {
     await new Promise(resolve => setTimeout(resolve, 300))
     await capture('dark')
     console.log('Activity capture', __dirname)
+    await js('window.step = document.activeElement')
     await mode('chat-done')
+    assert.equal(await js('document.activeElement === window.step'), true)
+    assert.equal(await js('document.body.innerText.split("画面已生成。").length'), 2)
+    assert.equal(await js('document.body.innerText.split("我将按照要求绘制动画。").length'), 2)
     assert.equal(await visible('正在思考'), false)
     assert.equal(await visible('画面已生成'), true)
-    assert.equal(await visible('已创建 demo.html'), false)
+    assert.equal(await visible('已创建 demo.html'), true)
     assert.equal(await js('Boolean(document.querySelector("[aria-label=文件改动]"))'), false)
+    assert.equal(await js(panel + '.open'), true)
+    await press('Escape', 27)
+    await press('Escape', 27)
     assert.equal(await js(panel + '.open'), false)
-    await js('window.previewed=null;document.querySelector("a").click()')
+    assert.equal(await js('document.activeElement === ' + panel + '.firstElementChild'), true)
+    await press('Tab', 9)
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '预览 demo.html')
+    await js('window.previewed=null')
+    await press('Enter', 13)
     assert.equal(await js('window.previewed'), 'output/demo.html')
+    await press('Tab', 9)
+    await press('Enter', 13)
+    assert.match(await js('window.copied'), /^画面已生成。/)
+    assert.equal(await visible('已复制'), true)
     await new Promise(resolve => setTimeout(resolve, 300))
     await capture('done')
-    await click('用时')
-    await paint()
-    assert.equal(await visible('已创建 demo.html'), true)
     await mode('chat-history')
-    assert.equal(await js('document.querySelector("img")'), null)
+    assert.equal(await js('document.querySelector("main img:not([aria-hidden])")'), null)
+    assert.equal(await visible('已创建 demo.html'), false)
+    await click('用时')
     assert.equal(await visible('已创建 demo.html'), true)
     await mode('chat-files')
     assert.equal(await visible('old.html'), false)
-    assert.equal(await visible('在文件夹中查看 demo.js'), true)
-    await js('document.querySelector("a[href*=reveal]").click()')
+    assert.equal(await visible('在文件夹中查看'), true)
+    await js('document.querySelector("button[aria-label^=在文件夹中查看]").click()')
     assert.equal(await js('window.revealed'), 'output/demo.js')
+    await mode('chat-empty')
+    assert.equal(await visible('未收到回复正文'), true)
+    assert.ok(await js('!!document.querySelector("button[aria-label=重试]")'))
+    for (const theme of ['light', 'dark']) {
+      await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
+      for (const width of [310, 720]) {
+        await js('document.documentElement.style.setProperty("--fixture-width", "' + width + 'px")')
+        await mode('empty')
+        await mode('example-live')
+        assert.equal(await visible('正在验证'), true)
+        for (const state of ['live','finished','collapsed']) {
+          if (state === 'finished') await mode('example-done')
+          if (state === 'collapsed') await click('用时')
+          await paint()
+          assert.equal(await js('document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth'), false)
+          assert.equal(await js(panel + '.open'), state !== 'collapsed')
+          if (width === 720) {
+            win.setContentSize(1000, state === 'finished' ? 900 : state === 'live' ? 500 : 600)
+            win.webContents.invalidate()
+            await new Promise(resolve => setTimeout(resolve, 250))
+            await capture(theme + '-' + state)
+          }
+        }
+      }
+    }
     assert.deepEqual(errors, [])
     console.log('Activity UI passed: conversation progress, thumbnails, file links, project phases, grouped tools, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
     app.exit(0)

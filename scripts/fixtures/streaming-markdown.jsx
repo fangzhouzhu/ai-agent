@@ -88,5 +88,37 @@ window.runTests = async show => {
     query('[aria-label="复制消息"]').click()
     check(copied === content, 'no synthetic closing fence')
     await pause()
+
+    // A tool-assisted reply may deliver the entire answer after verification.
+    const renderActivity = (body, streaming, thread = 'activity') => {
+      const message = {
+        id: 'activity', role: 'assistant', content: body, isStreaming: streaming,
+        toolCalls: [{ toolName: 'run_project_command', input: { note: '我会检查页面。', command: 'verify_html demo.html' } }],
+        toolResults: [{ toolName: 'run_project_command', result: JSON.stringify({ status: 'completed', output: '检查通过' }) }],
+      }
+      flushSync(() => root.render(<ChatArea key={thread + theme} messages={[message]} isLoading={streaming} />))
+    }
+    renderActivity('', true)
+    renderActivity('## 结果\n\n' + '检查记录\n\n'.repeat(80), false)
+    const view = query('.' + styles.scroll)
+    const heading = query('h2').getBoundingClientRect()
+    check(heading.top >= view.getBoundingClientRect().top && heading.bottom <= view.getBoundingClientRect().bottom,
+      'one-shot answer starts in view')
+    check(query('[aria-label="滚动到最新消息"]'), 'can jump to the end of a long result')
+    renderActivity('', true, 'before-done')
+    const verified = '## 已验证\n\n' + '检查记录\n\n'.repeat(80)
+    renderActivity(verified, true, 'before-done')
+    renderActivity(verified, false, 'before-done')
+    check(query('h2').getBoundingClientRect().top >= 0, 'keep start when the last token arrives before completion')
+    renderActivity('', true, 'focus')
+    const focusView = query('.' + styles.scroll)
+    const details = query('[aria-label="执行过程"] details')
+    details.open = true
+    details.querySelector('summary').focus()
+    const position = focusView.scrollTop
+    renderActivity('## 结果\n\n' + '更多内容\n\n'.repeat(90), true, 'focus')
+    await wait(100)
+    check(details.open && document.activeElement === details.querySelector('summary') && focusView.scrollTop === position,
+      'keep focus and position while reading tool output')
   }
 }

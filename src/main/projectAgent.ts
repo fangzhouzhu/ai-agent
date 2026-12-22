@@ -611,6 +611,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const activity = { label, startedAt, finalizing, ...fileReads.stats() };
     options.onToolCall('project_model_round', { ...activity, phase: finalizing ? '正在总结已有结果' : label });
     let lastProgress = 0;
+    let lastPreview = '';
     let partialContent = '';
     const progress = (characters: number, content = '', status?: string) => {
       partialContent = content;
@@ -629,6 +630,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       }
       // Tool-enabled rounds can still turn into an action. Keep their text provisional.
       const preview = finalizing || verification.pending.length ? '' : publicPreview(summaryBody(body));
+      lastPreview = preview;
       options.onToolCall('project_model_progress', { ...activity, preview, characters,
         phase: status ?? (finalizing ? '正在总结已有结果' : preview ? '正在回复' : characters ? '正在准备操作' : '正在思考') });
     };
@@ -731,6 +733,14 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       && !response.toolCalls?.length && !parseProjectToolMarkup(stripPrivateReasoning(response.content));
     replay.emit(roundKind, truncated ? 'truncated' : 'completed', { durationMs });
     const taskStatus = reportsOutcome ? (completed ? 'completed' : 'partial') : undefined;
+    // A tool call can arrive inside the 100 ms progress interval. Finish the
+    // public sentence even when the command supplies its own progress note.
+    if (lastPreview && !verification.pending.length) {
+      const preview = publicPreview(answer);
+      if (preview.startsWith(lastPreview) && preview.length > lastPreview.length) {
+        options.onToolCall('project_model_progress', { ...activity, preview, characters: response.content.length, phase: '正在回复' });
+      }
+    }
     options.onToolResult('project_model_round', JSON.stringify({
       status: 'completed', durationMs,
       taskStatus,

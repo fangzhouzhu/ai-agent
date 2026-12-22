@@ -65,6 +65,7 @@ const ChatArea: React.FC<Props> = ({
   const bottomRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
+  const streamingId = useRef<string>()
   const previousLength = useRef(0)
   const previousFirst = useRef<string>()
   const anchor = useRef<{ id: string; top: number }>()
@@ -91,17 +92,42 @@ const ChatArea: React.FC<Props> = ({
 
     const distanceFromBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight
-    const nearBottom = distanceFromBottom < 120
+    const nearBottom = distanceFromBottom < 48
 
     isNearBottomRef.current = nearBottom
     setShowScrollToBottom(messages.length > 0 && !nearBottom)
   }, [messages.length])
 
+  // Don't move a tool result out from under keyboard focus or a text selection.
+  const readingDetails = useCallback(() => {
+    const container = scrollRef.current
+    if (!container) return false
+    const selection = window.getSelection()
+    return (container.contains(document.activeElement) && !!document.activeElement?.closest('details[open]'))
+      || Boolean(selection && !selection.isCollapsed && container.contains(selection.anchorNode))
+  }, [])
+
+  // A verified answer can arrive in one chunk, just before or at completion.
+  // Keep the beginning in view instead of skipping a screenful of new text.
+  const keepAnswerStart = useCallback((container: HTMLElement) => {
+    if (container.scrollHeight - container.scrollTop <= container.clientHeight * 2) return false
+    const bodies = container.querySelectorAll('.markdown-body')
+    const body = bodies[bodies.length - 1]
+    if (!body || body.closest<HTMLElement>('[data-message-id]')?.dataset.messageId !== streamingId.current) return false
+    const start = body.getBoundingClientRect().top - container.getBoundingClientRect().top
+    container.scrollTop += Math.max(0, start - container.clientHeight * 0.2)
+    updateScrollState()
+    return true
+  }, [updateScrollState])
+
   // Batched Markdown can change height between message updates.
+  const usedTools = Boolean(messages.at(-1)?.toolCalls?.length)
   const followStream = useCallback(() => {
     const container = scrollRef.current
-    if (container && isNearBottomRef.current && !jumpTarget) container.scrollTop = container.scrollHeight
-  }, [jumpTarget])
+    if (!container || !isNearBottomRef.current || jumpTarget || readingDetails()) return
+    if (usedTools && keepAnswerStart(container)) return
+    container.scrollTop = container.scrollHeight
+  }, [jumpTarget, readingDetails, keepAnswerStart, usedTools])
 
   const rememberAnchor = useCallback(() => {
     const container = scrollRef.current
@@ -178,6 +204,8 @@ const ChatArea: React.FC<Props> = ({
     const previous = previousLength.current
     previousLength.current = messages.length
     if (!messages.length) return
+    const last = messages[messages.length - 1]
+    const finished = last.id === streamingId.current && !last.isStreaming
 
     // ChatArea is keyed by conversation. Position the first non-empty render
     // before paint, including when history arrives asynchronously.
@@ -190,16 +218,20 @@ const ChatArea: React.FC<Props> = ({
         behavior: prefersReducedMotion() ? 'instant' : 'smooth',
         block: 'end',
       })
-    } else if (isNearBottomRef.current) {
-      bottomRef.current?.scrollIntoView({
-        behavior: isLoading || prefersReducedMotion() ? 'instant' : 'smooth',
-        block: 'end',
-      })
+    } else if (isNearBottomRef.current && !readingDetails()) {
+      const container = scrollRef.current
+      if (!(finished && container && keepAnswerStart(container))) {
+        bottomRef.current?.scrollIntoView({
+          behavior: isLoading || finished || prefersReducedMotion() ? 'instant' : 'smooth',
+          block: 'end',
+        })
+      }
     }
 
+    streamingId.current = last.isStreaming ? last.id : undefined
     previousTop.current = scrollRef.current?.scrollTop ?? 0
     updateScrollState()
-  }, [messages, isLoading, updateScrollState, jumpTarget])
+  }, [messages, isLoading, updateScrollState, jumpTarget, readingDetails, keepAnswerStart])
 
   useLayoutEffect(() => {
     const id = jumpTarget?.messageId ?? timelineTarget

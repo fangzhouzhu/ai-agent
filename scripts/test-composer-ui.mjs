@@ -229,20 +229,22 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").innerText'),/计算器|工具执行|首字响应/);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/12\\+34|处理方式/);
-    assert.equal(await js('document.querySelector("#reply-activity summary").textContent'),'用时 7秒');
+    assert.match(await js('document.querySelector("#reply-activity summary").textContent'),/用时 7秒.*1 项操作/);
     await js('document.querySelector("#reply-activity summary").click()');
     await wait();
-    assert.match(await js('document.querySelector("#reply-activity").innerText'),/计算器.*12\\+34.*已完成/);
-    await js('document.querySelector("#reply-activity ol summary").click()');
+    assert.match(await js('document.querySelector("#reply-activity").innerText'),/计算器.*12\\+34.*已完成/s);
+    await js('document.querySelector("#reply-activity [aria-label=执行过程] summary").click()');
     assert.equal(await js('document.querySelector("#reply-activity pre").innerText'),'46');
     await js('document.querySelector("#reply-activity summary").click()');
     const copyReply='document.querySelector("#reply-activity [aria-label=复制消息]")';
     await js('document.querySelector("textarea").focus();'+copyReply+'.scrollIntoView({block:"center"})');await wait();
     await moveMouse(1,1);await wait();
-    assert.equal(await js('getComputedStyle('+copyReply+'.parentElement.parentElement).opacity'),'0');
+    assert.equal(await js('getComputedStyle('+copyReply+'.parentElement.parentElement).opacity'),'1','回复操作无需悬停即可发现');
     const replyPoint=await js('(()=>{const r=document.querySelector("#reply-activity .markdown-body").getBoundingClientRect();return {x:Math.round(r.left+8),y:Math.round(r.top+8)}})()');
     await moveMouse(replyPoint.x,replyPoint.y);await wait();
     assert.equal(await js('getComputedStyle('+copyReply+'.parentElement.parentElement).opacity'),'1');
+    // Keep the pointer off the model menu during the keyboard checks below.
+    await moveMouse(1,1);
     assert.equal(await js('document.querySelector("#reply-activity [aria-label=重试]").textContent'),'');
     assert.ok(await js('document.querySelector("#reply-activity").scrollWidth <= document.querySelector("#reply-activity").clientWidth'));
     await js('window.setActivity(null)');await wait();

@@ -1486,13 +1486,7 @@ const App: React.FC = () => {
     return {}
   }, [])
 
-  const handleCopyMessage = useCallback(async (message: Message) => {
-    try {
-      await navigator.clipboard.writeText(message.content || '')
-    } catch (err) {
-      console.error('复制失败', err)
-    }
-  }, [])
+  const handleCopyMessage = useCallback((message: Message) => navigator.clipboard.writeText(message.content || ''), [])
 
   const toggleBookmark = useCallback((messageId: string) => {
     setConversations(prev => prev.map(conv => {

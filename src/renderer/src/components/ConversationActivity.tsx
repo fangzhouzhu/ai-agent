@@ -1,51 +1,120 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { CodeChange } from '../../../preload'
 import { stripPrivateReasoning } from '../../../shared/assistantText'
-import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import type { Message } from '../types/conversation'
-import { pairToolRuns } from '../messagePresentation'
+import {
+  elapsedLabel, replyDuration, stripToolMarkup, toolRunState, toolTarget,
+  type ActivityItem, type replyActivity,
+} from '../messagePresentation'
 import AppIcon from './AppIcon'
-import { CommandOutput, ProjectFiles, projectRun, type ProjectRun } from './ProjectCommandPanel'
+import { StableMarkdown } from './StreamingMarkdown'
+import ProjectCommandPanel, { CommandOutput, ProjectFiles, projectRun, readCommandResult, type ProjectRun } from './ProjectCommandPanel'
 import styles from './ConversationActivity.module.css'
 
-type Props = { message: Message; onPreviewFile?: (change: CodeChange) => void }
-type Group = { note: string; steps: ProjectRun[] }
-
-function publicText(value?: string) {
-  return stripProjectToolMarkup(stripPrivateReasoning(value ?? '')).split(/<tool_call>|<arg_(?:key|value)>/i, 1)[0].trim()
+type Props = {
+  message: Message
+  onPreviewFile?: (change: CodeChange) => void
+  activity: ReturnType<typeof replyActivity>
+  isLast: boolean
+  hasText: boolean
+  projectMode: boolean
+  children?: React.ReactNode
 }
 
-function groupSteps(runs: ProjectRun[]) {
-  const groups: Group[] = []
-  let lastNote = ''
-  for (const run of runs) {
-    const previous = groups.at(-1)
-    const note = publicText(run.input?.note)
-    const nextNote = note !== lastNote ? note : ''
-    const last = previous?.steps.at(-1)
-    // Only combine consecutive related actions. A new explanation starts its own section.
-    if (previous && !nextNote && last?.phase === run.phase && last.input?.operation !== 'verify_changes'
-      && run.input?.operation !== 'verify_changes') previous.steps.push(run)
-    else groups.push({ note: nextNote, steps: [run] })
-    if (note) lastNote = note
+const toolLabels: Record<string, string> = {
+  get_current_time: '当前时间',
+  web_search: '联网搜索',
+  fetch_url: '网页抓取',
+  calculator: '计算器',
+  unit_convert: '单位换算',
+  read_file: '读取文件',
+  write_file: '写入文件',
+  list_directory: '目录列表',
+  delete_file: '删除文件',
+  search_files: '搜索文件',
+  search_file_content: '搜索内容',
+  replace_in_file: '修改文件',
+  replace_regex_in_file: '正则替换',
+  append_file: '追加内容',
+  insert_into_file: '插入内容',
+  read_json: '读取 JSON',
+  write_json: '写入 JSON',
+  read_csv: '读取 CSV',
+  create_directory: '创建目录',
+  path_stat: '文件信息',
+  file_exists: '检查路径',
+}
+
+function describeOperation(run: NonNullable<ActivityItem['run']>, streaming: boolean) {
+  const input = run.input as { attempt?: number; limit?: number; query?: string } | undefined
+  if (run.toolName === 'model_retry') {
+    return { label: `重试模型请求（${input?.attempt}/${input?.limit}）`, target: '', status: 'note' }
   }
-  return groups
+  if (run.toolName === 'model_without_tools') {
+    return { label: '模型不支持工具调用，改用普通请求', target: '', status: 'note' }
+  }
+  const target = toolTarget(run.input) || (typeof input?.query === 'string' ? input.query : '')
+  return { label: toolLabels[run.toolName] ?? run.toolName, target, status: toolRunState(run.result, streaming) }
 }
 
-function stepLabel(run: ProjectRun, nested: boolean) {
-  const target = run.label ?? ''
+type Operation = ReturnType<typeof describeOperation>
+type Row = { index: number; note: string } | { index: number; steps: ProjectRun[] }
+  | { index: number; operation: Operation; result?: string }
+
+function groupSteps(items: ActivityItem[], streaming: boolean) {
+  const rows: Row[] = []
+  const runs: ProjectRun[] = []
+  for (const { run, index, note } of items) {
+    if (!run) {
+      rows.push({ index, note })
+      continue
+    }
+    const step = projectRun(run, index)
+    if (!step) {
+      rows.push({ index, operation: describeOperation(run, streaming), result: run.result })
+      continue
+    }
+    runs.push(step)
+    const previous = rows.at(-1)
+    if (previous && 'steps' in previous && previous.steps[0].phase === step.phase
+      && previous.steps[0].input?.operation !== 'verify_changes' && step.input?.operation !== 'verify_changes') {
+      previous.steps.push(step)
+    } else {
+      rows.push({ index, steps: [step] })
+    }
+  }
+  return { rows, runs }
+}
+
+function ToolRow({ operation: { label, target, status }, result }: { operation: Operation; result?: string }) {
+  const output = result && stripToolMarkup(stripPrivateReasoning(result))
+  const state = status === 'failed' ? '失败' : status === 'cancelled' ? '已取消' : status === 'missing' ? '未记录结果'
+    : status === 'pending' ? '进行中' : status === 'returned' ? '已完成' : ''
+  const heading = <>
+    <AppIcon name={status === 'note' ? 'refresh' : 'code'} size={15} />
+    <span className={styles.label} title={target}>{label}{target && <> <bdi>{target}</bdi></>}</span>
+    {state && <span className={status === 'failed' ? styles.failure : undefined}>{state}</span>}
+  </>
+  if (!output) return <div className={styles.tool}>{heading}</div>
+  return <details className={styles.action}>
+    <summary>{heading}<AppIcon name="chevronRight" size={13} /></summary>
+    <pre tabIndex={0} className={styles.output} aria-label="工具结果">{output}</pre>
+  </details>
+}
+
+function stepLabel(run: ProjectRun) {
+  const target = [run.label, run.range].filter(Boolean).join(' ')
   const done = run.result?.status === 'completed'
-  if (run.input?.operation === 'verify_changes') return done ? '已检查 ' + target : '检查 ' + target
+  if (run.input?.operation === 'verify_changes') return (done ? '已检查 ' : '检查 ') + (target || '文件变更')
   if (run.input?.operation === 'write_file' && run.input.command === 'create_file') return (done ? '已创建 ' : '创建 ') + target
   if (run.phase === 'terminal' || run.input?.operation === 'verify_command') {
-    if (nested) return (done ? '已运行 ' : '运行 ') + (run.command || target)
     if (run.command?.startsWith('verify_html ')) return (done ? '已检查页面布局' : '检查页面布局')
-    return done ? '执行了一条命令' : '执行命令'
+    return (done ? '已运行 ' : '运行 ') + (run.command || target)
   }
   return (done ? '已' : '') + run.operation.title + ' ' + (target === '项目根目录' ? '工作目录' : target)
 }
 
-function ActionRow({ steps, message, nested = false }: { steps: ProjectRun[]; message: Message; nested?: boolean }) {
+function ActionRow({ steps, message }: { steps: ProjectRun[]; message: Message }) {
   const first = steps[0]
   const multiple = steps.length > 1
   const pending = steps.some(step => !step.result)
@@ -53,19 +122,19 @@ function ActionRow({ steps, message, nested = false }: { steps: ProjectRun[]; me
   const state = failed ? (multiple ? failed + ' 项失败' : '失败')
     : steps.some(step => step.result?.status === 'cancelled') ? '已取消'
     : !pending ? '' : message.isStreaming ? '进行中' : message.isStopped ? '已停止' : '未记录结果'
-  const label = !multiple ? stepLabel(first, nested)
+  const label = !multiple ? stepLabel(first)
     : first.phase === 'verify' ? '检查生成结果（' + steps.length + ' 项）'
     : first.phase === 'terminal' ? (pending ? '执行 ' : '执行了 ') + steps.length + ' 条命令'
     : first.phase === 'inspect' ? '查看文件（' + steps.length + ' 项）' : '处理文件（' + steps.length + ' 项）'
   return <details className={styles.action}>
     <summary>
-      <AppIcon name="terminal" size={15} />
+      <AppIcon name={first.phase === 'terminal' ? 'terminal' : first.operation.icon} size={15} />
       <span className={styles.label} title={label}>{label}</span>
       {state && <span className={failed ? styles.failure : undefined}>{state}</span>}
       <AppIcon name="chevronRight" size={13} />
     </summary>
     <div className={styles.indent}>
-      {multiple ? steps.map(step => <ActionRow key={step.index} steps={[step]} message={message} nested />)
+      {multiple ? steps.map(step => <ActionRow key={step.index} steps={[step]} message={message} />)
         : <>
           {first.input?.notice && <p>{first.input.notice}</p>}
           <CommandOutput command={first.command} result={first.result} />
@@ -74,7 +143,7 @@ function ActionRow({ steps, message, nested = false }: { steps: ProjectRun[]; me
   </details>
 }
 
-function LayoutPreview({ message, onPreviewFile }: Props) {
+function LayoutPreview({ message, onPreviewFile }: Pick<Props, 'message' | 'onPreviewFile'>) {
   const images = message.layoutPreview?.images
   if (!images?.length) return null
   return <details className={styles.action} open>
@@ -91,30 +160,90 @@ function LayoutPreview({ message, onPreviewFile }: Props) {
   </details>
 }
 
-export default function ConversationActivity({ message, onPreviewFile }: Props) {
-  const activity = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-  const runs = activity.map(projectRun).filter(run => run !== undefined)
-  const last = activity.at(-1)
-  const model = last?.toolName === 'project_model_round' && last.result === undefined
-    ? last.input as { preview?: string; finalizing?: boolean; phase?: string } : undefined
-  const waiting = message.isStreaming && !message.content && !runs.some(run => !run.result)
-  const draft = waiting && publicText(model?.preview)
-  const status = model?.finalizing ? '正在整理结果' : model?.phase?.startsWith('连接重试') ? model.phase : '正在思考'
-  return <div className={styles.activity} role="group" aria-label="执行过程" onKeyDown={event => {
+function ElapsedTime({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(Date.now)
+  React.useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return <span aria-hidden="true">{now - startedAt < 1000 ? '0秒' : elapsedLabel(now - startedAt)}</span>
+}
+
+function runningStatus({ activity: { model }, hasText }: Props, rows: Row[]) {
+  if (model?.phase?.startsWith('连接重试')) return model.phase
+  if (model?.finalizing) return '正在整理结果'
+  const latest = rows.at(-1)
+  if (latest && 'steps' in latest) {
+    const pending = latest.steps.find(step => !step.result)
+    if (pending) return '正在' + pending.operation.title
+  }
+  if (latest && 'operation' in latest) {
+    const { status, label, target } = latest.operation
+    if (status === 'pending') return '正在执行 ' + label + (target ? ' ' + target : '')
+    if (status === 'note' && !hasText) return label
+  }
+  if (hasText) return '正在回复'
+  if (model?.phase === '正在准备操作') return model.phase
+  if (model) return '正在思考'
+  return rows.length ? '正在整理工具结果' : '正在等待模型响应'
+}
+
+export default function ConversationActivity(props: Props) {
+  const { message, activity, onPreviewFile, projectMode, isLast, children } = props
+  const { model, modelResult, count, items } = activity
+  const streaming = Boolean(message.isStreaming)
+  // Keep the same disclosure mounted at handoff. Reading an older reply starts
+  // compact, while finishing a live turn never closes it underneath the reader.
+  const [live] = useState(streaming)
+  const [choice, setChoice] = useState<boolean>()
+  const hasDetails = Boolean(children || items.length)
+  const expanded = hasDetails && (choice ?? (live && (streaming || isLast)))
+  const { rows, runs } = groupSteps(streaming || expanded ? items : [], streaming)
+  const startedAt = (message.toolCalls?.[0]?.input as { startedAt?: number })?.startedAt
+  const outcome = !streaming && !message.isError && !message.isStopped && modelResult
+    ? readCommandResult(modelResult).taskStatus : undefined
+  const total = replyDuration(message)
+  const heading = <>
+    <span className={styles.identity}><AppIcon name="brand" size={19} />Sage</span>
+    {streaming && <span className={styles.status} role="status">{runningStatus(props, rows)}</span>}
+    {streaming && startedAt && Number.isFinite(startedAt) ? <ElapsedTime startedAt={startedAt} /> : null}
+    {outcome === 'partial' && <span className={styles.partial}>部分完成</span>}
+    {outcome === 'completed' && <span className={styles.completed}>已完成</span>}
+    {!streaming && total !== undefined && <span>用时 {elapsedLabel(total)}</span>}
+    {hasDetails && <span className={styles.toggle}>
+      {children ? '任务记录' : count ? count + ' 项操作' : '过程记录'}
+      <AppIcon name="chevronRight" size={14} />
+    </span>}
+  </>
+  if (!hasDetails) return <div className={styles.heading}>{heading}</div>
+  return <details className={styles.activity} open={expanded} aria-label="回答过程" onKeyDown={event => {
     if (event.key !== 'Escape') return
-    const expanded = (event.target as HTMLElement).closest('details[open]')
-    if (!expanded || !event.currentTarget.contains(expanded)) return
+    const current = (event.target as HTMLElement).closest('details[open]')
+    if (!current || !event.currentTarget.contains(current)) return
     event.stopPropagation()
-    expanded.removeAttribute('open')
-    expanded.querySelector('summary')?.focus()
+    if (current === event.currentTarget) setChoice(false)
+    else current.removeAttribute('open')
+    current.querySelector('summary')?.focus()
   }}>
-    {groupSteps(runs).map(({ note, steps }) => <React.Fragment key={steps[0].index}>
-      {note && <p>{note}</p>}
-      <ActionRow steps={steps} message={message} />
-      {steps[0].index === message.layoutPreview?.index && <LayoutPreview message={message} onPreviewFile={onPreviewFile} />}
-    </React.Fragment>)}
-    {draft && <p>{draft}</p>}
-    {waiting && <span role="status">{status}</span>}
-    {!message.isStreaming && !message.fileChanges?.length && <ProjectFiles runs={runs} />}
-  </div>
+    <summary className={styles.heading} onClick={event => {
+      event.preventDefault()
+      setChoice(!expanded)
+    }}>{heading}</summary>
+    {expanded && (children ?? <div className={styles.timeline} role="group" aria-label="执行过程">
+      {rows.map(row => {
+        if ('note' in row) return <div key={'note-' + row.index} className={styles.note}><StableMarkdown text={row.note} /></div>
+        if ('operation' in row) return <ToolRow key={row.index} operation={row.operation} result={row.result} />
+        return <React.Fragment key={row.index}>
+          <ActionRow steps={row.steps} message={message} />
+          {row.index === message.layoutPreview?.index && <LayoutPreview message={message} onPreviewFile={onPreviewFile} />}
+        </React.Fragment>
+      })}
+      {projectMode && runs.length > 1 && <div className={styles.index}>
+        <ProjectCommandPanel message={message} runs={runs} />
+        {!!model?.filesRead && <span>已读 {model.filesRead} 个文件</span>}
+        {!!model?.reusedReads && <span>复用 {model.reusedReads} 次</span>}
+      </div>}
+      {!streaming && !message.fileChanges?.length && <ProjectFiles runs={runs} />}
+    </div>)}
+  </details>
 }
