@@ -617,6 +617,31 @@ test('ordinary chat streams answer-only text and stops on length without sending
   assert.equal(emitted.join(''), result)
 })
 
+test('chat artifact verification reports the file and short failure without command source or stacks', async () => {
+  const source = "node -e \"const fs=require('fs'); console.log(fs.readFileSync('pelican-bike.html','utf8'))\""
+  const env = environment([
+    commandReply('create', {command:'create_file', filePath:'pelican-bike.html', stdin:'<html><svg></svg></html>'}),
+    commandReply('verify', {command:source, purpose:'verify'}),
+    '操作结束。', '操作结束。'
+  ], {
+    './browserCheck': {previewLocalHtml: async () => '静态布局已检查'},
+    './runtime/projectCommandRunner': {
+      async runProjectCommand(command, options) {
+        if (options.native) return env.load('src/main/runtime/projectCommandRunner.ts').runProjectCommand(command, options)
+        return { status:'failed', durationMs:3, exitCode:1, error:'命令退出码：1',
+          output:'stderr:\nnode:fs:484\nError: Access to this API has been restricted\n at node:internal/main\nERR_ACCESS_DENIED' }
+      }
+    }
+  })
+  const root = env.load('src/main/runtime/workspaces.ts').conversationWorkspace('chat')
+  const {answer} = await env.run({root,message:'用 SVG 生成 HTML 页面'})
+  assert.equal(env.approvals.length,0)
+  assert.match(answer,/pelican-bike.html/)
+  assert.match(answer,/Node 脚本检查.*沙箱未授权/)
+  assert.doesNotMatch(answer,/node -e|readFileSync|node:fs|node:internal|ERR_ACCESS_DENIED|退出码/)
+  assert.ok(env.events.some(([type,,result]) => type === 'result' && result.output?.includes('ERR_ACCESS_DENIED')))
+})
+
 test('ordinary file requests reuse an isolated conversation workspace while normal questions do not route to commands', async () => {
   const env = environment([
     commandReply('write', { command: setupFile, stdin: '<html></html>', filePath: 'index.html' }),
@@ -641,6 +666,7 @@ test('ordinary file requests reuse an isolated conversation workspace while norm
   assert.notEqual(first, second)
   assert.equal(path.dirname(second), path.join(artifactRoot(), 'conversations'))
   await env.run({ root: first, message: request })
+  assert.equal(env.approvals.length, 0)
   assert.match(fs.readFileSync(path.join(first, 'index.html'), 'utf8'), /<html><\/html>/)
   assert.equal(fs.existsSync(path.join(second, 'index.html')), false)
 })
@@ -1179,6 +1205,16 @@ test('automatic verification handles an explicit check-only task without a basel
   assert.match(answer, /npm run test 通过/)
   assert.equal(env.commands.length, 1)
   assert.equal(receipts(env)[0].phase, 'check')
+})
+
+test('auto verification runs the entire reviewed chain once instead of broadening its steps', async () => {
+  const env = verificationFixture(['完成。'], passedCheck)
+  const workspace = env.load('src/main/runtime/workspaces.ts')
+  workspace.updateWorkspace(workspace.listWorkspaces().find(item => item.root === env.project).id, 'auto')
+  const {answer} = await env.run({ message:'执行 npm test && npm run build' })
+  assert.equal(env.commands.length, 1, JSON.stringify(env.commands))
+  assert.match(env.commands[0], /run test && npm run build/)
+  assert.match(answer, /通过/)
 })
 
 test('automatic verification never expands a compound or flagged command into a broader test run', async () => {

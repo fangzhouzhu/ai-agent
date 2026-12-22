@@ -94,7 +94,7 @@ public static class RestrictedNode {
             var entry = Environment.GetEnvironmentVariable("SAGE_ENTRY") ?? "";
             if (!Path.GetFileName(cwd).StartsWith("sage-check-") ||
                 !System.Text.RegularExpressions.Regex.IsMatch(entry, @"\A[\w./-]*\z") ||
-                entry.StartsWith("-") || entry.StartsWith("/") || entry.Contains(".."))
+                (entry != "-" && entry.StartsWith("-")) || entry.StartsWith("/") || entry.Contains(".."))
                 throw new InvalidOperationException("Invalid sandbox entry");
             var acl = Directory.GetAccessControl(cwd);
             acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.ReadAndExecute,

@@ -1,5 +1,5 @@
 import { currentProjectRoot } from './projectContext';
-import { listWorkspaces } from './workspaces';
+import { isConversationWorkspace, listWorkspaces } from './workspaces';
 import { dataRoot } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -30,7 +30,10 @@ export function getApprovalMode(scope: ApprovalScope = scopeContext.getStore() ?
 
 export function projectApprovalMode(scope: ApprovalScope = scopeContext.getStore() ?? 'regular'): ApprovalMode | undefined {
   const root = currentProjectRoot();
-  return root && scope === 'regular' ? listWorkspaces().find(grant => grant.root === root)?.approvalMode : undefined;
+  if (!root || scope !== 'regular') return;
+  // A chat has a private artifact directory, not a user-granted project.
+  if (isConversationWorkspace(root)) return getApprovalSettings().regular;
+  return listWorkspaces().find(grant => grant.root === root)?.approvalMode;
 }
 
 export function setApprovalMode(mode: ApprovalMode, scope: ApprovalScope = 'regular'): ApprovalMode {

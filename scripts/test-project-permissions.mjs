@@ -83,13 +83,86 @@ test('automatic review substitutes fixed probes and rejects unrecognized host ef
   await assert.rejects(run('compile_ts ../outside.ts', automatic), /超出/)
   await assert.rejects(run('inspect_environment', { ...automatic, checkpoint: { forceApproval:true, prepare(){} } }), /确认/)
   for (const command of [probe + '; echo extra', 'node --version | echo x', 'node input.js && echo x',
-      'npm install', 'npm test', 'Remove-Item input.js', 'node -e "console.log(1)"', 'node --test --watch']) {
+      'npm install', 'npm test', 'Remove-Item input.js', 'node -e "console.log(1)" && npm install', 'node --test --watch']) {
     await assert.rejects(run(command, automatic), /确认/, command)
   }
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({scripts:{ test:'node --test', pretest:'echo pre' }}))
   await assert.rejects(run('npm test', automatic), /确认/)
   await assert.rejects(run('node --test', { ...automatic, stdin:'more' }), /确认/)
   await assert.rejects(run('inspect_environment\necho extra', automatic), /不能改用宿主/)
+})
+
+test('automatic read commands and fully reviewed chains never launch an ambient shell', async t => {
+  const { root, grant, run } = setup(t)
+  grant('auto')
+  const opts = { confirm: undefined }
+  assert.match((await run('Get-Item input.js | Select-Object Name,Length', opts)).output, /input.js/)
+  assert.match((await run('Get-ChildItem -File | Select-Object Name, Length', opts)).output, /input.js 27/)
+  assert.match((await run('rg -n console input.js', opts)).output, /input.js:2:/)
+  assert.match((await run('pwd && cat input.js', opts)).output, /console.log/)
+  for (const command of ['pwd && Remove-Item input.js', 'ls | Invoke-Expression', 'cat ../outside', 'cat $(whoami)', 'pwd > test', 'pwd && npm install'])
+    await assert.rejects(run(command, opts), /确认/, command)
+  for (const scripts of [{build:'npm run build'}, {build:'node input.js && npm install'}, {build:'node input.js',postbuild:'npm publish'}]) {
+    fs.writeFileSync(path.join(root,'package.json'), JSON.stringify({scripts}))
+    await assert.rejects(run('npm run build', opts), /确认/)
+  }
+})
+
+test('regular chat approves HTML creation, enforces chat boundaries and retains manual consent', async t => {
+  const { workspace, load } = setup(t)
+  const root = workspace.conversationWorkspace('regular')
+  const other = workspace.conversationWorkspace('other')
+  const modes = load('src/main/runtime/approvalMode.ts')
+  const { withProjectRoot } = load('src/main/runtime/projectContext.ts')
+  const { runProjectCommand } = load('src/main/runtime/projectCommandRunner.ts')
+  const create = target => withProjectRoot(root, () => runProjectCommand('create_file', {
+    native: {action:'create_file', target}, stdin:'<svg/>'
+  }))
+  assert.equal((await create('bird.html')).status,'completed')
+  await assert.rejects(create(path.join(other,'blocked.html')), /超出/)
+  await assert.rejects(withProjectRoot(root, () => runProjectCommand('npm install', {confirm: async()=>true})), /隔离模式/)
+  modes.setApprovalMode('ask')
+  await assert.rejects(create('manual.html'), /确认/)
+  assert.equal(fs.existsSync(path.join(root,'manual.html')), false)
+})
+
+test('ordinary chat validates HTML with inline Node and stdin in its own snapshot', {skip:process.platform !== 'win32'}, async t => {
+  const { workspace, load } = setup(t)
+  const root = workspace.conversationWorkspace('regular')
+  const { withProjectRoot } = load('src/main/runtime/projectContext.ts')
+  const { runProjectCommand } = load('src/main/runtime/projectCommandRunner.ts')
+  const html = '<html><svg id="bike"></svg></html>'
+  fs.writeFileSync(path.join(root,'pelican-bike.html'), html)
+  const source = "const fs=require('fs');const s=fs.readFileSync('pelican-bike.html','utf8'); console.log('svg',s.includes('<svg'));"
+  for (const [command, stdin] of [['node -e "' + source + '"'], ['node -',source]]) {
+    const result = await withProjectRoot(root, () => runProjectCommand(command, {stdin}))
+    assert.equal(result.exitCode,0,JSON.stringify(result))
+    assert.match(result.output,/svg true/)
+  }
+})
+
+test('nested build chains validate TypeScript, stop on error and do not write back', {skip:process.platform !== 'win32'}, async t => {
+  const { root, grant, run } = setup(t)
+  grant('auto')
+  fs.writeFileSync(path.join(root,'package.json'), JSON.stringify({scripts:{
+    prebuild:'node --check input.js', build:'npm run typecheck && node input.js', typecheck:'tsc --noEmit -p tsconfig.json'
+  }}))
+  fs.writeFileSync(path.join(root,'tsconfig.json'), '{"compilerOptions":{"strict":true,"skipLibCheck":true}}')
+  fs.writeFileSync(path.join(root,'src.ts'), 'const n: number = 1')
+  const build = () => run('npm run build', {confirm:undefined})
+  const quoted = await run(`node -e "console.log('a;b')" && node --check input.js`, {confirm:undefined})
+  assert.equal(quoted.status,'completed',JSON.stringify(quoted))
+  assert.match(quoted.output, /a;b/)
+  assert.match(quoted.output, /步骤 2\/2/)
+  const result = await build()
+  assert.equal(result.exitCode,0,JSON.stringify(result))
+  assert.match(result.output,/步骤 3\/3/)
+  fs.writeFileSync(path.join(root,'src.ts'), 'const n: number = "oops"')
+  const failed = await build()
+  assert.equal(failed.status,'failed',JSON.stringify(failed))
+  assert.match(failed.output,/TS2322/)
+  assert.doesNotMatch(failed.output,/步骤 3\/3/)
+  assert.equal(fs.existsSync(path.join(root,'src.js')),false)
 })
 
 test('automatic sandbox supports multi-file tests without writeback or npm hooks', { skip:process.platform !== 'win32' }, async t => {

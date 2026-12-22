@@ -1,6 +1,6 @@
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative as relativePath } from 'node:path';
+import { dirname, isAbsolute, join, relative as relativePath } from 'node:path';
 import ts from 'typescript';
 import { textAt } from './changeSet';
 import { checkHtmlScripts } from './codeValidation';
@@ -9,7 +9,7 @@ import type { SafeCheck } from './projectRisk';
 import { assertWorkspaceAccess } from './workspaces';
 
 export function snapshotProject(entry: string, signal?: AbortSignal) {
-  if (entry && (isAbsolute(entry) || entry.includes('..') || !/^[\w./\\-]+\.[cm]?js$/.test(entry)))
+  if (entry && entry !== '-' && (isAbsolute(entry) || entry.includes('..') || !/^[\w./\\-]+\.[cm]?js$/.test(entry)))
     throw new Error('隔离脚本路径无效。');
   const root = mkdtempSync(join(tmpdir(), 'sage-check-'));
   const dispose = () => {
@@ -29,7 +29,7 @@ export function snapshotProject(entry: string, signal?: AbortSignal) {
         if (!relativePath(assertWorkspaceAccess(name), root)) continue;
         mkdirSync(dest);
         copy(name, depth + 1);
-      } else if (item.isFile() && /(?:\.[cm]?[jt]sx?|^package\.json$)/i.test(item.name)) {
+      } else if (item.isFile() && /(?:\.[cm]?[jt]sx?|\.html?|\.svg|\.css|\.md|\.txt|\.json)$/i.test(item.name)) {
         const source = assertWorkspaceAccess(name);
         const stat = lstatSync(source);
         if (!stat.isFile() || stat.nlink !== 1) throw new Error('隔离检查不复制链接。');
@@ -41,10 +41,27 @@ export function snapshotProject(entry: string, signal?: AbortSignal) {
   }
   try {
     copy('.', 0);
-    if (entry && !lstatSync(join(root, entry), { throwIfNoEntry: false })?.isFile())
+    if (entry && entry !== '-' && !lstatSync(join(root, entry), { throwIfNoEntry: false })?.isFile())
       throw new Error('隔离快照中没有指定脚本。');
     return { root, dispose };
   } catch (error) { dispose(); throw error; }
+}
+
+// Keep the compiler and its standard library inside the disposable sandbox.
+// Even compiler configuration and TypeScript imports cannot grant host reads.
+export function stageCompiler(root: string, args: string[]) {
+  const lib = dirname(ts.sys.getExecutingFilePath());
+  const dest = join(root, '.sage-compiler');
+  mkdirSync(dest);
+  copyFileSync(join(lib, 'typescript.js'), join(dest, 'typescript.cjs'));
+  for (const file of readdirSync(lib)) {
+    if (/^lib(?:\.[\w.-]+)?\.d\.ts$/.test(file)) copyFileSync(join(lib, file), join(dest, file));
+  }
+  return [
+    "const ts = require('./.sage-compiler/typescript.cjs');",
+    "const sys = { ...ts.sys, writeFile() {}, createDirectory() {} };",
+    'ts.executeCommandLine(sys, () => {}, ' + JSON.stringify(args) + ');',
+  ].join('\n');
 }
 
 export async function verifySource(check: Extract<SafeCheck, { file: string }>, signal?: AbortSignal) {

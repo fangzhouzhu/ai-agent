@@ -35,9 +35,13 @@
 
 ## Windows 命令隔离
 
-受限命令支持 `node --check input.js` 和 `node -`（源码通过标准输入传入），以及在临时只读源码副本中运行 `node input.js`、`node --test` 和指定测试文件。副本包括 JS、TS 源码和 package.json，跳过隐藏文件、链接与 node_modules。扫描上限 2000 项，单文件 1 MB，合计 16 MB。测试在单进程中运行，结果不写回项目。应用成果目录仍使用单文件隔离。
+普通对话在各自的成果目录中使用常规审批选择。“帮我批准”会自动新建和编辑文件，删除文件仍要询问。普通对话没有宿主终端权限，不能通过切换审批方式访问其他会话。项目使用已保存的文件夹审批方式。
 
-对 `npm test` 和 `npm run test/build/check/typecheck/lint`，只有脚本可化为单条受支持的 Node 命令且没有前后置钩子时才自动隔离检查。实际执行的是 Node 命令，不会运行 npm 本身。复杂脚本、安装依赖和需要完整环境的构建须经宿主审批。
+- 简单查询会转换为应用内操作，例如 `pwd`、`ls`、`Get-Item`、`Test-Path`、`cat` 和部分 `rg` 字面量搜索。项目根目录中的 Git 状态和差异查询使用已有的 Git 服务。受限查询不解释变量、重定向或任意管道。
+- `node --check input.js` 通过标准输入检查语法。`node -e`、`node -`、`node input.js` 和 `node --test` 在临时只读副本中执行，可以通过相对路径访问 HTML、SVG、CSS、JS、TS、JSON、Markdown 和文本文件。副本跳过隐藏项、链接和 node_modules，最多扫描 2000 项，单文件 1 MB，合计 16 MB。
+- 支持以 `&&` 或分号连接的受限检查，例如 `npm run typecheck && npm test`。先展开 npm、pnpm、Yarn 的已知检查脚本并评估每一步，包括 npm 的前后置脚本。最多执行 8 步，遇到失败就停止。任一步无法安全转换时，整个组合都不会自动执行。风险评估不会执行脚本来试探其行为。
+- 受限构建用于验证。每步独立，TypeScript 使用 Sage 自带的编译器在沙箱检查项目配置和源码，不写回产物。实际运行的是审核后的操作，未启动包管理器。依赖第三方工具链、安装依赖、联网和需要本机权限的操作仍需批准。
+- 最终回复按检查项显示状态和简短原因。完整调用及原始诊断保留在执行记录中。
 
 [启动参数](../src/main/runtime/restrictedNode.ts) 使用 Windows PowerShell、随应用打包的 [C# 启动器](../build/sandbox/RestrictedNode.cs) 和 `%ProgramFiles%\nodejs\node.exe`，在 Node 24 上验证。每次创建独立的 Windows AppContainer，不授予网络能力，限制子进程，并启用 Node 文件权限限制。正常退出会清理临时容器配置，强制终止启动器时可能残留配置。平台、启动器或命令不受支持时直接失败。
 

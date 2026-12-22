@@ -15,6 +15,10 @@ export function artifactRoot(): string {
   return path.join(dataRoot(), 'artifacts');
 }
 
+export function isConversationWorkspace(root: string) {
+  return path.dirname(root) === path.join(artifactRoot(), 'conversations') && /^[a-f0-9]{32}$/.test(path.basename(root));
+}
+
 export function conversationWorkspace(id: string): string {
   const key = createHash('sha256').update(id).digest('hex').slice(0, 32);
   const root = assertWorkspaceAccess(path.join(artifactRoot(), 'conversations', key), 'write');

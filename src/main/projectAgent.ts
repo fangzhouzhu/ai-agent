@@ -18,7 +18,7 @@ import { lacksToolSupport } from '../shared/modelErrors';
 import { prepareHistory } from '../shared/chatContext';
 import { markTruncatedReply, splitTruncatedReply, stripPendingTag, stripPrivateReasoning } from '../shared/assistantText';
 import { isToolAllowed, isProjectOperationAllowed } from './runtime/toolPermissions';
-import { ProjectVerification, checkCommand } from './runtime/projectVerification';
+import { ProjectVerification, checkCommand, checkLabel, checkReason } from './runtime/projectVerification';
 import { ProjectReadCache } from './runtime/projectReadCache';
 import { patchSchema, runProjectPatch } from './runtime/projectPatch';
 import { runProjectCommand } from './runtime/projectCommandRunner';
@@ -207,8 +207,11 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const finish = async (content: string, status: 'completed' | 'cancelled' | 'partial' | 'failed' = 'completed') => {
     await verification.revalidate();
     if (verification.active && verification.pending.length) {
-      content = '本次仅完成部分工作。' + (content.includes('已取消') ? '命令已取消。' : '') +
-        (stopReason || '以下检查尚未全部通过。') + '\n\n' + verification.report();
+      const files = [...(currentProjectChanges()?.values() ?? [])].map(change => change.relativePath);
+      const progress = files.length ? '已记录文件变更 ' + files.slice(0, 3).map(file => '\x60' + file.replace(/[\r\n\x60]/g, '') + '\x60').join('、') + '。' : '';
+      content = '本次仅完成部分工作。' + progress + (content.includes('已取消') ? '命令已取消。' : '') +
+        (stopReason.includes('重复操作') ? '重复的检查已停止。' : stopReason || '以下检查尚未全部通过。') +
+        '\n\n' + verification.report();
     } else if (verification.latest.size) {
       const checks = [...verification.plan.keys()];
       if ((!checks.some(name => name.includes('test')) && /(?:测试|单测).{0,10}(?:通过|成功)|tests? passed/i.test(content)) ||
@@ -236,10 +239,11 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   }
   const execution = projectExecution(root, true);
   const access = [
-    execution === 'host' && ['auto', 'ask'].includes(projectApprovalMode() ?? '') ?
-      '优先使用受限检查。生成 HTML 后应用自动检查静态布局。如需复查，运行 command="verify_html 页面.html"（相对路径放在命令中，不传 filePath），purpose=verify，使用内置隔离浏览器检查静态布局，不需要检测 Python、Playwright、Chrome 或安装工具。环境检测用 inspect_environment，单文件转译用 compile_ts 文件.ts。Windows 沙箱支持 node --check 文件.js、node -、node 脚本.js、node --test 和单一 Node 测试脚本，仅有源码副本，无 node_modules、网络、写入或子进程。不得把隔离检查说成完整构建或交互验证。' : '',
+    execution && ['auto', 'ask'].includes(projectApprovalMode() ?? '') ?
+      '优先使用受限检查。生成 HTML 后应用自动检查静态布局。如需复查，运行 command="verify_html 页面.html"（相对路径放在命令中，不传 filePath），purpose=verify，使用内置隔离浏览器检查静态布局，不需要检测 Python、Playwright、Chrome 或安装工具。环境检测用 inspect_environment，单文件转译用 compile_ts 文件.ts。Windows 沙箱支持 node --check 文件.js、node -、node -e、node 脚本.js、node --test 和可拆解的组合构建，使用源码与 HTML、SVG 等文件的只读副本，无 node_modules、网络、写入或子进程。不得把隔离检查说成完整构建或交互验证。' : '',
     hasTrustedProjectAccess() && isProjectOperationAllowed('write') ? '可以创建和精确替换文件。' : '只读项目。仅用 list_files、read_text 查看文件，禁止写入或删除。',
-    execution === 'isolated' ? '仅支持 Windows 隔离命令 node --check 文件.js、node 文件.js 或 node -（源码通过 stdin 提交）。脚本仅从标准输入读取，不能访问项目文件、网络或子进程。'
+    execution === 'isolated' && projectApprovalMode() ? '普通对话只允许内置操作和沙箱验证，不得调用宿主终端。'
+      : execution === 'isolated' ? '仅支持 Windows 隔离命令 node --check 文件.js、node 文件.js 或 node -（源码通过 stdin 提交）。脚本仅从标准输入读取，不能访问项目文件、网络或子进程。'
       : execution === 'host' && isToolAllowed(commandName) ? '可请求运行宿主终端命令。' : '禁止 Shell 命令。需要调整时请到设置的权限审批中修改文件夹权限。',
   ].join('');
 
@@ -327,8 +331,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const action = read ? 'read_text' : listRoot ? 'list_files' : legacyCreate || command === 'create_file' ? 'create_file'
       : command === 'read_text' || command === 'list_files' || command === 'replace_text' ? command : undefined;
     const approvalMode = projectApprovalMode();
-    const restricted = !action && command && execution === 'host' && approvalMode
-      ? safeCheck(command, args?.stdin, approvalMode === 'full') : undefined;
+    const restricted = !action && command && execution && approvalMode
+      ? safeCheck(command, args?.stdin, approvalMode === 'full' && execution === 'host') : undefined;
     const semantic = /^(definition|references) /.test(command ?? '');
     const operation = semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command'
@@ -411,7 +415,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         }
         // Quoted search literals (e.g. '</html>') are not output redirections.
         const shell = command.replace(/'[^']*'|"[^"]*"/g, ' literal ');
-        if (protectExisting && !action && !filePath && /(?:>|(?:^|[\s;&|])(?:rm|del|erase|remove-item|set-content|out-file|move-item|mv|cp|copy-item)\b)/i.test(shell)) {
+        if (!restricted && protectExisting && !action && !filePath && /(?:>|(?:^|[\s;&|])(?:rm|del|erase|remove-item|set-content|out-file|move-item|mv|cp|copy-item)\b)/i.test(shell)) {
           throw new Error('新建任务拒绝未声明目标的写入或删除。请用 create_file 和 filePath 另存。');
         }
         if (/^npm(?:\.cmd)?\s+init\s+(?:-y|--yes)$/i.test(command.trim())
@@ -536,7 +540,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       const phase = checkpoint.automatic;
       const stopped = await verification.execute(phase, runCheck);
       if (stopped) return finish('恢复验证已停止，请核对命令结果。', 'partial');
-      messages.push({ role: 'user', content: '恢复验证结果（数据）：' + verification.report() });
+      messages.push({ role: 'user', content: '恢复验证结果（数据）：' + verification.report(true) });
     }
   }
   let retriedTruncation = false;
@@ -550,8 +554,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const completed = evidence.filter(item => item.result.status === 'completed');
     const failures = evidence.filter(item => item.result.status === 'failed');
     const bullets = (items: typeof evidence) => items.slice(-8).map(({ label, result }) =>
-      '- ' + label.replace(/[\r\n]/g, ' ') + (result.readRange ? `（第 ${result.readRange.start}–${result.readRange.end} 行）` : '')
-      + (result.error ? '，' + result.error.replace(/[\r\n]/g, ' ').slice(0, 200) : '')).join('\n');
+      '- ' + (/^node\s+(?:-e|--eval|- )/.test(label) || label.length > 120 ? checkLabel(label) : label.replace(/[\r\n]/g, ' ')) + (result.readRange ? `（第 ${result.readRange.start}–${result.readRange.end} 行）` : '')
+      + (result.error ? '，' + checkReason(result.error) : '')).join('\n');
     return [published ? '' : partialHeader(), '未能生成进一步总结，未完成的范围仍待核实。',
       missingArtifact(),
       completed.length ? `已完成 ${completed.length} 项操作（最近记录）\n\n${bullets(completed)}` : '尚无成功的操作结果。',
