@@ -206,7 +206,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     win.webContents.focus();
     for (const kind of ['plain','project']) {
       await js('window.setActivity('+JSON.stringify(kind)+')');await wait();
-      assert.equal(await js('document.querySelector("#reply-result").innerText.split("用时 55 秒").length'),2);
+      assert.equal(await js('document.querySelector("#reply-result").innerText.split("用时 55秒").length'),2);
       assert.ok(await js('document.querySelector("#reply-result").innerText.indexOf("用时") < document.querySelector("#reply-result").innerText.indexOf("已完成")'));
     }
     await js('window.setActivity("waiting")');await wait();
@@ -216,11 +216,14 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/计算器.*12\\+34/);
     await js('window.setActivity("done")');await wait();
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
-    assert.match(await js('document.querySelector("#reply-activity").textContent'),/工具 · 计算器/);
+    assert.doesNotMatch(await js('document.querySelector("#reply-activity").innerText'),/计算器|工具执行|首字响应/);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/12\\+34|处理方式/);
-    assert.equal(await js('document.querySelector("#reply-activity summary").textContent'),'用时 7 秒');
+    assert.equal(await js('document.querySelector("#reply-activity summary").textContent'),'用时 7秒');
     await js('document.querySelector("#reply-activity summary").click()');
-    assert.match(await js('document.querySelector("#reply-activity").innerText'),/工具执行 6 秒/);
+    await wait();
+    assert.match(await js('document.querySelector("#reply-activity").innerText'),/计算器.*12\\+34.*已完成/);
+    await js('document.querySelector("#reply-activity ol summary").click()');
+    assert.equal(await js('document.querySelector("#reply-activity pre").innerText'),'46');
     await js('document.querySelector("#reply-activity summary").click()');
     const copyReply='document.querySelector("#reply-activity [aria-label=复制消息]")';
     await js('document.querySelector("textarea").focus();'+copyReply+'.scrollIntoView({block:"center"})');await wait();
@@ -369,12 +372,12 @@ for (const theme of ['light','dark']) {
 }
 win.setContentSize(1000,600);
 for (const theme of ['light','dark']) {
-  await js('(()=>{document.documentElement.dataset.theme="'+theme+'";const section=document.querySelector("#interrupted-reply");section.hidden=false;section.querySelector("summary").focus();window.copiedReply=null;window.retriedReply=null})()');
+  await js('(()=>{document.documentElement.dataset.theme="'+theme+'";const section=document.querySelector("#interrupted-reply");section.hidden=false;section.querySelector("[role=alert] + details summary").focus();window.copiedReply=null;window.retriedReply=null})()');
   assert.equal(await js('document.querySelector("#interrupted-reply .markdown-body").textContent.trim()'),'已收到的正文。');
   assert.match(await js('document.querySelector("#interrupted-reply [role=alert]").textContent'),/流式读取空闲超时.*已保留收到的正文.*工具调用会保持关闭/);
   for (const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});
   await wait();
-  assert.equal(await js('document.querySelector("#interrupted-reply details").open'),true);
+  assert.equal(await js('document.querySelector("#interrupted-reply [role=alert] + details").open'),true);
   assert.equal(await js('document.querySelector("#interrupted-reply").scrollWidth'),280);
   for (const [label, result, value] of [['复制消息','copiedReply','已收到的正文。'], ['仅重试回答','retriedReply','interrupted']]) {
     for (const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
@@ -386,7 +389,7 @@ for (const theme of ['light','dark']) {
     await wait();
     assert.equal(await js('window.'+result),value);
   }
-  await js('document.querySelector("#interrupted-reply details").open=false');
+  await js('document.querySelector("#interrupted-reply [role=alert] + details").open=false');
 }
 for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   await js('(()=>{document.documentElement.dataset.theme='+JSON.stringify(theme)+';const fixture=document.querySelector("#project-activity");fixture.hidden=false;fixture.style.setProperty("--project-activity-width","'+width+'px");window.setGenerating(true);document.activeElement.blur()})()');

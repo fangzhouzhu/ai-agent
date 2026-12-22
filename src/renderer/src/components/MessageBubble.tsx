@@ -13,7 +13,7 @@ import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import { previewKindOf } from '../../../shared/preview'
-import ProjectCommandPanel, { hasProjectActivity } from './ProjectCommandPanel'
+import ProjectCommandPanel, { hasProjectActivity, projectRun, ProjectStep, ProjectFiles } from './ProjectCommandPanel'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
@@ -447,38 +447,22 @@ const DocumentAttachmentList: React.FC<{ documents: DocumentAttachment[] }> = ({
   )
 }
 
-function responseOperations(message: Message) {
-  return pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
-    .filter(run => run.toolName !== 'project_model_progress')
-    .map(run => {
-      const input = run.input as { command?: string; script?: string; attempt?: number; limit?: number } | undefined
-      if (run.toolName === 'model_retry') {
-        return { label: `重试模型请求（${input?.attempt}/${input?.limit}）`, target: '', status: 'note' }
-      }
-      if (run.toolName === 'model_without_tools') {
-        return { label: '模型不支持工具调用，改用普通请求', target: '', status: 'note' }
-      }
-      const labels: Record<string, string> = {
-        project_model_round: '请求项目模型',
-        run_project_command: '运行命令',
-        run_project_script: '运行脚本',
-      }
-      const target = toolTarget(run.input) || input?.command || input?.script || ''
-      let status = toolRunState(run.result, Boolean(message.isStreaming))
-      if (run.result && /^(run_project_command|run_project_script|project_model_round)$/.test(run.toolName)) {
-        try {
-          const result = JSON.parse(run.result)
-          if (result?.status === 'failed' || result?.status === 'cancelled') status = result.status
-        } catch {
-          // Older responses store plain tool output.
-        }
-      }
-      return { label: labels[run.toolName] ?? TOOL_META[run.toolName]?.label ?? run.toolName, target, status }
-    })
+function describeOperation(run: ReturnType<typeof pairToolRuns>[number], streaming: boolean) {
+  const input = run.input as { attempt?: number; limit?: number; query?: string } | undefined
+  if (run.toolName === 'model_retry') {
+    return { label: `重试模型请求（${input?.attempt}/${input?.limit}）`, target: '', status: 'note' }
+  }
+  if (run.toolName === 'model_without_tools') {
+    return { label: '模型不支持工具调用，改用普通请求', target: '', status: 'note' }
+  }
+  const target = toolTarget(run.input) || (typeof input?.query === 'string' ? input.query : '')
+  return { label: TOOL_META[run.toolName]?.label ?? run.toolName, target, status: toolRunState(run.result, streaming) }
 }
 
 function ReplyProgress({ message, hasText }: { message: Message; hasText: boolean }) {
-  const operations = responseOperations(message)
+  const operations = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
+    .filter(run => run.toolName !== 'project_model_progress')
+    .map(run => describeOperation(run, true))
   const pending = operations.filter(operation => operation.status === 'pending').at(-1)
   const latest = operations.at(-1)
   const active = pending ?? (latest?.status === 'note' && !hasText ? latest : undefined)
@@ -490,53 +474,59 @@ function ReplyProgress({ message, hasText }: { message: Message; hasText: boolea
   </p>
 }
 
-function ReplyTiming({ message }: { message: Message }) {
-  if (message.task && !['completed', 'failed', 'cancelled'].includes(message.task.status)) return null
-  const total = replyDuration(message)
-  if (total === undefined) return <span className={styles.replyTiming}>用时未记录</span>
+function ReplySteps({ message }: { message: Message }) {
+  const calls = pairToolRuns(message.toolCalls ?? [], message.toolResults ?? [])
+    .filter(run => run.toolName !== 'project_model_progress' && run.toolName !== 'project_model_round')
+  if (!calls.length) {
+    const status = message.isStopped ? '已停止生成' : message.isError ? '回复未完成'
+      : message.content || message.attachments?.length ? '已生成回复' : '没有可显示的操作记录'
+    return <p className={styles.stepLabel}><AppIcon name="chat" size={14} />{status}</p>
+  }
 
-  const diagnostics = message.modelInfo?.diagnostics
-  const first = message.firstTokenMs ?? diagnostics?.firstTokenMs
-  const tools = diagnostics?.toolTotalMs
+  const projects = calls.map(projectRun)
+  return <>
+    <ol className={styles.replySteps} aria-label="操作步骤">
+      {calls.map((run, index) => {
+        const project = projects[index]
+        if (project) return <ProjectStep key={index} run={project} message={message} />
+        const { label, target, status } = describeOperation(run, false)
+        const state = status === 'failed' ? '失败' : status === 'cancelled' ? '已取消'
+          : status === 'missing' ? '未记录结果' : status === 'returned' ? '已完成' : ''
+        const output = run.result && stripToolMarkup(stripPrivateReasoning(run.result))
+        const heading = <>
+          <AppIcon name={status === 'note' ? 'refresh' : 'code'} size={14} />
+          <span>{label}{target && <> · <bdi>{target}</bdi></>}{state && ' · ' + state}</span>
+        </>
+        return <li key={index}>
+          {output ? <details>
+            <summary className={styles.stepLabel}>{heading}<AppIcon name="chevronRight" size={13} /></summary>
+            <pre tabIndex={0} aria-label="工具结果">{output}</pre>
+          </details> : <div className={styles.stepLabel}>{heading}</div>}
+        </li>
+      })}
+    </ol>
+    {!message.fileChanges?.length && <ProjectFiles runs={projects.filter(run => run !== undefined)} />}
+  </>
+}
+
+function ReplyTiming({ message }: { message: Message }) {
+  const [open, setOpen] = React.useState(false)
+  const total = replyDuration(message)
   return (
-    <details className={styles.replyTiming}>
-      <summary>用时 {elapsedLabel(total)}<AppIcon name="chevronRight" size={13} /></summary>
-      <div>
-        <span>总计 {Math.round(total).toLocaleString()} 毫秒</span>
-        {first != null && Number.isFinite(first) && first >= 0 && <span>首字响应 {elapsedLabel(first)}</span>}
-        {tools != null && Number.isFinite(tools) && tools > 0 && <span>工具执行 {elapsedLabel(tools)}</span>}
-      </div>
+    <details className={styles.replyTiming} aria-label="回答过程" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>{total === undefined ? '用时未记录' : '用时 ' + elapsedLabel(total)}<AppIcon name="chevronRight" size={13} /></summary>
+      {open && (message.task ? <TaskMessagePanel task={message.task} history /> : <ReplySteps message={message} />)}
     </details>
   )
 }
 
-function ReplyTools({ message }: { message: Message }) {
-  const tools = [...new Set(message.toolCalls?.map(({ toolName }) => toolName))]
-    .filter(name => !['model_retry', 'model_without_tools', 'project_model_round', 'project_model_progress'].includes(name))
-  if (!tools.length) return null
-  return <p className={styles.replyProgress}>
-    <AppIcon name="code" size={15} />
-    <span>工具 · {tools.map(name => TOOL_META[name]?.label ?? name).join('、')}</span>
-  </p>
-}
-
 const TaskMessagePanel: React.FC<{
   task: NonNullable<Message['task']>
-}> = ({ task }) => {
+  history?: boolean
+}> = ({ task, history }) => {
   const [expandedSteps, setExpandedSteps] = React.useState<Record<string, boolean>>({})
-  const [isStepListExpanded, setIsStepListExpanded] = React.useState(
-    !['completed', 'failed', 'cancelled'].includes(task.status),
-  )
+  const [isStepListExpanded, setIsStepListExpanded] = React.useState(true)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
-
-  React.useEffect(() => {
-    if (['completed', 'failed', 'cancelled'].includes(task.status)) {
-      setIsStepListExpanded(false)
-      return
-    }
-    setIsStepListExpanded(true)
-  }, [task.status])
-
   const toggleStep = (stepId: string) => {
     setExpandedSteps((prev) => ({
       ...prev,
@@ -616,10 +606,10 @@ const TaskMessagePanel: React.FC<{
       </div>
 
       {task.steps.length === 0 ? (
-        <div className={styles.taskEmptyState}>任务已创建，等待执行明细同步...</div>
+        <div className={styles.taskEmptyState}>{history ? '没有记录执行步骤' : '任务已创建，等待执行明细同步…'}</div>
       ) : (
         <>
-          <button
+          {!history && <button
             type="button"
             className={styles.taskSectionToggle}
             onClick={() => setIsStepListExpanded((prev) => !prev)}
@@ -627,7 +617,7 @@ const TaskMessagePanel: React.FC<{
           >
             <span>执行计划与过程</span>
             <span className={styles.taskSectionToggleIcon}>{isStepListExpanded ? '▲' : '▼'}</span>
-          </button>
+          </button>}
           {isStepListExpanded && <div className={styles.taskStepList}>
           {task.steps.map((step) => {
             const expanded = Boolean(expandedSteps[step.id])
@@ -639,6 +629,7 @@ const TaskMessagePanel: React.FC<{
                   type="button"
                   className={styles.taskStepHeader}
                   onClick={() => hasDetail && toggleStep(step.id)}
+                  aria-expanded={hasDetail ? expanded : undefined}
                   disabled={!hasDetail}
                 >
                   <span className={styles.taskStepIcon}>{TASK_STEP_ICONS[step.type]}</span>
@@ -822,6 +813,7 @@ const MessageBubble: React.FC<Props> = ({
   onAttachmentsReuse,
   onPreviewFile,
 }) => {
+  const taskActive = message.task && !['completed', 'failed', 'cancelled'].includes(message.task.status)
   const isUser = message.role === 'user'
   const editInputRef = useRef<HTMLTextAreaElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
@@ -921,16 +913,13 @@ const MessageBubble: React.FC<Props> = ({
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper} ${readOnly ? styles.readOnly : ''}`}>
       <div className={styles.content}>
-        {!isUser && !message.task && <ProjectCommandPanel message={message} />}
-        {!isUser && !message.task && !hasProjectActivity(message) && (message.isStreaming
-          ? <ReplyProgress message={message} hasText={hasTextContent} />
-          : <ReplyTools message={message} />)}
-
-        {message.task && (
-          <TaskMessagePanel task={message.task} />
-        )}
-
-        {!isUser && !message.isStreaming && <ReplyTiming message={message} />}
+        {!isUser && (message.task && taskActive
+          ? <TaskMessagePanel task={message.task} />
+          : !message.isStreaming
+            ? <ReplyTiming message={message} />
+            : hasProjectActivity(message)
+              ? <ProjectCommandPanel message={message} />
+              : <ReplyProgress message={message} hasText={hasTextContent} />)}
 
         {/* 消息内容 */}
         {isUser && (

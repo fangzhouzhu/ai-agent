@@ -501,7 +501,7 @@ async function check(url, output, automationOnly) {
   await click('项目执行测试')
   const projectPanel = 'details[aria-label="项目执行过程"]'
   assert.equal(await js(`document.querySelector('${projectPanel}').open`), false)
-  assert.ok(await js('!document.body.innerText.includes("用时 2 秒")'))
+  assert.ok(await js('!document.body.innerText.includes("用时 2秒")'))
   await js(`document.querySelector('${projectPanel} > summary').click()`)
   assert.ok(await js('document.body.innerText.includes("正在读取") && !document.body.innerText.includes("我先检查页面的光照配置。")'))
   assert.ok(await js('!document.querySelector("[aria-label=文件改动], a[href=\\"#preview\\"]")'))
@@ -518,35 +518,37 @@ async function check(url, output, automationOnly) {
     link.click()
     return link.nextElementSibling === card && !card.textContent.includes('预览') && window.previewed === 'underwater.html'
   })()`))
-  assert.equal(await js(`document.querySelector('${projectPanel}').open`), false)
+  const history = 'details[aria-label="回答过程"]'
+  assert.equal(await js(`document.querySelector('${history}').open`), false)
+  assert.ok(await js(`!document.querySelector('${projectPanel}') && !document.body.innerText.includes('git status -sb')`))
   assert.ok(await js('document.body.innerText.includes("已更新海底页面") && !document.body.innerText.includes("DSML")'))
   win.setContentSize(600, 500)
   win.webContents.debugger.attach('1.3')
   for (const theme of ['light', 'dark']) {
-    await js(`document.documentElement.dataset.theme = '${theme}'; document.querySelector('${projectPanel} > summary').focus()`)
+    await js(`document.documentElement.dataset.theme = '${theme}'; document.querySelector('${history} > summary').focus()`)
     await capture('project-answer-' + theme)
     const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
     await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r' })
     await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' })
     await settle()
     const state = await js(`(() => {
-      const panel = document.querySelector('${projectPanel}')
+      const panel = document.querySelector('${history}')
       const summary = panel.querySelector('summary')
-      const groups = [...panel.querySelectorAll('ol[aria-label]')]
+      const steps = [...panel.querySelectorAll("ol > li > details > summary")]
       return {open:panel.open, focus:summary.matches(':focus-visible'), outline:getComputedStyle(summary).outlineStyle,
-        stages:groups.map(group => group.getAttribute('aria-label')), hidden:[...panel.querySelectorAll('details')].every(item => !item.open)}
+        steps:steps.map(step => step.querySelector('span').textContent), hidden:[...panel.querySelectorAll('details')].every(item => !item.open)}
     })()`)
-    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['项目探索', '文件编辑', '终端命令', '验证'], hidden: true })
-    assert.ok(await js('!document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
-    assert.ok(await js('!document.body.innerText.includes("模型响应") && document.body.innerText.split("用时 2 秒").length === 2'))
+    assert.deepEqual(state, { open: true, focus: true, outline: 'solid', steps: ['读取', '修改', '运行', '验证', '回读变更文件'], hidden: true })
+    assert.ok(await js('document.body.innerText.includes("我先看一下现有页面。") && document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
+    assert.ok(await js('!document.body.innerText.includes("模型响应") && document.body.innerText.split("用时 2秒").length === 2'))
     await capture('project-execution-' + theme)
-    await js(`document.querySelector('${projectPanel} > summary').click()`)
+    await js(`document.querySelector('${history} > summary').click()`)
     await settle()
   }
   win.webContents.debugger.detach()
-  await js(`document.querySelector('${projectPanel} > summary').click();
-    const list = document.querySelector('${projectPanel} ol[aria-label=验证]');
-    list.parentElement.firstElementChild.click();
+  await js(`document.querySelector('${history} > summary').click()`)
+  await settle()
+  await js(`const list = document.querySelector('${history} ol');
     const check = Array.from(list.querySelectorAll('details')).find(item => item.querySelector('summary').textContent.includes('回读变更文件'));
     check.querySelector(':scope > summary').click()`)
   await settle()

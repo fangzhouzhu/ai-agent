@@ -72,6 +72,58 @@ function Timer({ startedAt }: { startedAt: number }) {
 export const hasProjectActivity = (message: Message) => message.toolCalls?.some(({ toolName }) =>
   toolName === 'project_model_round' || toolName === 'run_project_command' || toolName === 'run_project_script')
 
+export function projectRun(run: ReturnType<typeof pairToolRuns>[number], index: number) {
+  if (run.toolName !== 'run_project_command' && run.toolName !== 'run_project_script') return undefined
+  const input = run.input as ProjectCommandInput | undefined
+  const command = input?.command ?? input?.script
+  const legacyOperation = command?.match(/^(read_file|list_directory|search_files|search_file_content|write_file|replace_in_file|create_directory)\s/)?.[1]
+  const name = input?.operation ?? legacyOperation ?? run.toolName
+  const operation = Object.hasOwn(operations, name) ? operations[name as keyof typeof operations] : operations.run_project_command
+  const phase = input?.phase && Object.hasOwn(phases, input.phase) ? input.phase : operation.phase
+  const target = input?.target ?? (legacyOperation ? command?.slice(legacyOperation.length + 1) : undefined)
+  const result = run.result === undefined ? undefined : readCommandResult(run.result)
+  const range = result?.readRange ? '第 ' + result.readRange.start + '–' + result.readRange.end + ' 行'
+    : name === 'read_file' ? result?.output?.match(/^文件读取成功[^\n]*?(第 \d+–\d+ 行)/)?.[1] : undefined
+  const label = name === 'list_directory' && target === '.' ? '项目根目录' : target || command
+  const detailCommand = /^(list_files|read_text|create_file|replace_text)$/.test(command ?? '') && target
+    ? command + ' ' + target : command
+  return { index, input, command: detailCommand, operation, phase, label, range, result }
+}
+
+type ProjectRun = NonNullable<ReturnType<typeof projectRun>>
+
+export function ProjectStep({ run, message }: { run: ProjectRun; message: Message }) {
+  const { input, command, operation, label, range, result } = run
+  const state = result ? statusLabels[result.status] : message.isStreaming ? '进行中' : message.isStopped ? '已停止' : '未记录结果'
+  const note = input?.note?.trim()
+  return (
+    <li>
+      {note && <p className={styles.note}>{note}</p>}
+      <details className={styles.run}>
+        <summary className={styles.summary}>
+          <AppIcon name={operation.icon} size={14} />
+          <span>{operation.title}</span>
+          {label && <code className={styles.command} title={label}>{label}</code>}
+          {range && <span className={styles.meta}>{range}</span>}
+          {state && <span className={result?.status === 'failed' ? styles.failure : styles.meta}>{state}</span>}
+          <span className={styles.arrow} aria-hidden="true" />
+        </summary>
+        <CommandOutput command={command} result={result} />
+      </details>
+    </li>
+  )
+}
+
+export function ProjectFiles({ runs }: { runs: ProjectRun[] }) {
+  const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
+  return <>{files.map(filePath => (
+    <div key={filePath} className={styles.fileActions}>
+      <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>
+      <button type="button" onClick={() => void openResult(filePath, true)}>打开所在目录</button>
+    </div>
+  ))}</>
+}
+
 const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const streaming = Boolean(message.isStreaming)
   const panel = useRef<HTMLDetailsElement>(null)
@@ -81,23 +133,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const model = models.at(-1)
   const modelInput = model?.input as { phase?: string; startedAt?: number; preview?: string; finalizing?: boolean; filesRead?: number; reusedReads?: number } | undefined
   const pendingModel = streaming && model?.result === undefined ? modelInput : undefined
-  const runs = activity.flatMap((run, index) => {
-    if (run.toolName !== 'run_project_command' && run.toolName !== 'run_project_script') return []
-    const input = run.input as ProjectCommandInput | undefined
-    const command = input?.command ?? input?.script
-    const legacyOperation = command?.match(/^(read_file|list_directory|search_files|search_file_content|write_file|replace_in_file|create_directory)\s/)?.[1]
-    const name = input?.operation ?? legacyOperation ?? run.toolName
-    const operation = Object.hasOwn(operations, name) ? operations[name as keyof typeof operations] : operations.run_project_command
-    const phase = input?.phase && Object.hasOwn(phases, input.phase) ? input.phase : operation.phase
-    const target = input?.target ?? (legacyOperation ? command?.slice(legacyOperation.length + 1) : undefined)
-    const result = run.result === undefined ? undefined : readCommandResult(run.result)
-    const range = result?.readRange ? '第 ' + result.readRange.start + '–' + result.readRange.end + ' 行'
-      : name === 'read_file' ? result?.output?.match(/^文件读取成功[^\n]*?(第 \d+–\d+ 行)/)?.[1] : undefined
-    const label = name === 'list_directory' && target === '.' ? '项目根目录' : target || command
-    const detailCommand = /^(list_files|read_text|create_file|replace_text)$/.test(command ?? '') && target
-      ? command + ' ' + target : command
-    return [{ index, input, command: detailCommand, operation, phase, label, range, result }]
-  })
+  const runs = activity.map(projectRun).filter(run => run !== undefined)
   const groups = new Map<keyof typeof phases, typeof runs>()
   for (const run of runs) {
     const steps = groups.get(run.phase)
@@ -131,9 +167,6 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const firstModel = models[0]?.input as { startedAt?: number } | undefined
   const startTimes = [runs[0]?.input?.startedAt, firstModel?.startedAt].filter((time): time is number => Number.isFinite(time))
   const startedAt = startTimes.length ? Math.min(...startTimes) : undefined
-  const statusLabel = (result?: ProjectCommandResult) => result ? statusLabels[result.status]
-    : streaming ? '进行中' : message.isStopped ? '已停止' : '未记录结果'
-  const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
   const overview = <>
     {streaming ? <span className={styles.spinner} aria-hidden="true" /> : <AppIcon name="history" size={14} />}
     <span role={streaming ? 'status' : undefined}>{panelStatus}</span>
@@ -167,26 +200,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
                     <span className={styles.arrow} aria-hidden="true" />
                   </summary>
                   <ol className={styles.runs} aria-label={title}>
-                    {steps.map(({ index, input, command, operation, label, range, result }) => {
-                      const state = statusLabel(result)
-                      const note = input?.note?.trim()
-                      return (
-                        <li key={index}>
-                          {note && <p className={styles.note}>{note}</p>}
-                          <details className={styles.run}>
-                            <summary className={styles.summary}>
-                              <AppIcon name={operation.icon} size={14} />
-                              <span>{operation.title}</span>
-                              {label && <code className={styles.command} title={label}>{label}</code>}
-                              {range && <span className={styles.meta}>{range}</span>}
-                              {state && <span className={result?.status === 'failed' ? styles.failure : styles.meta}>{state}</span>}
-                              <span className={styles.arrow} aria-hidden="true" />
-                            </summary>
-                            <CommandOutput command={command} result={result} />
-                          </details>
-                        </li>
-                      )
-                    })}
+                    {steps.map(run => <ProjectStep key={run.index} run={run} message={message} />)}
                   </ol>
                 </details>
               )
@@ -198,12 +212,7 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
       {streaming && !message.content && pendingModel?.preview && (
         <p className={styles.draft}>{pendingModel.preview}</p>
       )}
-      {!streaming && !message.fileChanges?.length && files.map(filePath => (
-        <div key={filePath} className={styles.fileActions}>
-          <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>
-          <button type="button" onClick={() => void openResult(filePath, true)}>打开所在目录</button>
-        </div>
-      ))}
+      {!streaming && !message.fileChanges?.length && <ProjectFiles runs={runs} />}
     </>
   )
 }

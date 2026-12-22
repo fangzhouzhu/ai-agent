@@ -90,6 +90,6 @@ test('reply timing uses recorded totals, never first-token latency or an unfinis
   assert.equal(replyDuration({ task: { attempts: [{ startedAt: 10 }] } }), undefined)
   assert.equal(replyDuration({ task: { attempts: [{ startedAt: 10 }, { startedAt: 20, endedAt: 7020 }] } }), 7000)
   assert.equal(elapsedLabel(500), '不到 1 秒')
-  assert.equal(elapsedLabel(36500), '36 秒')
-  assert.equal(elapsedLabel(65000), '1 分 5 秒')
+  assert.equal(elapsedLabel(36500), '36秒')
+  assert.equal(elapsedLabel(65000), '1分钟 5秒')
 })

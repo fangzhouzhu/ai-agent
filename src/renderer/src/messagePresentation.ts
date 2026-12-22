@@ -10,8 +10,8 @@ export function replyDuration(message: Message) {
 
 export function elapsedLabel(ms: number) {
   const seconds = Math.floor(ms / 1000)
-  if (seconds >= 60) return Math.floor(seconds / 60) + ' 分 ' + seconds % 60 + ' 秒'
-  return seconds ? seconds + ' 秒' : '不到 1 秒'
+  if (seconds >= 60) return Math.floor(seconds / 60) + '分钟 ' + seconds % 60 + '秒'
+  return seconds ? seconds + '秒' : '不到 1 秒'
 }
 
 export function readResultContent(result: string): string {
