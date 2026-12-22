@@ -42,13 +42,6 @@ function readCommandResult(raw: string): ProjectCommandResult {
   return { status: 'failed', error: raw, output: '', durationMs: NaN }
 }
 
-function elapsedLabel(ms?: number) {
-  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return null
-  const seconds = Math.floor(ms / 1000)
-  if (seconds >= 60) return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`
-  return seconds ? `${seconds} 秒` : '不到 1 秒'
-}
-
 async function openResult(filePath: string, reveal = false) {
   const error = await (reveal ? window.electronAPI.revealInFolder(filePath) : window.electronAPI.openPath(filePath))
   if (error) window.alert(error)
@@ -138,7 +131,6 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
   const firstModel = models[0]?.input as { startedAt?: number } | undefined
   const startTimes = [runs[0]?.input?.startedAt, firstModel?.startedAt].filter((time): time is number => Number.isFinite(time))
   const startedAt = startTimes.length ? Math.min(...startTimes) : undefined
-  const duration = elapsedLabel(message.durationMs)
   const statusLabel = (result?: ProjectCommandResult) => result ? statusLabels[result.status]
     : streaming ? '进行中' : message.isStopped ? '已停止' : '未记录结果'
   const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
@@ -146,7 +138,6 @@ const ProjectCommandPanel: React.FC<{ message: Message }> = ({ message }) => {
     {streaming ? <span className={styles.spinner} aria-hidden="true" /> : <AppIcon name="history" size={14} />}
     <span role={streaming ? 'status' : undefined}>{panelStatus}</span>
     {streaming && startedAt !== undefined && <Timer startedAt={startedAt} />}
-    {!streaming && duration && <span className={styles.meta}>用时 {duration}</span>}
     {!!runs.length && <span className={styles.meta}>{runs.length} 项操作</span>}
     {!!modelInput?.filesRead && <span className={styles.meta}>已读 {modelInput.filesRead} 个文件</span>}
     {!!modelInput?.reusedReads && <span className={styles.meta}>复用 {modelInput.reusedReads} 次</span>}

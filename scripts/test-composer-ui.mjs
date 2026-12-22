@@ -41,7 +41,10 @@ const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat
 const longSource='~~~js\\n'+'const example = 1;\\n'.repeat(1500)+'~~~';
 return <div style={{height:'100vh',display:'flex',flexDirection:'column',justifyContent:'flex-end'}}><div style={{overflow:'auto',minHeight:0}}><React.Profiler id="history" onRender={()=>window.historyRenders=(window.historyRenders||0)+1}>
 {[source,mediumSource,longSource].map((content,i)=><MessageBubble key={i} message={{id:String(i),role:'assistant',content}} isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />)}
-{activity && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',
+{(activity==='plain'||activity==='project') && <div id="reply-result"><MessageBubble message={{id:'result',role:'assistant',content:'已完成',durationMs:55000,firstTokenMs:1200,
+  toolCalls:activity==='project'?[{toolName:'run_project_command',input:{command:'git status'}}]:[]}}
+  isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
+{activity && activity!=='plain' && activity!=='project' && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',
   content:activity==='done'?'结果是 46。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
   modelInfo:{model:'custom/'+ 'very-long-model-name'.repeat(30),scene:'Agent/工具',diagnostics:{toolTotalMs:6500}},
   toolCalls:activity==='waiting'?[]:[{toolName:'calculator',input:{expression:'12+34'}}],
@@ -201,14 +204,24 @@ for (const [width, height] of [[1000,600],[560,600]]) {
   for (const theme of ['light','dark']) {
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
     win.webContents.focus();
+    for (const kind of ['plain','project']) {
+      await js('window.setActivity('+JSON.stringify(kind)+')');await wait();
+      assert.equal(await js('document.querySelector("#reply-result").innerText.split("用时 55 秒").length'),2);
+      assert.ok(await js('document.querySelector("#reply-result").innerText.indexOf("用时") < document.querySelector("#reply-result").innerText.indexOf("已完成")'));
+    }
     await js('window.setActivity("waiting")');await wait();
+    assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时/);
     assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/等待模型响应/);
     await js('window.setActivity("tool")');await wait();
     assert.match(await js('document.querySelector("#reply-activity [role=status]").textContent'),/计算器.*12\\+34/);
     await js('window.setActivity("done")');await wait();
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
     assert.match(await js('document.querySelector("#reply-activity").textContent'),/工具 · 计算器/);
-    assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时|12\\+34|处理方式/);
+    assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/12\\+34|处理方式/);
+    assert.equal(await js('document.querySelector("#reply-activity summary").textContent'),'用时 7 秒');
+    await js('document.querySelector("#reply-activity summary").click()');
+    assert.match(await js('document.querySelector("#reply-activity").innerText'),/工具执行 6 秒/);
+    await js('document.querySelector("#reply-activity summary").click()');
     const copyReply='document.querySelector("#reply-activity [aria-label=复制消息]")';
     await js('document.querySelector("textarea").focus();'+copyReply+'.scrollIntoView({block:"center"})');await wait();
     await moveMouse(1,1);await wait();

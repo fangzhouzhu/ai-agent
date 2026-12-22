@@ -487,12 +487,15 @@ async function check(url, output, automationOnly) {
   win.setContentSize(1000, 600)
   await click('项目执行测试')
   const projectPanel = 'details[aria-label="项目执行过程"]'
-  assert.ok(await js(`document.querySelector('${projectPanel}').open`))
-  assert.ok(await js('document.body.innerText.includes("正在理解需求") && !document.body.innerText.includes("我先检查页面的光照配置。")'))
+  assert.equal(await js(`document.querySelector('${projectPanel}').open`), false)
+  assert.ok(await js('!document.body.innerText.includes("用时 2 秒")'))
+  await js(`document.querySelector('${projectPanel} > summary').click()`)
+  assert.ok(await js('document.body.innerText.includes("正在读取") && !document.body.innerText.includes("我先检查页面的光照配置。")'))
   assert.ok(await js('!document.querySelector("[aria-label=文件改动], a[href=\\"#preview\\"]")'))
   await js(`document.querySelector('${projectPanel} > div > details > summary').click()`)
   assert.ok(await js('document.body.innerText.includes("我先检查页面的光照配置。")'))
   await capture('project-in-progress')
+  await js(`document.querySelector('${projectPanel} > div > details > summary').click()`)
   await js(`document.querySelector('${projectPanel} > summary').click()`)
   assert.ok(await js('!document.body.innerText.includes("我先检查页面的光照配置。")'))
   await click('完成项目执行')
@@ -522,7 +525,7 @@ async function check(url, output, automationOnly) {
     })()`)
     assert.deepEqual(state, { open: true, focus: true, outline: 'solid', stages: ['项目探索', '文件编辑', '终端命令', '验证'], hidden: true })
     assert.ok(await js('!document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
-    assert.ok(await js('!document.body.innerText.includes("模型响应") && document.body.innerText.includes("用时 2 秒")'))
+    assert.ok(await js('!document.body.innerText.includes("模型响应") && document.body.innerText.split("用时 2 秒").length === 2'))
     await capture('project-execution-' + theme)
     await js(`document.querySelector('${projectPanel} > summary').click()`)
     await settle()
@@ -644,7 +647,7 @@ try {
         run('run_project_command','git status -sb'),run('verify_command','git diff --check'),run('verify_changes')]
       const assistant = { id:'project-answer',role:'assistant',isStreaming:running,durationMs:2400,
         content:running ? '' : '已更新海底页面。\\n<||DSML||calls><||DSML||invoke name="run_project_command">内部命令</||DSML||invoke></||DSML||calls>',
-        toolCalls:[{toolName:'project_model_round',input:{phase:'正在理解需求',startedAt:Date.now(),preview:running?'我先检查页面的光照配置。':undefined}},...(!running ? calls : [])],
+        toolCalls:[{toolName:'project_model_round',input:{phase:'正在理解需求',startedAt:Date.now()}},...(running ? [run('read_file','read_file underwater.html','我先检查页面的光照配置。','underwater.html')] : calls)],
         toolResults:running ? [] : [{toolName:'project_model_round',result:JSON.stringify({status:'completed',durationMs:1200,output:'返回 5 个工具调用'})},result('原文件内容'),result('已保存'),result('命令详细结果'),result(''),result('输出仅在展开后可见')],
         fileChanges:[projectChange]
       }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
-const { pairToolRuns, cleanScene, toolRunState, toolTarget, readResultContent } = createTsLoader()('src/renderer/src/messagePresentation.ts')
+const { replyDuration, elapsedLabel, pairToolRuns, cleanScene, toolRunState, toolTarget, readResultContent } = createTsLoader()('src/renderer/src/messagePresentation.ts')
 
 test('tool records contain one entry per actual call and pair results by name', () => {
   const calls = [
@@ -80,4 +80,16 @@ test('bookmarks survive conversation serialization and old messages remain unmar
   assert.deepEqual(roundTrip(question), question)
   assert.equal(roundTrip({ ...question, bookmarked: true }).bookmarked, true)
   assert.equal(roundTrip({ ...question, bookmarked: false }).bookmarked, false)
+})
+
+test('reply timing uses recorded totals, never first-token latency or an unfinished task', () => {
+  const modelInfo = { diagnostics: { totalMs: 2500 } }
+  assert.equal(replyDuration({ durationMs: 0, modelInfo }), 0)
+  assert.equal(replyDuration({ durationMs: NaN, modelInfo }), 2500)
+  assert.equal(replyDuration({ durationMs: -1, firstTokenMs: 600 }), undefined)
+  assert.equal(replyDuration({ task: { attempts: [{ startedAt: 10 }] } }), undefined)
+  assert.equal(replyDuration({ task: { attempts: [{ startedAt: 10 }, { startedAt: 20, endedAt: 7020 }] } }), 7000)
+  assert.equal(elapsedLabel(500), '不到 1 秒')
+  assert.equal(elapsedLabel(36500), '36 秒')
+  assert.equal(elapsedLabel(65000), '1 分 5 秒')
 })

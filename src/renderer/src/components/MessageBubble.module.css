@@ -779,6 +779,25 @@
 .userFooter { align-self: flex-end; justify-content: flex-end; }
 .readOnly .responseFooter { min-height: 22px; }
 .replyModel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-color-muted); font-size: 12px; }
+.replyTiming {
+  max-width: 100%;
+  color: var(--ui-color-muted);
+  font-size: var(--ui-control-font-size);
+  font-variant-numeric: tabular-nums;
+}
+.replyTiming summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 4px;
+}
+.replyTiming summary:is(:hover, :focus-visible) { color: var(--ui-color-body); }
+.replyTiming[open] summary svg { transform: rotate(90deg); }
+.replyTiming > div { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-block: 4px; }
+
 .replyProgress { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; color: var(--ui-color-body); font-size: 12px; overflow-wrap: anywhere; }
 .replyProgress svg { flex: none; }
 

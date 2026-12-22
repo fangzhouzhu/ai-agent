@@ -2120,6 +2120,7 @@ const App: React.FC = () => {
         const isFirstMsg = targetConv.messages.length === 0
         const newTitle = isFirstMsg ? generateTitle(text) : targetConv.title
 
+        const taskStartedAt = Date.now()
         try {
           const taskId = await window.electronAPI.task.create(text, targetConv.agentProfileId, 'chat')
           const task = (await window.electronAPI.task.get(taskId)) ?? createPendingTaskSnapshot(taskId, text)
@@ -2149,6 +2150,7 @@ const App: React.FC = () => {
             role: 'assistant',
             content: `错误：${errorText}`,
             isError: true,
+            durationMs: Math.max(0, Date.now() - taskStartedAt),
             modelInfo: TASK_MODEL_INFO,
           }
           const updatedConversation: Conversation = {

@@ -111,7 +111,7 @@ app.whenReady().then(async () => {
     }
 
     assert.equal(await js(panel + '.open'), false)
-    assert.equal(await visible('用时 55 秒'), true)
+    assert.equal(await visible('用时 55 秒'), false, '总用时由回答统一展示，执行面板不重复显示')
     assert.equal(await visible('项目概况'), false)
     await js('document.getElementById("before").focus()')
     await press('Tab', 9)

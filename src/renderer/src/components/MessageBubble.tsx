@@ -18,7 +18,7 @@ import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
 import { stripProjectToolMarkup } from '../../../shared/projectToolMarkup'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
-import { pairToolRuns, toolRunState, toolTarget } from '../messagePresentation'
+import { elapsedLabel, replyDuration, pairToolRuns, toolRunState, toolTarget } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -490,6 +490,26 @@ function ReplyProgress({ message, hasText }: { message: Message; hasText: boolea
   </p>
 }
 
+function ReplyTiming({ message }: { message: Message }) {
+  if (message.task && !['completed', 'failed', 'cancelled'].includes(message.task.status)) return null
+  const total = replyDuration(message)
+  if (total === undefined) return <span className={styles.replyTiming}>用时未记录</span>
+
+  const diagnostics = message.modelInfo?.diagnostics
+  const first = message.firstTokenMs ?? diagnostics?.firstTokenMs
+  const tools = diagnostics?.toolTotalMs
+  return (
+    <details className={styles.replyTiming}>
+      <summary>用时 {elapsedLabel(total)}<AppIcon name="chevronRight" size={13} /></summary>
+      <div>
+        <span>总计 {Math.round(total).toLocaleString()} 毫秒</span>
+        {first != null && Number.isFinite(first) && first >= 0 && <span>首字响应 {elapsedLabel(first)}</span>}
+        {tools != null && Number.isFinite(tools) && tools > 0 && <span>工具执行 {elapsedLabel(tools)}</span>}
+      </div>
+    </details>
+  )
+}
+
 function ReplyTools({ message }: { message: Message }) {
   const tools = [...new Set(message.toolCalls?.map(({ toolName }) => toolName))]
     .filter(name => !['model_retry', 'model_without_tools', 'project_model_round', 'project_model_progress'].includes(name))
@@ -909,6 +929,8 @@ const MessageBubble: React.FC<Props> = ({
         {message.task && (
           <TaskMessagePanel task={message.task} />
         )}
+
+        {!isUser && !message.isStreaming && <ReplyTiming message={message} />}
 
         {/* 消息内容 */}
         {isUser && (

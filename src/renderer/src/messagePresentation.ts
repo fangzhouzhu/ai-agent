@@ -1,6 +1,19 @@
 import type { Message } from './types/conversation'
 import { stripProjectToolMarkup } from '../../shared/projectToolMarkup'
 
+export function replyDuration(message: Message) {
+  const attempt = message.task?.attempts?.at(-1)
+  const taskMs = attempt?.endedAt != null ? attempt.endedAt - attempt.startedAt : undefined
+  return [message.durationMs, taskMs, message.modelInfo?.diagnostics?.totalMs]
+    .find((ms): ms is number => typeof ms === 'number' && Number.isFinite(ms) && ms >= 0)
+}
+
+export function elapsedLabel(ms: number) {
+  const seconds = Math.floor(ms / 1000)
+  if (seconds >= 60) return Math.floor(seconds / 60) + ' 分 ' + seconds % 60 + ' 秒'
+  return seconds ? seconds + ' 秒' : '不到 1 秒'
+}
+
 export function readResultContent(result: string): string {
   // File tools use both Chinese and ASCII punctuation. Only unwrap the outer
   // success envelope; preserve source indentation and any inner code fences.
