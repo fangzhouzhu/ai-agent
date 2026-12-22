@@ -227,6 +227,8 @@ src/
 
 见 [docs/technical-architecture.md](docs/technical-architecture.md)。
 
+按阶段推进编码能力开发，请从 [Sage 本地编码 Agent 改进路线图](docs/coding-agent-roadmap.md) 开始。
+
 产品不足、后续补充规格与验收建议见 [2026-10 产品与开发评审](docs/agent-product-review-2026-10.md)。
 
 ### 界面字体
