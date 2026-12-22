@@ -95,7 +95,7 @@ body {
   color: var(--ui-color-body);
   font-size: var(--ui-font-size);
   line-height: 1.6;
-  -webkit-font-smoothing: auto;
+  -webkit-font-smoothing: antialiased;
   font-weight: var(--ui-font-weight);
   font-synthesis: none;
 }

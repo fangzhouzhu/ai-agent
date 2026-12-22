@@ -979,7 +979,6 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   font-weight: 400;
   line-height: var(--chat-line-height);
   letter-spacing: normal;
-  -webkit-font-smoothing: auto;
   text-rendering: auto;
 }
 .bubble :global(.markdown-body pre code) {
