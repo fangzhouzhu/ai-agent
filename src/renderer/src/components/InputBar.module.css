@@ -57,7 +57,7 @@
 .addMenuItem:hover:not(:disabled), .addMenuItem:focus-visible { background: light-dark(#f2f3f3, var(--dark-surface-hover)); outline: none; }
 .uploadBtn:focus-visible { outline: 2px solid light-dark(#999, var(--dark-border-strong)); outline-offset: 2px; }
 .addMenuItem:disabled { opacity: .65; cursor: default; }
-.uploadBtn:hover:not(:disabled) { background: light-dark(#f3f3f3, var(--dark-surface-hover)); }
+.uploadBtn:hover:not(:disabled) { background: var(--ui-icon-hover); }
 .modelSelectWrap { width: 172px; min-width: 125px; }
 .selectMenu { min-width: 180px; }
 .modelMenu {
@@ -155,11 +155,15 @@
   cursor: pointer;
   font-size: 16px;
   line-height: 1;
-  padding: 0 2px;
+  padding: 0;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
 }
 
-.fileRemove:hover {
+.fileRemove:enabled:hover {
   color: light-dark(#d33a48, var(--dark-text-danger));
+  background: var(--ui-icon-hover);
 }
 
 .fileRemove:disabled {
@@ -216,7 +220,7 @@
 }
 
 .selectedSkillClose:hover {
-  background: light-dark(rgba(255, 255, 255, 0.88), color-mix(in srgb, var(--dark-surface-hover) 88%, transparent));
+  background: var(--ui-icon-hover);
   color: light-dark(#d33a48, var(--dark-text-danger));
 }
 
@@ -260,7 +264,8 @@
 }
 
 .imagePreviewRemove:hover {
-  background: rgba(211, 58, 72, 0.9);
+  background: var(--ui-icon-hover-solid);
+  color: var(--ui-color-danger);
 }
 
 .textarea,
@@ -439,17 +444,12 @@ textarea.textarea:enabled:is(:hover, :focus) {
 
 .sendBtn svg { width: 19px; height: 19px; }
 
-.sendBtn:hover:not(:disabled),
-.stopBtn:hover {
-  transform: translateY(-1px);
-}
-
-.sendBtn:hover:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-color-accent) 45%, transparent); background: var(--ui-action-hover); }
+.sendBtn:enabled:hover { background: var(--ui-icon-hover); color: var(--ui-color-body); box-shadow: none; }
 
 .sendBtn:disabled { background: light-dark(#eeeeee, var(--dark-surface-raised)); color: var(--ui-color-muted); cursor: default; box-shadow: none; }
 
 .stopBtn {
-  border: 1px solid var(--ui-border-strong);
+  border: 0;
   background: var(--ui-surface-glass-strong);
   color: var(--ui-color-body);
 }
@@ -460,8 +460,7 @@ textarea.textarea:enabled:is(:hover, :focus) {
 }
 
 .stopBtn:hover {
-  background: light-dark(#f7f7f7, var(--dark-surface-hover));
-  border-color: rgba(236, 72, 153, 0.4);
+  background: var(--ui-icon-hover);
   color: light-dark(#d33a48, var(--dark-text-danger));
 }
 

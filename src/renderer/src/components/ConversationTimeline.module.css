@@ -82,7 +82,7 @@
   display: grid;
   place-items: center;
   color: var(--ui-color-muted);
-  border-radius: 7px;
+  border-radius: 50%;
 }
-.bookmark:hover { background: var(--ui-surface-card-soft); }
+.bookmark:hover { background: var(--ui-icon-hover); }
 .bookmark[aria-pressed=true] svg { color: var(--ui-color-accent); fill: currentColor; }

@@ -130,7 +130,7 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 9px;
+  border-radius: 50%;
   background: transparent;
   color: var(--ui-color-muted);
   cursor: pointer;
@@ -140,7 +140,7 @@
 
 .moreBtn:hover,
 .moreBtn[aria-expanded='true'] {
-  background: light-dark(rgba(241, 241, 241, 0.94), color-mix(in srgb, var(--dark-surface-hover) 94%, transparent));
+  background: var(--ui-icon-hover);
   color: var(--ui-color-primary);
 }
 
@@ -326,7 +326,7 @@
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: var(--ui-radius-sm);
+  border-radius: 50%;
   background: transparent;
   color: var(--ui-color-muted);
   cursor: pointer;
@@ -336,7 +336,7 @@
 }
 
 .closeBtn:hover:not(:disabled) {
-  background: var(--ui-surface-card-soft);
+  background: var(--ui-icon-hover);
   color: var(--ui-color-body);
 }
 
@@ -481,7 +481,7 @@
   transition: filter .15s ease;
 }
 
-.keywordAddBtn:hover { filter: brightness(.96); }
+.keywordAddBtn:hover { background: var(--ui-icon-hover); }
 
 .keywordEditor {
   display: flex;
@@ -568,7 +568,7 @@
 
 .keywordRemove:hover {
   color: var(--ui-color-danger);
-  background: var(--ui-surface-card-soft);
+  background: var(--ui-icon-hover);
 }
 
 .keywordEmpty {

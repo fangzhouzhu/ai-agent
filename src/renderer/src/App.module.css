@@ -67,9 +67,9 @@ aside + .main {
 
 .settingsHeader { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--ui-border); flex-shrink: 0; }
 
-.settingsBackBtn { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ui-color-body); cursor: pointer; transition: background .15s; }
+.settingsBackBtn { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); cursor: pointer; transition: background .15s; }
 
-.settingsBackBtn:hover { background: light-dark(#edf3f8, var(--dark-surface-hover)); }
+.settingsBackBtn:hover { background: var(--ui-icon-hover); }
 
 .modal { width: min(1040px, 100%); height: min(720px, calc(100vh - 88px)); max-height: calc(100vh - 88px); display: flex; flex-direction: column; overflow: hidden; background: light-dark(#fff, var(--dark-surface)); border: 1px solid light-dark(#dce4ec, var(--dark-border)); border-radius: 18px; box-shadow: 0 24px 80px #142a4229; font-size: 14px; font-weight: var(--ui-font-weight); -webkit-app-region: no-drag; }
 
@@ -948,13 +948,13 @@ aside + .main {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: 50%;
   background: transparent;
   color: var(--ui-color-body);
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
-.windowSidebarToggle:hover { background: light-dark(#e6edf3, var(--dark-surface-accent)); }
+.windowSidebarToggle:hover { background: var(--ui-icon-hover); }
 
 .modal .fieldHint, .modal .emptyHint, .modal .bindGuideCard, .modal .embedNote, .modal .hintCard { font-size: 13px; font-weight: var(--ui-font-weight); line-height: 1.8; color: var(--ui-color-muted); }
 .modal label, .modal .toggleRow, .modal .modalSubtitle { font-size: 14px; font-weight: var(--ui-font-weight); line-height: 1.7; }

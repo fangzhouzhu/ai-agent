@@ -94,8 +94,9 @@
 .workspace .create:focus-visible { outline-color:var(--ui-accent-on)!important; outline-offset:-4px!important; }
 .create svg:last-child { transform:rotate(90deg); color:inherit; }
 .toolbar { gap:10px; margin-bottom:6px; }
-.toolbar .sort { width:34px; height:32px; border:1px solid var(--ui-control-border); }
-.sort:hover,.mode button:hover { background:var(--ui-hover); }
+.toolbar .sort { width: 32px; height:32px; border: 0; border-radius: 50%; }
+.sort:enabled:hover, .error button:hover { background: var(--ui-icon-hover); }
+.mode button:hover { background:var(--ui-hover); }
 .search { position:relative; flex:1; min-width:0; color:var(--ui-color-muted); }
 .search > svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; }
 .search input { padding-left:32px; height:32px; }
@@ -471,6 +472,11 @@ details.extra { border-top:1px solid var(--ui-border); padding:7px 0; }
   border:0;
   background:transparent;
   color:inherit;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
 }
 
 .muted {

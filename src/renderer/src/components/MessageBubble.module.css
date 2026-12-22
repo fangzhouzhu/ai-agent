@@ -363,10 +363,6 @@
   -webkit-app-region: no-drag;
 }
 
-.imageDialogClose:hover {
-  background: light-dark(rgba(255, 255, 255, 0.24), color-mix(in srgb, var(--dark-surface-hover) 24%, transparent));
-}
-
 .imageDialogHint {
   position: absolute;
   left: 50%;
@@ -431,8 +427,9 @@
   cursor: pointer;
 }
 
-.imageLightboxClose:hover {
-  background: light-dark(rgba(255, 255, 255, 0.24), color-mix(in srgb, var(--dark-surface-hover) 24%, transparent));
+.imageDialogClose:hover, .imageLightboxClose:hover {
+  background: var(--ui-icon-hover-solid);
+  color: var(--ui-color-body);
 }
 
 .codeBlockWithCopy {
@@ -831,8 +828,8 @@
 .actionBtn {
   width: 25px;
   height: 25px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  border: 0;
+  border-radius: 50%;
   padding: 0;
   background: transparent;
   color: var(--ui-color-body);
@@ -843,8 +840,7 @@
 }
 
 .actionBtn:hover:not(:disabled) {
-  background: light-dark(rgba(255, 255, 255, 0.9), color-mix(in srgb, var(--dark-surface-hover) 90%, transparent));
-  border-color: light-dark(rgba(183, 183, 183, 0.58), color-mix(in srgb, var(--dark-border-strong) 58%, transparent));
+  background: var(--ui-icon-hover);
   color: var(--ui-color-body);
 }
 
@@ -879,7 +875,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 50%;
   transition:
     color 0.15s,
     background 0.15s;
@@ -887,7 +883,7 @@
 
 .editBarCancel:hover {
   color: var(--ui-color-body);
-  background: light-dark(#f3f3f3, var(--dark-surface-hover));
+  background: var(--ui-icon-hover);
 }
 
 .editBarCancel svg {
@@ -920,10 +916,10 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   height: 17px;
 }
 
-.editBarSubmit:hover:not(:disabled) {
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-color-accent) 45%, transparent);
-  transform: translateY(-1px);
-  background: var(--ui-action-hover);
+.editBarSubmit:enabled:hover {
+  box-shadow: none;
+  background: var(--ui-icon-hover);
+  color: var(--ui-color-body);
 }
 
 .editBarSubmit:disabled {

@@ -63,6 +63,8 @@
   --ui-surface-success: #e7f6ef;
   --ui-surface-danger: #fdeeee;
   --ui-action-hover: color-mix(in srgb, var(--ui-color-accent) 86%, var(--ui-color-primary));
+  --ui-icon-hover: color-mix(in srgb, var(--ui-color-body) 10%, transparent);
+  --ui-icon-hover-solid: color-mix(in srgb, var(--ui-color-body) 10%, var(--ui-surface-card));
   --ui-hover: color-mix(in srgb, var(--ui-color-accent) 7%, var(--ui-shell));
   --ui-shadow-sm: 0 2px 6px rgba(35, 35, 35, 0.03);
   --ui-shadow-md: 0 6px 20px rgba(35, 35, 35, 0.05);

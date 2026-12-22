@@ -8,7 +8,7 @@ import CodeChangesCard from './CodeChangesCard'
 import styles from './Workbench.module.css'
 
 export function Action({ icon, label, children, className = '', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon?: IconName; label: string }) {
-  return <button type="button" aria-label={label} title={label} className={styles.action + ' ' + className} {...props}>
+  return <button type="button" aria-label={label} title={label} data-icon-only={icon && children == null ? true : undefined} className={styles.action + ' ' + className} {...props}>
     {icon && <AppIcon name={icon} size={16} />}{children ?? (!icon && label)}
   </button>
 }

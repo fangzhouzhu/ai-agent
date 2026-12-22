@@ -105,6 +105,30 @@ async function check(url, output) {
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...projectPoint })
     await wait(220)
     assert.deepEqual(await projectIcons(), [17, 1, 16, 1])
+    const hoverColors = new Set()
+    for (const selector of [
+      projectMenu, projectToggle, 'button[aria-label="打开本地项目"]', 'button[aria-label="搜索聊天记录"]',
+      '[data-open-workbench]', 'button[aria-label="编辑项目"]', 'button[aria-label="添加文件和文件夹"]'
+    ]) {
+      const target = JSON.stringify(selector)
+      const point = await js(`(() => {
+        const rect = document.querySelector(${target}).getBoundingClientRect()
+        return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
+      })()`)
+      await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+      await settle()
+      const [round, color] = await js(`(() => {
+        const el = document.querySelector(${target})
+        el.getAnimations().forEach(animation => animation.finish())
+        const style = getComputedStyle(el)
+        return [el.matches(':hover') && el.offsetWidth === el.offsetHeight &&
+          style.borderRadius === '50%' && style.borderWidth === '0px', style.backgroundColor]
+      })()`)
+      assert.ok(round, selector)
+      assert.notEqual(color, 'rgba(0, 0, 0, 0)', selector)
+      hoverColors.add(color)
+    }
+    assert.equal(hoverColors.size, 1, [...hoverColors].join(' / '))
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
     await js(`document.querySelector(${JSON.stringify(projectToggle)}).focus()`)
     await key('Tab', 9)
@@ -209,6 +233,9 @@ try {
   fs.writeFileSync(fixture, `
     import React from 'react'
     import { createRoot } from 'react-dom/client'
+    import ProjectWorkbench from '../src/renderer/src/components/ProjectWorkbench'
+    import { Action } from '../src/renderer/src/components/Workbench'
+    import desk from '../src/renderer/src/components/Workbench.module.css'
     import Sidebar from '../src/renderer/src/components/Sidebar'
     import Dialog from '../src/renderer/src/components/AppDialogProvider'
     import { ChatComposer, createComposerDraft } from '../src/renderer/src/components/InputBar'
@@ -222,10 +249,12 @@ try {
     createRoot(document.getElementById('root')).render(<Dialog><div className={styles.app}>
       <Sidebar projects={projects} conversations={conversations} currentView="chat" onSelect={() => window.selected=true} onSelectProject={() => window.projectOpened=true} onNewInProject={id => { window.createdIn=id }} />
       <div className={styles.main}>
-        <div className={styles.topbar}><span className={styles.convTitle}>新对话</span></div>
-        <ChatComposer welcome store={window.store} projects={projects} onSelectProject={() => {}} onNewProject={() => {}}
-          ragFiles={[]} skills={[]} localModels={['glm-4.5-air']} onlineModelCandidates={[]}
-          modelConfig={{ chat:{provider:'ollama', model:'glm-4.5-air'}, onlineProfiles:[] }} />
+        <ProjectWorkbench project={projects[0]} conversationTitle="新对话" onEdit={() => {}}
+          action={<Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench />}>
+          <ChatComposer welcome store={window.store} projects={projects} onSelectProject={() => {}} onNewProject={() => {}}
+            ragFiles={[]} skills={[]} localModels={['glm-4.5-air']} onlineModelCandidates={[]}
+            modelConfig={{ chat:{provider:'ollama', model:'glm-4.5-air'}, onlineProfiles:[] }} />
+        </ProjectWorkbench>
       </div>
     </div></Dialog>)
   `)

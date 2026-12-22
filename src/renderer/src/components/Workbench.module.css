@@ -40,8 +40,10 @@
 .action:disabled,.primary:disabled { opacity:.45; cursor:default; }
 .primary { background:var(--ui-color-accent); border-color:transparent; color:var(--ui-accent-on); }
 .primary:hover:not(:disabled) { background:var(--ui-action-hover); color:var(--ui-accent-on); }
-.action.workspaceToggle { margin-inline-start:auto; flex:none; width:32px; height:32px; padding:0; }
-.workspaceToggle[data-open-workbench] { border:0; }
+.action.workspaceToggle { margin-inline-start:auto; }
+.action[data-icon-only] { flex:none; width:32px; height:32px; min-height:0; padding:0; border:0; border-radius:50%; }
+.action[data-icon-only]:enabled:hover, .browserTabClose:hover, .start form button:hover { background:var(--ui-icon-hover); }
+.start form button { width:26px; height:26px; align-items:center; justify-content:center; border-radius:50%; }
 .workspaceToggle svg { transform:scaleX(-1); }
 .toggle { margin-left:auto; flex-shrink:0; }
 .file { width:100%; justify-content:flex-start; text-align:left; overflow-wrap:anywhere; }
@@ -61,9 +63,8 @@
 .browserTabSelect svg { flex:none; }
 .browserTabSelect { display:flex; align-items:center; gap:8px; flex:1; min-width:0; height:100%; padding:0; overflow:hidden; border:0; background:transparent; color:inherit; text-align:left; font:inherit; font-size:12px; cursor:pointer; }
 .browserTabSelect span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.browserTabClose { display:grid; place-items:center; flex:none; width:24px; height:24px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--ui-color-muted); cursor:pointer; }
-.browserTabClose:hover,.browserNewTab:hover { background:var(--ui-surface-card-soft); color:var(--ui-color-body); }
-.browserNewTab { flex:none; width:30px; height:30px; padding:0; }
+.browserTabClose { display:grid; place-items:center; flex:none; width:24px; height:24px; padding:0; border:0; border-radius: 50%; background:transparent; color:var(--ui-color-muted); cursor:pointer; }
+.action.browserNewTab { width:30px; height:30px; }
 .browserControls { display:flex; align-items:center; gap:3px; flex:none; min-width:0; height:48px; padding:5px 8px; background:var(--ui-surface-card); border-bottom:1px solid var(--ui-border); }
 .browserControl { flex:none; width:32px; height:32px; padding:0; }
 .browserAddressForm { display:flex; align-items:center; gap:5px; flex:1; min-width:0; margin-left:5px; color:var(--ui-color-muted); }

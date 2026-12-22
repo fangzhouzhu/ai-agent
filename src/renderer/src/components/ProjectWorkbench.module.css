@@ -54,6 +54,6 @@
 
 .projectIcon { display: flex; flex: none; color: var(--ui-color-accent); }
 
-.menuTrigger { opacity: 0; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: var(--ui-color-body); padding: 5px; cursor: pointer; }
-.menuTrigger:hover { background: var(--ui-surface-accent); }
+.menuTrigger { opacity: 0; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); padding: 5px; cursor: pointer; }
+.menuTrigger:hover { background: var(--ui-icon-hover); }
 .header:hover .menuTrigger, .header:focus-within .menuTrigger { opacity: 1; pointer-events: auto; }

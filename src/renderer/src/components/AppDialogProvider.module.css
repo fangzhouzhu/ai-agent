@@ -30,7 +30,7 @@
 }
 
 .closeBtn:hover {
-  background: light-dark(rgba(243, 243, 243, 0.92), color-mix(in srgb, var(--dark-surface-hover) 92%, transparent));
+  background: var(--ui-icon-hover);
   color: var(--ui-color-body);
 }
 

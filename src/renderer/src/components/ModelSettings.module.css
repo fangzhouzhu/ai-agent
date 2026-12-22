@@ -9,6 +9,8 @@
 .primaryBtn:hover:not(:disabled) { background: var(--ui-action-hover); }
 .outlineBtn { background: var(--ui-control-bg); border-color: var(--ui-control-border); color: var(--ui-color-body); }
 .outlineBtn:hover:not(:disabled) { background: var(--ui-surface-card-soft); border-color: var(--ui-border-strong); color: var(--ui-color-primary); }
+.textBtn:has(> svg:only-child) { display: grid; place-items: center; border-radius: 50%; }
+.textBtn:has(> svg:only-child):hover { background: var(--ui-icon-hover); }
 .textBtn, .deleteBtn { border: 0; background: transparent; padding: 5px; font: inherit; font-size: 12px; color: var(--ui-color-secondary); white-space: nowrap; cursor: pointer; }
 .deleteBtn { color: light-dark(#b44c5a, var(--dark-text-danger)); }
 .page button:disabled { opacity: .45; cursor: default; }

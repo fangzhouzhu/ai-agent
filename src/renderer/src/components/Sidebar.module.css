@@ -13,8 +13,8 @@
 }
 .header { padding: 16px 10px 14px 12px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
 .brandBtn { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; flex: 1; min-width: 0; background: none; cursor: pointer; color: var(--ui-color-primary); }
-.searchButton { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border: 0; border-radius: 7px; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
-.searchButton:hover { background: light-dark(#e6eff7, var(--dark-surface-accent)); }
+.searchButton { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border: 0; border-radius: 50%; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
+.searchButton:hover { background: var(--ui-icon-hover); }
 .logoMark { width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; }
 .logo { font-size: 19px; font-weight: 700; letter-spacing: -.6px; }
 .scrollArea {
@@ -41,8 +41,8 @@
 .countBadge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; background: light-dark(#e5e5e5, var(--dark-surface-raised)); color: var(--ui-color-body); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin-bottom: 2px; color: var(--ui-color-body); font-size: var(--ui-font-size); font-weight: 600; }
-.projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; color: var(--ui-color-body); background: transparent; cursor: pointer; }
-.projectAdd:hover { background: light-dark(#e9e9e9, var(--dark-surface-hover)); color: var(--ui-color-body); }
+.projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; color: var(--ui-color-body); background: transparent; cursor: pointer; }
+.projectAdd:hover { background: var(--ui-icon-hover); color: var(--ui-color-body); }
 .sectionBody { min-height: 0; }
 .sectionContent { padding: 0; }
 .list { display: flex; flex-direction: column; gap: 2px; }
@@ -71,9 +71,9 @@
 .convStatus[data-state='streaming'] svg { animation: convStatusSpin 1s linear infinite; }
 @keyframes convStatusSpin { to { transform: rotate(360deg); } }
 .itemMenuWrap { position: relative; flex-shrink: 0; }
-.itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
+.itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
 .listItem:hover .itemMenuBtn, .listItem:focus-within .itemMenuBtn, .itemMenuBtnVisible { opacity: 1; pointer-events: auto; }
-.itemMenuBtn:hover { background: light-dark(#dfdfdf, var(--dark-surface-hover)); }
+.itemMenuBtn:hover { background: var(--ui-icon-hover); }
 .moreMenuItemDanger { color: light-dark(#ce4e60, var(--dark-text-danger)); }
 .pinMark { flex-shrink: 0; display: inline-flex; margin-right: 2px; color: var(--ui-color-muted); }
 .emptyText { color: var(--ui-color-muted); font-size: 12px; padding: 8px 12px; }
@@ -107,10 +107,12 @@
 
 .collapsed { width: 72px; min-width: 72px; }
 .collapsed .header { flex-direction: column; padding: 18px 0; gap: 12px; }
-.collapsed .brandBtn { flex: none; }
+.collapsed .brandBtn { flex: none; border-radius: 50%; }
+.collapsed .brandBtn:hover { background: var(--ui-icon-hover); }
 .collapsed .logo, .collapsed .countBadge, .collapsed .recentSection { display: none; }
 .collapsed .primaryNav { padding: 0 12px 12px; }
-.collapsed .navItem { justify-content: center; padding: 5px 0; gap: 0; }
+.collapsed .navItem { justify-content: center; padding: 0; gap: 0; border-radius: 50%; width: 32px; height: 32px; margin-inline: auto; }
+.collapsed .navItem:hover { background: var(--ui-icon-hover); }
 .collapsed .navItem > span:not(.navIcon) { display: none; }
 .collapsed .section { padding: 0 12px 12px; }
 .collapsed .sectionTitle { padding: 0; justify-content: center; }
@@ -126,9 +128,10 @@
 .projectRowActive, .projectRowActive:hover { background: var(--ui-surface-accent); }
 .projectRowActive > .navItemActive { background: transparent; }
 .projectRow > .navItem { flex: 1; min-width: 0; padding-inline: 0 4px; background: transparent; }
-.collapsed .projectRow, .collapsed .projectRow > .navItem { padding-inline: 0; }
-.projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 6px; width: 26px; height: 29px; padding: 0; border: 0; border-radius: 5px; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
-.projectToggle:hover { background: var(--ui-surface-accent); color: var(--ui-color-accent); }
+.collapsed .projectRow { width: 32px; margin-inline: auto; padding: 0; border-radius: 50%; }
+.collapsed .projectRow > .navItem { padding-inline: 0; }
+.projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
+.projectToggle:hover { background: var(--ui-icon-hover); color: var(--ui-color-accent); }
 .projectChats { margin: 2px 0 4px 22px; padding-left: 10px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
 .projectChats .openChat { padding-left: 4px; }
 .projectChat { font-size: var(--ui-control-font-size); min-height: 28px; }
@@ -144,5 +147,5 @@
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: light-dark(#ececec, var(--dark-surface-raised)); }
 
 /* 项目行右侧的“新建对话”和“更多”默认隐藏，整行鼠标移入或键盘焦点进入时显示 */
-.projectRowAction { width: 24px; margin-left: 0; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.projectRowAction { width: 24px; height: 24px; margin-left: 0; opacity: 0; pointer-events: none; transition: opacity .15s, background-color .15s; }
 .projectRow:hover .projectRowAction, .projectRow:focus-within .projectRowAction, .projectRowActionOpen { opacity: 1; pointer-events: auto; }

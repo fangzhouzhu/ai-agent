@@ -208,9 +208,9 @@ button.command, .command button { cursor: pointer; }
   padding: 5px;
   background: transparent;
   border: 0;
-  border-radius: 5px;
+  border-radius: 50%;
 }
-.command button:hover { background: var(--ui-surface-accent); }
+.command button:hover { background: var(--ui-icon-hover); }
 
 @container (max-width: 630px) {
   .split { display: block; overflow: auto; scrollbar-gutter: stable; }

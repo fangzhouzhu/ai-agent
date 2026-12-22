@@ -98,7 +98,7 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--ui-border);
+  border: 0;
   border-radius: 50%;
   background: var(--ui-surface-card);
   color: var(--ui-color-accent);
@@ -107,7 +107,7 @@
   pointer-events: auto;
   transition: background .15s, border-color .15s, box-shadow .15s;
 }
-.scrollToBottomBtn:hover { border-color: var(--ui-border-strong); background: var(--ui-surface-accent); }
+.scrollToBottomBtn:hover { background: var(--ui-icon-hover-solid); }
 .scrollToBottomBtn:active { background: var(--ui-surface-card-soft); }
 .scrollToBottomIcon { width: 24px; height: 24px; stroke-width: 2; transform: rotate(180deg); }
 

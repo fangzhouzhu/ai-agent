@@ -25,7 +25,8 @@
 .dialog::backdrop { background: rgba(34, 34, 34, 0.18); backdrop-filter: blur(4px); }
 .dialog[open] { display: flex; flex-direction: column; }
 .dialogHeader { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--ui-border); }
-.dialogHeader button { display: grid; place-items: center; border: 0; background: var(--ui-surface-card-soft); border-radius: var(--ui-radius-sm); padding: 5px; cursor: pointer; color: var(--ui-color-muted); }
+.dialogHeader button:hover { background: var(--ui-icon-hover); }
+.dialogHeader button { display: grid; place-items: center; border: 0; background: var(--ui-surface-card-soft); border-radius: 50%; padding: 5px; cursor: pointer; color: var(--ui-color-muted); }
 .workspace { display: flex; flex: 1; min-height: 0; }
 .fileNav { width: 250px; flex-shrink: 0; overflow: auto; padding: 10px; border-right: 1px solid var(--ui-border); background: var(--ui-surface-card-soft); }
 .fileNav button { display: flex; flex-direction: column; align-items: stretch; gap: 5px; width: 100%; padding: 9px; border: 0; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-color-body); text-align: left; font: inherit; font-size: 13px; cursor: pointer; }

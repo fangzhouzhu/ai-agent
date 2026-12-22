@@ -118,6 +118,7 @@
   border-radius: 50%;
   color: inherit;
 }
+.rightHeader button[aria-haspopup="menu"]:enabled:hover { background: var(--ui-icon-hover); }
 .rightPanel .rightDesc {
   margin: 7px 0 18px;
   color: var(--ui-color-body);
@@ -209,8 +210,8 @@
 .colActions { position: absolute; right: 12px; display: flex; gap: 6px; opacity: 0; pointer-events: none; }
 .docRow:is(:hover, :focus-within) .colActions { opacity: 1; pointer-events: auto; }
 .docRow:is(:hover, :focus-within) .colDate { opacity: 0; }
-.colActions button { display: grid; place-items: center; width: 28px; height: 28px; border: none; cursor: pointer; background: transparent; color: var(--ui-color-body); }
-.colActions button:hover { background: var(--ui-surface-card); color: var(--ui-color-accent); }
+.colActions button { display: grid; place-items: center; width: 28px; height: 28px; border: none; cursor: pointer; background: transparent; color: var(--ui-color-body); border-radius: 50%; }
+.colActions button:hover { background: var(--ui-icon-hover); color: var(--ui-color-accent); }
 .colActions .removeDocBtn:hover { color: var(--ui-color-danger); }
 .hint { margin-top: auto; padding-top: 16px; color: var(--ui-color-body); }
 

@@ -12,7 +12,7 @@
   cursor:pointer;
 }
 .action:is([data-icon=plus],[data-icon=play]) { color:var(--ui-color-accent); }
-.action:enabled:hover { color:var(--ui-color-primary); background:var(--ui-hover); }
+.action:enabled:hover { color:var(--ui-color-primary); background: var(--ui-icon-hover); }
 .action:is([data-icon=trash],[data-icon=stop]):enabled:hover { color:var(--ui-color-danger); }
 .action:focus-visible { outline:2px solid var(--ui-color-accent); outline-offset:-2px; }
 .action:disabled { opacity:.45; cursor:not-allowed; }
