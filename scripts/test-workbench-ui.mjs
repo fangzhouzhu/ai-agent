@@ -435,6 +435,25 @@ async function check(url, output, automationOnly) {
   await input('搜索技能', '不存在')
   await click('清除搜索')
   assert.equal(await js('document.querySelector("article h2").textContent'), '会议纪要')
+  const pluginHeader = () => js(`(() => {
+    const tabs = document.querySelector('[role=tablist][aria-label="插件类型"]')
+    return [tabs.closest('header').querySelector('h1'), tabs, ...tabs.querySelectorAll('svg')].map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return [x, y, width, height]
+    })
+  })()`)
+  await js('window.emptyServers = true')
+  for (const [theme, width] of [['light', 1000], ['dark', 600]]) {
+    await js(`document.documentElement.dataset.theme = '${theme}'`)
+    win.setContentSize(width, 600)
+    await settle()
+    const positions = await pluginHeader()
+    await click('MCP 服务')
+    assert.deepEqual(await pluginHeader(), positions, 'Empty MCP panel must keep the plugin heading and tabs in place')
+    await click('技能')
+    assert.deepEqual(await pluginHeader(), positions)
+  }
+  await js('window.emptyServers = false')
   await js("document.documentElement.dataset.theme='light'")
   win.setContentSize(1090, 780)
   await js(`document.querySelector('[role=tab][aria-selected=true]').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}))`)
@@ -606,7 +625,7 @@ try {
         if (request !== '整理会议记录' || ++generationAttempts === 1) throw new Error('模型暂不可用')
         return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'## 工作步骤\\n\\n1. 识别会议主题。\\n2. 列出决议、负责人和截止日期。',keywords:['会议记录','行动项清单']}
       },
-      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>[{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
+      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>window.emptyServers ? [] : [{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
       task:{list:async()=>{
         if(window.failHistoryOnce){window.failHistoryOnce=false;throw Error('history unavailable')}
         return [

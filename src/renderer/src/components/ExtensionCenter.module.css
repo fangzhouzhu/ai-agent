@@ -26,6 +26,7 @@
 
 .heading {
   display: flex;
+  min-height: var(--ui-control-height);
   justify-content: space-between;
   align-items: center;
   gap: 6px;
@@ -60,6 +61,7 @@
   color: var(--ui-color-secondary);
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -69,7 +71,6 @@
 .tabs :is([aria-selected="true"], [aria-pressed="true"]) {
   background: var(--ui-surface-card);
   color: var(--ui-color-accent);
-  font-weight: 600;
   box-shadow: 0 1px 4px rgb(0 0 0 / 14%);
 }
 
@@ -212,7 +213,7 @@ button.command, .command button { cursor: pointer; }
 .command button:hover { background: var(--ui-surface-accent); }
 
 @container (max-width: 630px) {
-  .split { display: block; overflow: auto; }
+  .split { display: block; overflow: auto; scrollbar-gutter: stable; }
   .header, .rail { border-right: none; }
   .rail { border-bottom: 1px solid var(--ui-border); }
   .panel { display: block; }
