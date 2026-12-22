@@ -9,6 +9,7 @@ import { getCodeChanges, reconcileChanges, verifyProjectChanges } from './codeCh
 import type { ChatMessage } from '../agent';
 import { currentProjectChanges, type ProjectRunStore } from './projectContext';
 import { ProjectVerification } from './projectVerification';
+import { ProjectReplay } from './projectReplay';
 import { assertWorkspaceAccess, listWorkspaces } from './workspaces';
 import { getToolPermissions } from './toolPermissions';
 
@@ -57,7 +58,10 @@ function read(store: ProjectRunStore) {
 
 export function checkpointNotice(store: ProjectRunStore, message: string) {
   if (message === '/discard') {
+    let prior: Checkpoint | undefined;
+    try { prior = read(store); } catch { /* A damaged checkpoint must still be discardable. */ }
     store.clear();
+    if (prior) new ProjectReplay(store.replay, prior.run).emit('run', 'discarded');
     return '已放弃当前对话的编码检查点，未修改项目文件。';
   }
   const saved = read(store);
@@ -159,6 +163,7 @@ export class ProjectCheckpoint {
     }
     if (this.saved.needsReview) this.verification.changed();
     if (pending) this.retryId = pending.id;
+    let reconciled: string[] = [];
     if (issued && pending && edits.length) {
       const current = edits.map(edit => textAt(edit.filePath));
       if (edits.every((edit, i) => current[i] === edit.after)) {
@@ -176,6 +181,7 @@ export class ProjectCheckpoint {
         steps.push(receipt);
         this.verification.changed();
         this.complete(receipt);
+        reconciled = edits.map(edit => edit.filePath);
       } else if (!edits.every((edit, i) => current[i] === edit.before)) {
         throw new Error('写入结果不一致，已暂停。请核对文件冲突：' + edits.map(item => item.filePath).join('、') +
           '。恢复全部原文或目标版本后 /resume，或 /discard 放弃。');
@@ -184,6 +190,7 @@ export class ProjectCheckpoint {
     try { await verifyProjectChanges(); }
     catch (error) { throw new Error('变更快照冲突，请核对文件后 /resume，或 /discard 放弃。' + String(error)); }
     await this.verification.revalidate();
+    return reconciled;
   }
 
   reviewed() { this.saved.needsReview = false; }

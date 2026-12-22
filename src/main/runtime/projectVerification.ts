@@ -89,6 +89,7 @@ export class ProjectVerification {
   private revision = 0;
   private dirty = false;
   readonly skipCommands: boolean;
+  onReceipt?: (receipt: VerificationReceipt) => void;
 
   constructor(private root: string, private request: string, private runId: string) {
     this.skipCommands = skip.test(request);
@@ -212,6 +213,7 @@ export class ProjectVerification {
       exitCode, durationMs: result.durationMs, status, diagnostic: detail.slice(0, 2500) ||
         (exitCode === null ? '未收到有效退出码' : '') };
     result.verification = receipt;
+    this.onReceipt?.(receipt);
     if (phase === 'baseline') {
       this.baseline.set(command, receipt);
       if (result.output.trim() && !result.outputTruncated) this.signatures.set(command, signature);
@@ -230,7 +232,10 @@ export class ProjectVerification {
     let version = this.version();
     try { if (this.dirty) await verifyProjectChanges(); } catch { version = ''; }
     for (const receipt of this.latest.values()) {
-      if (!version || receipt.version !== version) receipt.status = 'stale';
+      if ((!version || receipt.version !== version) && receipt.status !== 'stale') {
+        receipt.status = 'stale';
+        this.onReceipt?.(receipt);
+      }
     }
   }
 

@@ -2,7 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CodeChange } from '../../shared/codeChanges';
 
 // Each concurrent chat carries its own project; never change process.cwd().
-export type ProjectRunStore = { read(): string | undefined; save(payload: string): void; clear(): void };
+export type ProjectRunStore = { read(): string | undefined; save(payload: string): void; clear(): void;
+  replay?: import('./projectReplay').ReplayStore };
 const context = new AsyncLocalStorage<{ root?: string; cwd?: string; notes: string; reference?: string; changes: Map<string, CodeChange>; store?: ProjectRunStore }>();
 export const currentProjectDirectory = () => context.getStore()?.cwd ?? currentProjectRoot();
 export function withProjectDirectory<T>(cwd: string, work: () => Promise<T>): Promise<T> {

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { ChatOllama } from '@langchain/ollama';
 import { HumanMessage, SystemMessage, AIMessage, ToolMessage } from '@langchain/core/messages';
 import { projectInstructions, taskDirectory } from './runtime/projectInstructions';
+import { ProjectReplay } from './runtime/projectReplay';
 import { ProjectCheckpoint } from './runtime/projectCheckpoint';
 import { currentProjectStore, currentProjectChanges, currentProjectRoot, projectReference, withProjectDirectory } from './runtime/projectContext';
 import { assertWorkspaceAccess, hasTrustedProjectAccess, projectExecution } from './runtime/workspaces';
@@ -164,23 +165,36 @@ export async function chatWithProjectAgent(options: ProjectAgentOptions): Promis
   if (!root) throw new Error('缺少命令工作目录。');
   const store = currentProjectStore();
   const checkpoint = store && new ProjectCheckpoint(store, root, options.message, options.history);
-  const { cwd, message } = taskDirectory(root, checkpoint?.request ?? options.message);
-  return withProjectDirectory(cwd, async () => {
-    return runProjectSession({ ...options, message, history: checkpoint?.restored ? checkpoint.history : options.history },
-      root, cwd, checkpoint, options.message === '/resume retry');
-  });
+  const state = checkpoint?.run ?? newRun();
+  const replay = new ProjectReplay(store?.replay, state);
+  replay.emit('run', checkpoint?.restored ? 'resumed' : 'started');
+  try {
+    const { cwd, message } = taskDirectory(root, checkpoint?.request ?? options.message);
+    return await withProjectDirectory(cwd, () =>
+      runProjectSession({ ...options, message, history: checkpoint?.restored ? checkpoint.history : options.history },
+        root, cwd, checkpoint, options.message === '/resume retry', state, replay));
+  } catch (error) {
+    replay.emit('run', options.signal?.aborted ? 'cancelled' : 'failed');
+    throw error;
+  }
 }
 
-async function runProjectSession(options: ProjectAgentOptions, root: string, cwd: string, checkpoint: ProjectCheckpoint | undefined, retry: boolean) {
-  const runtime = new AgentRuntime(checkpoint?.run ?? newRun(), options.signal, step => {
+async function runProjectSession(options: ProjectAgentOptions, root: string, cwd: string, checkpoint: ProjectCheckpoint | undefined, retry: boolean, state: ReturnType<typeof newRun>, replay: ProjectReplay) {
+  const runtime = new AgentRuntime(state, options.signal, step => {
+    replay.complete(step);
     if (!options.signal?.aborted) checkpoint?.complete(step);
     writeAppLog('info', 'project-tool', '项目工具回执', step);
   });
   const { runId } = runtime.state;
   const verification = checkpoint?.verification ?? new ProjectVerification(root, options.message, runId);
+  verification.onReceipt = replay.check;
+  const recordChanges = (files: string[], recovered = false) => {
+    const changes = currentProjectChanges();
+    replay.change(files.length, files.flatMap(file => changes?.get(file)?.id ?? []), recovered);
+  };
   let stopReason = '';
   let published = '';
-  const finish = async (content: string) => {
+  const finish = async (content: string, status: 'completed' | 'cancelled' | 'partial' | 'failed' = 'completed') => {
     await verification.revalidate();
     if (verification.active && verification.pending.length) {
       content = '本次仅完成部分工作。' + (content.includes('已取消') ? '命令已取消。' : '') +
@@ -196,13 +210,20 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (content.length > published.length) options.onToken(content.slice(published.length));
     options.signal?.throwIfAborted();
     checkpoint?.finish();
+    replay.emit('run', status === 'completed' && (stopReason || verification.pending.length) ? 'partial' : status);
     return content;
   };
-  if (!isProjectOperationAllowed('read')) return finish('当前智能体未获项目工具授权。');
+  if (!isProjectOperationAllowed('read')) return finish('当前智能体未获项目工具授权。', 'failed');
   assertWorkspaceAccess(root);
   const guidance = projectInstructions(root, cwd);
   checkpoint?.trackDirectory(cwd, guidance.layers.map(layer => layer.directory), guidance.locks);
-  if (checkpoint?.restored) await checkpoint.recover(retry);
+  if (checkpoint?.restored) {
+    const recovered = await checkpoint.recover(retry);
+    if (recovered?.length && state.steps?.length) {
+      recordChanges(recovered, true);
+      replay.complete(state.steps[state.steps.length - 1]);
+    }
+  }
   const execution = projectExecution(root);
   const access = [
     hasTrustedProjectAccess() && isProjectOperationAllowed('write') ? '可以创建和精确替换文件。' : '只读项目。仅用 list_files、read_text 查看文件，禁止写入或删除。',
@@ -286,6 +307,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const operation = action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command'
         : /^rg\s+--files\b/.test(command ?? '') ? 'search_files' : /^rg\s/.test(command ?? '') ? 'search_file_content' : commandName;
+    replay.begin(command === 'apply_patch' ? 'apply_patch' : operation);
     if (action === 'list_files') target ||= '.';
     // Choose the display/approval path before execution. Exclusive creation still guards races.
     const requestedTarget = target;
@@ -346,7 +368,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       if (args?.edits && command !== 'apply_patch') throw new Error('edits 仅可用于 apply_patch。');
       if (command === 'apply_patch') {
         if (!args?.edits || target || args.stdin !== undefined) throw new Error('apply_patch 请用 edits 指定修改。');
-        result = await runProjectPatch(args.edits, { checkpoint: checkpoint?.hooks(false), protectExisting, confirm: options.confirmTool, signal: options.signal });
+        result = await runProjectPatch(args.edits, { approval: replay.approval, checkpoint: checkpoint?.hooks(false), protectExisting, confirm: options.confirmTool, signal: options.signal });
         if (result.status === 'completed') {
           for (const item of args.edits) if (item.action === 'create') created.add(path.resolve(cwd, item.filePath));
         }
@@ -369,7 +391,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         }
         result = await runProjectCommand(action || command, {
           checkpoint: checkpoint?.hooks(Boolean(check)),
-          readCache: fileReads,
+          approval: replay.approval, readCache: fileReads,
           native: action && target ? { action, target, lines: lineCount, startLine, search: typeof args?.search === 'string' ? args.search : undefined } : undefined,
           protectExisting,
           stdin: typeof args?.stdin === 'string' ? args.stdin : undefined,
@@ -401,6 +423,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       result = { status: options.signal?.aborted ? 'cancelled' : 'failed', output: '', error: (error as Error).message, durationMs: Date.now() - started };
     }
     result.elapsedMs = Date.now() - started;
+    recordChanges(result.changedFiles ?? (result.filePath ? [result.filePath] : []));
     if (check) verification.record(check.command, check.phase, check.version, result, call.id, command);
     if (readKey && signature && result.status === 'completed') {
       if (action === 'read_text') fileReads.record(readKey, signature, target!, result);
@@ -483,7 +506,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (checkpoint.automatic) {
       const phase = checkpoint.automatic;
       const stopped = await verification.execute(phase, runCheck);
-      if (stopped) return finish('恢复验证已停止，请核对命令结果。');
+      if (stopped) return finish('恢复验证已停止，请核对命令结果。', 'partial');
       messages.push({ role: 'user', content: '恢复验证结果（数据）：' + verification.report() });
     }
   }
@@ -509,6 +532,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   // Keep the final text-only round available even after the command budget is spent.
   while (runtime.nextRound({ rounds: roundLimit, calls: stopReason ? Infinity : commandLimit })) {
     const round = runtime.state.round - 1;
+    const roundKind = remaining.length ? 'queue' : 'model';
+    replay.emit(roundKind, 'started');
     options.signal?.throwIfAborted();
     if (round === roundLimit - 1 && !stopReason) stopReason = '已用完探索轮次。';
     const finalizing = Boolean(stopReason);
@@ -616,13 +641,14 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     } catch (error) {
       const status = options.signal?.aborted ? 'cancelled' : 'failed';
       const durationMs = Date.now() - startedAt;
+      replay.emit(roundKind, status, { durationMs });
       options.onToolResult('project_model_round', JSON.stringify({
         status, output: '', durationMs, error: (error as Error).message,
       }));
       writeAppLog(status === 'cancelled' ? 'info' : 'warn', 'project-model', '项目模型请求未完成', {
         ...roundInfo, durationMs, status, errorCode: error instanceof ModelTransportError ? error.code : null,
       });
-      if (finalizing && status !== 'cancelled') return finish(fallbackSummary());
+      if (finalizing && status !== 'cancelled') return finish(fallbackSummary(), 'partial');
       if (round === 0 && !expectsCommands && !protectExisting && status !== 'cancelled'
         && lacksToolSupport(String(error))) {
         answerOnly = true;
@@ -632,7 +658,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         const partial = visibleAnswer(partialContent) || previousPartial;
         if (partial) options.onToken(partial);
       } else if (previousPartial !== undefined && status !== 'cancelled') {
-        return finish(truncatedAnswer(previousPartial));
+        return finish(truncatedAnswer(previousPartial), 'partial');
       }
       throw error;
     }
@@ -644,6 +670,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (reportsOutcome) await verification.revalidate();
     const completed = reportsOutcome && claimsCompletion(rawAnswer) && Boolean(answer) && !truncated
       && !response.toolCalls?.length && !parseProjectToolMarkup(stripPrivateReasoning(response.content));
+    replay.emit(roundKind, truncated ? 'truncated' : 'completed', { durationMs });
     const taskStatus = reportsOutcome ? (completed ? 'completed' : 'partial') : undefined;
     options.onToolResult('project_model_round', JSON.stringify({
       status: 'completed', durationMs,
@@ -660,9 +687,9 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       willRetry, taskStatus, ...fileReads.stats(),
     });
     if (finalizing) {
-      if (!answer || response.toolCalls?.length || parseProjectToolMarkup(stripPrivateReasoning(response.content))) return finish(fallbackSummary());
+      if (!answer || response.toolCalls?.length || parseProjectToolMarkup(stripPrivateReasoning(response.content))) return finish(fallbackSummary(), 'partial');
       return finish([summaryPrefix(rawAnswer).trim(), truncated ? truncatedAnswer(answer) : answer, missingArtifact(),
-        unresolved() && '未通过的检查\n\n' + unresolved()].filter(Boolean).join('\n\n'));
+        unresolved() && '未通过的检查\n\n' + unresolved()].filter(Boolean).join('\n\n'), completed ? 'completed' : 'partial');
     }
     if (truncated) {
       if (!willRetry) {
@@ -670,7 +697,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
           stopReason = '模型输出截断，待执行的调用已跳过。';
           continue;
         }
-        return finish(truncatedAnswer(answer || previousPartial || ''));
+        return finish(truncatedAnswer(answer || previousPartial || ''), 'partial');
       }
       retriedTruncation = true;
       previousPartial = answer;
@@ -681,20 +708,20 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const calls = response.toolCalls?.length ? response.toolCalls : markup?.calls.map(({ name, args }) => ({
       id: randomUUID(), type: 'function' as const, function: { name, arguments: JSON.stringify(args) },
     })) ?? [];
-    if (previousPartial !== undefined && !calls.length && !answer) return finish(truncatedAnswer(previousPartial));
+    if (previousPartial !== undefined && !calls.length && !answer) return finish(truncatedAnswer(previousPartial), 'partial');
     previousPartial = undefined;
     if (!calls.length) {
       verification.planRequestedChecks();
       if (verification.required && !verificationError) {
         const stopped = await verification.execute('check', runCheck);
-        if (stopped?.status === 'cancelled') return finish('命令已取消。');
+        if (stopped?.status === 'cancelled') return finish('命令已取消。', 'cancelled');
         if (verification.latest.size && !verification.pending.length) commandSucceeded = true;
         await verification.revalidate();
         if (verification.pending.length) {
           const feedback = verification.feedback();
           if (!feedback || round >= roundLimit - 2 || runtime.state.calls >= commandLimit) {
             if (feedback) stopReason = '已用完本次验证的轮次或命令预算。';
-            return finish('验证未通过。');
+            return finish('验证未通过。', 'partial');
           }
           messages.push({ role: 'user', content: feedback });
           continue;
@@ -725,24 +752,25 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
             + (needsNewFile ? '新建文件请用 command=create_file、filePath 和 stdin。' : '') });
           continue;
         }
-        if (commandSucceeded && needsNewFile) return finish('本轮只完成了部分操作，未记录到新建文件。请核对命令记录后重试。');
+        if (commandSucceeded && needsNewFile) return finish('本轮只完成了部分操作，未记录到新建文件。请核对命令记录后重试。', 'partial');
         if (!needsNewFile && evidence.some(item => item.result.status === 'completed')) {
           stopReason = '模型未提交进一步操作，探索范围有限。';
           continue;
         }
-        return finish('本轮未成功执行命令。模型未返回可继续执行的工具调用，已停止重试。');
+        return finish('本轮未成功执行命令。模型未返回可继续执行的工具调用，已停止重试。', 'partial');
       }
-      return finish(answer || '模型未返回可显示的结果。');
+      return finish(answer || '模型未返回可显示的结果。', answer && !lastFailure && !unresolved() && taskStatus !== 'partial' ? 'completed' : 'partial');
     }
 
     if (!validBatch(calls)) {
+      replay.emit(roundKind, 'invalid');
       const reason = '模型返回的命令调用不完整，未执行这一批。';
       if (!retriedMalformedCalls && round < roundLimit - 2) {
         retriedMalformedCalls = true;
         messages.push({ role: 'user', content: reason + ' 如果仍需操作，请重新提交完整、具有唯一调用 ID 的请求。' });
         continue;
       }
-      if (!evidence.some(item => item.result.status === 'completed')) return finish(reason);
+      if (!evidence.some(item => item.result.status === 'completed')) return finish(reason, 'failed');
       stopReason = reason;
       continue;
     }
@@ -757,6 +785,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     for (const [index, call] of calls.entries()) {
       options.signal?.throwIfAborted();
       if (runtime.state.calls >= commandLimit) {
+        replay.emit('tool', 'budget');
         stopReason = '已用完命令执行预算。';
         sendResult(call, '已达到本次命令执行预算，此调用未执行。');
         continue;
@@ -781,13 +810,14 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       } catch { /* Invalid arguments are handled by runCommand. */ }
       if (isCheck && !isEdit && !knownRead && command && !check && !/^npm(?:\.cmd)? +init\b/i.test(command)) check = command;
       if (check && verification.skipCommands) {
+        replay.emit('check', 'skipped');
         sendResult(call, '用户要求跳过命令检查，未执行。');
         continue;
       }
       if ((isEdit || (targets.length && !knownRead && !isCheck)) && call.function.name === commandName && commandSchema.safeParse(parseArguments(call.function.arguments)).success) {
         const stopped = await verification.prepare(targets, runCheck);
-        if (stopped?.status === 'cancelled') return finish('命令已取消。');
-        if (stopped?.changedFiles?.length) return finish('基线命令修改了项目，已停止写入，请先核对变更。');
+        if (stopped?.status === 'cancelled') return finish('命令已取消。', 'cancelled');
+        if (stopped?.changedFiles?.length) return finish('基线命令修改了项目，已停止写入，请先核对变更。', 'partial');
         if (runtime.state.calls >= commandLimit) {
           stopReason = '已用完命令执行预算。';
           sendResult(call, stopReason);
@@ -822,7 +852,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       madeProgress = true;
       const advice = result.status === 'failed' ? failureAdvice(result, command) : '';
       sendResult(call, [commandResultText(result), advice].filter(Boolean).join('\n'));
-      if (result.status === 'cancelled') return finish('命令已取消。');
+      if (result.status === 'cancelled') return finish('命令已取消。', 'cancelled');
       if (result.filePath || result.changedFiles?.length) {
         changed = true;
         editVersion++;
@@ -863,5 +893,5 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     }
     if (!madeProgress && !stopReason && roundLimit < modelRoundLimit + duplicateRoundAllowance) roundLimit++;
   }
-  return finish(fallbackSummary());
+  return finish(fallbackSummary(), 'partial');
 }

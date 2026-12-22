@@ -272,3 +272,111 @@ test('instructions are checked on resume and the original working directory is r
   assert.equal(fs.readFileSync(file('nested/output.txt'), 'utf8'), 'once')
   assert.equal(fs.existsSync(file('output.txt')), false)
 })
+
+test('replay links approval, edit and checks to the original step after restart without re-execution', async t => {
+  const { boot, file } = fixture(t)
+  const command = batch({ ...create('private-file.txt'), stdin: 'secret-source' })
+  command.toolCalls[0].id = 'private-call-id'
+  const first = boot([command, new Error('private-model-error')])
+  await assert.rejects(first.run('修改 private-task 文件'), /private-model-error/)
+  const run = first.state().run.runId
+  const next = boot()
+  const { replayNotice } = next.load('src/main/runtime/projectReplay.ts')
+  const store = next.store.replay
+  const raw = JSON.stringify(store.events(run))
+  assert.doesNotMatch(raw, /secret-source|private-|never-persist-this|sage-resume/)
+  assert.match(await replayNotice(store, '/replay list'), /run\/failed/)
+  assert.match(await replayNotice(store, '/replay'), /轮次 2 · model · failed/)
+  const { changes } = await next.run('/resume')
+  assert.equal(next.store.read(), undefined)
+  const detail = await replayNotice(store, '/replay ' + run + ' 1')
+  assert.match(detail, /approval · approved/)
+  assert.match(detail, /change · completed/)
+  assert.match(detail, /check · verify_changes · passed/)
+  let exported
+  await replayNotice(store, '/replay export ' + run, async (_, json) => { exported = JSON.parse(json); return true })
+  assert.equal(exported.runId, run)
+  assert.equal(exported.events.filter(e => e.kind === 'change').length, 1)
+  assert.deepEqual(exported.events.find(e => e.kind === 'change').changeIds, [changes[0].id])
+  assert.ok(exported.events.some(e => e.status === 'resumed'))
+  assert.ok(exported.events.every((e, i, all) => !i || e.seq > all[i - 1].seq))
+  assert.equal(next.approvals.length, 0)
+  assert.equal(fs.readFileSync(file('private-file.txt'), 'utf8'), 'secret-source')
+})
+
+test('replay locates denied and failed tools and keeps separate runs in one chat', async t => {
+  const { boot, file } = fixture(t)
+  const env = boot([batch(create())])
+  await env.run(undefined, { confirmTool: async () => false })
+  const store = env.store.replay
+  const { replayNotice } = env.load('src/main/runtime/projectReplay.ts')
+  const denied = store.list()[0].run
+  assert.match(await replayNotice(store, '/replay'), /步骤 1 · approval · denied/)
+  assert.equal(fs.existsSync(file('output.txt')), false)
+  const next = boot([batch({ command: 'read_text', filePath: 'missing-private' })])
+  await assert.rejects(next.run(), /文件或目录不存在/)
+  assert.equal(next.store.replay.list().length, 2)
+  assert.match(await replayNotice(next.store.replay, '/replay'), /步骤 1 · tool · read_file · failed/)
+  assert.doesNotMatch(await replayNotice(next.store.replay, '/replay ' + denied), /read_file/)
+})
+
+test('replay exports only allowlisted fields even for legacy or contaminated rows and isolates chats', async t => {
+  const { boot, file } = fixture(t)
+  const env = boot()
+  const { replayNotice, saveReplay } = env.load('src/main/runtime/projectReplay.ts')
+  const store = env.store.replay
+  const run = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'
+  store.append(run, JSON.stringify({ kind: 'tool', status: 'failed', round: 1, step: 2, at: 10,
+    operation: 'cat private.txt', changeIds: ['private-id'], cwd: 'C:\\private', args: { token: 'sk-private' },
+    diagnostic: 'Bearer private', output: 'private@example.com', durationMs: 'private' }), true)
+  const destination = file('export.json')
+  await replayNotice(store, '/replay export', (_, json) => saveReplay(destination, json))
+  await assert.rejects(saveReplay(destination, 'overwrite'), /文件已存在/)
+  const saved = fs.readFileSync(destination, 'utf8')
+  assert.doesNotMatch(saved, /private|diagnostic|args|cwd|output/)
+  assert.equal(JSON.parse(saved).incomplete, true)
+  assert.match(await replayNotice(store, '/replay export', async () => false), /已取消/)
+  env.db.save({ id: 'other', title: 'other', createdAt: 1, updatedAt: 1 }, [])
+  assert.match(await replayNotice(env.db.projectRun('other').replay, '/replay export ' + run, assert.fail), /没有回放/)
+  env.db.delete('chat')
+  assert.deepEqual(store.events(run), [])
+})
+
+test('replay retention bounds runs and events and signals truncated history', async t => {
+  const env = fixture(t).boot()
+  const { replayNotice } = env.load('src/main/runtime/projectReplay.ts')
+  const store = env.store.replay
+  const payload = JSON.stringify({ kind: 'model', status: 'completed', round: 1, at: 10 })
+  const run = n => 'aaaaaaaa-aaaa-4aaa-aaaa-' + String(n).padStart(12, '0')
+  for (let i = 0; i <= 30; i++) store.append(run(i), payload, true)
+  assert.equal(store.list().length, 30)
+  assert.deepEqual(store.events(run(0)), [])
+  for (let i = 0; i < 1000; i++) store.append(run(30), payload, false)
+  assert.equal(store.events(run(30)).length, 1000)
+  assert.match(await replayNotice(store, '/replay'), /部分事件缺失/)
+})
+
+test('replay storage failure does not repeat or prevent a confirmed write', async t => {
+  const { boot, file } = fixture(t)
+  const env = boot([batch(create())])
+  env.store.replay.append = () => { throw new Error('unavailable') }
+  await env.run()
+  assert.equal(env.approvals.length, 1)
+  assert.equal(fs.readFileSync(file('output.txt'), 'utf8'), 'once')
+  assert.equal(env.store.read(), undefined)
+})
+
+test('replay links automatic checks and exit codes to an edit without storing command text or stderr', async t => {
+  const { boot, file } = fixture(t)
+  fs.writeFileSync(file('AGENTS.md'), 'Run node --test private.test.cjs')
+  fs.writeFileSync(file('private.test.cjs'), "console.error('private-diagnostic'); process.exit(1)")
+  const env = boot([batch(create())])
+  await env.run()
+  const store = env.store.replay
+  const events = store.events(store.list()[0].run).map(row => JSON.parse(row.payload))
+  assert.doesNotMatch(JSON.stringify(events), /private|node --test/)
+  const edit = events.find(e => e.kind === 'change')
+  assert.ok(events.some(e => e.kind === 'baseline' && e.status === 'failed' && e.exitCode === 1))
+  assert.ok(events.some(e => e.kind === 'check' && e.exitCode === 1 && e.editStep === edit.step && e.step > edit.step))
+  assert.equal(events.at(-1).status, 'partial')
+})

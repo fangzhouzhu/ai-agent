@@ -76,6 +76,7 @@ import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
 import { checkpointNotice, recoveryCommand } from './runtime/projectCheckpoint';
+import { replayCommand, replayNotice, saveReplay } from './runtime/projectReplay';
 import { projectRunStore, getConversationMeta, persistAttachmentToDisk, resolveAttachmentDataUrl } from './storage';
 import { getEffectiveAgentProfile } from './runtime/agentAccess';
 import { requestApproval, resolveApproval, resolveConversationApprovals } from "./runtime/toolApprovals";
@@ -905,7 +906,8 @@ ipcMain.handle(
     const selectedKnowledgeBaseId = conversation?.knowledgeBaseId;
     const checkpointStore = projectId && conversationId ? projectRunStore(conversationId) : undefined;
     const commandWorkspace = !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history);
-    const manageCheckpoint = checkpointStore && retryContext === undefined && /^\/(?:checkpoint|discard)$/.test(message.trim());
+    const manageCheckpoint = checkpointStore && retryContext === undefined &&
+      (/^\/(?:checkpoint|discard)$/.test(message.trim()) || replayCommand.test(message.trim()));
     const root = manageCheckpoint ? undefined : projectId ? getProject(projectId).root
       : conversationId && retryContext === undefined && commandWorkspace
         ? conversationWorkspace(conversationId) : undefined;
@@ -1109,6 +1111,16 @@ ipcMain.handle(
     try {
       if (checkpointStore && retryContext === undefined) {
         const command = message.trim();
+        if (replayCommand.test(command)) {
+          emitToken(await replayNotice(checkpointStore.replay, command, async (run, json) => {
+            const result = await dialog.showSaveDialog({ title: '导出脱敏项目回放', defaultPath: 'replay-' + run + '.json',
+              filters: [{ name: 'JSON', extensions: ['json'] }] });
+            if (result.canceled || !result.filePath || signal.aborted) return false;
+            return saveReplay(result.filePath, json);
+          }));
+          emitDone();
+          return;
+        }
         const notice = checkpointNotice(checkpointStore, command);
         if (notice) {
           emitToken(notice);
@@ -1643,8 +1655,8 @@ ${context}
         });
         emitDone("aborted");
       } else {
-        const hint = checkpointStore && !recoveryCommand.test(message.trim()) && checkpointStore.read()
-          ? '\n编码检查点已保留。输入 /checkpoint 查看状态，或 /resume 继续。' : '';
+        const hint = checkpointStore && !recoveryCommand.test(message.trim()) && !replayCommand.test(message.trim()) && checkpointStore.read()
+          ? '\n编码检查点已保留。输入 /replay 查看失败步骤，/checkpoint 查看状态，或 /resume 继续。' : '';
         emitError((err.message || "未知错误") + hint, err instanceof ModelTransportError && err.code.startsWith('STREAM_'));
       }
     } finally {

@@ -23,6 +23,7 @@ export async function runProjectPatch(input: unknown, options: {
   checkpoint?: IntentHooks;
   protectExisting: boolean; signal?: AbortSignal;
   confirm?: (request: ToolApprovalRequest) => Promise<boolean>;
+  approval?: import('./projectReplay').ProjectReplay['approval'];
 }): Promise<ProjectCommandResult> {
   const started = Date.now();
   const patch = patchSchema.parse(input);
@@ -68,13 +69,15 @@ export async function runProjectPatch(input: unknown, options: {
   policy.risk = needsDelete ? ['write', 'delete'] : ['write'];
   options.checkpoint?.prepare(edits);
   if (options.checkpoint?.forceApproval || resolveApprovalRequirement(policy.risk, true)) {
+    options.approval?.('waiting');
     if (!options.confirm) throw new Error('变更集需要用户确认。');
     const approved = await runWithSignal(() => options.confirm!({
       toolName: 'run_project_command', policy, args: { command: 'apply_patch', files: patch.map(item => item.filePath) },
       preview: '将一起应用 ' + edits.length + ' 个文件的变更。失败时尝试恢复，冲突文件保留现场。\n' + preview,
     }), { signal: options.signal });
+    options.approval?.(approved ? 'approved' : 'denied');
     if (!approved) return { status: 'cancelled', durationMs: Date.now() - started, output: '' };
-  }
+  } else options.approval?.('automatic');
   await withFileOperationLock(async () => {
     authorize();
     options.checkpoint?.issue();

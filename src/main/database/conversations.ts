@@ -56,6 +56,10 @@ export class ConversationStore {
       else if (user_version !== 2) throw new Error('请使用新版应用打开此对话数据库。')
       this.db.exec('CREATE TABLE IF NOT EXISTS project_runs (' +
         'chat TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, payload TEXT NOT NULL)')
+      this.db.exec('CREATE TABLE IF NOT EXISTS project_events (' +
+        'seq INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,' +
+        'run TEXT NOT NULL, payload TEXT NOT NULL);' +
+        'CREATE INDEX IF NOT EXISTS project_events_run ON project_events(chat,run,seq)')
     } catch (error) {
       this.close()
       throw error
@@ -67,6 +71,22 @@ export class ConversationStore {
   projectRun(chat: string) {
     checkId(chat)
     return {
+      replay: {
+        append: (run: string, payload: string, start: boolean) => this.transaction(() => {
+          this.db.prepare('INSERT INTO project_events(chat,run,payload) VALUES(?,?,?)').run(chat, run, payload)
+          this.db.prepare('DELETE FROM project_events WHERE chat=? AND run=? AND seq <= ' +
+            '(SELECT seq FROM project_events WHERE chat=? AND run=? ORDER BY seq DESC LIMIT 1 OFFSET 1000)')
+            .run(chat, run, chat, run)
+          if (start) this.db.prepare('DELETE FROM project_events WHERE chat=? AND run IN ' +
+            '(SELECT run FROM project_events WHERE chat=? GROUP BY run ORDER BY MAX(seq) DESC LIMIT -1 OFFSET 30)')
+            .run(chat, chat)
+        }),
+        list: () => this.db.prepare('SELECT run,payload FROM project_events WHERE seq IN ' +
+          '(SELECT MAX(seq) FROM project_events WHERE chat=? GROUP BY run) ORDER BY seq DESC LIMIT 30')
+          .all(chat) as { run: string; payload: string }[],
+        events: (run: string) => this.db.prepare('SELECT seq,payload FROM project_events WHERE chat=? AND run=? ORDER BY seq')
+          .all(chat, run) as { seq: number; payload: string }[],
+      },
       read: () => (this.db.prepare('SELECT payload FROM project_runs WHERE chat=?').get(chat) as Row | undefined)?.payload,
       save: (payload: string) => {
         this.db.prepare('INSERT INTO project_runs(chat,payload) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET payload=excluded.payload')

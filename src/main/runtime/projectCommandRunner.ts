@@ -64,6 +64,7 @@ export async function runProjectCommand(command: string, options: {
   stdin?: string;
   signal?: AbortSignal;
   confirm?: (request: ToolApprovalRequest) => Promise<boolean>;
+  approval?: import('./projectReplay').ProjectReplay['approval'];
   timeoutMs?: number;
   wrapExecution?: (run: () => Promise<ProjectCommandResult>) => Promise<ProjectCommandResult>;
 }): Promise<ProjectCommandResult> {
@@ -117,6 +118,7 @@ export async function runProjectCommand(command: string, options: {
   } else checkpoint?.prepare();
   let approved = !checkpoint?.forceApproval && !resolveApprovalRequirement(policy.risk, operation !== 'read');
   if (!approved) {
+    options.approval?.('waiting');
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');
     approved = await runWithSignal(() => options.confirm!({
       toolName: 'run_project_command',
@@ -124,7 +126,8 @@ export async function runProjectCommand(command: string, options: {
       policy,
       preview: `工作目录：${cwd}\n\n${warning}\n\n${command}${options.stdin === undefined ? '' : `\n\n标准输入：${Buffer.byteLength(options.stdin)} 字节`}`,
     }), { signal: options.signal });
-  }
+    options.approval?.(approved ? 'approved' : 'denied');
+  } else options.approval?.('automatic');
   options.signal?.throwIfAborted();
   if (!approved) return { status: 'cancelled', output: '', durationMs: Date.now() - started };
   const run = async () => {
