@@ -31,6 +31,8 @@ export type AppearancePreferences = {
   palette: AppearancePalette
   accent: keyof typeof ACCENT_COLORS
   font: keyof typeof FONT_FAMILIES
+  lightAccent: string | null
+  darkAccent: string | null
   lightForeground: string
   darkForeground: string
   uiFontSize: number
@@ -47,6 +49,8 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
   palette: 'default',
   accent: 'default',
   font: 'system',
+  lightAccent: null,
+  darkAccent: null,
   lightForeground: '#333333',
   darkForeground: '#E5E8EC',
   uiFontSize: 14,
@@ -78,7 +82,7 @@ function hasOption<T extends object>(options: T, value: unknown): value is keyof
   return typeof value === 'string' && Object.hasOwn(options, value)
 }
 
-export function isForeground(value: unknown): value is string {
+export function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 }
 
@@ -93,8 +97,10 @@ function readAppearance(): AppearancePreferences {
     palette: isAppearancePalette(saved.palette) ? saved.palette : DEFAULT_APPEARANCE.palette,
     accent: hasOption(ACCENT_COLORS, saved.accent) ? saved.accent : DEFAULT_APPEARANCE.accent,
     font: hasOption(FONT_FAMILIES, saved.font) ? saved.font : DEFAULT_APPEARANCE.font,
-    lightForeground: isForeground(saved.lightForeground) ? saved.lightForeground : DEFAULT_APPEARANCE.lightForeground,
-    darkForeground: isForeground(saved.darkForeground) ? saved.darkForeground : DEFAULT_APPEARANCE.darkForeground,
+    lightAccent: isHexColor(saved.lightAccent) ? saved.lightAccent : null,
+    darkAccent: isHexColor(saved.darkAccent) ? saved.darkAccent : null,
+    lightForeground: isHexColor(saved.lightForeground) ? saved.lightForeground : DEFAULT_APPEARANCE.lightForeground,
+    darkForeground: isHexColor(saved.darkForeground) ? saved.darkForeground : DEFAULT_APPEARANCE.darkForeground,
     uiFontSize: readSize('uiFontSize', saved.uiFontSize),
     fontSize: readSize('fontSize', fontSize),
     codeFontSize: readSize('codeFontSize', saved.codeFontSize),
@@ -120,6 +126,15 @@ export function getAppearance() {
   return appearance
 }
 
+// Choose the higher-contrast ink using WCAG relative luminance.
+function accentInk(hex: string) {
+  const [r, g, b] = [1, 3, 5].map(index => {
+    const channel = parseInt(hex.slice(index, index + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#FFFFFF'
+}
+
 function applyTheme() {
   const theme = appearance.theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : appearance.theme
   const root = document.documentElement
@@ -128,7 +143,10 @@ function applyTheme() {
   root.dataset.palette = appearance.palette
   root.style.setProperty('--title-bar-background', WINDOW_PALETTES[appearance.palette][theme])
   root.style.setProperty('--ui-color-body', theme === 'dark' ? appearance.darkForeground : appearance.lightForeground)
-  root.style.setProperty('--appearance-accent', ACCENT_COLORS[appearance.accent][theme])
+  const custom = theme === 'dark' ? appearance.darkAccent : appearance.lightAccent
+  root.style.setProperty('--appearance-accent', custom ?? ACCENT_COLORS[appearance.accent][theme])
+  if (custom) root.style.setProperty('--ui-accent-on', accentInk(custom))
+  else root.style.removeProperty('--ui-accent-on')
   if (windowPaletteChanged) window.electronAPI?.setWindowTheme?.(theme, appearance.palette)
 }
 

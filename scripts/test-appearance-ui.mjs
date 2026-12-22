@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { spawn } from 'node:child_process'
+import { createServer } from 'vite'
+import react from '@vitejs/plugin-react'
+const require = createRequire(import.meta.url)
+const root = process.cwd()
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'sage-appearance-ui-'))
+const fixture = path.join(root, 'scripts', `.appearance-${process.pid}.tsx`)
+const html = path.join(root, `.appearance-${process.pid}.html`)
+const runner = path.join(output, 'check.cjs')
+fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`)
+fs.writeFileSync(fixture, `
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { initializeAppearance } from '../src/renderer/src/appearance'
+  import AppearanceSettings from '../src/renderer/src/components/AppearanceSettings'
+  import '../src/renderer/src/styles/global.css'
+  initializeAppearance()
+  document.body.style.overflow = 'auto'
+  createRoot(document.getElementById('root')).render(<AppearanceSettings />)
+`)
+
+async function check(url) {
+  const { app, BrowserWindow } = require('electron')
+  const assert = require('node:assert/strict')
+  const fs = require('node:fs')
+  const path = require('node:path')
+  app.disableHardwareAcceleration()
+  app.setPath('userData', path.join(__dirname, 'profile'))
+  await app.whenReady()
+  const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } })
+  const web = win.webContents
+  const run = code => web.executeJavaScript(code)
+  const settle = () => new Promise(resolve => setTimeout(resolve, 100))
+  const load = async () => {
+    await win.loadURL(url)
+    for (let i = 0; i < 60; i++) {
+      if (await run('!!document.querySelector("#appearance-accent")')) return
+      await settle()
+    }
+    throw new Error('Appearance settings failed to mount')
+  }
+  const click = async selector => {
+    await run(`document.querySelector('${selector}').click()`)
+    await settle()
+  }
+  const read = name => run(`document.documentElement.style.getPropertyValue('--${name}')`)
+  const edit = async (selector, value) => {
+    await run(`document.querySelector('${selector}').focus();document.querySelector('${selector}').select()`)
+    await web.insertText(value)
+    await settle()
+  }
+  await load()
+  await click('[name=appearance-mode][value=light]')
+  await edit('#appearance-accent', '#ABCDE')
+  assert.equal(await run('document.querySelector("#appearance-accent").ariaInvalid'), 'true')
+  assert.equal(await read('appearance-accent'), '#000000')
+  await edit('#appearance-accent', '#FEDCBA')
+  assert.equal(await read('ui-accent-on'), '#000000')
+  await edit('#appearance-accent', '#314159')
+  assert.equal(await read('ui-accent-on'), '#FFFFFF')
+  await run('document.querySelector("#appearance-foreground").focus()')
+  web.debugger.attach('1.3')
+  for (const [key, code] of [['Tab', 9], ['ArrowDown', 40]]) {
+    for (const type of ['keyDown', 'keyUp']) {
+      await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code })
+    }
+    await settle()
+    assert.ok(await run('document.activeElement.matches("[name=appearance-foreground]:checked:focus-visible")'))
+  }
+  web.debugger.detach()
+  assert.equal(await read('ui-color-body'), '#111111')
+  await load()
+  assert.equal(await read('appearance-accent'), '#314159')
+  assert.equal(await read('ui-color-body'), '#111111')
+  for (const mode of ['light', 'dark']) {
+    await click('[name=appearance-mode][value=' + mode + ']')
+    for (const width of [1000, 820, 400, 330]) {
+      win.setContentSize(width, 600)
+      await run('document.querySelector("#appearance-foreground").scrollIntoView({block:"center"})')
+      await settle()
+      assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'))
+      assert.equal(await run('document.querySelectorAll("[name=appearance-foreground]").length'), 6)
+      fs.writeFileSync(path.join(__dirname, mode + width + '.png'), (await web.capturePage()).toPNG())
+    }
+  }
+  assert.equal(await read('appearance-accent'), '#ffffff')
+  assert.equal(await run('document.querySelector("[name=appearance-accent]:checked").ariaLabel'), '白色')
+  await edit('#appearance-foreground', '#DDAAFF')
+  await edit('#appearance-accent', '#F0DDAA')
+  await click('[name=appearance-mode][value=light]')
+  assert.equal(await read('appearance-accent'), '#314159')
+  assert.equal(await read('ui-color-body'), '#111111')
+  await click('[name=appearance-accent][value=teal]')
+  assert.equal(await read('appearance-accent'), '#126851')
+  assert.equal(await read('ui-accent-on'), '')
+  await click('header button')
+  assert.ok(await run('document.querySelector("header button").disabled'))
+  app.exit(0)
+}
+
+const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+try {
+  await server.listen()
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/${path.basename(html)}`
+  fs.writeFileSync(runner, `(${check})(${JSON.stringify(url)}).catch(error => {console.error(error);require('electron').app.exit(1)})`)
+  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
+  const code = await new Promise((resolve, reject) => { const child = spawn(require('electron'), [runner], { env, windowsHide: true, stdio: 'inherit' }); child.on('error', reject); child.on('exit', resolve) })
+  assert.equal(code, 0, 'Appearance UI verification failed')
+  console.log(`Screenshots: ${output}`)
+} finally {
+  await server.close()
+  for (const file of [fixture, html]) if (fs.existsSync(file)) fs.unlinkSync(file)
+}

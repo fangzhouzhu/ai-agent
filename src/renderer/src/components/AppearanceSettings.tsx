@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type CSSProperties } from 'react'
 import {
   ACCENT_COLORS, FONT_SIZE_LIMITS, CHAT_LINE_SPACING, DEFAULT_APPEARANCE, FONT_FAMILIES,
-  getAppearance, isForeground, systemTheme, updateAppearance, type AppearancePreferences,
+  getAppearance, isHexColor, systemTheme, updateAppearance, type AppearancePreferences,
 } from '../appearance'
 import AppIcon from './AppIcon'
 import { FormInput, FormNumberInput } from './FormField'
@@ -68,35 +68,41 @@ function subscribeTheme(listener: () => void) {
   return () => systemTheme.removeEventListener('change', listener)
 }
 
-function ForegroundRow({ dark, value, onChange }: {
-  dark: boolean
+const foregroundPresets = [
+  { label: '默认', light: DEFAULT_APPEARANCE.lightForeground, dark: DEFAULT_APPEARANCE.darkForeground },
+  { label: '高对比', light: '#111111', dark: '#FFFFFF' },
+  { label: '柔灰', light: '#525657', dark: '#C1C5CA' },
+  { label: '靛蓝', light: '#304665', dark: '#C5D8F4' },
+  { label: '松绿', light: '#275048', dark: '#BCE2D5' },
+  { label: '暖棕', light: '#594237', dark: '#EAD2BF' },
+]
+
+function ColorField({ id, label, value, onChange }: {
+  id: string
+  label: string
   value: string
   onChange: (color: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const invalid = draft !== null && !isForeground(draft)
+  const invalid = draft !== null && !isHexColor(draft)
   return (
-    <div className={styles.row}>
-      <div>
-        <label htmlFor="appearance-foreground">前景</label>
-        <p>设置{dark ? '深色' : '浅色'}模式的主要文字颜色</p>
-        {invalid && <p role="status">请输入 # 加六位十六进制色值</p>}
-      </div>
-      <div className={styles.foreground}>
-        <input type="color" aria-label="选择前景色" value={value}
+    <div className={styles.colorEditor}>
+      <div className={styles.colorField}>
+        <input type="color" aria-label={`选择${label}`} value={value}
           onChange={event => onChange(event.target.value.toUpperCase())} />
-        <FormInput type="text" id="appearance-foreground" value={draft ?? value} spellCheck={false}
-          aria-invalid={invalid}
+        <FormInput type="text" id={id} aria-label={`自定义${label}`} value={draft ?? value} spellCheck={false}
+          aria-invalid={invalid} aria-describedby={invalid ? id + '-error' : undefined}
           onChange={event => {
             const color = event.target.value
             setDraft(color)
-            if (isForeground(color)) onChange(color.toUpperCase())
+            if (isHexColor(color)) onChange(color.toUpperCase())
           }}
           onBlur={() => setDraft(null)}
           onKeyDown={event => {
             if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
           }} />
       </div>
+      {invalid && <p id={id + '-error'} role="status">请输入 # 加六位十六进制色值</p>}
     </div>
   )
 }
@@ -127,8 +133,15 @@ export default function AppearanceSettings() {
   const [notice, setNotice] = useState('')
   const systemDark = useSyncExternalStore(subscribeTheme, () => systemTheme.matches)
   const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark'
+  const mode = dark ? 'dark' : 'light'
+  const accent = dark ? 'darkAccent' : 'lightAccent'
+  const customAccent = preferences[accent]
   const foreground = dark ? 'darkForeground' : 'lightForeground'
   const isDefault = Object.entries(DEFAULT_APPEARANCE).every(([key, value]) => preferences[key as keyof AppearancePreferences] === value)
+
+  function accentLabel(key: AppearancePreferences['accent']) {
+    return dark && key === 'default' ? '白色' : ACCENT_COLORS[key].label
+  }
 
   function update(patch: Partial<AppearancePreferences>) {
     setPreferences(updateAppearance(patch))
@@ -188,23 +201,54 @@ export default function AppearanceSettings() {
             </fieldset>
             <fieldset className={styles.fieldset}>
               <legend>强调色</legend>
-              <div className={styles.choices}>
-                {Object.entries(ACCENT_COLORS).map(([key, color]) => {
-                  const value = key as AppearancePreferences['accent']
-                  return (
-                    <label key={value} className={styles.choice} title={color.label}>
-                      <input type="radio" name="appearance-accent" value={value} aria-label={color.label} checked={preferences.accent === value} onChange={() => update({ accent: value })} />
-                      <span className={styles.swatch} style={{ '--swatch': `light-dark(${color.light}, ${color.dark})` } as CSSProperties}>
-                        <AppIcon name="check" size={15} />
-                      </span>
-                    </label>
-                  )
-                })}
-                <span className={styles.accentName} aria-hidden="true">{ACCENT_COLORS[preferences.accent].label}</span>
+              <div className={styles.colorRow}>
+                <div className={styles.choices}>
+                  {Object.entries(ACCENT_COLORS).map(([key, color]) => {
+                    const value = key as AppearancePreferences['accent']
+                    return (
+                      <label key={value} className={styles.choice} title={accentLabel(value)}>
+                        <input type="radio" name="appearance-accent" value={value} aria-label={accentLabel(value)} checked={!customAccent && preferences.accent === value} onChange={() => update({ accent: value, [accent]: null })} />
+                        <span className={styles.swatch} style={{ '--swatch': `light-dark(${color.light}, ${color.dark})` } as CSSProperties}>
+                          <AppIcon name="check" size={15} />
+                        </span>
+                      </label>
+                    )
+                  })}
+                  <span className={styles.accentName}>{customAccent ? '自定义' : accentLabel(preferences.accent)}</span>
+                </div>
+                <ColorField key={accent} id="appearance-accent" label="强调色"
+                  value={customAccent ?? ACCENT_COLORS[preferences.accent][mode].toUpperCase()}
+                  onChange={color => update({ [accent]: color })} />
               </div>
             </fieldset>
-            <ForegroundRow key={foreground} dark={dark} value={preferences[foreground]}
-              onChange={color => update({ [foreground]: color })} />
+            <fieldset className={styles.fieldset}>
+              <legend>前景色</legend>
+              <div className={styles.colorRow}>
+                <span className={styles.colorHint}>{dark ? '深色' : '浅色'}模式的主要文字颜色</span>
+                <ColorField key={foreground} id="appearance-foreground" label="前景色" value={preferences[foreground]}
+                  onChange={color => update({ [foreground]: color })} />
+              </div>
+              <ul className={styles.colorList}>
+                {foregroundPresets.map(preset => {
+                  const color = preset[mode]
+                  return (
+                    <li key={preset.label}>
+                      <label className={styles.choice}>
+                        <input type="radio" name="appearance-foreground" value={color}
+                          checked={preferences[foreground].toUpperCase() === color}
+                          onChange={() => update({ [foreground]: color })} />
+                        <span className={styles.colorOption}>
+                          <span className={styles.colorDot} style={{ backgroundColor: color }} />
+                          <span style={{ color }}>{preset.label}</span>
+                          <code>{color}</code>
+                          <AppIcon name="check" size={15} />
+                        </span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+            </fieldset>
           </section>
 
           <section className={styles.panel} aria-labelledby="appearance-reading-heading">
