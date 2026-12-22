@@ -72,7 +72,7 @@ function fileExt(fileName: string): string {
 function fileKind(ext: string): string {
   if (ext === 'PDF') return 'pdf'
   if (/^(XLS|XLSX|CSV)$/.test(ext)) return 'sheet'
-  if (/^(MD|DOC|DOCX)$/.test(ext)) return 'blue'
+  if (/^(MD|DOC|DOCX)$/.test(ext)) return 'document'
   return 'text'
 }
 

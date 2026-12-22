@@ -1,10 +1,6 @@
 .container {
   container: library / inline-size;
-  --green: light-dark(#00745b, #72d9bb);
-  --mint: color-mix(in srgb, var(--green) 7%, var(--ui-surface-card));
   --line: color-mix(in srgb, var(--ui-border) 74%, transparent);
-  --ui-field-border-focus: var(--green);
-  --ui-border-active: var(--green);
   position: relative;
   z-index: 1;
   display: flex;
@@ -21,8 +17,6 @@
 .container svg { flex: none; }
 .container button { border-radius: 6px; }
 .container .primary {
-  --ui-color-accent: var(--green);
-  --ui-action-hover: color-mix(in srgb, var(--green) 88%, var(--ui-color-primary));
   font-weight: 600;
   min-height: 32px;
   padding: 5px 14px;
@@ -66,7 +60,7 @@
 .filter > button { padding-inline: 7px; }
 .filter > button svg:last-child { display: none; }
 .filter .filterOptions { left: auto; right: 0; width: 156px; }
-.filtered { color: var(--green); }
+.filtered { color: var(--ui-color-accent); }
 
 .kbList { margin: 0 -7px; overflow: auto; padding-bottom: 12px; }
 .kbItem {
@@ -92,8 +86,8 @@
   border-top: 1px solid var(--line);
 }
 .kbItem:hover { background: var(--ui-hover); }
-.kbItem[aria-current] { background: var(--mint); box-shadow: inset 3px 0 var(--green); }
-.kbItem[aria-current] svg { color: var(--green); }
+.kbItem[aria-current] { background: var(--ui-surface-accent); box-shadow: inset 3px 0 var(--ui-color-accent); }
+.kbItem[aria-current] svg { color: var(--ui-color-accent); }
 .kbItem[aria-current]::before, .kbItem[aria-current] + .kbItem::before { display: none; }
 .kbItem > span { min-width: 0; display: grid; gap: 4px; }
 .kbItem strong, .kbItem span span, .rightHeader h1, .fileName {
@@ -142,7 +136,7 @@
   align-items: center;
   gap: 7px 10px;
   border-radius: 6px;
-  background: var(--mint);
+  background: var(--ui-surface-accent);
   padding: 9px 13px;
   font-size: 14px;
 }
@@ -190,8 +184,8 @@
 .docRowSkeleton { background: var(--ui-surface-card-soft); margin: 6px 0; border-radius: 6px; }
 .colName { min-width: 0; display: flex; align-items: center; gap: 14px; padding-right: 10px; }
 .fileIcon { width: 25px; color: var(--ui-color-muted); }
-.fileIcon[data-kind="pdf"] { color: light-dark(#dc2626, #ff8686); }
-.fileIcon[data-kind="blue"] { color: light-dark(#1364d8, #85baff); }
+.fileIcon[data-kind="pdf"] { color: var(--ui-color-danger); }
+.fileIcon[data-kind="document"] { color: var(--ui-color-accent); }
 .fileIcon[data-kind="sheet"] { color: var(--ui-color-success); }
 .colChunks span { display: none; }
 .colSize, .colDate { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -208,7 +202,7 @@
   background: currentColor;
 }
 .progressBar { margin-top: 4px; height: 3px; background: var(--ui-border); }
-.progressFill { background: var(--green); height: 100%; }
+.progressFill { background: var(--ui-color-accent); height: 100%; }
 .spinner { width: 13px; height: 13px; border: 2px solid; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -216,7 +210,7 @@
 .docRow:is(:hover, :focus-within) .colActions { opacity: 1; pointer-events: auto; }
 .docRow:is(:hover, :focus-within) .colDate { opacity: 0; }
 .colActions button { display: grid; place-items: center; width: 28px; height: 28px; border: none; cursor: pointer; background: transparent; color: var(--ui-color-body); }
-.colActions button:hover { background: var(--ui-surface-card); color: var(--green); }
+.colActions button:hover { background: var(--ui-surface-card); color: var(--ui-color-accent); }
 .colActions .removeDocBtn:hover { color: var(--ui-color-danger); }
 .hint { margin-top: auto; padding-top: 16px; color: var(--ui-color-body); }
 
@@ -231,7 +225,7 @@
   padding: 24px 12px;
 }
 .emptyDocs { flex: 1; }
-.stateIcon { display: grid; place-items: center; background: var(--mint); color: var(--green); width: 54px; height: 54px; border-radius: 16px; }
+.stateIcon { display: grid; place-items: center; background: var(--ui-surface-accent); color: var(--ui-color-accent); width: 54px; height: 54px; border-radius: 16px; }
 .stateTitle, .emptyDocs h2 { color: var(--ui-color-primary); font-weight: 600; font-size: 16px; }
 .stateHint { max-width: 340px; line-height: 1.7; }
 .alert { justify-content: space-between; }
@@ -250,7 +244,7 @@
 .dialog::backdrop { background: rgb(12 23 32 / 32%); }
 .dialog form { max-height: 85vh; display: flex; flex-direction: column; }
 .dialog h2, .dialog footer { display: flex; gap: 10px; align-items: center; padding: 20px 24px; }
-.dialog h2 svg { color: var(--green); }
+.dialog h2 svg { color: var(--ui-color-accent); }
 .dialog footer { justify-content: flex-end; border-top: 1px solid var(--ui-border); padding-block: 14px; }
 .fields { display: grid; padding: 2px 24px 22px; gap: 16px; overflow: auto; overflow-wrap: anywhere; }
 .fields label { display: grid; gap: 7px; font-weight: 600; }

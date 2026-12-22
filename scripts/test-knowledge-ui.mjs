@@ -53,19 +53,30 @@ async function check(url, output) {
   const capture = async name => fs.writeFileSync(path.join(output, name + '.png'), (await win.webContents.capturePage()).toPNG())
   const create = 'aside button[aria-haspopup="dialog"]'
   const more = 'header button[aria-haspopup="menu"]'
-  for (const [width,height,sidebar] of [[1280,800,230],[1000,600,250],[1000,600,580]]) {
+  for (const [width,height,sidebar,palette,accent] of [
+    [1280,800,230,'default','default'],
+    [1000,600,250,'graphite','violet'],
+    [1000,600,580,'linen','amber'],
+  ]) {
     for (const theme of ['light', 'dark']) {
       win.setContentSize(width, height)
-      await js(`document.documentElement.dataset.theme = '${theme}'; document.getElementById('root').style.width = 'auto'; document.getElementById('root').style.marginLeft = '${sidebar}px'`)
+      await js(`window.updateAppearance({ theme: '${theme}', palette: '${palette}', accent: '${accent}', reduceMotion: true })
+        document.getElementById('root').style.width = 'auto'
+        document.getElementById('root').style.marginLeft = '${sidebar}px'`)
       await settle()
       await js('document.getAnimations().forEach(animation => animation.finish())')
       await settle()
       assert.ok(await js(`(() => {
         const title = getComputedStyle(document.querySelector('h1'))
         const probe = document.createElement('span')
-        probe.style.color = title.getPropertyValue('--ui-color-primary')
+        probe.style.color = 'var(--ui-color-primary)'
+        probe.style.backgroundColor = 'var(--ui-color-accent)'
         document.body.append(probe)
+        const accent = getComputedStyle(probe).backgroundColor
         const matches = getComputedStyle(probe).color === title.color
+          && getComputedStyle(document.querySelector('${create}')).backgroundColor === accent
+          && getComputedStyle(document.querySelector('header .ui-btn-primary')).backgroundColor === accent
+          && getComputedStyle(document.querySelector('aside [aria-current] svg')).color === accent
         probe.remove()
         return matches
       })()`))
@@ -148,6 +159,7 @@ try {
     import KnowledgeBase from '../src/renderer/src/components/KnowledgeBase'
     import Dialog from '../src/renderer/src/components/AppDialogProvider'
     import '../src/renderer/src/styles/global.css'
+    import { updateAppearance } from '../src/renderer/src/appearance'
     const libraries = ['Sage-QA-KB','222','很长的知识库名称'.repeat(12)].map((name, i) => ({
       name, id: String(i), description: '', docCount: i ? 0 : 6, chunkCount: i ? 0 : 128,
     }))
@@ -173,7 +185,7 @@ try {
       },
       onIndexingProgress: () => () => {},
     } }
-    document.documentElement.dataset.reduceMotion = 'true'
+    window.updateAppearance = updateAppearance
     document.getElementById('root').style.height = 'calc(100vh - 32px)'
     createRoot(document.getElementById('root')).render(<Dialog><KnowledgeBase /></Dialog>)
   `)
