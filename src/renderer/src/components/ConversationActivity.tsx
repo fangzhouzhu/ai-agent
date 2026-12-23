@@ -208,7 +208,7 @@ export default function ConversationActivity(props: Props) {
     {streaming && startedAt && Number.isFinite(startedAt) ? <ElapsedTime startedAt={startedAt} /> : null}
     {outcome === 'partial' && <span className={styles.partial}>部分完成</span>}
     {!streaming && total !== undefined && <span>用时 {elapsedLabel(total)}</span>}
-    {children && <span className={styles.toggle}>任务记录<AppIcon name="chevronRight" size={14} /></span>}
+    {children && <span>任务记录</span>}
     {!children && hasDetails && !streaming && total === undefined && outcome !== 'partial' && <span>过程记录</span>}
   </>
   if (!hasDetails) {
@@ -227,7 +227,10 @@ export default function ConversationActivity(props: Props) {
     <summary className={styles.heading} onClick={event => {
       event.preventDefault()
       setChoice(!expanded)
-    }}>{heading}</summary>
+    }}>
+      {heading}
+      <AppIcon name="chevronRight" size={14} className={styles.toggle} />
+    </summary>
     {expanded && (children ?? <div className={styles.timeline} role="group" aria-label="执行过程">
       {rows.map(row => {
         if ('note' in row) return <div key={'note-' + row.index} className={styles.note}><StableMarkdown text={row.note} /></div>

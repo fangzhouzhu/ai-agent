@@ -381,6 +381,13 @@ app.whenReady().then(async () => {
           await paint()
           assert.equal(await js('document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth'), false)
           assert.equal(await js(panel + '.open'), state !== 'collapsed')
+          const arrow = panel + '.firstElementChild.querySelector("svg")'
+          assert.equal(await js('getComputedStyle(' + arrow + ').transform === "none"'), state === 'collapsed')
+          if (state !== 'live') {
+            const answer = 'Array.from(document.querySelectorAll("main p")).find(p => p.textContent.startsWith("海边骑行"))'
+            assert.equal(await js(panel + '.firstElementChild.querySelector("span").getBoundingClientRect().left'),
+              await js(answer + '.getBoundingClientRect().left'))
+          }
           if (width === 720) {
             win.setContentSize(1000, state === 'finished' ? 900 : state === 'live' ? 500 : 600)
             win.webContents.invalidate()
