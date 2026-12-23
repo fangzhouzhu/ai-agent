@@ -614,7 +614,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         files: [...currentProjectChanges()!.values()].map(file => file.relativePath),
         inspected: commandSucceeded, missing: missingArtifact(), failure: unresolved() || lastFailure, stop: stopReason,
       });
-      modelMessages.splice(modelMessages.indexOf(originalRequest), 0, { role: 'user', content: plan });
+      modelMessages.splice(1, 0, { role: 'user', content: plan });
     }
     if (round > 0 && !textOnly && coverage) {
       modelMessages.splice(modelMessages.indexOf(originalRequest) + 1, 0, { role: 'user',
@@ -661,8 +661,13 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (!remaining.length) {
       checkpoint?.model();
       try {
-        const stateSummary = [...currentProjectChanges()!.values()].map(c => '变更 ' + c.relativePath).concat(unresolved(),
-          ...evidence.filter(e => e.result.status === 'failed').map(e => e.label + ' 失败 ' + (e.result.error ?? e.result.output).slice(0, 180))).join('\n');
+        const stateSummary = JSON.stringify({
+          变更: [...currentProjectChanges()!.values()].slice(-12).map(c => c.relativePath.slice(-160)),
+          未解决: unresolved().slice(0, 500),
+          最近失败: evidence.filter(e => e.result.status === 'failed').slice(-4)
+            .map(e => [e.label.slice(0, 100), (e.result.error ?? e.result.output).slice(0, 180)]),
+          读取范围: coverage.slice(-600),
+        });
         const fitted = fitContext(modelMessages, originalRequest, window - maxTokens - overhead, stateSummary);
         modelMessages = fitted.messages;
         inputEstimate = fitted.input + overhead;

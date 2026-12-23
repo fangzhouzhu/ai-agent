@@ -118,6 +118,14 @@ test('context preserves all tool IDs, constraints, goal, failure and edit eviden
   assert.match(body,/变更 src\/main.ts/)
   assert.match(body,/禁止删除/)
   assert.throws(()=>fitContext(messages,goal,50,''),/窗口不足/)
+  const plan = {role:'user',content:'任务计划（进度）待验收 npm test'}
+  messages.splice(1,0,plan)
+  const compact = fitContext(messages,goal,1600,'变更 src/main.ts，最近失败 err-42')
+  assert.ok(compact.input <= 1600)
+  assert.ok(compact.messages.includes(plan) && compact.messages.includes(goal))
+  load('src/main/openaiCompatible.ts').assertCompatibleToolHistory(compact.messages)
+  assert.equal(compact.messages.at(-1).tool_call_id,'call29')
+  assert.match(JSON.stringify(compact.messages),/err-42.*已归档/)
 })
 
 test('gateway normalizes both transports, probes structured tools, propagates cancellation and timeouts', async () => {
