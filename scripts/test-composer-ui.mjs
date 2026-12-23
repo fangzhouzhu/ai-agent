@@ -51,6 +51,8 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
 {(activity==='plain'||activity==='project') && <div id="reply-result"><MessageBubble message={{id:'result',role:'assistant',content:'已完成',durationMs:55000,firstTokenMs:1200,
   toolCalls:activity==='project'?[{toolName:'run_project_command',input:{command:'git status'}}]:[]}}
   isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
+{activity==='done' && <div id="user-actions"><MessageBubble message={{id:'prompt',role:'user',content:'12+34'}}
+  isLoading={false} isLast onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 {activity && activity!=='plain' && activity!=='project' && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',
   content:activity==='done'?'结果是 46。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
   modelInfo:{model:'custom/'+ 'very-long-model-name'.repeat(30),scene:'Agent/工具',diagnostics:{toolTotalMs:6500}},
@@ -255,7 +257,9 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await moveMouse(...buttonPoint);await wait();
     assert.notEqual(await js('getComputedStyle('+copyReply+').backgroundColor'),'rgba(0, 0, 0, 0)');
     assert.equal(await js('getComputedStyle('+copyReply+').borderRadius'),'50%');
-    assert.equal(await js(copyReply+'.querySelector("svg").getBoundingClientRect().width'),16);
+    const icons=await js('Array.from(document.querySelectorAll("#user-actions button svg, #reply-activity [aria-label=复制消息] svg, #reply-activity [aria-label=重试] svg"),svg=>{const s=getComputedStyle(svg);return [s.stroke,s.strokeWidth,svg.getBoundingClientRect().width]})');
+    assert.equal(icons.length,4);
+    for(const icon of icons) assert.deepEqual(icon,[icons[0][0],"1.875px",16]);
     // Keep the pointer off the model menu during the keyboard checks below.
     await moveMouse(1,1);
     assert.equal(await js('document.querySelector("#reply-activity [aria-label=重试]").textContent'),'');

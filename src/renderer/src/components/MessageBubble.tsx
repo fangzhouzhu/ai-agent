@@ -1018,7 +1018,7 @@ const MessageBubble: React.FC<Props> = ({
               />}
               {isUser && isLast && (
                 <button type="button" className={styles.actionBtn} onClick={() => { setDraft(message.content); setIsEditing(true) }} disabled={isLoading} title="编辑消息" aria-label="编辑消息">
-                  <AppIcon name="edit" size={16} />
+                  <AppIcon name="editMessage" size={16} />
                 </button>
               )}
               {!isUser && !message.task && (

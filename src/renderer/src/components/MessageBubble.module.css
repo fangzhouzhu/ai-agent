@@ -812,16 +812,19 @@
   border-radius: 50%;
   padding: 0;
   background: transparent;
-  color: var(--ui-inactive-ink);
+  color: color-mix(in srgb, var(--ui-color-body) 86%, var(--ui-bg-page));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
 }
 
+.actionBtn svg {
+  stroke-width: 1.875;
+}
+
 .actionBtn:hover:not(:disabled) {
   background: var(--ui-icon-hover);
-  color: var(--ui-color-body);
 }
 
 .actionBtn:disabled {
