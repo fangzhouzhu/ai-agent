@@ -331,7 +331,8 @@ test('real shell commands create, read, edit and verify HTML with an execution r
   assert.equal(changes.length, 1)
   assert.equal(changes[0].filePath, artifact)
   assert.equal(env.approvals.length, windows ? 3 : 4)
-  for (const request of env.requests) assert.deepEqual(Array.from(request.tools, tool => tool.function.name), ['run_project_command'])
+  for (const request of env.requests) assert.deepEqual(Array.from(request.tools, tool => tool.function.name),
+    ['apply_patch','replace_text','create_file','read_text','stage_file','run_project_command'])
   definitions.assertCompatibleToolHistory(env.requests.at(-1).messages)
   const calls = env.events.filter(([kind]) => kind === 'call').map(([, , input]) => input)
   assert.deepEqual(calls.map(input => input.command), [setupFile, undefined, readFile, editFile, undefined, checkFile])
@@ -1518,4 +1519,76 @@ test('project attachments coexist with KB excerpts and are visible without tools
   assert.match(payload, /50px[\s\S]*QA-KB/)
   assert.match(payload, /image_url.*data:image\/png;base64,AQID/)
   await assert.rejects(rag.projectAttachmentContext([text.id, 'missing'], ''), /失效/)
+})
+
+const fileReply = (id, name, args) => ({content:'', toolCalls:[call(id,name,args)]})
+
+test('equivalent reads share one receipt and stalled exploration narrows to native edits before verification', async () => {
+  const env = environment([
+    fileReply('r1','read_text',{filePath:'input.css'}),
+    commandReply('r2',{command:'cat ./input.css'}),
+    commandReply('r3',{command:'Get-Content -Raw -LiteralPath input.css'}),
+    fileReply('fix','replace_text',{filePath:'input.css',search:'50px',stdin:'61px'}),
+    '[COMPLETE] 已修改',
+  ])
+  await env.run({message:'修改 input.css 宽度为 61px'})
+  assert.equal(env.events.filter(([kind,,item])=>kind==='call' && item.operation==='read_file').length,1)
+  assert.ok(env.requests[2].tools.every(tool=>tool.function.name!=='run_project_command'))
+  assert.match(env.requests[2].messages[0].content,/进入修改阶段/)
+  assert.ok(env.requests.at(-1).tools.some(tool=>tool.function.name==='run_project_command'))
+  assert.match(fs.readFileSync(env.file,'utf8'),/61px/)
+  definitions.assertCompatibleToolHistory(env.requests.at(-1).messages)
+})
+
+test('explicit patch avoids shell writes and verifies a single structured approval with two targets', async () => {
+  const env = environment([
+    commandReply('shell',{command:'Set-Content input.css bad'}),
+    fileReply('native','apply_patch',{edits:[
+      {action:'replace',filePath:'input.css',search:'50px',content:'71px'},
+      {action:'create',filePath:'notes.txt',content:'QA-BATCH'},
+    ]}), '[COMPLETE] 已修改',
+  ])
+  await env.run({message:'用一次 apply_patch 修改 input.css 和 notes.txt'})
+  assert.equal(env.approvals.length,1)
+  assert.match(env.approvals[0].preview,/2 个文件.*2 项操作/)
+  assert.match(fs.readFileSync(env.file,'utf8'),/71px/)
+  assert.equal(fs.readFileSync(path.join(env.project,'notes.txt'),'utf8'),'QA-BATCH')
+  assert.equal(env.requests[2].messages.find(m=>m.tool_calls?.[0]?.id==='native').tool_calls[0].function.name,'apply_patch')
+})
+
+test('truncated calls never write, segments assemble ordered Unicode text before one approval or rejection', async () => {
+  for (const allow of [true,false]) {
+    const filePath='preview.txt'
+    const body='QA-BEGIN\n'+'正文'.repeat(1200)+'\nQA-END'
+    const part = (index,content,repeat=1)=>fileReply('p'+index,'stage_file',{filePath,index,total:3,content,repeat})
+    const env = environment([
+      {...fileReply('bad','create_file',{filePath,stdin:'incomplete'}),finishReason:'length'},
+      part(1,'QA-BEGIN\n'),{...part(2,'truncated'),finishReason:'length'},
+      part(2,'正文',1200),part(3,'\nQA-END'),'已新建',
+    ])
+    const target=path.join(env.project,filePath)
+    const approvals=[]
+    await env.run({message:'用 create_file 新建长文件 preview.txt',confirmTool:async request=>{
+      assert.equal(fs.existsSync(target),false)
+      approvals.push(request)
+      return allow
+    }})
+    assert.equal(approvals.length,1)
+    assert.ok(approvals[0].preview.includes(body))
+    assert.match(env.requests[1].messages.at(-1).content,/stage_file/)
+    assert.deepEqual(Array.from(env.requests[3].tools,t=>t.function.name),['stage_file'])
+    assert.equal(fs.existsSync(target),allow)
+    if(allow) assert.equal(fs.readFileSync(target,'utf8'),body)
+  }
+})
+
+test('draft rejects traversal, repeated, out-of-order, oversized and incomplete chunks',()=>{
+  const {appendPart}=createTsLoader()('src/main/runtime/projectFileTools.ts')
+  const raw=(args={})=>JSON.stringify({filePath:'a.txt',index:1,total:2,content:'🌸',expectedLength:2,...args})
+  const draft=appendPart(undefined,raw())
+  for (const bad of [{index:1},{index:3},{index:2,total:3},{index:2,filePath:'b'},{index:2,content:'abc'}])
+    assert.throws(()=>appendPart(draft,raw(bad)))
+  assert.throws(()=>appendPart(undefined,raw({filePath:'../a'})))
+  assert.throws(()=>appendPart(undefined,raw({content:'A'.repeat(1000),repeat:10000})))
+  assert.equal(appendPart(draft,raw({index:2})).parts.join(''),'🌸🌸')
 })

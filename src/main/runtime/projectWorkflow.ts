@@ -20,6 +20,12 @@ export function literalProjectRead(command: string) {
   // Strip only a terminal discard of stderr. The remainder still has to match
   // the complete literal grammar and will be read by the native file tool.
   command = command.trim().replace(/\s+2>\s*\$null$/i, '').replace(/^Get-Content\s+-Encoding\s+utf-?8\s+/i, 'Get-Content ');
+  // Exact path-only aliases share the same authorized native read and range cache.
+  const alias = /^(?:cat(?: --)?|type|gc|Get-Content\s+-Raw)\s+(?:-LiteralPath\s+)?(?:'([^'\r\n]+)'|"([^"$\x60\r\n]+)"|([\w./\\-]+))$/i.exec(command);
+  if (alias) {
+    const target = alias[1] ?? alias[2] ?? alias[3];
+    if (!target.startsWith('-') && !/[*?\[\]]/.test(target)) return { target, startLine: undefined, lines: undefined };
+  }
   const numbering = lineNumbers.exec(command);
   if (numbering) command = command.slice(0, numbering.index);
   const match = /^Get-Content\s+(?:-(?:LiteralPath|Path)\s+)?(?:'([^'\r\n]+)'|"([^"$\x60\r\n]+)"|([^\s;&|<>$'"()\x60]+))(?:\s+-Encoding\s+utf-?8)?(?:\s+-TotalCount\s+(\d+)|\s+-Raw|\s*\|\s*Select-Object\s+-Skip\s+(\d+)(?:\s+-First\s+([1-9]\d*))?|\s*\|\s*Select-Object\s+-First\s+([1-9]\d*))?(?:\s*\|\s*Out-String)?$/i.exec(command.trim());

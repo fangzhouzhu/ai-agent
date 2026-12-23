@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../agent';
 
+const explicitEdit = /^(?:请)?(?:用|使用|通过|调用|执行)?\s*(?:一次\s*)?(?:apply_patch|replace_text|create_file)\b/i;
 const localTarget = /[\w-]+\.(?:html?|css|[cm]?[jt]sx?|py|rs|go|java|json|ya?ml|xml|md|txt|csv|svg|sql|toml|ini|sh|ps1|bat)\b|\bhtml\b|(?:源代码|网页|页面|脚本|目录|文件夹|文件|项目|程序|应用|工作区|仓库)/i;
 const operation = /创建|新建|写入|写(?:一个|到|进|成)|做一个|生成|保存|落盘|读取|打开|查看|列出|检查|校验|搜索|查找|修改|编辑|重构|修复|替换|删除|重命名|执行|运行|构建|测试|\b(?:create|write|save|read|inspect|check|edit|fix|delete|run|test|build|list|find|search|update|rename)\b/i;
 const explanation = /^(?:请问[，, ]*)?(?:如何|怎么|怎样|为什么|什么是|解释|介绍|how\b|why\b|what\b)|只(?:要|给|输出|展示|提供).{0,8}(?:代码|示例|说明|方案)/i;
@@ -15,6 +16,7 @@ const analyzeProject = /(?:分析|梳理|了解).{0,12}(?:项目|仓库|代码�
 
 function explicitCommandRequest(text: string, inProject: boolean): boolean {
   if (textOnlyRequest(text) || explanation.test(text)) return false;
+  if (explicitEdit.test(text)) return true;
   // The operation and its target must belong to the same affirmative clause.
   return text.split(/[，,。！？?!；;\r\n]+|但是|但(?=请|不|先|只)|\s+but\s+/i).some(clause =>
     !replyOnly.test(clause.trim()) && !prohibitedAction.test(clause.trim())
@@ -27,6 +29,7 @@ function explicitCommandRequest(text: string, inProject: boolean): boolean {
 export function requestsProjectEdit(message: string): boolean {
   const text = message.trim();
   if (textOnlyRequest(text) || explanation.test(text)) return false;
+  if (explicitEdit.test(text)) return true;
   return text.split(/[，,。！？?!；;\r\n]+/).some(value => {
     const clause = value.trim();
     if (prohibitedAction.test(clause) || /建议|方案|说明|思路|示例代码|如何|怎么|是否/.test(clause)) return false;

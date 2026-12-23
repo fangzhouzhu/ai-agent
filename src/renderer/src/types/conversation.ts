@@ -154,9 +154,14 @@ export function failedReplyUpdate({ error, retryWithoutTools }: ChatErrorEvent):
 }
 
 export function modelHistory(messages: Message[], ragContextId?: string) {
+  const incomplete = (message: Message) => message.isStreaming || message.isStopped ||
+    (message.replyError && !message.content.trim());
   return messages
-    .filter(message => (!ragContextId || message.ragContextId === ragContextId)
-      && (!message.replyError || Boolean(message.content.trim())))
+    .filter((message, index) => {
+      const next = messages[index + 1];
+      if (message.role === 'user' && next?.role === 'assistant' && incomplete(next)) return false;
+      return !incomplete(message) && (ragContextId ? message.ragContextId === ragContextId : !message.ragContextId);
+    })
     .map(({ role, content, attachments }) => ({ role, content, attachments }));
 }
 

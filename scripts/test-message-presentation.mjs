@@ -150,3 +150,35 @@ test('release documents only after completion of the same unpinned draft', () =>
   }
   assert.equal(shouldReleaseDocuments('done',undefined,false,files,[...files]),false)
 })
+
+test('aborted turn cannot publish late tokens, tools or done into replacement or parallel conversations',()=>{
+  const {bindChatEvents}=createTsLoader()('src/main/runtime/chatEvents.ts')
+  const events=[],target={send:(channel,data)=>events.push([channel,data.conversationId]),isDestroyed:()=>false}
+  const requests=new Map()
+  const start=id=>{
+    const controller=new AbortController()
+    requests.set(id,{controller})
+    return bindChatEvents(requests,id,controller,target)
+  }
+  const old=start('a'),b=start('b')
+  old('token',{})
+  const next=start('a')
+  for(const channel of ['token','tool','done','error']) old(channel,{})
+  b('token',{conversationId:'a'})
+  next('done',{})
+  requests.delete('b')
+  b('done',{})
+  assert.deepEqual(events,[['token','a'],['token','b'],['done','a']])
+})
+
+test('model history drops interrupted pairs, detached attachments and inactive revisions',()=>{
+  const {modelHistory}=createTsLoader()('src/renderer/src/types/conversation.ts')
+  const history=[
+    {role:'user',content:'A',versions:[{content:'old'}]}, {role:'assistant',content:'B'},
+    {role:'user',content:'cancelled'}, {role:'assistant',content:'partial',isStopped:true},
+    {role:'user',content:'pending'}, {role:'assistant',content:'...',isStreaming:true},
+    {role:'user',content:'file',ragContextId:'pin'}, {role:'assistant',content:'result',ragContextId:'pin'}
+  ]
+  assert.deepEqual(Array.from(modelHistory(history),m=>m.content),['A','B'])
+  assert.deepEqual(Array.from(modelHistory(history,'pin'),m=>m.content),['file','result'])
+})

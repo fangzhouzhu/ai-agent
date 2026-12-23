@@ -1,3 +1,4 @@
+import { bindChatEvents } from './runtime/chatEvents';
 import { assertVisionInput, loadOnlineModelMetadata, readOllamaMetadata } from './modelMetadata';
 import { verifyLocal } from './runtime/localRoute';
 import { delegate, type Inference } from './runtime/delegation';
@@ -962,8 +963,9 @@ ipcMain.handle(
     const controller = new AbortController();
     chatRequests.set(requestConversationId, { controller, webContents, project: Boolean(root) });
     // 把落盘后的 attachments 回传给渲染层，让 userMsg 里也有 filePath
+    const sendForRun = bindChatEvents(chatRequests, requestConversationId, controller, webContents);
     if (requestAttachments.length > 0) {
-      webContents.send("chat:attachments", {
+      sendForRun("chat:attachments", {
         conversationId: requestConversationId,
         attachments: requestAttachments,
         stage: "user-message",
@@ -995,7 +997,7 @@ ipcMain.handle(
           ...patch,
         },
       };
-      webContents.send("chat:model-info", {
+      sendForRun("chat:model-info", {
         conversationId: requestConversationId,
         modelInfo: latestModelInfo,
       });
@@ -1017,7 +1019,7 @@ ipcMain.handle(
             scene: `${latestModelInfo.scene} · 首字 ${elapsedMs} ms`,
           };
           latestModelInfo = nextModelInfo;
-          webContents.send("chat:model-info", {
+          sendForRun("chat:model-info", {
             conversationId: requestConversationId,
             modelInfo: nextModelInfo,
           });
@@ -1030,7 +1032,7 @@ ipcMain.handle(
           });
         }
       }
-      webContents.send("chat:token", {
+      sendForRun("chat:token", {
         conversationId: requestConversationId,
         token,
         ...(isFirstToken ? { isFirstToken: true, elapsedMs } : {}),
@@ -1038,7 +1040,7 @@ ipcMain.handle(
     };
     const emitToolCall = (toolName: string, input: unknown) => {
       if (toolName === 'project_layout_preview' || toolName === 'project_model_progress' || toolName === 'project_model_round' || toolName === 'model_retry' || toolName === 'model_without_tools') {
-        webContents.send('chat:tool-call', { conversationId: requestConversationId, toolName, input });
+        sendForRun('chat:tool-call', { conversationId: requestConversationId, toolName, input });
         return;
       }
       const now = Date.now();
@@ -1054,7 +1056,7 @@ ipcMain.handle(
             : Math.max(0, firstToolCallAt - requestStartedAt),
         toolCount,
       });
-      webContents.send("chat:tool-call", {
+      sendForRun("chat:tool-call", {
         conversationId: requestConversationId,
         toolName,
         input,
@@ -1064,7 +1066,7 @@ ipcMain.handle(
       emitToolCall('model_retry', { attempt: notice.attempt + 1, limit: notice.limit });
     const emitToolResult = (toolName: string, result: string) => {
       if (toolName === 'project_model_round') {
-        webContents.send('chat:tool-result', { conversationId: requestConversationId, toolName, result, fileChanges: [...(currentProjectChanges()?.values() ?? [])] });
+        sendForRun('chat:tool-result', { conversationId: requestConversationId, toolName, result, fileChanges: [...(currentProjectChanges()?.values() ?? [])] });
         return;
       }
       const now = Date.now();
@@ -1073,7 +1075,7 @@ ipcMain.handle(
         currentToolStartedAt = null;
       }
       lastToolFinishedAt = now;
-      webContents.send("chat:tool-result", {
+      sendForRun("chat:tool-result", {
         conversationId: requestConversationId,
         toolName,
         result,
@@ -1100,7 +1102,7 @@ ipcMain.handle(
           ...(modelInfo.diagnostics ?? {}),
         },
       };
-      webContents.send("chat:model-info", {
+      sendForRun("chat:model-info", {
         conversationId: requestConversationId,
         modelInfo: latestModelInfo,
       });
@@ -1110,14 +1112,14 @@ ipcMain.handle(
       emitModelInfo({ ...latestModelInfo, evidence: captureEvidence(sources, mode) });
     };
     const emitAttachments = (nextAttachments: ImageAttachment[]) => {
-      webContents.send("chat:attachments", {
+      sendForRun("chat:attachments", {
         conversationId: requestConversationId,
         attachments: nextAttachments,
       });
     };
     const emitDone = (status: "done" | "aborted" = "done", showCheckpoint = false) => {
       finishTrace(status);
-      webContents.send("chat:done", {
+      sendForRun("chat:done", {
         checkpoint: showCheckpoint && checkpointStore ? checkpointAction(checkpointStore) : undefined,
         conversationId: requestConversationId,
         status,
@@ -1126,7 +1128,7 @@ ipcMain.handle(
     const emitError = (message: string, streamInterrupted: boolean) => {
       finishTrace('failed');
       const retryWithoutTools = retryContext !== undefined || firstTokenSent || toolCount > 0 || streamInterrupted;
-      webContents.send("chat:error", {
+      sendForRun("chat:error", {
         conversationId: requestConversationId,
         error: message,
         retryWithoutTools,
@@ -1792,7 +1794,7 @@ ${context}
         toolTotalMs,
         totalMs: Math.max(0, Date.now() - requestStartedAt),
       });
-      emitDone();
+      emitDone('done', Boolean(checkpointStore));
     } catch (err: any) {
       // AbortError 不是错误，发送 done 以保留已输出内容
       if (err?.name === "AbortError" || signal.aborted) {

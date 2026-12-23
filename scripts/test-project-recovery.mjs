@@ -558,3 +558,20 @@ test('stopping a host process waits for exit, records changes and never replays 
   assert.equal(fs.existsSync(file('started.txt')), true)
   assert.equal(env.approvals.length, 1)
 })
+
+test('incomplete staged file survives restart and resumes at the next part without intermediate writes',async t=>{
+  const {boot,file}=fixture(t)
+  const part=(index,content)=>({content:'',toolCalls:[{id:'part-'+index,type:'function',
+    function:{name:'stage_file',arguments:JSON.stringify({filePath:'report.txt',index,total:2,content})}}]})
+  const first=boot([part(1,'第一行\n'),new Error('offline')])
+  await assert.rejects(first.run('创建长文件 report.txt'),/offline/)
+  assert.equal(first.approvals.length,0)
+  assert.equal(fs.existsSync(file('report.txt')),false)
+  assert.match(first.notice('/checkpoint'),/已暂存 report.txt 1\/2/)
+  const second=boot([part(2,'最后一行')])
+  await second.run('/resume')
+  assert.match(second.requests[0].messages[0].content,/下一段编号 2/)
+  assert.equal(second.approvals.length,1)
+  assert.equal(fs.readFileSync(file('report.txt'),'utf8'),'第一行\n最后一行')
+  assert.equal(second.store.read(),undefined)
+})

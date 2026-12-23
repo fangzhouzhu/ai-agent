@@ -25,6 +25,7 @@ type Checkpoint = {
   changes: string[]; created: string[]; files: [string, string][];
   history: Pick<ChatMessage, 'role' | 'content'>[];
   needsReview?: boolean;
+  draft?: import('./projectFileTools').FileDraft;
   issuedOperation?: boolean;
   stoppedProcess?: boolean;
   verification: ReturnType<ProjectVerification['snapshot']>;
@@ -84,8 +85,9 @@ export function checkpointNotice(store: ProjectRunStore, message: string) {
   if (saved.stage === 'test' && message !== '/resume retry')
     return '验证命令可能已执行，请先核对变更。确认需要重跑时输入 /resume retry，或放弃检查点。不会自动撤销变更。';
   if (message === '/resume' || message === '/resume retry') return;
+  const progress = saved.draft ? '，已暂存 ' + saved.draft.filePath + ' ' + saved.draft.parts.length + '/' + saved.draft.total + ' 段，尚未写入' : '';
   const detail = saved.pending ? '，待核实操作 ' + saved.pending.command.slice(0, 200) : '';
-  return '当前对话有未结束的编码任务。阶段为' + stages[saved.stage] + detail +
+  return '当前对话有未结束的编码任务。阶段为' + stages[saved.stage] + detail + progress +
     '，已记录 ' + (saved.run.steps?.length ?? 0) + ' 条工具回执。\n' + saved.request.slice(0, 300) + '\n' + help;
 }
 
@@ -122,6 +124,11 @@ export class ProjectCheckpoint {
     if (prior) this.verification.restore(prior.verification);
   }
 
+  get draft() { return this.saved.draft; }
+  stage(draft: NonNullable<Checkpoint['draft']>) {
+    this.saved.draft = draft;
+    this.save('model');
+  }
   get queue() { return this.saved.queue; }
   get history() { return this.saved.history; }
   get context() { return this.saved.recent.join('\n').slice(-16000); }
@@ -213,7 +220,7 @@ export class ProjectCheckpoint {
   stopped() {
     if (this.failure || !this.store.read()) return;
     const data = this.saved;
-    if (!this.restored && !data.issuedOperation && !currentProjectChanges()?.size &&
+    if (!data.draft && !this.restored && !data.issuedOperation && !currentProjectChanges()?.size &&
         (data.stage === 'model' || data.stage === 'tools' || data.stage === 'approval')) {
       this.store.clear();
       return;
@@ -226,7 +233,11 @@ export class ProjectCheckpoint {
 
   reviewed() { this.saved.needsReview = false; }
   model() { this.save('model'); }
-  batch(calls: CompatibleToolCall[]) { this.saved.queue = [...calls]; this.save('tools'); }
+  batch(calls: CompatibleToolCall[], assembled = false) {
+    if (assembled) delete this.saved.draft;
+    this.saved.queue = [...calls];
+    this.save('tools');
+  }
   begin(call: CompatibleToolCall, effect?: string, automatic?: Intent['automatic']) {
     this.result = undefined;
     const command = JSON.parse(call.function.arguments).command;

@@ -198,6 +198,21 @@ test('attachment analysis uses the selected chat model even when the RAG answer 
   assert.equal(request.model, 'current')
   assert.match(request.messages.at(-1).content, /附件正文/)
   assert.match(request.messages.at(-1).content, /总结/)
+  const {modelHistory}=load('src/renderer/src/types/conversation.ts')
+  const turns=[
+    {role:'user',content:'旧附件问题',ragContextId:'old'},
+    {role:'assistant',content:'旧资料',ragContextId:'old'},
+    {role:'user',content:'只回复 QA-PERSIST-1',ragContextId:'pin'},
+    {role:'assistant',content:'<think>隐藏</think>QA-PERSIST-1',ragContextId:'pin',versions:[{content:'旧版'}]},
+    {role:'user',content:'未完成请求',ragContextId:'pin'},
+    {role:'assistant',content:'停止草稿',ragContextId:'pin',isStopped:true},
+  ]
+  await agent.chatWithRag(modelHistory(turns,'pin'),'只回复 QA-PERSIST-2',[meta.id],()=>{})
+  assert.deepEqual(Array.from(request.messages.slice(-3),m=>m.role),['user','assistant','user'])
+  assert.equal(request.messages.at(-2).content,'QA-PERSIST-1')
+  assert.match(request.messages.at(-1).content,/用户问题：只回复 QA-PERSIST-2$/)
+  assert.doesNotMatch(JSON.stringify(request.messages),/旧版|旧资料|隐藏|未完成请求|停止草稿/)
+  assert.equal(modelHistory(turns).length,0)
 })
 
 test('source reimport replaces the active generation only after successful indexing', async t => {
