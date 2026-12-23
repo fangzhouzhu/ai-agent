@@ -73,6 +73,7 @@ async function check(url, output) {
   for (const theme of ['light', 'dark']) {
     win.setContentSize(...(theme === 'light' ? [1280, 800] : [1000, 600]))
     await js(`document.documentElement.dataset.theme = '${theme}'`)
+    await js('window.setStreaming(true)')
     await js('document.activeElement.blur()')
     await settle()
     await wait(200)
@@ -83,6 +84,16 @@ async function check(url, output) {
     await js('document.querySelector("[role=separator]").focus()')
     await key('Home', 36)
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '208')
+    const ring = 'document.querySelector("button[title=分析本周的测试报告] [data-state=streaming]")'
+    assert.equal(await js(ring + '.getAttribute("aria-label")'), '正在回复')
+    const ringStyle = 'getComputedStyle(' + ring + ', "::before")'
+    assert.match(await js(ringStyle + '.backgroundImage'), /conic-gradient/)
+    assert.equal(await js(ringStyle + '.animationIterationCount'), 'infinite')
+    assert.equal(await js(ringStyle + '.width'), '12px')
+    await js('window.setStreaming(false)')
+    await settle()
+    assert.equal(await js(ring), null)
+    assert.equal(await js('document.querySelector("button[title=整理文档] [data-state=done]") !== null'), true)
     await key('End', 35)
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '380')
     await js('document.activeElement.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))')
@@ -246,8 +257,14 @@ try {
     conversations.push({ title:'梳理侧栏交互', id:'4', updatedAt:-4, projectId:'moneyBoom' })
     window.store = createComposerDraft()
     window.electronAPI = { approvalMode: { getSettings: async () => ({ regular: 'full', task: 'ask' }) } }
+    function TestSidebar() {
+      const [streaming, setStreaming] = React.useState(true)
+      window.setStreaming = setStreaming
+      return <Sidebar projects={projects} conversations={conversations} streamingConversationIds={streaming ? ['1','4'] : []} unreadConversationIds={['2']}
+        currentView="chat" onSelect={() => window.selected=true} onSelectProject={() => window.projectOpened=true} onNewInProject={id => { window.createdIn=id }} />
+    }
     createRoot(document.getElementById('root')).render(<Dialog><div className={styles.app}>
-      <Sidebar projects={projects} conversations={conversations} currentView="chat" onSelect={() => window.selected=true} onSelectProject={() => window.projectOpened=true} onNewInProject={id => { window.createdIn=id }} />
+      <TestSidebar />
       <div className={styles.main}>
         <ProjectWorkbench project={projects[0]} conversationTitle="新对话" onEdit={() => {}}
           action={<Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench />}>

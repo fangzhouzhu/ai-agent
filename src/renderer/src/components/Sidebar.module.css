@@ -68,7 +68,16 @@
 .itemTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .convStatus { flex-shrink: 0; width: 16px; height: 16px; margin-right: 2px; display: inline-flex; align-items: center; justify-content: center; color: var(--ui-color-accent); }
 .convStatus[data-state='done']::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-color-accent); opacity: .55; }
-.convStatus[data-state='streaming'] svg { animation: convStatusSpin 1s linear infinite; }
+.convStatus[data-state='streaming']::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  color: var(--ui-inactive-ink);
+  background: conic-gradient(transparent, currentColor 85%, currentColor);
+  mask: radial-gradient(closest-side, transparent 68%, #000 78%, #000 90%, transparent 100%);
+  animation: convStatusSpin 1s linear infinite;
+}
 @keyframes convStatusSpin { to { transform: rotate(360deg); } }
 .itemMenuWrap { position: relative; flex-shrink: 0; }
 .itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }

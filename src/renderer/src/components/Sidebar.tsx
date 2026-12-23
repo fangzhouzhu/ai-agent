@@ -193,7 +193,7 @@ const Sidebar: React.FC<Props> = ({
   ]
   const renderConvStatus = (id: string) => {
     if (streamingSet.has(id)) {
-      return <span className={styles.convStatus} data-state="streaming" title="生成中"><AppIcon name="refresh" size={13} /></span>
+      return <span className={styles.convStatus} data-state="streaming" role="img" aria-label="正在回复" title="正在回复" />
     }
     if (unreadSet.has(id)) {
       return <span className={styles.convStatus} data-state="done" title="有新回复未读" />
