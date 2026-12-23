@@ -80,7 +80,7 @@ import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailab
 import { assertMainFrame } from './ipc/registerWorkspaceIpc';
 import { listSchedules, updateSchedule, startSchedules } from './runtime/automation';
 import { listOutputs, previewOutput } from './runtime/outputs';
-import { changeConnection, connections, registeredTools, runMcp } from './runtime/mcp';
+import { autoMcp, availableTools, changeConnection, connections, runMcp } from './runtime/mcp';
 import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
@@ -1257,7 +1257,7 @@ ipcMain.handle(
       const mcp = /^\/mcp(?:\s+(\S+))?(?:\s+([\s\S]+))?$/i.exec(message.trim());
       const pluginCall = /^\/plugin run ([a-z0-9-]+)\s+([\s\S]+)$/.exec(message.trim());
       if (mcp?.[1] === 'list' && !mcp[2]) {
-        emitToken(JSON.stringify(registeredTools().map(t => t.id)));
+        emitToken(JSON.stringify(await withToolPermissions(profile?.tools ?? permissions, async () => availableTools().map(t => t.id))));
         emitDone();
         return;
       }
@@ -1274,7 +1274,9 @@ ipcMain.handle(
         const mcpThinkingLevel = modelThinkingLevel(mcpProfile, model);
         const service = mcp?.[1] ?? plugin?.tools[0]?.split(':')[1] ?? '';
         emitModelInfo({ model, scene: 'MCP · ' + (service || '插件'), routeMs: Date.now() - requestStartedAt });
-        const output = await withToolPermissions(profile?.tools ?? permissions, () => runMcp(service, mcp?.[2] ?? pluginCall?.[2] ?? '', {
+        const invokeMcp = !plugin && service === 'auto' && !connections().some(item => item.name === 'auto')
+          ? autoMcp : runMcp.bind(null, service);
+        const output = await withToolPermissions(profile?.tools ?? permissions, () => invokeMcp(mcp?.[2] ?? pluginCall?.[2] ?? '', {
           plugin, model, provider: 'openai-compatible',
           signal, confirm: requestToolApproval, call: emitToolCall, result: emitToolResult,
           infer: (messages, tools, signal) => invokeOpenAICompatibleChat({ settings: settings.online ?? {}, model, messages, tools, signal, maxTokens: 2048, onProjectProgress: () => {}, thinkingLevel: mcpThinkingLevel }),

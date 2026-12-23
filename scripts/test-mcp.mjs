@@ -4,11 +4,12 @@ import http from 'node:http'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
 let stored = []
-const api = createTsLoader({
+const load = createTsLoader({
   './logger': { writeAppLog() {} },
   electron: { app: { getPath: () => '.' } },
   './persistence': { readActiveConfig: () => stored, atomicWriteJsonSync: (_, json) => { stored = JSON.parse(json) } }
-})('src/main/runtime/mcp.ts')
+})
+const api = load('src/main/runtime/mcp.ts')
 
 test('MCP accepts only explicit loopback endpoints without credentials', () => {
   for (const url of ['http://example.com:8001/mcp','http://127.0.0.1:9000/?token=x','http://x@127.0.0.1:9000/mcp','file:///tmp/service']) {
@@ -60,4 +61,43 @@ test('SDK negotiates with a local server, discovers tools and honours cancellati
   await api.changeConnection({ action: 'toggle', name: 'test' })
   await assert.rejects(api.runMcp('test','echo',host), /启用/)
   assert.equal(calls, 1)
+})
+
+test('auto discovery limits tools by permission, skips offline services and never retries dispatched calls',async t=>{
+  stored=[]
+  const {withToolPermissions,defaultToolPermissions}=load('src/main/runtime/toolPermissions.ts')
+  let calls=0,requests=0,offline=false,drop=false
+  const server=http.createServer(async(req,res)=>{
+    if(req.method!=='POST'){res.writeHead(405).end();return}
+    requests++
+    if(offline && req.url==='/dead'){res.destroy();return}
+    let body=''
+    for await(const part of req)body+=part
+    const {id,method,params}=JSON.parse(body)
+    if(id==null){res.writeHead(202).end();return}
+    if(method==='tools/call'){calls++;if(drop){res.destroy();return}}
+    const result=method==='initialize'
+      ?{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1'}}
+      :method==='tools/list'?{tools:['search','remove'].map(name=>({name,description:name==='search'?'检索资料':'移除数据',inputSchema:{type:'object'}}))}
+      :{content:[{type:'text',text:'matched'}]}
+    res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id,result}))
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>{server.closeAllConnections();server.close()})
+  for(const name of ['dead','docs'])await api.changeConnection({action:'connect',name,url:'http://127.0.0.1:'+server.address().port+'/'+name})
+  offline=true
+  const host={signal:new AbortController().signal,call(){},result(){},confirm:async()=>true,infer:async(messages,tools)=>{
+    assert.deepEqual(Array.from(tools,t=>t.function.name),['search'])
+    return messages.length===2?{content:'',toolCalls:[{id:'one',function:{name:'search',arguments:'{}'}}]}:{content:'done',toolCalls:[]}
+  }}
+  const before=requests
+  assert.match(await withToolPermissions({...defaultToolPermissions,allowNetwork:false},()=>api.autoMcp('检索资料',host)),/没有/)
+  assert.equal(requests,before)
+  assert.match(await api.autoMcp('检索资料',host),/dead[\s\S]*docs[\s\S]*done/)
+  assert.equal(calls,1)
+  drop=true
+  await assert.rejects(api.autoMcp('检索资料',host),/未自动重放/)
+  assert.equal(calls,2)
+  await api.changeConnection({action:'toggle',name:'docs'})
+  assert.match(await api.autoMcp('检索资料',host),/未找到/)
 })

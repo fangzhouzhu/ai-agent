@@ -83,6 +83,7 @@ export async function changeConnection(change: ExtensionChange) {
 }
 
 type McpRun = {
+  selected?: string[]
   plugin?: Plugin; model?: string; provider?: ModelProvider;
   signal: AbortSignal
   confirm: (request: ToolApprovalRequest) => Promise<boolean>
@@ -96,6 +97,58 @@ type McpRun = {
 export function registeredTools() {
   return connections().filter(server => server.enabled).flatMap(server =>
     server.tools.map(tool => ({ id: 'mcp:' + server.name + ':' + tool, server: server.name, tool })))
+}
+
+function permitted(id: string) {
+  const p = getToolPermissions()
+  return p.allowNetwork && p.allowWrite && p.allowDelete &&
+    (!currentProjectRoot() || projectExecution(currentProjectRoot()!) === 'host') &&
+    (!p.enabledToolNames.length || p.enabledToolNames.includes('run_project_command') || p.enabledToolNames.includes(id))
+}
+
+export function availableTools() {
+  return registeredTools().filter(t => permitted(t.id))
+}
+
+// Only the explicit auto mode probes enabled services. No retry once inference
+// begins: a disconnected tool may already have committed an external effect.
+export async function autoMcp(prompt: string, host: McpRun) {
+  if (!prompt.trim()) throw new Error('使用 /mcp auto 具体请求。')
+  const allowed = availableTools()
+  if (!allowed.length) return '当前没有已启用且获授权的 MCP 工具，未执行外部操作。'
+  const words = prompt.toLowerCase().match(/[a-z0-9_-]+|[\u4e00-\u9fff]+/g) ?? []
+  const terms = [...new Set(words.flatMap(w => /^[\u4e00-\u9fff]/.test(w) ?
+    Array.from({length:w.length-1},(_,i)=>w.slice(i,i+2)) : [w]))].slice(0,80)
+  const score = (text:string) => terms.reduce((n,w)=>n+Number(text.toLowerCase().includes(w)),0)
+  const services = connections().filter(s => s.enabled && allowed.some(t=>t.server===s.name))
+    .sort((a,b)=>score([b.name,...b.tools].join(' '))-score([a.name,...a.tools].join(' '))).slice(0,8)
+  const candidates: { name:string; selected:string[]; rank:number }[] = []
+  const unavailable: string[] = []
+  for (const service of services) {
+    host.signal.throwIfAborted()
+    try {
+      const tools = await withClient(service.url, host.signal, async (_, list) => list)
+      if (service.signature !== fingerprint('tools',{definitions:tools})) throw new Error('工具已变化')
+      const ranked = tools.filter(t=>allowed.some(a=>a.server===service.name && a.tool===t.function.name))
+        .map(t=>({name:t.function.name,rank:score(t.function.name)*4+score(t.function.description)}))
+        .sort((a,b)=>b.rank-a.rank)
+      const serverRank = score(service.name)*8
+      if (ranked.length && (serverRank || ranked[0].rank || services.length===1)) {
+        const selected = ranked.filter(item=>!ranked[0].rank || item.rank>0).slice(0,8).map(item=>item.name)
+        candidates.push({name:service.name,selected,rank:serverRank+ranked[0].rank})
+      }
+    } catch { host.signal.throwIfAborted(); unavailable.push(service.name) }
+  }
+  const chosen = candidates.sort((a,b)=>b.rank-a.rank)[0]
+  const note = unavailable.length ? '服务不可用或定义变化：' + unavailable.join('、') + '。\n' : ''
+  if (!chosen) return note + '未找到可匹配的工具，未执行操作。可用 /mcp list 核对并指定服务。'
+  try {
+    const output = await runMcp(chosen.name,prompt,{...host,selected:chosen.selected})
+    return note + '已选择 MCP 服务 ' + chosen.name + '。\n\n' + output
+  } catch (error) {
+    host.signal.throwIfAborted()
+    throw new Error('MCP 服务 ' + chosen.name + ' 调用中断，未自动重放，请核对工具记录。' + String(error))
+  }
 }
 
 export async function runMcp(name: string, prompt: string, host: McpRun) {
@@ -134,6 +187,8 @@ export async function runMcp(name: string, prompt: string, host: McpRun) {
     if (server && server.signature !== fingerprint('tools', { definitions: list })) throw new Error('工具定义变化，请刷新服务。')
     const registry = registeredTools().filter(t => t.server === name)
     const tools = list.filter(t => registry.some(entry => entry.tool === t.function.name) &&
+      permitted('mcp:' + name + ':' + t.function.name) &&
+      (!host.selected || host.selected.includes(t.function.name)) &&
       (!plugin || plugin.tools.includes('mcp:' + name + ':' + t.function.name)))
     if (server && !tools.length) throw new Error('服务工具已变更，请刷新。')
     const messages: CompatibleMessage[] = [
