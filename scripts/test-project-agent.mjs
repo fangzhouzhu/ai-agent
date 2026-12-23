@@ -56,6 +56,15 @@ function environment(replies = [], overrides = {}) {
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 
+test('semantic tool resolves interface callers with a visible fallback in local-only mode', async () => {
+  const env = environment([{content:'',toolCalls:[call('s','project_symbols',{action:'references',file:'api.ts',line:1,column:18})]}, '已检查'])
+  fs.writeFileSync(path.join(env.project,'api.ts'),'export interface User { id:number }')
+  fs.writeFileSync(path.join(env.project,'use.ts'),"import { User } from './api'\nconst u:User={id:1}")
+  await env.run({ message:'查接口影响', localOnly:true })
+  assert.match(env.requests[1].messages.at(-1).content,/内置 JS\/TS 索引[\s\S]*use.ts:2:/)
+  assert.equal(env.approvals.length,0)
+})
+
 test('project plan follows actual edits and checks without accumulating old plans', async () => {
   const env = environment([
     { content: '', toolCalls: [call('read', 'run_project_command', { command: 'read_text', filePath: 'input.css' })] },

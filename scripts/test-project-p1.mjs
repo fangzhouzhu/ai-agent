@@ -147,7 +147,7 @@ test('gateway normalizes both transports, probes structured tools, propagates ca
 })
 
 test('stdio LSP needs approval and translates UTF-16 positions and file URIs', async t => {
-  const { root, run, write, file, allow } = fixture(t)
+  const { root, run, write, file, allow, load, scope } = fixture(t)
   const saved = process.env.SAGE_LSP_COMMAND
   t.after(() => {
     if (saved === undefined) delete process.env.SAGE_LSP_COMMAND
@@ -178,6 +178,11 @@ process.stdin.on('data', data => {
   allow()
   assert.match(await run(command,async()=>false),/取消/)
   assert.match(await run(command),/lib.py:1:1/)
+  const { lookupSymbol } = load('src/main/runtime/lsp.ts')
+  await scope.withProjectRoot(root, async () => {
+    assert.match(await lookupSymbol('definition lib.py:1:2',async()=>true),/LSP.*\n.*lib.py:1:1/)
+    await assert.rejects(lookupSymbol('definition lib.py:1:2',async()=>false),/取消.*文本搜索/)
+  })
 })
 
 test('project actions reject missing access, scope symbols to the project, and never execute review tools', async t => {

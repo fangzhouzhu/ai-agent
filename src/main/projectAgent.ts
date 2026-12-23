@@ -3,6 +3,7 @@ import { localFetch } from './runtime/localRoute';
 import { constraints, estimateTokens, fitContext } from './runtime/modelContext';
 import { account, budgetPolicy, BudgetPause, preflight, projectRounds, windowSize } from './runtime/projectBudget';
 import { symbols } from './runtime/codeIndex';
+import { lookupSymbol } from './runtime/lsp';
 import { selectProjectTools } from './runtime/projectTools';
 import { projectPlan } from './runtime/projectPlan';
 import { GitService, formatDiff } from './runtime/gitService';
@@ -340,7 +341,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const approvalMode = projectApprovalMode();
     const restricted = !action && command && execution && approvalMode
       ? safeCheck(command, args?.stdin, approvalMode === 'full' && execution === 'host') : undefined;
-    const semantic = /^(definition|references) /.test(command ?? '');
+    const semantic = /^(definition|references|lookup_symbol) /.test(command ?? '');
     const gitAction = /^project_git (status|diff|review)$/.exec(command ?? '')?.[1];
     const operation = gitAction ? (gitAction === 'review' ? 'review' : 'git') : semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command'
@@ -411,6 +412,15 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         const git = new GitService(options.signal);
         const output = gitAction === 'status' ? await git.status()
           : gitAction === 'review' ? reviewReport(await git.diff()) : formatDiff(await git.diff());
+        result = { status: 'completed', output, durationMs: Date.now() - started };
+      } else if (command.startsWith('lookup_symbol ')) {
+        const approve: typeof options.confirmTool = options.localOnly || conversation || !options.confirmTool ? undefined : async request => {
+          replay.approval('waiting');
+          const allowed = await options.confirmTool!(request);
+          replay.approval(allowed ? 'approved' : 'denied');
+          return allowed;
+        };
+        const output = await lookupSymbol(command.slice(14), approve, options.signal);
         result = { status: 'completed', output, durationMs: Date.now() - started };
       } else if (semantic) {
         result = { status: 'completed', output: symbols(command, options.signal), durationMs: Date.now() - started };

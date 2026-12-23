@@ -11,10 +11,10 @@ function entry<S extends z.AnyZodObject>(name: string, description: string, matc
 }
 
 const registry = [
-  entry('project_symbols', '查找 JS/TS 定义或引用，行列从 1 开始。', /调用|引用|定义|重构|影响|接口|符号|references?|definition|refactor/i,
+  entry('project_symbols', '查找定义或引用，行列从 1 开始。接口变更先用 references 定位跨文件调用方。优先已配置并获批的 LSP，JS/TS 可用内置索引。', /调用|引用|定义|重构|影响|接口|符号|函数|改名|重命名|references?|definition|refactor|rename|interface|callers?/i,
     z.object({ action: z.enum(['definition', 'references']), file: z.string().regex(/^[^:\r\n]+$/),
       line: z.number().int().positive(), column: z.number().int().positive() }).strict(),
-    a => a.action + ' ' + a.file + ':' + a.line + ':' + a.column),
+    a => 'lookup_symbol ' + a.action + ' ' + a.file + ':' + a.line + ':' + a.column),
   entry('project_git', '只读查询项目 Git 状态、差异或新增代码静态审查。', /git|变更|改动|差异|审查|提交|review|diff/i,
     z.object({ action: z.enum(['status', 'diff', 'review']) }).strict(), a => 'project_git ' + a.action),
 ];

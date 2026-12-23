@@ -9,6 +9,34 @@ import { textAt } from './changeSet';
 import { toolPolicies } from '../tools/policy';
 import type { Confirm } from './gitService';
 import { runWithSignal } from './async';
+import { symbols } from './codeIndex';
+
+const languages = new Map(Object.entries({
+  ts: 'typescript', tsx: 'typescriptreact', js: 'javascript', jsx: 'javascriptreact',
+  py: 'python', go: 'go', rs: 'rust', java: 'java', cpp: 'cpp', cs: 'csharp', vue: 'vue',
+}));
+
+export async function lookupSymbol(input: string, confirm?: Confirm, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const match = /^(definition|references) (.+):([1-9]\d*):([1-9]\d*)$/.exec(input);
+  if (!match || !isProjectOperationAllowed('read')) throw new Error('符号参数无效或缺少读取权限。');
+  const file = assertWorkspaceAccess(match[2]);
+  const ext = extname(file).slice(1).toLowerCase().replace(/^[cm]([jt]s)$/, '$1');
+  const language = languages.get(ext);
+  let reason = !confirm ? '当前模式禁用外部语言服务' : !language ? '未识别语言' : '未配置 LSP';
+  if (confirm && language && process.env.SAGE_LSP_COMMAND) {
+    try {
+      const result = await lspQuery(match[1] + ' ' + language + ' ' + input.slice(match[1].length + 1), confirm, signal);
+      if (!result.startsWith('已取消') && !result.startsWith('未找到')) return 'LSP\n' + result;
+      reason = result;
+    } catch {
+      signal?.throwIfAborted();
+      reason = 'LSP 不可用或缺少宿主授权';
+    }
+  }
+  if (!/^[jt]sx?$/.test(ext)) throw new Error(reason + '，该语言无内置索引，请改用文本搜索核对调用方。');
+  return reason + '，改用内置 JS/TS 索引。\n' + symbols(input, signal);
+}
 
 const start = z.object({ line: z.number().int().nonnegative(), character: z.number().int().nonnegative() });
 const location = z.object({ uri: z.string(), range: z.object({ start }) });
