@@ -78,7 +78,6 @@ export function replyActivity(message: Message, answer: string) {
   let modelResult: string | undefined
   let draft = ''
   let previousNote = ''
-  let count = 0
   for (const [index, run] of calls.entries()) {
     if (run.toolName === 'project_model_progress') continue
     if (run.toolName === 'project_model_round') {
@@ -106,9 +105,8 @@ export function replyActivity(message: Message, answer: string) {
       previousNote = note
     }
     items.push({ index, run, note: '' })
-    if (run.toolName !== 'model_retry' && run.toolName !== 'model_without_tools') count++
   }
-  return { items, count, draft, model, modelResult }
+  return { items, draft, model, modelResult }
 }
 
 export function cleanScene(scene: string): string {

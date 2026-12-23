@@ -17,7 +17,7 @@ test('public introductions survive round completion and commands without duplica
   assert.equal(render().draft, intro)
   message.toolCalls.push(command('我将按照要求'), command('接下来检查布局。'), command('接下来检查布局。'))
   assert.equal(render().draft, '')
-  assert.equal(render().count, 3)
+  assert.equal(render().items.filter(item => item.run).length, 3)
   const notes = answer => Array.from(render(answer).items, item => item.note).filter(Boolean)
   assert.deepEqual(notes(), [intro, '接下来检查布局。'])
   message.toolCalls.push(model('页面已生成'))

@@ -229,7 +229,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").innerText'),/计算器|工具执行|首字响应/);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/12\\+34|处理方式/);
-    assert.match(await js('document.querySelector("#reply-activity summary").textContent'),/用时 7秒.*1 项操作/);
+    assert.match(await js('document.querySelector("#reply-activity summary").textContent'),/^用时 7秒$/);
     await js('document.querySelector("#reply-activity summary").click()');
     await wait();
     assert.match(await js('document.querySelector("#reply-activity").innerText'),/计算器.*12\\+34.*已完成/s);

@@ -23,17 +23,10 @@
   list-style: none;
 }
 
-.identity, .toggle {
+.toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-
-.identity {
-  color: var(--ui-color-primary);
-  font-size: var(--ui-font-size);
-  font-weight: 650;
-  gap: 7px;
 }
 
 .status {
@@ -44,7 +37,7 @@
 }
 
 .activity > summary { cursor: pointer; }
-.activity > summary:is(:hover, :focus-visible) .toggle { color: var(--ui-color-accent); }
+.activity > summary:is(:hover, :focus-visible) { color: var(--ui-color-accent); }
 .activity[open] .toggle svg { transform: rotate(90deg); }
 
 .timeline {
@@ -107,7 +100,6 @@
 .action :is(summary, button):focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: 2px; }
 .label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .failure { color: var(--ui-color-danger); }
-.completed { color: var(--ui-color-success); }
 .partial { color: var(--ui-color-warning); }
 
 .indent {

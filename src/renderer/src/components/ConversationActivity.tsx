@@ -190,7 +190,7 @@ function runningStatus({ activity: { model }, hasText }: Props, rows: Row[]) {
 
 export default function ConversationActivity(props: Props) {
   const { message, activity, onPreviewFile, projectMode, isLast, children } = props
-  const { model, modelResult, count, items } = activity
+  const { model, modelResult, items } = activity
   const streaming = Boolean(message.isStreaming)
   // Keep the same disclosure mounted at handoff. Reading an older reply starts
   // compact, while finishing a live turn never closes it underneath the reader.
@@ -204,18 +204,17 @@ export default function ConversationActivity(props: Props) {
     ? readCommandResult(modelResult).taskStatus : undefined
   const total = replyDuration(message)
   const heading = <>
-    <span className={styles.identity}><AppIcon name="brand" size={19} />Sage</span>
     {streaming && <span className={styles.status} role="status">{runningStatus(props, rows)}</span>}
     {streaming && startedAt && Number.isFinite(startedAt) ? <ElapsedTime startedAt={startedAt} /> : null}
     {outcome === 'partial' && <span className={styles.partial}>部分完成</span>}
-    {outcome === 'completed' && <span className={styles.completed}>已完成</span>}
     {!streaming && total !== undefined && <span>用时 {elapsedLabel(total)}</span>}
-    {hasDetails && <span className={styles.toggle}>
-      {children ? '任务记录' : count ? count + ' 项操作' : '过程记录'}
-      <AppIcon name="chevronRight" size={14} />
-    </span>}
+    {children && <span className={styles.toggle}>任务记录<AppIcon name="chevronRight" size={14} /></span>}
+    {!children && hasDetails && !streaming && total === undefined && outcome !== 'partial' && <span>过程记录</span>}
   </>
-  if (!hasDetails) return <div className={styles.heading}>{heading}</div>
+  if (!hasDetails) {
+    if (!streaming && total === undefined && outcome !== 'partial') return null
+    return <div className={styles.heading}>{heading}</div>
+  }
   return <details className={styles.activity} open={expanded} aria-label="回答过程" onKeyDown={event => {
     if (event.key !== 'Escape') return
     const current = (event.target as HTMLElement).closest('details[open]')
