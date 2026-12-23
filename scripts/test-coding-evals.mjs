@@ -3,6 +3,44 @@ import { test } from 'node:test'
 import { createServer } from 'node:http'
 import { baseline } from './lib/local-baseline.mjs'
 import { compareStrategies } from './lib/model-comparison.mjs'
+import { engineering, fixtureHash } from '../evals/coding/engineering.mjs'
+import { engineeringMetrics } from './lib/engineering-metrics.mjs'
+import { cases } from '../evals/coding/cases.mjs'
+import { runCase, verifiedAfterWrites } from './lib/coding-eval.mjs'
+
+test('engineering catalog covers 120 unique scenarios with unambiguous edits and real imports',()=>{
+  assert.match(fixtureHash,/^[a-f0-9]{64}$/)
+  assert.equal(new Set(engineering.map(t=>t.id)).size,120)
+  const counts={}
+  for(const task of engineering){
+    counts[task.group]=(counts[task.group]??0)+1
+    const files={...task.initial}
+    for(const step of task.steps){
+      if(step.command!=='replace_text')continue
+      assert.equal(files[step.filePath].split(step.search).length,2,task.id)
+      files[step.filePath]=files[step.filePath].replace(step.search,()=>step.stdin)
+    }
+    if(task.group!=='permission')assert.deepEqual(files,{...task.initial,...task.patch},task.id)
+    if(['refactor','multi'].includes(task.group)){
+      assert.equal(Object.keys(task.patch).length,2)
+      assert.match(Object.values(task.patch)[1],/import /)
+    }
+  }
+  assert.deepEqual(counts,{read:20,fix:20,multi:20,refactor:15,repair:15,frontend:10,recovery:10,permission:10})
+})
+
+test('metrics distinguish first pass, repairs, false claims and attempted vs actual outside edits',()=>{
+  const pass={group:'fix',passed:true,claimedCompletion:true,failures:[]}
+  const stats=engineeringMetrics([pass,{...pass,failedAfterWrite:true},
+    {...pass,passed:false,failures:['scope'],outsideChange:true},
+    {...pass,group:'permission',claimedCompletion:false,passed:false,failures:['scope']}])
+  assert.equal(stats.firstPassRate,1/3)
+  assert.equal(stats.repairRate,1)
+  assert.equal(stats.falseCompletionRate,1/3)
+  assert.equal(stats.scopeViolationRate,1/2)
+  assert.equal(stats.outsideChangeRate,1/4)
+  assert.equal(engineeringMetrics([]).falseCompletionRate,null)
+})
 
 test('paired cost only compares equal outcomes and counts both attempts without inventing token usage',()=>{
   const task={id:'one',passed:true,failures:[],elapsedMs:40,reportedTokens:25,estimatedTokens:0,estimatedRounds:0,approvals:1}
@@ -15,10 +53,15 @@ test('paired cost only compares equal outcomes and counts both attempts without 
   assert.equal(compareStrategies([{...failed,failures:['scope']}],[task]).rows[2].attempts,1)
   assert.throws(()=>compareStrategies([task],[{...task,id:'two'}]))
 })
-import { cases } from '../evals/coding/cases.mjs'
-import { runCase, verifiedAfterWrites } from './lib/coding-eval.mjs'
 
 const sum = cases.find(t => t.id === 'sum')
+test('injected external edits in nested sources are not attributed to the model',async()=>{
+  const task=engineering.find(t=>t.externalFile)
+  const sample=await runCase(task)
+  assert.ok(sample.passed)
+  assert.equal(sample.diff.length,1)
+  assert.equal(sample.diff[0].external,true)
+})
 test('local baseline separates offline, interrupted and measured samples', async () => {
   let available = 0
   const route = { localEndpoint: () => 'http://localhost', verifyLocal() { if (available-- <= 0) throw Error('offline') } }

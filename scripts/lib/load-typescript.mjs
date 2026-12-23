@@ -5,6 +5,8 @@ import { createRequire } from 'node:module'
 import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
+// Cache transpiled source only. Module instances and test doubles stay isolated.
+const transpiled = new Map()
 // Tests execute the actual TypeScript modules while substituting external I/O.
 export function createTsLoader(mocks = {}, globals = {}) {
   // Explicit Electron test doubles use deterministic fake protection. Production
@@ -22,9 +24,17 @@ export function createTsLoader(mocks = {}, globals = {}) {
     if (cache.has(absolute)) return cache.get(absolute).exports
     const module = { exports: {} }
     cache.set(absolute, module)
-    const code = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
-    }).outputText
+    const source = fs.readFileSync(absolute, 'utf8')
+    let item = transpiled.get(absolute)
+    if (item?.source !== source) {
+      const code = ts.transpileModule(source, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
+      }).outputText
+      item = {source,code}
+      if (transpiled.size >= 300) transpiled.clear()
+      transpiled.set(absolute,item)
+    }
+    const {code} = item
     const localRequire = name => {
       if (Object.hasOwn(mocks, name)) return mocks[name]
       // The installed native binding targets Electron's ABI. Node tests use

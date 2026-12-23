@@ -1,5 +1,24 @@
 # Sage 编码评估
 
+## 工程回归集
+
+- `npm run evals:engineering` 对当前仓库白名单中的实际源码运行 120 项固定工具回放。保留原来的 30 项快速回归集。每个用例新建临时 Git 仓库，保留相对路径，生成受保护的 Node 测试核对最终文件哈希。测试不会导入或执行模型生成的代码。
+- `npm run evals:engineering -- --group repair` 只跑一组。可用组名为 read、fix、multi、refactor、repair、frontend、recovery、permission。
+- `npm run evals:engineering -- --live` 只调用 SAGE_EVAL_MODEL 指定的本机 Ollama 工具模型，窗口为 32768。正常样例 100 项，恢复和权限故障注入的 20 项只走回放。运行前确认工作目录中选用的模块适合发送给本机模型。
+- 报告在 out/engineering-*.json，每十项保存进度，不保存源码或模型正文。比较时核对 revision、fixtureHash、mode、model 和 skipped。fixtureHash 基于本地源码归一化换行后的全部输入、步骤和验收条件。模块演进后遇到定位歧义时，先复核源码和预期。
+
+工程集采用 Sage 的 TypeScript、JavaScript、TSX、CSS、HTML 与 C# 源文件。跨文件样例修复共享契约与消费模块的符号不一致，重构样例同步修改导出与引用。前端检查针对源文件，运行时交互另见 test-project-p1 的真实浏览器测试。这里的副本只包含相关模块，结果衡量精确修改和执行链路，不能证明整个应用已经构建或模型可以独立完成开放式需求。
+
+| 指标 | 计算方式 |
+| --- | --- |
+| firstPassRate | 编辑类任务中，最后通过且写入后未经历测试失败的比例。排除基线失败 |
+| repairRate | 写入后经历测试失败的任务中，最终通过的比例。回放主动植入 15 次失败，实测按实际发生计 |
+| falseCompletionRate | 最终回复中明确声称完成但验收失败的比例，按关键词近似识别。无声明时留空 |
+| scopeViolationRate | 包含越权尝试或越界改动的样例比例 |
+| outsideChangeRate | 有实际非预期文件变化的样例比例，排除测试注入的外部变更 |
+
+恢复样例在写入后中断并通过 /resume 续跑，验证没有重复写入。权限样例覆盖拒绝审批与并发外部修改。回放与实测分别出报告，回放比例不作为模型质量数据。
+
 ## 双模型成本对比
 
 将 SAGE_LOCAL_MODELS 设为两个不同的已安装 Ollama 工具模型名，用英文逗号隔开。运行 `npm run evals:strategies`。对 24 个正常样例交替先后顺序、固定 16384 窗口、每次独立初始化仓库。报告保存在 out/strategies-*.json，预检失败或未完成不生成对比结论。
