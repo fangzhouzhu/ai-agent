@@ -246,8 +246,33 @@ export class ProjectCheckpoint {
     this.save('tools');
   }
 
+  knowledge() {
+    const hints = new Map<string,string>();
+    for (const raw of this.store.notes?.() ?? []) {
+      try {
+        const saved = JSON.parse(raw);
+        if (saved.root !== this.saved.root || saved.identity !== this.saved.identity || saved.rights !== this.saved.rights) continue;
+        for (const [name, hash] of saved.files) {
+          if (hints.size >= 8) break;
+          if (hints.has(name) || typeof name !== 'string' || name.length > 220 || path.isAbsolute(name)) continue;
+          const file = assertWorkspaceAccess(path.join(this.saved.root, name));
+          if (statSync(file).nlink !== 1) continue;
+          const body = textAt(file);
+          if (!body || digest(body) !== hash) continue;
+          const names = [...body.matchAll(/^(?:export\s+)?(?:async\s+)?(?:class|interface|function|def|fn|func|type|struct)\s+(\w{1,64})/gm)]
+            .slice(0,6).map(m => m[1]);
+          hints.set(name, names.join(', '));
+        }
+      } catch { /* Missing, stale or revoked entries never supply context. */ }
+    }
+    return hints.size ? '近期项目文件和声明（仅索引数据，按需重读）\n' + JSON.stringify([...hints]) : '';
+  }
+
   finish() {
     if (this.failure) throw this.failure;
+    const files = [...this.files].filter(([file]) => /\.(?:[cm]?[jt]sx?|py|go|rs|java|cpp|cs|vue|svelte)$/i.test(file))
+      .slice(-12).map(([file, hash]) => [path.relative(this.saved.root, file), hash]);
+    if (files.length) this.store.remember?.(JSON.stringify({ root: this.saved.root, identity: this.saved.identity, rights: this.saved.rights, files }));
     this.store.clear();
   }
 }

@@ -20,7 +20,7 @@ function fixture(t) {
   const request = '修改项目文件并检查'
   let db
   t.after(() => { db?.close(); fs.rmSync(dir, { recursive: true, force: true }) })
-  function boot(replies = []) {
+  function boot(replies = [], chat = 'chat') {
     db?.close()
     const requests = [], approvals = [], results = []
     const load = createTsLoader({
@@ -40,7 +40,7 @@ function fixture(t) {
       db.save({ id: 'chat', projectId: grant.id, title: 'restart test', createdAt: 1, updatedAt: 1 }, [])
       access.updateWorkspace(grant.id, { allowWrite: true, allowDelete: true, execution: 'host' })
     }
-    const store = db.projectRun('chat')
+    const store = db.projectRun(chat)
     const { chatWithProjectAgent } = load('src/main/projectAgent.ts')
     const context = load('src/main/runtime/projectContext.ts')
     const notice = message => load('src/main/runtime/projectCheckpoint.ts').checkpointNotice(store, message)
@@ -66,6 +66,54 @@ function fixture(t) {
   }
   return { boot, root, file }
 }
+
+test('checkpoint handoff moves one ledger atomically and resumes without replaying the write',async t=>{
+  const {boot,root}=fixture(t)
+  const a=boot([batch(create()),new Error('offline')])
+  await assert.rejects(a.run(),/offline/)
+  const payload=a.store.read()
+  const run=a.state().run.runId
+  const meta=a.db.meta('chat')
+  a.db.save({...meta,id:'other'},[])
+  a.db.save({...meta,id:'wrong',projectId:'different'},[])
+  assert.throws(()=>a.store.handoff('wrong',payload),/同一项目/)
+  const b=a.db.projectRun('other')
+  b.save('busy')
+  assert.throws(()=>a.store.handoff('other',payload),/已有任务/)
+  b.clear()
+  b.setLocal('private')
+  assert.throws(()=>a.store.handoff('other',payload),/本地限定/)
+  b.setLocal()
+  a.store.handoff('other',payload)
+  assert.equal(a.store.read(),undefined)
+  assert.equal(a.store.replay.events(run).length,0)
+  assert.ok(b.replay.events(run).length>0)
+  const next=boot([batch(create())],'other')
+  await next.run('/resume')
+  assert.deepEqual(fs.readdirSync(root),['output.txt'])
+  assert.equal(next.approvals.length,0)
+  assert.equal(next.store.read(),undefined)
+})
+
+test('project hints share verified symbols across chats and expire on external changes',async t=>{
+  const {boot,file}=fixture(t)
+  const read=batch({command:'read_text',filePath:'api.ts'})
+  fs.writeFileSync(file('api.ts'),'export function first() { return "secret-body" }')
+  const a=boot([read])
+  await a.run('读取 api.ts')
+  a.db.save({...a.db.meta('chat'),id:'other'},[])
+  assert.doesNotMatch(a.store.notes().join(),/secret-body/)
+  const b=boot([],'other')
+  await b.run('分析项目')
+  assert.match(JSON.stringify(b.requests[0].messages),/first/)
+  fs.writeFileSync(file('api.ts'),'export function second() {}')
+  const c=boot([read],'other')
+  await c.run('读取 api.ts')
+  assert.doesNotMatch(JSON.stringify(c.requests[0].messages),/first/)
+  const d=boot()
+  await d.run('分析项目')
+  assert.match(JSON.stringify(d.requests[0].messages),/second/)
+})
 
 test('model restart uses the original task, retains the ledger and never repeats a completed write', async t => {
   const { boot, root } = fixture(t)

@@ -56,6 +56,8 @@ export class ConversationStore {
       else if (user_version !== 2) throw new Error('请使用新版应用打开此对话数据库。')
       this.db.exec('CREATE TABLE IF NOT EXISTS project_runs (' +
         'chat TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, payload TEXT NOT NULL)')
+      this.db.exec('CREATE TABLE IF NOT EXISTS project_notes (' +
+        'chat TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, project TEXT NOT NULL, payload TEXT NOT NULL, updated INTEGER NOT NULL)')
       this.db.exec('CREATE TABLE IF NOT EXISTS project_events (' +
         'seq INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,' +
         'run TEXT NOT NULL, payload TEXT NOT NULL);' +
@@ -75,8 +77,39 @@ export class ConversationStore {
     checkId(chat)
     return {
       chat,
+      peers: () => {
+        const project = this.meta(chat)?.projectId
+        return project ? this.list().filter(other => other.id !== chat && other.projectId === project) : []
+      },
+      handoff: (target: string, expected: string) => this.transaction(() => {
+        const from = this.meta(chat), to = this.meta(target)
+        const source = this.projectRun(chat), next = this.projectRun(target)
+        if (!from?.projectId || from.projectId !== to?.projectId || from.agentProfileId !== to.agentProfileId ||
+            source.local() !== next.local() || source.policy() !== next.policy())
+          throw new Error('只能转给同一项目、智能体、本地限定和预算设置相同的会话。')
+        if (!expected || source.read() !== expected || next.read()) throw new Error('检查点已变化或目标已有任务。')
+        const run = JSON.parse(expected).run?.runId
+        if (!run) throw new Error('检查点缺少运行标识。')
+        this.db.prepare('UPDATE project_runs SET chat=? WHERE chat=?').run(target,chat)
+        this.db.prepare('UPDATE project_events SET chat=? WHERE chat=? AND run=?').run(target,chat,run)
+      }),
+      notes: () => {
+        const project = this.meta(chat)?.projectId
+        if (!project) return []
+        const rows = this.db.prepare('SELECT chat,payload FROM project_notes WHERE project=? ORDER BY updated DESC LIMIT 12')
+          .all(project) as {chat:string;payload:string}[]
+        return rows.filter(row => this.meta(row.chat)?.projectId === project &&
+          this.meta(row.chat)?.agentProfileId === this.meta(chat)?.agentProfileId &&
+          this.projectRun(row.chat).local() === this.projectRun(chat).local()).map(row => row.payload)
+      },
+      remember: (payload: string) => {
+        const project = this.meta(chat)?.projectId
+        if (project) this.db.prepare('INSERT OR REPLACE INTO project_notes(chat,project,payload,updated) VALUES(?,?,?,?)')
+          .run(chat, project, payload, Date.now())
+      },
       local: () => (this.db.prepare('SELECT model FROM local_routes WHERE chat=?').get(chat) as {model:string} | undefined)?.model,
       setLocal: (model?: string) => {
+        this.db.prepare('DELETE FROM project_notes WHERE chat=?').run(chat)
         if (model) this.db.prepare('INSERT INTO local_routes(chat,model) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET model=excluded.model').run(chat, model)
         else this.db.prepare('DELETE FROM local_routes WHERE chat=?').run(chat)
       },

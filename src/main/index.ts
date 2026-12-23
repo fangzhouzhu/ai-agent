@@ -1141,6 +1141,26 @@ ipcMain.handle(
           emitDone();
           return;
         }
+        if (/^\/handoff(?:\s|$)/.test(command)) {
+          const target = command.slice(8).trim();
+          const peers = checkpointStore.peers();
+          if (!target) {
+            emitToken(peers.map(item => item.id + ' · ' + item.title).join('\n') || '没有其他项目会话。');
+          } else {
+            const peer = peers.find(item => item.id === target);
+            const payload = checkpointStore.read();
+            if (!peer || !payload) throw new Error('需要当前任务检查点和同项目目标会话。');
+            if (await requestToolApproval({toolName:'handoff',args:{target},preview:
+              '将任务、上下文和本次回放移至 ' + peer.title + ' (' + target + ')，原会话不能再恢复此任务。目标会话使用 /resume 继续。'})) {
+              signal.throwIfAborted();
+              if (chatRequests.has(target)) throw new Error('目标会话正在执行。');
+              checkpointStore.handoff(target, payload);
+              emitToken('已移交，请在目标会话输入 /resume。');
+            } else emitToken('已取消移交。');
+          }
+          emitDone();
+          return;
+        }
         const notice = checkpointNotice(checkpointStore, command);
         if (notice) {
           emitToken(notice);

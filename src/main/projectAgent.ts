@@ -257,6 +257,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const protectExisting = wantsNewArtifact(options.message, options.history);
   const created = checkpoint?.created ?? new Set<string>();
   const reference = projectReference();
+  const knowledge = checkpoint?.knowledge();
   const { recent: recentHistory, omitted } = prepareHistory(options.history);
   const inherited = constraints(options.history.filter((item, i) => i < omitted || item.content.length > 8000));
   const store = currentProjectStore();
@@ -270,6 +271,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     { role: 'system', content: [options.systemPrompt, agentPrompt, access, protectExisting ? '当前是新建任务。保留所有原件，用 create_file 创建独立文件。' : '', '项目根目录：' + root, '当前工作目录：' + cwd].join('\n\n') },
     ...(inherited ? [{ role: 'user' as const, content: '较早约束，仅供参考，以当前请求为准。\n' + inherited }] : []),
     ...(reference ? [{ role: 'user' as const, content: reference }] : []),
+    ...(knowledge ? [{ role: 'user' as const, content: knowledge }] : []),
     ...recentHistory.map(item => ({
       role: item.role, content: item.role === 'assistant' ? visibleAnswer(splitTruncatedReply(item.content).text) : item.content,
     })),
