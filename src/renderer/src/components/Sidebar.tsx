@@ -193,7 +193,16 @@ const Sidebar: React.FC<Props> = ({
   ]
   const renderConvStatus = (id: string) => {
     if (streamingSet.has(id)) {
-      return <span className={styles.convStatus} data-state="streaming" role="img" aria-label="正在回复" title="正在回复" />
+      return (
+        <span className={styles.convStatus} data-state="streaming" role="img" aria-label="正在回复" title="正在回复">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="7" cy="7" r="5.5" opacity=".18" />
+            <circle cx="7" cy="7" r="5.5" strokeDasharray="23 12" strokeLinecap="round">
+              <animateTransform attributeName="transform" type="rotate" from="0 7 7" to="360 7 7" dur="0.8s" repeatCount="indefinite" />
+            </circle>
+          </svg>
+        </span>
+      )
     }
     if (unreadSet.has(id)) {
       return <span className={styles.convStatus} data-state="done" title="有新回复未读" />

@@ -86,10 +86,19 @@ async function check(url, output) {
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '208')
     const ring = 'document.querySelector("button[title=分析本周的测试报告] [data-state=streaming]")'
     assert.equal(await js(ring + '.getAttribute("aria-label")'), '正在回复')
-    const ringStyle = 'getComputedStyle(' + ring + ', "::before")'
-    assert.match(await js(ringStyle + '.backgroundImage'), /conic-gradient/)
-    assert.equal(await js(ringStyle + '.animationIterationCount'), 'infinite')
-    assert.equal(await js(ringStyle + '.width'), '12px')
+    const arc = ring + '.querySelector("circle:last-child")'
+    assert.equal(await js('getComputedStyle(' + arc + ').strokeWidth'), '2px')
+    const bounds = await js('JSON.parse(JSON.stringify(' + ring + '.getBoundingClientRect()))')
+    const frame = async () => (await win.webContents.capturePage({
+      x: Math.round(bounds.x), y: Math.round(bounds.y), width: 16, height: 16,
+    })).toBitmap()
+    const firstFrame = await frame()
+    const firstAngle = await js(arc + '.getCTM().a')
+    await wait(180)
+    win.webContents.invalidate()
+    await settle()
+    assert.ok(!firstFrame.equals(await frame()), '正在回复的圆环应持续旋转')
+    assert.notEqual(await js(arc + '.getCTM().a'), firstAngle)
     await js('window.setStreaming(false)')
     await settle()
     assert.equal(await js(ring), null)
