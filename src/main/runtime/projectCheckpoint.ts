@@ -25,6 +25,8 @@ type Checkpoint = {
   changes: string[]; created: string[]; files: [string, string][];
   history: Pick<ChatMessage, 'role' | 'content'>[];
   needsReview?: boolean;
+  issuedOperation?: boolean;
+  stoppedProcess?: boolean;
   verification: ReturnType<ProjectVerification['snapshot']>;
   recent: string[]; updated: number;
 };
@@ -56,6 +58,14 @@ function read(store: ProjectRunStore) {
   return value;
 }
 
+export function checkpointAction(store: ProjectRunStore) {
+  try {
+    const saved = read(store);
+    if (!saved) return;
+    return saved.stage === 'shell' || saved.stage === 'test' ? 'review' as const : 'resume' as const;
+  } catch { return 'review' as const; }
+}
+
 export function checkpointNotice(store: ProjectRunStore, message: string) {
   if (message === '/discard') {
     let prior: Checkpoint | undefined;
@@ -66,6 +76,13 @@ export function checkpointNotice(store: ProjectRunStore, message: string) {
   }
   const saved = read(store);
   if (!saved) return recoveryCommand.test(message) ? '当前对话没有待恢复的编码任务。' : undefined;
+  if (saved.stage === 'shell') {
+    const status = saved.stoppedProcess ? '宿主命令进程已退出，外部副作用仍需核对。' : '宿主命令结果未知，不能自动重放。';
+    return status + '已记录 ' + saved.changes.length + ' 个文件变更。请核对文件和外部状态，输入 /discard 放弃检查点后重新规划，不会自动撤销变更。\n\n' +
+      (saved.pending?.command ?? '').slice(0, 500);
+  }
+  if (saved.stage === 'test' && message !== '/resume retry')
+    return '验证命令可能已执行，请先核对变更。确认需要重跑时输入 /resume retry，或放弃检查点。不会自动撤销变更。';
   if (message === '/resume' || message === '/resume retry') return;
   const detail = saved.pending ? '，待核实操作 ' + saved.pending.command.slice(0, 200) : '';
   return '当前对话有未结束的编码任务。阶段为' + stages[saved.stage] + detail +
@@ -193,6 +210,20 @@ export class ProjectCheckpoint {
     return reconciled;
   }
 
+  stopped() {
+    if (this.failure || !this.store.read()) return;
+    const data = this.saved;
+    if (!this.restored && !data.issuedOperation && !currentProjectChanges()?.size &&
+        (data.stage === 'model' || data.stage === 'tools' || data.stage === 'approval')) {
+      this.store.clear();
+      return;
+    }
+    if (data.stage === 'shell' && this.result?.processExited) {
+      data.stoppedProcess = true;
+      this.save('shell');
+    }
+  }
+
   reviewed() { this.saved.needsReview = false; }
   model() { this.save('model'); }
   batch(calls: CompatibleToolCall[]) { this.saved.queue = [...calls]; this.save('tools'); }
@@ -213,7 +244,10 @@ export class ProjectCheckpoint {
         for (const edit of edits ?? []) this.files.set(edit.filePath, digest(edit.before));
         this.save('approval');
       },
-      issue: () => this.save(pending.edits?.length ? 'edit' : test ? 'test' : 'shell'),
+      issue: () => {
+        this.saved.issuedOperation = true;
+        this.save(pending.edits?.length ? 'edit' : test ? 'test' : 'shell');
+      },
     };
   }
 

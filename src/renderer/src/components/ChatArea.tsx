@@ -21,6 +21,7 @@ interface Props {
   onCopyMessage: (message: Message) => void
   onEditUserMessage: (messageId: string, content: string) => void
   onRegenerateMessage: (messageId: string) => void
+  onCheckpoint?: (command: '/resume' | '/checkpoint' | '/discard') => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
   onPreviewFile?: (change: CodeChange) => void
 }
@@ -38,6 +39,7 @@ const ChatArea: React.FC<Props> = ({
   onCopyMessage,
   onEditUserMessage,
   onRegenerateMessage,
+  onCheckpoint,
   onAttachmentsReuse,
   onPreviewFile,
 }) => {
@@ -298,6 +300,7 @@ const ChatArea: React.FC<Props> = ({
                           onStreamLayout={msg.isStreaming ? followStream : undefined}
                           onEdit={edit}
                           onRegenerate={regenerate}
+                          onCheckpoint={msg.checkpoint ? onCheckpoint : undefined}
                           onAttachmentsReuse={onAttachmentsReuse && reuse}
                           onPreviewFile={onPreviewFile && preview}
                         />

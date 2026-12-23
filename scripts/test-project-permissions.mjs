@@ -92,6 +92,20 @@ test('automatic review substitutes fixed probes and rejects unrecognized host ef
   await assert.rejects(run('inspect_environment\necho extra', automatic), /不能改用宿主/)
 })
 
+test('ask mode batches bounded inspections without approving shell redirects or mixed effects', async t => {
+  const { root, grant, run } = setup(t)
+  grant('ask')
+  const opts = { confirm: undefined }
+  const result = await run('Get-Item input.js 2>$null; Get-Content input.js 2> $null', opts)
+  assert.equal(result.status, 'completed')
+  assert.match(result.output, /console.log/)
+  for (const command of ['Get-Item input.js 2> log.txt', 'Get-Item input.js; Set-Content log.txt x',
+    'Get-Item input.js 2>$null; node --version', 'Get-Content input.js 2>$null; echo x > log.txt']) {
+    await assert.rejects(run(command, opts), /确认/)
+  }
+  assert.equal(fs.existsSync(path.join(root, 'log.txt')), false)
+})
+
 test('automatic read commands and fully reviewed chains never launch an ambient shell', async t => {
   const { root, grant, run } = setup(t)
   grant('auto')

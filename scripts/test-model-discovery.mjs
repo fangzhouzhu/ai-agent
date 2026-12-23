@@ -100,6 +100,7 @@ test('DeepSeek and Mistral model details use the limits and features returned by
     : [{ id: 'mistral-small', max_context_length: 128000, capabilities: { completion_chat: true, function_calling: true } }],
   }) })('src/main/modelMetadata.ts')
   const deepseek = await loadOnlineModelMetadata({ id: 'ds', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'key' }, 'deepseek-flash')
+  assert.equal(deepseek.vision, true)
   assert.equal(deepseek.context, 1048576)
   assert.equal(deepseek.maxOutput, 393216)
   assert.deepEqual(Array.from(deepseek.capabilities), ['视觉输入', '思考'])
@@ -168,4 +169,11 @@ test('new provider presets discover models using their full compatible API roots
     assert.equal(result.ok, true)
     assert.equal(result.models[0], 'fixture-model')
   }
+})
+
+test('image input respects explicit vision metadata and preserves unknown capabilities', () => {
+  const { assertVisionInput, readOllamaMetadata } = createTsLoader()('src/main/modelMetadata.ts')
+  assert.throws(() => assertVisionInput('text', readOllamaMetadata({ capabilities: ['completion'] })), /不支持图片输入/)
+  assertVisionInput('vision', readOllamaMetadata({ capabilities: ['vision'] }))
+  assertVisionInput('unknown')
 })

@@ -19,7 +19,7 @@ export type ImageAttachment = {
   size: number;
   width?: number;
   height?: number;
-  source: "paste" | "screenshot" | "generated";
+  source: "paste" | "screenshot" | "generated" | "file";
   filePath?: string;
 };
 
@@ -67,6 +67,7 @@ export type StoredMessage = {
   firstTokenMs?: number;
   isError?: boolean;
   isStopped?: boolean;
+  checkpoint?: 'resume' | 'review';
   bookmarked?: boolean;
 };
 
@@ -136,6 +137,7 @@ export type ChatAttachmentsEvent = {
 };
 
 export type ChatDoneEvent = {
+  checkpoint?: 'resume' | 'review';
   conversationId: string;
   status: "done" | "aborted";
 };
@@ -736,7 +738,7 @@ const api = {
     ipcRenderer.send("chat:abort", conversationId),
 
   rag: {
-    pickFiles: (): Promise<RagFileMeta[]> =>
+    pickFiles: (): Promise<Array<RagFileMeta | ImageAttachment>> =>
       ipcRenderer.invoke("rag:pick-files"),
     list: (): Promise<RagFileMeta[]> => ipcRenderer.invoke("rag:list"),
     remove: (id: string): Promise<boolean> =>

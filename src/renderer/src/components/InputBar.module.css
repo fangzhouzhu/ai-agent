@@ -107,6 +107,12 @@
   padding: 14px 18px 0;
 }
 
+.attachmentHint {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--ui-color-muted);
+}
+
 .processingNotice {
   flex: 1 0 100%;
   display: flex;

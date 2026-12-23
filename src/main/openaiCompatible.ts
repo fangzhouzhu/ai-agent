@@ -24,7 +24,7 @@ export type ImageAttachment = {
   size: number;
   width?: number;
   height?: number;
-  source: "paste" | "screenshot" | "generated";
+  source: "paste" | "screenshot" | "generated" | "file";
 };
 
 export type CompatibleMessage = {

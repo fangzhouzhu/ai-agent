@@ -40,6 +40,7 @@ export interface Message {
   isError?: boolean;
   replyError?: ReplyError;
   isStopped?: boolean;
+  checkpoint?: 'resume' | 'review';
   bookmarked?: boolean;
 }
 
@@ -128,6 +129,7 @@ export function toStoredMessage(m: Message) {
     isError: m.isError,
     replyError: m.replyError,
     isStopped: m.isStopped,
+    checkpoint: m.checkpoint,
     bookmarked: m.bookmarked,
   };
 }

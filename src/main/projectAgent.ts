@@ -191,6 +191,7 @@ export async function chatWithProjectAgent(options: ProjectAgentOptions): Promis
       runProjectSession({ ...options, message, history: checkpoint?.restored ? checkpoint.history : options.history },
         root, cwd, checkpoint, options.message === '/resume retry', state, replay));
   } catch (error) {
+    if (options.signal?.aborted) checkpoint?.stopped();
     replay.emit('run', options.signal?.aborted ? 'cancelled' : error instanceof BudgetPause ? 'budget' : 'failed');
     throw error;
   }
@@ -314,20 +315,21 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const args = validated.success ? validated.data : undefined;
     const command = args && (args.command === 'verify_html' || args.command === 'compile_ts') && args.filePath
       ? args.command + ' ' + args.filePath : args?.command;
-    const paths = command && call.function.name === commandName && args?.stdin === undefined
+    const groupedReads = command && call.function.name === commandName && args?.stdin === undefined
       && (args?.filePath === undefined || args.filePath === '')
       && args?.startLine === undefined && args?.lineCount === undefined && Buffer.byteLength(command) <= 16_384
-      ? literalProjectReadList(command) : undefined;
-    if (paths) {
+      ? literalProjectReadList(command)?.map(target => ({ target, startLine: undefined, lines: undefined }))
+        ?? literalProjectReadBatch(command) : undefined;
+    if (groupedReads) {
       const sections: string[] = [];
       let reused = true;
       let error: string | undefined;
-      for (const filePath of paths) {
+      for (const { target: filePath, startLine, lines } of groupedReads) {
         if (runtime.state.calls >= commandLimit) {
           error = '已达到命令预算，剩余文件未读取。';
           break;
         }
-        const input = { ...args, command: 'read_text', filePath };
+        const input = { ...args, command: 'read_text', filePath, startLine, lineCount: lines };
         const part = await runCommand({ ...call, function: { ...call.function, arguments: JSON.stringify(input) } },
           sections.length ? '' : note, phase);
         if (part.result.status === 'cancelled') return part;
@@ -366,8 +368,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const lineCount = read?.lines ?? args?.lineCount;
     const invalidRange = action === 'read_text' && [startLine, lineCount]
       .some(value => value !== undefined && (!Number.isSafeInteger(value) || value < 1));
-    const batch = !action && command && args?.filePath === undefined ? literalProjectReadBatch(command) : undefined;
-    const readTargets = batch ?? (target && (action === 'list_files' || action === 'read_text')
+    const readTargets = (target && (action === 'list_files' || action === 'read_text')
       ? [{ target, startLine, lines: lineCount }] : []);
     const cacheable = readTargets.length && !invalidRange && call.function.name === commandName && args?.stdin === undefined
       && (args?.filePath === undefined || typeof args.filePath === 'string')
@@ -378,11 +379,10 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       try {
         assertWorkspaceAccess(root);
         const files = readTargets.map(item => {
-          if (path.isAbsolute(item.target) || (batch && /[*?\[\]]/.test(item.target))) throw new Error('需要项目内的字面路径。');
+          if (path.isAbsolute(item.target)) throw new Error('需要项目内的字面路径。');
           return assertWorkspaceAccess(item.target, 'read');
         });
         const fileStats = files.map(file => statSync(file));
-        if (batch && fileStats.some(stat => !stat.isFile())) throw new Error('需要字面文件。');
         signature = JSON.stringify(fileStats.map(stat => [stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs, stat.size]));
         const mode = getApprovalMode();
         if (action === 'read_text') {
@@ -390,7 +390,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
           const cached = fileReads.lookup(readKey, signature, startLine ?? 1, lineCount);
           if (cached) return { result: cached, reused: true };
         } else {
-          readKey = JSON.stringify([mode, action ?? 'batch', files, batch?.map(item => item.command)]);
+          readKey = JSON.stringify([mode, action, files]);
           const cached = reads.get(readKey);
           if (cached?.signature === signature) return { result: cached.result, reused: true };
         }
@@ -523,6 +523,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const outcome = await runtime.dispatch(call, 'external', () =>
       runCommand(call, phase === 'baseline' ? '记录修改前基线' : '验证当前版本', 'verify',
         { command, phase, version: verification.version() }), {
+      awaitCancellation: true,
       before: async (_, __, effect) => checkpoint?.begin(call, effect, phase),
       effectKey: false, classify: commandStatus,
     });
@@ -960,7 +961,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         targets = Array.isArray(edits) ? edits.map(item => item.filePath) : typeof filePath === 'string' ? [filePath] : [];
         isEdit = command === 'apply_patch' || command === 'create_file' || command === 'replace_text' || (protectExisting && isLegacyCreate(command, filePath));
         knownRead = typeof command === 'string' && (/^(definition|references) /.test(command) || /^(?:list_files|read_text|(?:dir|ls|get-childitem)(?:\s+\.)?)$/i.test(command.trim())
-          || Boolean(literalProjectRead(command) || literalProjectReadList(command)));
+          || Boolean(literalProjectRead(command) || literalProjectReadList(command) || literalProjectReadBatch(command)));
         key = JSON.stringify([call.function.name, command?.trim(), filePath, stdin, search, startLine, lineCount, edits?.map((item: z.infer<typeof patchSchema>[number]) => [item.filePath, item.action, item.search, item.content])]);
       } catch { /* Invalid arguments are handled by runCommand. */ }
       if (isCheck && !isEdit && !knownRead && command && !check && !/^npm(?:\.cmd)? +init\b/i.test(command)) check = command;
@@ -986,6 +987,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         () => runCommand(call, index === 0 ? publicPreview(answer).slice(0, 1200) : '',
           isCheck ? 'verify' : recovering ? 'recover' : undefined,
           check ? { command: check, phase: 'check', version: verification.version() } : undefined), {
+          awaitCancellation: call.function.name === commandName && !command?.startsWith('browser_check '),
           before: async (_, __, effect) => checkpoint?.begin(call, effect),
           duplicateReason: prior ? '已跳过重复失败的操作。' + prior.advice + ' 请改用其他方案或明确说明阻塞原因。'
             : repeated ? '已跳过重复调用。请使用已返回的结果，避免重复执行可能有副作用的操作。' : undefined,

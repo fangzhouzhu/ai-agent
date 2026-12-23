@@ -53,6 +53,8 @@ type DispatchOptions<T> = {
   maxRepeats?: number;
   effectKey?: string | false;
   timeoutMs?: number;
+  // Cooperative child processes must finish cancellation and publish their change scan first.
+  awaitCancellation?: boolean;
   cached?: () => string | undefined;
   authorize?: (args: Args) => string | null;
   before?: (args: Args, stepId: string, effect?: string) => Promise<void>;
@@ -119,9 +121,12 @@ export class AgentRuntime {
     await options.before?.(args, stepId, effect);
     let value: T;
     try {
-      value = await runWithSignal(signal => invoke(args, signal), {
-        signal: this.signal, timeoutMs: options.timeoutMs, label: name,
-      });
+      this.signal?.throwIfAborted();
+      value = options.awaitCancellation && this.signal && options.timeoutMs === undefined
+        ? await invoke(args, this.signal)
+        : await runWithSignal(signal => invoke(args, signal), {
+          signal: this.signal, timeoutMs: options.timeoutMs, label: name,
+        });
       this.signal?.throwIfAborted();
     } catch (error) {
       if (this.signal?.aborted) {

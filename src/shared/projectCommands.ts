@@ -21,6 +21,7 @@ export type ProjectCommandResult = {
   durationMs: number;
   elapsedMs?: number;
   exitCode?: number | null;
+  processExited?: boolean;
   fallback?: 'powershell';
   filePath?: string;
   changedFiles?: string[];

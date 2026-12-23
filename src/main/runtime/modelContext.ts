@@ -24,7 +24,7 @@ export function fitContext(messages: CompatibleMessage[], goal: CompatibleMessag
   if (state) notes.add(state);
   for (const m of messages) {
     const body = typeof m.content === 'string' ? m.content : '';
-    if (m === goal || m.role === 'system' || body.startsWith('任务计划（') || body.startsWith('项目资料按根目录') || body.startsWith('正在恢复原任务') || body.startsWith('较早约束')) {
+    if (m === goal || m.role === 'system' || body.startsWith('任务计划（') || body.startsWith('项目资料按根目录') || body.startsWith('以下是本轮用户附件正文') || body.startsWith('正在恢复原任务') || body.startsWith('较早约束')) {
       base.push(m);
       continue;
     }

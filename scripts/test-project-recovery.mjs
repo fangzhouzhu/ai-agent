@@ -28,6 +28,7 @@ function fixture(t) {
       './openaiCompatible': { ...definitions, invokeOpenAICompatibleChat: async options => {
         requests.push(options)
         const reply = replies.shift()
+        if (typeof reply === 'function') return reply(options)
         if (reply instanceof Error) throw reply
         return reply ?? { content: '已核对。', toolCalls: [] }
       } },
@@ -503,4 +504,57 @@ test('local project route survives restarts until explicitly cleared', t => {
   assert.equal(session.store.local(),'model:3b')
   session.store.setLocal()
   assert.equal(boot([]).store.local(),undefined)
+})
+
+test('stopping during thought or after reads releases the conversation, completed edits remain recoverable', async t => {
+  for (const action of [undefined, { command: 'read_text', filePath: 'in.txt' }, create()]) {
+    const { boot, file } = fixture(t)
+    fs.writeFileSync(file('in.txt'), 'readable')
+    const controller = new AbortController()
+    const stop = () => { controller.abort(new Error('user stopped')); throw controller.signal.reason }
+    const env = boot(action ? [batch(action), stop] : [stop])
+    await assert.rejects(env.run('查看项目文件', { signal: controller.signal }), /user stopped/)
+    if (action?.command === 'create_file') {
+      assert.match(env.notice('/checkpoint'), /\/resume/)
+      assert.equal(fs.readFileSync(file('output.txt'), 'utf8'), 'once')
+    } else {
+      assert.equal(env.store.read(), undefined)
+      assert.equal((await env.run('只回复已核对')).answer, '已核对。')
+    }
+  }
+})
+
+test('stopping a host process waits for exit, records changes and never replays side effects', async t => {
+  const { boot, file } = fixture(t)
+  fs.writeFileSync(file('child.cjs'), "require('fs').writeFileSync('started.txt',process.ppid+' '+process.pid);setTimeout(()=>{},15000)")
+  const command = process.platform === 'win32'
+    ? "node child.cjs; Set-Content late.txt late"
+    : 'echo $$ > started.txt; sleep 15; echo late > late.txt'
+  const env = boot([batch({ command })])
+  const controller = new AbortController()
+  const pending = assert.rejects(env.run('执行命令', { signal: controller.signal }), /user stopped/)
+  const end = Date.now() + 10000
+  let pid, childPid
+  try {
+    while (Date.now() < end) {
+      if (fs.existsSync(file('started.txt'))) {
+        ;[pid, childPid] = fs.readFileSync(file('started.txt'), 'utf8').trim().split(' ').map(Number)
+        if (pid) break
+      }
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+  } finally { controller.abort(new Error('user stopped')); await pending }
+  assert.ok(pid > 0)
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
+  if (process.platform === 'win32') {
+    assert.ok(childPid > 0)
+    assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' })
+  }
+  assert.equal(fs.existsSync(file('late.txt')), false)
+  assert.equal(env.state().changes.length, 1)
+  assert.match(env.notice('/resume'), /进程已退出.*副作用/)
+  await assert.rejects(env.run('/resume'), /不能自动重放/)
+  env.notice('/discard')
+  assert.equal(fs.existsSync(file('started.txt')), true)
+  assert.equal(env.approvals.length, 1)
 })

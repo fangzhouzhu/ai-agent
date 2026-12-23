@@ -30,6 +30,7 @@ interface Props {
   onStreamLayout?: () => void
   onEdit: (messageId: string, content: string) => void
   onRegenerate: (messageId: string) => void
+  onCheckpoint?: (command: '/resume' | '/checkpoint' | '/discard') => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
   onPreviewFile?: (change: CodeChange) => void
 }
@@ -685,6 +686,10 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
 })
 
 function modelFailure(text: string) {
+  if (/不支持图片输入|(?:unsupported|not support|does not support).{0,60}(?:image|vision)|(?:image_url|image input|vision).{0,60}(?:unsupported|not supported)/i.test(text))
+    return ['当前模型不支持图片输入', '切换到支持视觉输入的模型，或移除图片后重试。']
+  if (/附件已失效或无法读取/.test(text))
+    return ['附件无法读取', '请移除失效附件，重新选择文件后再发送。']
   if (/连接模型服务超时/.test(text))
     return ['连接模型服务超时', '请检查网络、代理和模型服务地址。']
   if (/等待模型首包超时/.test(text))
@@ -751,6 +756,7 @@ const MessageBubble: React.FC<Props> = ({
   onStreamLayout,
   onEdit,
   onRegenerate,
+  onCheckpoint,
   onAttachmentsReuse,
   onPreviewFile,
 }) => {
@@ -1004,6 +1010,13 @@ const MessageBubble: React.FC<Props> = ({
         {!isUser && reply.truncated && <div className={styles.stoppedNotice} role="status">{truncatedReplyNotice}</div>}
         {!isUser && message.isStopped && !message.isStreaming && (
           <div className={styles.stoppedNotice}>已停止生成</div>
+        )}
+        {projectMode && !isUser && isLast && !isLoading && !readOnly && onCheckpoint && message.checkpoint && (
+          <div role="group" aria-label="检查点操作" className={styles.checkpointActions}>
+            {message.checkpoint === 'resume' && <button type="button" className={styles.taskActionBtn} onClick={() => onCheckpoint('/resume')}>继续任务</button>}
+            <button type="button" className={styles.taskActionBtn} onClick={() => onCheckpoint('/checkpoint')}>查看检查点</button>
+            <button type="button" className={styles.taskActionBtn} onClick={() => onCheckpoint('/discard')}>放弃检查点</button>
+          </div>
         )}
 
         <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>

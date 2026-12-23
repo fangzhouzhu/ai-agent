@@ -17,7 +17,9 @@ export function publicPreview(content: string): string {
 const lineNumbers = /\s*\|\s*ForEach-Object\s+-Begin\s*\{\s*\$(\w+)\s*=\s*(\d+)\s*\}\s+-Process\s*\{\s*\$\1\+\+\s*;\s*"\$\1\x60:\s*\$_"\s*\}\s*$/i;
 
 export function literalProjectRead(command: string) {
-  command = command.trim().replace(/^Get-Content\s+-Encoding\s+utf-?8\s+/i, 'Get-Content ');
+  // Strip only a terminal discard of stderr. The remainder still has to match
+  // the complete literal grammar and will be read by the native file tool.
+  command = command.trim().replace(/\s+2>\s*\$null$/i, '').replace(/^Get-Content\s+-Encoding\s+utf-?8\s+/i, 'Get-Content ');
   const numbering = lineNumbers.exec(command);
   if (numbering) command = command.slice(0, numbering.index);
   const match = /^Get-Content\s+(?:-(?:LiteralPath|Path)\s+)?(?:'([^'\r\n]+)'|"([^"$\x60\r\n]+)"|([^\s;&|<>$'"()\x60]+))(?:\s+-Encoding\s+utf-?8)?(?:\s+-TotalCount\s+(\d+)|\s+-Raw|\s*\|\s*Select-Object\s+-Skip\s+(\d+)(?:\s+-First\s+([1-9]\d*))?|\s*\|\s*Select-Object\s+-First\s+([1-9]\d*))?(?:\s*\|\s*Out-String)?$/i.exec(command.trim());
@@ -56,7 +58,7 @@ export function literalProjectReadBatch(command: string) {
     if (read) reads.push({ ...read, command: part });
     else if (!/^(?:'[^'\r\n]*'|"[^"$\x60\r\n]*")$/.test(part)) return;
   }
-  if (reads.length > 1) return reads;
+  if (reads.length > 1 && reads.length <= 48 && reads.every(read => !/[*?\[\]]/.test(read.target))) return reads;
 }
 
 type Inspect = (args: { command: string; filePath: string }, note: string) => Promise<ProjectCommandResult>;

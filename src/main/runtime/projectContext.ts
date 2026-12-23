@@ -17,7 +17,7 @@ export const currentProjectRoot = (): string | undefined => context.getStore()?.
 export const currentProjectChanges = () => context.getStore()?.changes;
 export function setProjectReference(reference: string) {
   const store = context.getStore();
-  if (store?.root) store.reference = reference;
+  if (store?.root) store.reference = [store.reference, reference].filter(Boolean).join('\n\n');
 }
 export const projectReference = () => context.getStore()?.reference;
 export const contextNotes = () => context.getStore()?.notes ?? '';

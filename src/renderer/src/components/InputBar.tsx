@@ -755,6 +755,7 @@ const InputBar: React.FC<Props> = ({
               </div>
             )}
 
+            {ragFiles.length > 0 && <span className={styles.attachmentHint}>文档会持续附带，移除后停止</span>}
             {ragFiles.map((file) => (
               <div key={file.id} className={styles.fileChip} title={`${file.name} · ${file.chunks} 个片段`}>
                 <span className={styles.fileName}>{file.name}</span>
@@ -762,6 +763,7 @@ const InputBar: React.FC<Props> = ({
                   className={styles.fileRemove}
                   onClick={() => void onRemoveFile(file.id)}
                   title="移除该文档"
+                  aria-label={`移除文档 ${file.name}`}
                   disabled={isRagProcessing}
                 >
                   ×

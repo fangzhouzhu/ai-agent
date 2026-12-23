@@ -17,6 +17,8 @@ export type Inspection = {
 
 // Parse literal arguments only. The original strings never enter a shell.
 export function inspection(command: string): Inspection | undefined {
+  // Never pass the rewritten string to a shell. inspectProjectPath uses structured fields only.
+  command = command.replace(/\s+2>\s*\$null$/i, '');
   if (/[;&<>$\x60\r\n]/.test(command)) return;
   const match = /^(.*?)(?:\s*\|\s*Select-Object\s+(-First\s+\d+|(?:Name|Length|FullName|LastWriteTime)(?:,\s*(?:Name|Length|FullName|LastWriteTime))*))?$/i.exec(command);
   if (!match || match[1].includes('|')) return;

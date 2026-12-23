@@ -89,7 +89,8 @@ export async function runProjectCommand(command: string, options: {
     .every(step => step.kind === 'snapshot'))) throw new Error('工作区沙箱仅接受可拆解的 Node 构建和测试，不转交宿主终端。');
   if (!native && !check && /^(?:inspect_environment|verify_html|compile_ts)(?:\s|$)/i.test(command.trim()))
     throw new Error('内置检查参数无效或当前项目未授权，不能改用宿主终端。');
-  const operation = check?.kind === 'inspect' ? 'read' : check ? 'isolated' : native ? (native.action === 'create_file' || native.action === 'replace_text' ? 'write' : 'read') : mode;
+  const inspectionOnly = check?.kind === 'inspect' || (check?.kind === 'sequence' && check.steps.every(step => step.kind === 'inspect'));
+  const operation = inspectionOnly ? 'read' : check ? 'isolated' : native ? (native.action === 'create_file' || native.action === 'replace_text' ? 'write' : 'read') : mode;
   const authorize = () => {
     if (approvalMode !== projectApprovalMode()) throw new Error('项目审批模式已变更，请重试。');
     if (!operation || (!native && projectExecution(root, true) !== mode)) throw new Error('项目未授权该命令或授权已变更。请在设置 → 权限审批中检查文件夹权限。');
@@ -122,7 +123,7 @@ export async function runProjectCommand(command: string, options: {
     : check?.kind === 'html' ? '隔离浏览器检查静态页面布局，禁止网络和页面脚本。'
     : check?.kind === 'compile' ? '仅在内存中转译单个 TypeScript 文件。'
     : check?.kind === 'snapshot' ? '在 Windows AppContainer 中运行项目源码只读副本，不开放网络、子进程或项目写入。'
-    : check?.kind === 'inspect' ? '仅执行受限的只读查询。'
+    : inspectionOnly ? '仅执行受限的只读查询。'
     : check?.kind === 'sequence' ? '按顺序执行 ' + check.steps.length + ' 个受限检查，任一步失败即停止。'
     : operation === 'isolated' ? 'Windows AppContainer 隔离执行，仅读取指定脚本，不授权网络和子进程。'
     : hostRisk(command) + '。宿主终端拥有本机用户权限，可访问项目外文件和网络，可能覆盖或删除文件。' + commandWarning);
@@ -295,13 +296,16 @@ export async function runProjectCommand(command: string, options: {
           if (available > 0) channel.push(bytes.subarray(0, available));
           outputBytes += Math.min(bytes.length, available);
         };
+        let termination: Promise<void> | undefined;
         const abort = () => {
           if (!child.pid) return;
           if (windows) {
             const system32 = process.env.SystemRoot ? `${process.env.SystemRoot}\\System32\\` : '';
             const stop = spawn(`${system32}taskkill.exe`, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-            stop.on('error', () => child.kill());
-            stop.on('close', code => { if (code !== 0) child.kill(); });
+            termination = new Promise<void>(done => {
+              stop.once('error', () => { child.kill(); done(); });
+              stop.once('close', code => { if (code !== 0) child.kill(); done(); });
+            });
           } else {
             try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill(); }
           }
@@ -313,8 +317,9 @@ export async function runProjectCommand(command: string, options: {
         child.stdout.on('data', chunk => append(chunk, stdout));
         child.stderr.on('data', chunk => append(chunk, stderr));
         child.on('error', error => { launchError = `无法启动命令行：${error.message}`; });
-        child.on('close', code => {
+        child.on('close', async (code, exitSignal) => {
           signal.removeEventListener('abort', abort);
+          if (termination) await termination;
           const cancelled = revoked.signal.aborted || Boolean(options.signal?.aborted);
           const timedOut = signal.aborted && !cancelled;
           const error = revoked.signal.aborted ? '文件夹权限已变更，命令已停止。' : cancelled ? '命令已停止。' : timedOut ? '命令执行超时，进程已终止。' : launchError || (code === 0 ? undefined : `命令退出码：${String(code)}`);
@@ -323,7 +328,7 @@ export async function runProjectCommand(command: string, options: {
               ? '已使用 Sage 内置 TypeScript 编译器检查副本，未安装项目依赖或写回产物。'
               : 'Windows 沙箱运行只读副本，未启动包管理器，未复制依赖或写回项目。'),
             check?.kind === 'stdin' && 'Windows 沙箱单文件检查。', Buffer.concat(stdout).toString('utf8').trimEnd(), errorOutput && `stderr:\n${errorOutput}`, truncated && '…（输出超过 64 KiB，已截断）'].filter(Boolean).join('\n');
-          resolve({ status: cancelled ? 'cancelled' : code === 0 && !launchError && !timedOut ? 'completed' : 'failed', output, error, durationMs: Date.now() - executionStarted, exitCode: code, fallback });
+          resolve({ processExited: code !== null || exitSignal !== null, status: cancelled ? 'cancelled' : code === 0 && !launchError && !timedOut ? 'completed' : 'failed', output, error, durationMs: Date.now() - executionStarted, exitCode: code, fallback });
         });
       });
     } finally {

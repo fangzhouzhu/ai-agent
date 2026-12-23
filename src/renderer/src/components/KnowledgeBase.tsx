@@ -225,6 +225,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
 
   useEffect(() => {
     const unsub = window.electronAPI.kb.onIndexingProgress((data) => {
+      if (!data.docId && data.status === 'failed' && data.kbId === activeKbId) setOperationError(data.message)
       setProgressMap((prev) => ({ ...prev, [data.docId]: data }))
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
       refreshTimerRef.current = setTimeout(() => {
@@ -237,7 +238,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
       unsub()
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
     }
-  }, [refreshDocs, refreshKbs])
+  }, [activeKbId, refreshDocs, refreshKbs])
 
   const handleDeleteKb = useCallback(async (kb: KnowledgeBase) => {
     if (!await confirm({
@@ -407,8 +408,8 @@ const KnowledgeBasePanel: React.FC<Props> = ({
         {activeKb && <>
           <header className={styles.rightHeader}>
             <h1 title={activeKb.name}>{activeKb.name}</h1>
-            <FormButton variant="primary" className={styles.primary} onClick={() => void handleAddFiles()} disabled={isAddingFiles}>
-              <AppIcon name="plus" size={18} />{isAddingFiles ? '添加中…' : '添加文档'}
+            <FormButton variant="primary" className={styles.primary} title="重新选择同一源文件可更新已有文档" onClick={() => void handleAddFiles()} disabled={isAddingFiles}>
+              <AppIcon name="plus" size={18} />{isAddingFiles ? '添加中…' : '添加或更新文档'}
             </FormButton>
             <FormButton aria-label="知识库操作" aria-haspopup="menu" aria-expanded={Boolean(menuButton)}
               onClick={e => setMenuButton(menuButton ? null : e.currentTarget)}>
@@ -507,7 +508,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                     <div key={doc.id} className={styles.docRow}>
                       <span className={styles.colName}>
                         <FileIcon ext={ext} />
-                        <span className={styles.fileName} title={doc.fileName}>{doc.fileName}</span>
+                        <span className={styles.fileName} title={doc.originalPath || doc.fileName}>{doc.fileName}</span>
                       </span>
                       <span className={styles.colSize}>{formatSize(doc.size)}</span>
                       <span className={styles.colChunks}>{doc.chunkCount}<span> 片段</span></span>
@@ -533,7 +534,7 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                             type="button"
                             className={styles.rebuildBtn}
                             onClick={() => void handleRebuildDoc(doc.id)}
-                            title="重新索引"
+                            title="重新索引已保存的副本。更新源文件内容请重新添加同一文件。"
                             aria-label={`重新索引 ${doc.fileName}`}
                           >
                             <AppIcon name="refresh" size={14} />

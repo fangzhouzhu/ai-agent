@@ -1400,10 +1400,16 @@ const App: React.FC = () => {
         setRagStatusText('')
         return
       }
-      setRagContextId(uuidv4())
+      const images = uploaded.filter((item): item is ImageAttachment => 'dataUrl' in item)
+      const documents = uploaded.filter((item): item is RagFileMeta => 'chunks' in item)
+      if (images.length) {
+        if (composerDraft.getSnapshot().imageAttachments.length + images.length > 6) throw new Error('每次最多添加 6 张图片，请减少选择。')
+        composerDraft.update(draft => ({ ...draft, imageAttachments: [...draft.imageAttachments, ...images] }))
+      }
+      if (documents.length) setRagContextId(uuidv4())
       setRagFiles((prev) => {
         const merged = new Map(prev.map((file) => [file.path, file]))
-        uploaded.forEach((file) => merged.set(file.path, file))
+        documents.forEach((file) => merged.set(file.path, file))
         const nextFiles = [...merged.values()].sort((a, b) => b.uploadedAt - a.uploadedAt)
         ragFilesRef.current = nextFiles
         return nextFiles
@@ -1416,7 +1422,7 @@ const App: React.FC = () => {
       setRagStatusText('')
       window.alert(message)
     }
-  }, [])
+  }, [composerDraft])
 
   const handleRemoveRagFile = useCallback(async (id: string) => {
     try {
@@ -1662,9 +1668,9 @@ const App: React.FC = () => {
         cleanup()
       }
 
-      const removeDone = window.electronAPI.onDone(({ conversationId }) => {
+      const removeDone = window.electronAPI.onDone(({ conversationId, status, checkpoint }) => {
         if (conversationId !== convId) return
-        finalize()
+        finalize({ isStopped: status === 'aborted', checkpoint })
       })
 
       const removeError = window.electronAPI.onError(event =>
@@ -1899,9 +1905,9 @@ const App: React.FC = () => {
         cleanup()
       }
 
-      const removeDone = window.electronAPI.onDone(({ conversationId, status }) => {
+      const removeDone = window.electronAPI.onDone(({ conversationId, status, checkpoint }) => {
         if (conversationId !== convId) return
-        finalize(status === 'aborted' ? { isStopped: true } : undefined)
+        finalize({ isStopped: status === 'aborted', checkpoint })
       })
       const removeError = window.electronAPI.onError(event =>
         event.conversationId === convId
@@ -2191,9 +2197,9 @@ const App: React.FC = () => {
         cleanup()
       }
 
-      const removeDone = window.electronAPI.onDone(({ conversationId, status }) => {
+      const removeDone = window.electronAPI.onDone(({ conversationId, status, checkpoint }) => {
         if (conversationId !== convId) return
-        finalize(status === 'aborted' ? { isStopped: true } : undefined)
+        finalize({ isStopped: status === 'aborted', checkpoint })
       })
 
       const removeError = window.electronAPI.onError(event =>
@@ -2313,6 +2319,13 @@ const App: React.FC = () => {
         onCopyMessage={handleCopyMessage}
         onEditUserMessage={handleEditUserMessage}
         onRegenerateMessage={handleRegenerateMessage}
+        onCheckpoint={async command => {
+          if (command === '/discard' && !await confirm({
+            title: '放弃检查点？', message: '放弃后无法继续该任务。已经写入的文件和外部操作不会撤销。',
+            confirmText: '放弃检查点', cancelText: '取消', tone: 'danger',
+          })) return
+          await handleSend(command)
+        }}
         onAttachmentsReuse={reuseAttachments}
         onPreviewFile={handlePreviewFile}
       />}

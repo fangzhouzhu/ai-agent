@@ -37,7 +37,7 @@ function ProjectActivity(){
           isLoading={generating} isGenerating={generating} />
       </ProjectWorkbench>
       {generating && <ChatComposer store={store} projects={[]} isLoading onAbort={()=>setGenerating(false)}
-        ragFiles={[]} skills={[]} localModels={[]} onlineModelCandidates={[]}
+        ragFiles={[{id:'attached',name:'qa.txt',chunks:1}]} skills={[]} localModels={[]} onlineModelCandidates={[]}
         modelConfig={{chat:{provider:'ollama',model:'test'},onlineProfiles:[]}} />}
     </div>
   </section>;
@@ -431,6 +431,8 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   const wave='document.querySelector("#project-activity [aria-label=正在处理请求]")';
   await moveMouse(4,4);await wait();
   assert.equal(await js('document.querySelector("#project-activity").innerText.includes("连接重试 2/3")'),true);
+  assert.equal(await js('document.querySelector("#project-activity").innerText.includes("文档会持续附带")'),true);
+  assert.ok(await js('Boolean(document.querySelector("#project-activity [aria-label^=移除文档]"))'));
   assert.equal(await js('getComputedStyle('+wave+').opacity'),'1');
   fs.writeFileSync(path.join(${JSON.stringify(output)},'generating-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
   // Offscreen rendering keeps the hidden window painting. Check actual frames, not just animationPlayState.

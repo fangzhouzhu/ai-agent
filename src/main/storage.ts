@@ -110,7 +110,7 @@ export interface StoredMessage {
     size: number;
     width?: number;
     height?: number;
-    source: "paste" | "screenshot" | "generated";
+    source: "paste" | "screenshot" | "generated" | "file";
     filePath?: string;
   }>;
   documentAttachments?: Array<{
@@ -129,6 +129,7 @@ export interface StoredMessage {
   isError?: boolean;
   replyError?: import('../shared/assistantText').ReplyError;
   isStopped?: boolean;
+  checkpoint?: 'resume' | 'review';
   bookmarked?: boolean;
 }
 

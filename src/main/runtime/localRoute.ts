@@ -21,7 +21,7 @@ export function localModel(value: string) {
   return value;
 }
 
-export async function verifyLocal(value: string, signal: AbortSignal) {
+export async function verifyLocal(value: string, signal: AbortSignal, images = false) {
   const model = localModel(value);
   const stop = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
   const res = await localFetch(localEndpoint() + '/api/show', { method: 'POST', signal: stop,
@@ -29,6 +29,7 @@ export async function verifyLocal(value: string, signal: AbortSignal) {
   if (!res.ok) throw new Error('无法核实本机模型，未尝试其他供应商。');
   const data = await res.json() as { remote_model?: string; remote_host?: string; details?: { parameter_size?: string }; capabilities?: string[] };
   if (data.remote_model || data.remote_host || !data.details?.parameter_size) throw new Error('拒绝远程或来源不明的模型。');
+  if (images && data.capabilities && !data.capabilities.includes('vision')) throw new Error('该本地模型不支持图片输入，请切换到支持视觉输入的本地模型。');
   if (data.capabilities && !data.capabilities.includes('tools')) throw new Error('本地模型不支持工具调用，请更换模型。');
   return model;
 }

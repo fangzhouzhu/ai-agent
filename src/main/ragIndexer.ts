@@ -1,7 +1,7 @@
 import { putObject } from './database/attachments'
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { basename, extname, join } from "path";
+import { basename, extname, join, resolve } from "path";
 import * as fs from "fs";
 import { configuredEmbeddings } from "./ragEmbeddings";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
@@ -120,9 +120,15 @@ function extractKeywords(text: string): string[] {
   ];
 }
 
+function sourceKey(file: string) {
+  const absolute = resolve(file);
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute;
+}
+
 export async function ingestDocumentToKb(
   kbId: string,
   filePath: string,
+  confirmConflict?: (existing: KbDocument, sameSource: boolean) => Promise<boolean>,
 ): Promise<KbDocument> {
   const kb = getKnowledgeBase(kbId);
   if (!kb) throw new Error(`知识库不存在: ${kbId}`);
@@ -130,12 +136,30 @@ export async function ingestDocumentToKb(
   const bytes = await readFile(filePath);
   const hash = createHash('sha256').update(bytes).digest('hex');
 
-  // Dedup: same hash in same KB
-  const existing = listDocuments(kbId).find((d) => d.hash === hash);
-  if (existing) return existing;
-
   const fileName = basename(filePath);
+  const docs = listDocuments(kbId);
+  const sources = docs.filter(d => d.originalPath && sourceKey(d.originalPath) === sourceKey(filePath));
+  if (sources.length > 1) throw new Error('该源文件有多个历史版本，请先核对并移除过期版本。');
+  const source = sources[0];
+  if (source?.hash === hash && source.status !== 'failed') return source;
+  const duplicate = docs.find(d => d.hash === hash);
+  if (!source && duplicate) return duplicate;
+  const conflict = source ?? docs.find(d => d.fileName.toLowerCase() === fileName.toLowerCase());
+  if (conflict && confirmConflict) {
+    if (!await confirmConflict(conflict, Boolean(source))) return conflict;
+    if (!getKnowledgeBase(kbId) || getDocument(conflict.id)?.hash !== conflict.hash ||
+        listDocuments(kbId).some(d => d.id !== source?.id && d.originalPath && sourceKey(d.originalPath) === sourceKey(filePath)))
+      throw new Error('文档已变化，请重新选择。');
+  }
+  if (source && (indexingJobs.has(source.id) || deletingDocuments.has(source.id))) throw new Error('原文档正在处理，请稍后重新添加。');
   const { path: storedPath } = putObject(getRagFilesDir(), bytes, extname(filePath).slice(1) || 'bin', hash);
+  if (source) {
+    // Stage the new snapshot and switch both source metadata and active generation together.
+    await startIndex({ ...source, hash, storedPath, size: bytes.length }, kb.chunkSize, kb.chunkOverlap);
+    const updated = getDocument(source.id);
+    if (!updated) throw new Error('更新已取消，文档已移除。');
+    return updated;
+  }
   const docId = randomUUID();
   const now = Date.now();
 
@@ -276,7 +300,7 @@ async function indexDocumentAsync(
     await appendChunks(table, storedChunks);
     if (!storedChunks.length || await getDocumentChunkCount(table, indexId) !== storedChunks.length) throw new Error('新索引写入校验失败，旧索引已保留。');
     ensureCurrent();
-    updateDocument(docId, { status: "ready", chunkCount: storedChunks.length, activeIndexId: indexId, indexKey, previousIndexId: doc.activeIndexId ?? (doc.chunkCount > 0 ? doc.id : undefined), buildingIndexId: undefined, errorMessage: undefined });
+    updateDocument(docId, { hash: doc.hash, storedPath: doc.storedPath, size: doc.size, status: "ready", chunkCount: storedChunks.length, activeIndexId: indexId, indexKey, previousIndexId: doc.activeIndexId ?? (doc.chunkCount > 0 ? doc.id : undefined), buildingIndexId: undefined, errorMessage: undefined });
   } catch (error) {
     await removeDocumentChunks(kbId, indexId).catch(() => {});
     throw error;

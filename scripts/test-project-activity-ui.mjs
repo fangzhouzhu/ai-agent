@@ -99,6 +99,10 @@ function Fixture() {
   const [, setRevision] = useState(0)
   window.setMode = setMode
   window.tick = () => setRevision(value => value + 1)
+  if (mode === 'no-vision') return <MessageBubble isLast message={{id:'no-vision',role:'assistant',isError:true,content:'This model does not support image input'}} />
+  if (mode === 'resume' || mode === 'review') return <main style={{width:310}}><MessageBubble
+    isLast projectMode message={{ id:'stop', role:'assistant', isStopped:true, checkpoint:mode, content:'请核对变更。' }}
+    onCheckpoint={command=>window.checkpoint=command} /></main>
   if (mode === 'approval') return <AppDialogProvider><WriteApproval /></AppDialogProvider>
   if (mode.startsWith('example')) {
     const live = mode === 'example-live'
@@ -432,6 +436,21 @@ app.whenReady().then(async () => {
             await capture(theme + '-' + state)
           }
         }
+      }
+    }
+    for (const theme of ['light','dark']) {
+      win.setContentSize(1000,600)
+      await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
+      await mode('no-vision')
+      assert.equal(await visible('当前模型不支持图片输入'), true)
+      for (const stage of ['resume', 'review']) {
+        await mode(stage)
+        assert.equal(await visible('继续任务'), stage === 'resume')
+        assert.equal(await visible('放弃检查点'), true)
+        assert.equal(await js('document.querySelector("main").scrollWidth <= 310'), true)
+        await js('document.querySelector("[aria-label=检查点操作] button").focus()')
+        await press('Enter', 13)
+        assert.equal(await js('window.checkpoint'), stage === 'resume' ? '/resume' : '/checkpoint')
       }
     }
     await mode('approval')

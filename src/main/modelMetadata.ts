@@ -43,6 +43,7 @@ function compatibleMetadata(row: Record<string, unknown>, openRouter: boolean): 
   const output = millionTokenRate(pricing.completion)
   const cache = millionTokenRate(pricing.input_cache_read)
   const info: ModelMetadata = {
+    vision: Array.isArray(inputs) ? includes(inputs, 'image') : typeof caps.vision === 'boolean' ? caps.vision : undefined,
     name: label(row.name),
     owner: label(row.owned_by),
     type: caps.completion_chat === true ? '对话' : caps.embedding === true ? '向量嵌入' : undefined,
@@ -67,6 +68,7 @@ export function readOllamaMetadata(payload: unknown): ModelMetadata | undefined 
     includes(row.capabilities, 'thinking') && '思考',
   ].filter((value): value is string => typeof value === 'string')
   const info: ModelMetadata = {
+    vision: Array.isArray(row.capabilities) ? includes(row.capabilities, 'vision') : undefined,
     type: includes(row.capabilities, 'embedding') ? '向量嵌入' : includes(row.capabilities, 'completion') ? '对话' : undefined,
     context: architecture ? tokens(metadata[`${architecture}.context_length`]) : undefined,
     parameterSize: label(details.parameter_size),
@@ -74,6 +76,10 @@ export function readOllamaMetadata(payload: unknown): ModelMetadata | undefined 
     capabilities: capabilities.length ? capabilities : undefined,
   }
   return Object.values(info).some(value => value !== undefined) ? info : undefined
+}
+
+export function assertVisionInput(model: string, info?: ModelMetadata) {
+  if (info?.vision === false) throw new Error('当前模型 ' + model + ' 不支持图片输入，请切换到支持视觉输入的模型，或移除图片后重试。')
 }
 
 const catalogs = new Map<string, {

@@ -806,7 +806,8 @@ test('Windows batch reads reuse results across an intervening query and a rename
   ])
   fs.writeFileSync(path.join(env.project, 'data.txt'), 'collected data')
   await env.run({ message: '读取 input.css 和 data.txt' })
-  assert.equal(env.approvals.length, 2)
+  assert.equal(env.approvals.length, 1)
+  assert.match(env.approvals[0].preview, /Get-ChildItem/)
   assert.match(env.requests.at(-1).messages.at(-1).content, /collected data[\s\S]*已复用/)
 })
 
@@ -1483,4 +1484,38 @@ test('an edit can recover from two cached reads without treating read-only progr
   definitions.assertCompatibleToolHistory(history)
   assert.equal(history.filter(m => m.role === 'tool' && m.content.includes('long-range')).length, 1)
   assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+})
+
+test('literal read batches with discarded stderr use native reads, never grant arbitrary redirects', async () => {
+  const command = 'Get-Content input.css 2>$null; Get-Content notes.txt 2> $null'
+  const env = environment([commandReply('batch', { command }), '完成'])
+  fs.writeFileSync(path.join(env.project, 'notes.txt'), 'second-source')
+  await env.run({ message: '读取项目文件' })
+  assert.equal(env.approvals.length, 0)
+  assert.match(env.requests[1].messages.at(-1).content, /50px[\s\S]*second-source/)
+  const { literalProjectRead, literalProjectReadBatch } = env.load('src/main/runtime/projectWorkflow.ts')
+  for (const bad of ['Get-Content input.css 2>log.txt', 'Get-Content input.css > out 2>$null', 'Get-Content input.css 2>$null; echo hi']) {
+    assert.equal(literalProjectRead(bad), undefined)
+    assert.equal(literalProjectReadBatch(bad), undefined)
+  }
+})
+
+test('project attachments coexist with KB excerpts and are visible without tools', async () => {
+  const env = environment(['OK'])
+  const rag = env.load('src/main/rag.ts')
+  const text = await rag.ingestAttachment(env.file)
+  const ctx = env.load('src/main/runtime/projectContext.ts')
+  const { chatWithProjectAgent } = env.load('src/main/projectAgent.ts')
+  await ctx.withProjectRoot(env.project, async () => {
+    ctx.setProjectReference(await rag.projectAttachmentContext([text.id], '附件是什么'))
+    ctx.setProjectReference('项目知识库 QA-KB')
+    await chatWithProjectAgent({ message: '禁止调用工具，描述附件', history: [], provider: 'openai-compatible',
+      model: 'mock', settings: {}, systemPrompt: '', onToken() {}, onToolCall() {}, onToolResult() {},
+      attachments: [{ dataUrl: 'data:image/png;base64,AQID' }] })
+  })
+  assert.equal(env.requests[0].tools, undefined)
+  const payload = JSON.stringify(env.requests[0].messages)
+  assert.match(payload, /50px[\s\S]*QA-KB/)
+  assert.match(payload, /image_url.*data:image\/png;base64,AQID/)
+  await assert.rejects(rag.projectAttachmentContext([text.id, 'missing'], ''), /失效/)
 })

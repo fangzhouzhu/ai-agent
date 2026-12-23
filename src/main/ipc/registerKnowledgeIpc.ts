@@ -89,7 +89,16 @@ export function registerKnowledgeIpcHandlers(): void {
     const added = [];
     for (const filePath of result.filePaths) {
       try {
-        const doc = await ingestDocumentToKb(kbId, filePath);
+        const doc = await ingestDocumentToKb(kbId, filePath, async (existing, sameSource) => {
+          const choice = await dialog.showMessageBox({
+            type: 'question', title: sameSource ? '更新知识库文档' : '发现同名文档',
+            message: sameSource ? '用新内容更新「' + existing.fileName + '」？' : '已有其他来源的同名文档，是否同时保留？',
+            detail: '已有来源：' + existing.originalPath + '\n本次选择：' + filePath + '\n' +
+              (sameSource ? '新索引验证成功后才会替换旧内容。' : '两个来源都将参与检索，内容可能冲突。'),
+            buttons: ['取消', sameSource ? '更新文档' : '同时保留'], defaultId: 0, cancelId: 0,
+          });
+          return choice.response === 1;
+        });
         added.push(doc);
       } catch (err: unknown) {
         event.sender.send("kb:indexing-progress", {

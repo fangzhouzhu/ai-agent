@@ -5,6 +5,7 @@ export type ModelMetadata = {
   context?: number
   maxInput?: number
   maxOutput?: number
+  vision?: boolean
   capabilities?: string[]
   parameterSize?: string
   quantization?: string
