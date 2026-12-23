@@ -816,6 +816,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         if (verification.pending.length) {
           const feedback = verification.feedback();
           if (!feedback || round >= roundLimit - 2 || runtime.state.calls >= commandLimit) {
+            if (verification.repairStop) stopReason = verification.repairStop;
             if (feedback) stopReason = '已用完本次验证的轮次或命令预算。';
             return finish('验证未通过。', 'partial');
           }

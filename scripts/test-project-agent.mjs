@@ -1179,6 +1179,19 @@ function verificationFixture(replies, execute) {
 }
 const passedCheck = () => ({ status: 'completed', exitCode: 0, output: 'ok', durationMs: 5 })
 
+test('automatic verification stops repeated diagnostics but permits a different repair', async () => {
+  for (const same of [true, false]) {
+    const env = verificationFixture([editWidth('first', 50, 60), '测试通过', editWidth('retry', 60, 70), '测试通过',
+      editWidth('second', 70, 80), '完成。'], (_, n) => n === 1 || n === 4 ? passedCheck() :
+      { status: 'failed', exitCode: 1, durationMs: n, output: (same || n === 2 ? 'width' : 'height') + ' failed in ' + n + 'ms' })
+    const { answer } = await env.run()
+    assert.equal(env.commands.length, same ? 3 : 4)
+    assert.match(answer, same ? /相同诊断/ : /npm run test 通过/)
+    if (same) assert.doesNotMatch(answer, /测试通过/)
+    assert.match(fs.readFileSync(env.file, 'utf8'), same ? /70px/ : /80px/)
+  }
+})
+
 test('automatic verification selects scripts, file types and project instructions on first pass', async () => {
   const env = verificationFixture([editWidth('edit', 50, 80), '完成。'], passedCheck)
   fs.writeFileSync(path.join(env.project, 'AGENTS.md'), 'Run npm run lint after edits.')

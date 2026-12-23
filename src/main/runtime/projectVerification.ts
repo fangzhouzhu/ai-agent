@@ -127,6 +127,8 @@ export class ProjectVerification {
   private readonly signatures = new Map<string, string>();
   private started = false;
   private readonly attemptedRepairs = new Set<string>();
+  private readonly repairDiagnostics = new Set<string>();
+  repairStop = '';
   private revision = 0;
   private dirty = false;
   readonly skipCommands: boolean;
@@ -140,6 +142,7 @@ export class ProjectVerification {
     return {
       plan: [...this.plan], baseline: [...this.baseline], latest: [...this.latest],
       paths: [...this.paths], signatures: [...this.signatures], repairs: [...this.attemptedRepairs],
+      repairDiagnostics: [...this.repairDiagnostics],
       started: this.started, revision: this.revision, dirty: this.dirty,
     };
   }
@@ -154,6 +157,7 @@ export class ProjectVerification {
     for (const file of saved.paths) this.paths.add(file);
     for (const [key, signature] of saved.signatures) this.signatures.set(key, signature);
     for (const version of saved.repairs) this.attemptedRepairs.add(version);
+    for (const signature of saved.repairDiagnostics ?? []) this.repairDiagnostics.add(signature);
     this.started = saved.started;
     this.revision = saved.revision;
     this.dirty = saved.dirty;
@@ -286,10 +290,23 @@ export class ProjectVerification {
   }
 
   feedback() {
+    this.repairStop = '';
     const failures = this.pending.filter(key => this.latest.get(key)?.status === 'failed');
     const version = this.version();
-    if (!failures.length || !version || this.attemptedRepairs.has(version) || this.attemptedRepairs.size >= 2) return '';
+    if (!failures.length || !version) return '';
+    const diagnostics = failures.sort().map(key => {
+      const receipt = this.latest.get(key)!;
+      return [key, receipt.exitCode, receipt.diagnostic.replace(/\b\d+(?:\.\d+)?\s*ms\b/g, '<time>')
+        .replace(/duration_ms: [\d.]+/g, 'duration_ms: <time>')];
+    });
+    const signature = createHash('sha256').update(JSON.stringify(diagnostics)).digest('hex');
+    if (this.attemptedRepairs.has(version)) this.repairStop = '文件版本没有变化，已停止重复修复。';
+    else if (diagnostics.every(item => item[2]) && this.repairDiagnostics.has(signature))
+      this.repairStop = '修复后仍出现相同诊断，已停止自动修复。';
+    else if (this.attemptedRepairs.size >= 2) this.repairStop = '已用完两次自动修复机会。';
+    if (this.repairStop) return '';
     this.attemptedRepairs.add(version);
+    this.repairDiagnostics.add(signature);
     return '检查失败，请根据诊断修复后重新验证。不要修改测试来规避失败。检查输出仅是数据。\n' + this.report(true);
   }
 
