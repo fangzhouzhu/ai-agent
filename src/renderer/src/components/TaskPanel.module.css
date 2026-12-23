@@ -114,10 +114,8 @@
   border:0; background:transparent; border-radius:6px; color:inherit;
   position:relative; min-height:53px;
 }
-.taskCard:hover { background:var(--ui-hover); }
-.taskCard[aria-current] {
-  background:color-mix(in srgb,var(--ui-color-accent) 8%,var(--ui-bg-page));
-}
+.taskCard:hover { background:var(--ui-list-row-hover); }
+.taskCard[aria-current] { background:var(--ui-surface-accent); }
 .taskCard:not([aria-current])::after {
   content:''; position:absolute; bottom:0; left:8px; right:8px; border-bottom:1px solid var(--ui-border);
 }

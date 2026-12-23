@@ -66,6 +66,7 @@
   --ui-icon-hover: color-mix(in srgb, var(--ui-color-body) 10%, transparent);
   --ui-icon-hover-solid: color-mix(in srgb, var(--ui-color-body) 10%, var(--ui-surface-card));
   --ui-hover: color-mix(in srgb, var(--ui-color-accent) 7%, var(--ui-shell));
+  --ui-list-row-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
   --ui-shadow-sm: 0 2px 6px rgba(35, 35, 35, 0.03);
   --ui-shadow-md: 0 6px 20px rgba(35, 35, 35, 0.05);
   --ui-shadow-lg: 0 12px 36px rgba(35, 35, 35, 0.07);
