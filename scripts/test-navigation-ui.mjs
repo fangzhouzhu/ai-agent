@@ -119,15 +119,20 @@ async function check(url, output) {
     })()`)
     assert.deepEqual(await projectIcons(), [17, 0, 16, 0])
     const projectPoint = await js(`(() => {
-      const { x, y, width, height } = document.querySelector('button[aria-label="打开项目 ai-agent"]').getBoundingClientRect()
+      const { x, y, width, height } = document.querySelector(${JSON.stringify(projectToggle)}).querySelector('svg').getBoundingClientRect()
       return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
     })()`)
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...projectPoint })
     await wait(220)
     assert.deepEqual(await projectIcons(), [17, 1, 16, 1])
+    assert.deepEqual(await js(`(() => {
+      const button = document.querySelector(${JSON.stringify(projectToggle)})
+      const folder = button.querySelector('svg').parentElement
+      return [button, folder].map(el => getComputedStyle(el).backgroundColor)
+    })()`), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
     const hoverColors = new Set()
     for (const selector of [
-      projectMenu, projectToggle, 'button[aria-label="打开本地项目"]', 'button[aria-label="搜索聊天记录"]',
+      projectMenu, 'button[aria-label="在 ai-agent 中新建对话"]', 'button[aria-label="打开本地项目"]', 'button[aria-label="搜索聊天记录"]',
       '[data-open-workbench]', 'button[aria-label="编辑项目"]', 'button[aria-label="添加文件和文件夹"]'
     ]) {
       const target = JSON.stringify(selector)
@@ -150,9 +155,9 @@ async function check(url, output) {
     }
     assert.equal(hoverColors.size, 1, [...hoverColors].join(' / '))
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
-    await js(`document.querySelector(${JSON.stringify(projectToggle)}).focus()`)
+    await js(`document.querySelector('button[aria-label="打开本地项目"]').focus()`)
     await key('Tab', 9)
-    assert.equal(await active(), '打开项目 ai-agent')
+    assert.equal(await active(), '展开项目对话 ai-agent')
     await wait(160)
     assert.deepEqual(await projectIcons(), [17, 1, 16, 1])
     await key('Tab', 9)
@@ -166,16 +171,19 @@ async function check(url, output) {
     assert.equal(await active(), '项目 ai-agent 的选项')
     const composerBorder = () => js('getComputedStyle(document.querySelector("textarea").closest("[class*=inner]")).borderTopColor')
     const idleBorder = await composerBorder()
-    await click('展开项目对话 ai-agent')
+    await js(`document.querySelector(${JSON.stringify(projectToggle)}).querySelector('span:last-child').click()`)
+    await settle()
     assert.ok(await js('document.body.innerText.includes("暂无项目对话")'))
     assert.equal(await js('Boolean(window.projectOpened)'), false)
-    await click('收起项目对话 ai-agent')
+    await js(`document.querySelector('button[aria-label="收起项目对话 ai-agent"]').focus()`)
+    await key('Enter', 13)
+    assert.equal(await active(), '展开项目对话 ai-agent')
     // 项目名称右键打开项目菜单，Escape 后焦点回到项目名称
-    await js(`document.querySelector('button[aria-label="打开项目 moneyBoom"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 170 }))`); await settle()
+    await js(`document.querySelector('button[aria-label="展开项目对话 moneyBoom"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 170 }))`); await settle()
     assert.equal(await js('document.querySelector("[role=menu]").getAttribute("aria-label")'), '项目 moneyBoom 的选项')
     assert.equal(await active(), '置顶')
     await key('Escape', 27)
-    assert.equal(await active(), '打开项目 moneyBoom')
+    assert.equal(await active(), '展开项目对话 moneyBoom')
     // 项目内会话支持右键置顶与取消置顶，并提供新建对话入口
     await click('展开项目对话 moneyBoom')
     const projectChatMenu = async () => { await js(`document.querySelector('#project-chats-moneyBoom button[title="梳理侧栏交互"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 200 }))`); await settle() }

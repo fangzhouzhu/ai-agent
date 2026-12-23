@@ -122,13 +122,14 @@
 .groupToggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
-.projectRow { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0; border-radius: 9px; transition: background .16s; }
+.projectRow { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: 9px; transition: background .16s; }
 .projectRow:hover, .projectRow:focus-within { background: var(--ui-hover); }
 .projectRowActive, .projectRowActive:hover { background: var(--ui-surface-accent); }
 .projectRowActive > .navItemActive { background: transparent; }
-.projectRow > .navItem { flex: 1; min-width: 0; padding-inline: 0 4px; background: transparent; }
+.projectRow > .navItem { flex: 1; min-width: 0; min-height: 36px; padding-inline: 8px 4px; background: transparent; }
+.projectFolder { display: grid; place-items: center; flex: 0 0 22px; color: var(--ui-color-muted); }
 .collapsed .projectRow { width: 32px; margin-inline: auto; padding: 0; border-radius: 50%; }
-.collapsed .projectRow > .navItem { padding-inline: 0; }
+.collapsed .projectRow > .navItem { min-height: 32px; padding-inline: 0; }
 .projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
 .projectToggle:hover { background: var(--ui-icon-hover); color: var(--ui-color-accent); }
 .projectChats { margin: 2px 0 4px 22px; padding-left: 10px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }

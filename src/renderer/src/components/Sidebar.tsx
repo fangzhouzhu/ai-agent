@@ -345,22 +345,20 @@ const Sidebar: React.FC<Props> = ({
               const projectChatActive = chats.some(conv => conv.id === activeId)
               return <div key={project.id}>
                 <div className={`${styles.projectRow} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.projectRowActive : ''}`}>
-                  {!collapsed && <button type="button" className={styles.projectToggle}
-                    aria-label={`${expanded ? '收起' : '展开'}项目对话 ${project.name}`}
-                    aria-expanded={expanded} aria-controls={expanded ? `project-chats-${project.id}` : undefined}
-                    onClick={() => setProjectExpanded(previous => ({ ...previous, [project.id]: !expanded }))}>
-                    <AppIcon name="folder" size={17} />
-                  </button>}
-                  <button className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`}
-                    aria-label={`打开项目 ${project.name}`} title={project.name} onClick={() => {
-                      if (!collapsed) setProjectExpanded(previous => ({ ...previous, [project.id]: true }))
-                      onSelectProject(project.id)
+                  <button type="button" className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`}
+                    title={project.name}
+                    aria-label={collapsed ? `打开项目 ${project.name}` : `${expanded ? '收起' : '展开'}项目对话 ${project.name}`}
+                    aria-expanded={collapsed ? undefined : expanded}
+                    aria-controls={!collapsed && expanded ? `project-chats-${project.id}` : undefined}
+                    onClick={() => {
+                      if (collapsed) onSelectProject(project.id)
+                      else setProjectExpanded(previous => ({ ...previous, [project.id]: !previous[project.id] }))
                     }}
                     onContextMenu={event => {
                       event.preventDefault()
                       projectMenus.current.get(project.id)?.openAt(event.clientY, event.clientX, event.currentTarget)
                     }}>
-                    {collapsed && <span className={styles.navIcon}><AppIcon name="folder" size={17} /></span>}
+                    <span className={collapsed ? styles.navIcon : styles.projectFolder}><AppIcon name="folder" size={17} /></span>
                     <span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
                   {!collapsed && <>
