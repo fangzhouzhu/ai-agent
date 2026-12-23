@@ -1,5 +1,9 @@
 # 操作审批与文件访问
 
+项目子任务通过 /delegate 接收数组，每项只允许修改一个主文件 file。可选 context 列出最多 8 个只读依赖，模型按需读取一次。每个任务默认 4 轮，最多 6 轮，累计计入独立 Token 和父任务请求预算。code 在独立工作树中提交替换建议，JS/TS 先通过语法检查再申请写入。主目录需要另行 /tree apply，冲突不会自动覆盖。
+
+    /delegate [{"role":"research","file":"src/api.ts","task":"核对接口调用方","context":["src/client.ts"],"rounds":3}]
+
 项目中输入 /ui flow.json 或让模型调用 project_browser。已有 HTML 相对路径仍使用隔离静态页面。访问正在运行的本机服务需要项目宿主权限、网络权限和逐次确认。Windows 需要 Edge，其他平台需要 Chrome。Playwright 使用新会话，页面请求只允许同源 GET，不跟随重定向，禁止 WebSocket、下载和服务工作线程。页面仍可能产生副作用，勿在场景中填写凭据。截图和断言保存在回执目录。场景示例
 
     {"page":"http://127.0.0.1:5173/","steps":[{"action":"click","selector":"#open"},{"action":"expect","selector":"#status","text":"已打开"}]}

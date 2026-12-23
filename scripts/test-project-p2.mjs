@@ -40,6 +40,41 @@ function fixture(t) {
 const yes = async () => true
 const signal = new AbortController().signal
 
+test('child loops isolate context, bound reads, and repair syntax before a single approved write',async t=>{
+  const {init,allow,load,root,scope,file,write}=fixture(t)
+  init()
+  allow()
+  const {delegate}=load('src/main/runtime/delegation.ts')
+  const job={role:'research',file:'a.ts',task:'trace',context:['b.ts']}
+  const answer={summary:'done',evidence:'result = 1'}
+  const invoke=(jobs,request,confirm=yes)=>scope.withProjectRoot(root,()=>delegate(JSON.stringify(jobs),
+    {provider:'openai-compatible',model:'mock',request:async messages=>({content:JSON.stringify(await request(messages))})},confirm,signal))
+  const report=await invoke([job,{...job,task:'second'}],messages=>{
+    if(messages.length===2) return {read:'b.ts'}
+    assert.equal(messages.length,4)
+    assert.match(messages[3].content,/other = 2/)
+    return {...answer,summary:JSON.parse(messages[1].content).task}
+  })
+  assert.match(report,/trace[\s\S]*已核对 b.ts[\s\S]*second/)
+  assert.match(await invoke([job],()=>({read:'outside.ts'})),/超出子任务/)
+  assert.match(await invoke([{...job,rounds:1}],()=>({read:'b.ts'})),/轮次已用尽/)
+  let writes=0
+  const edited=await invoke([{...job,role:'code'}],messages=>{
+    if(messages.length===2) return {read:'b.ts'}
+    if(messages.length===4) return {...answer,replacement:'result = ;'}
+    assert.match(messages.at(-1).content,/语法诊断/)
+    return {...answer,replacement:'result = 3'}
+  },async req=>{if(req.args.command==='replace_text')writes++;return true})
+  assert.match(edited,/done/,edited)
+  assert.equal(writes,1)
+  assert.match(fs.readFileSync(file('a.ts'),'utf8'),/result = 1/)
+  assert.match(await invoke([job],messages=>{
+    if(messages.length===2)return {read:'b.ts'}
+    write('b.ts','changed')
+    return answer
+  }),/依赖文件已变化/)
+})
+
 test('out of order reads pair results before write barrier and cancellation stops the queue', async () => {
   const { orderedTools } = createTsLoader()('src/main/runtime/parallelTools.ts')
   const calls = ['read_file','read_file','write_file','read_file'].map((name,id) => ({id, function:{ name, arguments:String(id) }}))
