@@ -1,3 +1,4 @@
+import { literalAnswer } from '../../shared/literalAnswer';
 import type { TaskStrategy, TaskEvidence } from '../../shared/taskStrategy';
 import MarkdownIt from 'markdown-it';
 export type { TaskStrategy, TaskEvidence } from '../../shared/taskStrategy';
@@ -24,6 +25,14 @@ function isArithmeticRequest(text: string) {
 }
 
 export function resolveTaskStrategy(prompt: string, now = new Date(), domainHints: string[] = [], modeHint?: 'response' | 'research' | 'action'): TaskStrategy {
+  if (literalAnswer(prompt) !== undefined) {
+    prompt = '';
+    domainHints = [];
+    modeHint = 'response';
+  }
+  const hasExample = /\bTASK_(?:MODE|DOMAINS):/i.test(prompt);
+  if (hasExample && /解释|原样|引用|示例|逐字/.test(prompt)) modeHint = undefined;
+  prompt = prompt.replace(/\bTASK_MODE:\s*(?:research|response|action)\b|\bTASK_DOMAINS:\s*(?:general|legal|medical|financial)\b/gi, '');
   // Model hints can add a known domain; they cannot remove rule-matched protections.
   const policies = domainPolicies.filter(policy => policy.match.test(prompt) || domainHints.includes(policy.id));
   const suppliedMaterial = /(?:以下|这份|附件|本地|提供的|上传的).*(?:材料|文档|合同|报告|文件|内容)|(?:总结|翻译|润色|改写).*(?:材料|文档|合同|报告|文本)/i.test(prompt);

@@ -20,6 +20,7 @@ try {
   fs.writeFileSync(fixture, String.raw`
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ApprovalInbox, useApprovals } from '../src/renderer/src/components/ApprovalInbox'
 import AppDialogProvider, { projectWriteConfirmation, useAppDialog } from '../src/renderer/src/components/AppDialogProvider'
 import { DocumentBody, FilePreview } from '../src/renderer/src/components/Workbench'
 import TracePanel from '../src/renderer/src/components/TracePanel'
@@ -107,6 +108,18 @@ window.electronAPI.diagnostics = {getTrace:async id=>{
   if (id==='trace1') events.push({type:'request_end',outcome:'done',at:300})
   return events
 }}
+function ApprovalFixture() {
+  const [active, setActive] = useState('B')
+  const inbox = useApprovals(active)
+  return <main style={{width:310}}><span>当前会话 {active}</span><ApprovalInbox inbox={inbox} onSelect={setActive}/></main>
+}
+window.electronAPI.onToolApprovalRequest=fn=>{window.request=fn;return ()=>{}}
+window.electronAPI.onToolApprovalCancelled=fn=>{window.cancelRequest=fn;return ()=>{}}
+window.electronAPI.respondToolApproval=async(id,value,conversation,run)=>window.answers.push([id,value,conversation,run])
+window.ask=(id,conversationId)=>window.request({
+  requestId:id,conversationId,source:{title:'会话'+conversationId,project:'项目'+conversationId,root:'D:/QA/'+conversationId,runId:'run-'+id},
+  toolName:'run_project_command',input:{command:'apply_patch'},preview:'README.md '+('长内容'.repeat(2000))
+})
 function Fixture() {
   const [mode, setMode] = useState('done')
   const [, setRevision] = useState(0)
@@ -128,6 +141,7 @@ function Fixture() {
   if (mode === 'resume' || mode === 'review') return <main style={{width:310}}><MessageBubble
     isLast projectMode message={{ id:'stop', role:'assistant', isStopped:true, checkpoint:mode, content:'请核对变更。' }}
     onCheckpoint={command=>window.checkpoint=command} /></main>
+  if (mode === 'inbox') return <AppDialogProvider><ApprovalFixture/></AppDialogProvider>
   if (mode === 'approval') return <AppDialogProvider><WriteApproval /></AppDialogProvider>
   if (mode.startsWith('example')) {
     const live = mode === 'example-live'
@@ -466,6 +480,36 @@ app.whenReady().then(async () => {
     for (const theme of ['light','dark']) {
       win.setContentSize(1000,600)
       await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
+      await mode('inbox')
+      await js('window.answers=[];window.ask("one","A")')
+      await paint()
+      assert.ok(await visible('待审批 1'))
+      assert.equal(await js('!!document.querySelector("dialog[open]")'),false)
+      await js('window.ask("two","B")')
+      await paint()
+      assert.ok(await visible('D:/QA/B'))
+      assert.equal(await visible('D:/QA/A'),false)
+      assert.equal(await js('document.activeElement.innerText'),'取消')
+      await press('Escape',27)
+      await paint()
+      assert.deepEqual(await js('window.answers'),[['two',false,'B','run-two']])
+      await js('document.querySelector("main button").click()')
+      await paint()
+      assert.ok(await visible('项目A'))
+      await js('document.querySelector("dialog section button").click()')
+      await paint()
+      assert.ok(await visible('当前会话 A'))
+      assert.ok(await visible('D:/QA/A'))
+      assert.ok(await visible('run-one'))
+      await js('window.cancelRequest("one")')
+      await paint()
+      assert.equal(await js('!!document.querySelector("dialog[open]")'),false)
+      assert.deepEqual(await js('window.answers'),[['two',false,'B','run-two']])
+      await js('window.ask("three","A")')
+      await paint()
+      await js('document.querySelector("dialog footer button:last-child").click()')
+      await paint()
+      assert.deepEqual(await js('window.answers'),[['two',false,'B','run-two'],['three',true,'A','run-three']])
       await mode('documents')
       assert.equal(await js('document.querySelector("h1").textContent'), '说明 图片')
       assert.equal(await js('document.images.length'),0)

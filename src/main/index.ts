@@ -898,6 +898,7 @@ ipcMain.handle(
       fallbackToChat,
       citationRequired,
       retryContext,
+      skillId,
     }: {
       history: ChatMessage[];
       message: string;
@@ -912,6 +913,7 @@ ipcMain.handle(
       fallbackToChat?: boolean;
       citationRequired?: boolean;
       retryContext?: string;
+      skillId?: string;
     },
   ) => {
     const conversation = conversationId ? getConversationMeta(conversationId) : null;
@@ -921,7 +923,8 @@ ipcMain.handle(
     const commandWorkspace = !/^\/(mcp|plugin)\b/.test(message.trim()) && !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history);
     const manageCheckpoint = checkpointStore && retryContext === undefined &&
       (/^\/(?:checkpoint|discard)$/.test(message.trim()) || replayCommand.test(message.trim()));
-    const root = manageCheckpoint ? undefined : projectId ? getProject(projectId).root
+    const approvalProject = projectId && !manageCheckpoint ? getProject(projectId) : undefined;
+    const root = manageCheckpoint ? undefined : approvalProject ? approvalProject.root
       : conversationId && retryContext === undefined && commandWorkspace
         ? conversationWorkspace(conversationId) : undefined;
     const profile = getEffectiveAgentProfile(conversationId);
@@ -1130,7 +1133,9 @@ ipcMain.handle(
       });
     };
     const requestToolApproval = (request: ToolApprovalRequest): Promise<boolean> =>
-      requestApproval(request, { webContents, conversationId: requestConversationId, signal });
+      requestApproval(request, { webContents, conversationId: requestConversationId, signal,
+        source: { title: conversation?.title || message.slice(0, 80), project: approvalProject?.name, root: approvalProject?.root ?? root, runId: routeTraceId },
+      });
 
     const checkVision = async (routeProvider: 'ollama' | 'openai-compatible', routeModel: string) => {
       const settings = getModelSettingsSnapshot();
@@ -1346,6 +1351,7 @@ ipcMain.handle(
       const route = resolveRouteDecision(message, {
         suppressToolsForRag: useRag,
         useRag,
+        skillId,
         forceAgent,
       });
       const routeMs = Math.max(0, Date.now() - requestStartedAt);
@@ -1844,8 +1850,10 @@ ipcMain.on("chat:abort", (_event, conversationId?: string | null) => {
 // IPC: 获取模型列表
 ipcMain.handle(
   "chat:tool-approval-response",
-  (event, payload: { requestId: string; approved: boolean }) => {
-    return resolveApproval(payload.requestId, Boolean(payload.approved), event.sender.id);
+  (event, payload: { requestId: string; approved: boolean; conversationId: string; runId: string }) => {
+    assertMainFrame(event);
+    if (!payload.conversationId || !payload.runId) return false;
+    return resolveApproval(payload.requestId, payload.approved === true, event.sender.id, payload);
   },
 );
 

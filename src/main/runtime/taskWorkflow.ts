@@ -13,6 +13,7 @@ export type WorkflowModelResult = { content: string; toolCalls: CompatibleToolCa
 export interface WorkflowHost {
   system(): string;
   planPrompt: string;
+  originalPrompt?: string;
   needsEvidence?(): boolean;
   signal?: AbortSignal;
   model(messages: CompatibleMessage[], tools: boolean, maxTokens: number, signal: AbortSignal): Promise<WorkflowModelResult>;
@@ -70,7 +71,7 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
     const instruction = host.needsEvidence?.() === false
       ? '按计划完成原任务，直接交付用户要求的答案或产物，不强制搜索或引用。'
       : '按计划执行。完成采集后输出带来源的结果，不在采集阶段生成 PDF/PPT。';
-    state.messages = [{ role: 'system', content: host.system() }, { role: 'user', content: `${host.planPrompt}\n\n执行计划：\n${state.plan}\n${instruction}` }];
+    state.messages = [{ role: 'system', content: host.system() }, { role: 'user', content: `${host.originalPrompt ?? host.planPrompt}\n\n执行计划：\n${state.plan}\n${instruction}` }];
     host.event('plan', '执行计划', state.plan);
     await enter('working');
   }

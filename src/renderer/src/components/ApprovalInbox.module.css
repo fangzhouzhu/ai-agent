@@ -1,0 +1,18 @@
+.trigger {
+  position: fixed; top: 5px; left: 50%; transform: translateX(-50%);
+  z-index: 10000; -webkit-app-region: no-drag; cursor: pointer;
+  padding: 5px 12px; border-radius: 8px; color: var(--ui-color-accent);
+  background: var(--ui-hover); font-size: 13px;
+}
+.inbox {
+  margin: auto; padding: 18px; width: min(520px, 90vw); max-height: 75vh;
+  overflow: auto; border: 0; border-radius: 14px; background: var(--ui-bg-page);
+  color: inherit; overflow-wrap: anywhere;
+}
+.inbox::backdrop { background: rgb(0 0 0 / 30%); }
+.inbox header, .inbox section { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.inbox section { padding: 12px 0; font-size: 14px; }
+.inbox section button { flex-shrink: 0; }
+.source, .preview { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin: 8px 0; }
+.source { font-weight: 600; }
+.source small, .inbox small { display: block; color: var(--ui-color-muted); font-weight: 400; }

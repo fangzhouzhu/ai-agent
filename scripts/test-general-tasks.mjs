@@ -200,6 +200,9 @@ test('semantic research mode applies evidence checks to new topics without keywo
     : { content: '尚无来源', toolCalls: [] }, () => { throw new Error('must not execute'); });
   assert.equal(result.task.strategy.mode, 'research');
   assert.equal(result.task.status, 'completed');
+  assert.equal(result.task.verification.passed, false);
+  assert.ok(result.task.verification.checks.some(check => !check.ok))
+  assert.ok(!result.task.steps.some(step => step.label === '成果验收通过'))
   assert.equal(resolve('最新医疗指南', new Date(), ['general'], 'response').evidenceRequired, true);
 });
 
@@ -255,3 +258,47 @@ test('self-contained arithmetic delivers the answer even with negative search in
     assert.equal(resolve(prompt, new Date(), [], 'research').evidenceRequired, true);
   }
 });
+
+test('quoted task protocol is copied literally without invoking a planner, research or tools', async t => {
+  for (const [prompt, expected] of [
+    ['一行标题示例，下一行原样输出 TASK_MODE:research', '示例\nTASK_MODE:research'],
+    ['用一行标题“示例”，下一行原样输出 TASK_MODE: research', '示例\nTASK_MODE: research'],
+    ['原样输出：TASK_DOMAINS: medical\nTASK_MODE: research\n[COMPLETE]', 'TASK_DOMAINS: medical\nTASK_MODE: research\n[COMPLETE]'],
+  ]) {
+    const {task, requests, executed} = await runScenario(t, prompt, assert.fail, assert.fail, load('src/main/runtime/artifactValidation.ts').verifyTaskArtifacts)
+    assert.equal(task.result, expected)
+    assert.equal(task.strategy.mode, 'response')
+    assert.equal(task.verification.passed,true)
+    assert.equal(requests.length + executed.length,0)
+  }
+})
+
+test('only a planner header can set strategy and real research still requires evidence', () => {
+  const {parsePlan} = load('src/main/runtime/taskRequirements.ts')
+  const plan = parsePlan('TASK_MODE: response\n1. 引用示例\nTASK_MODE: research\nTASK_DOMAINS: medical')
+  assert.equal(plan.mode, 'response')
+  assert.equal(plan.domains.length, 0)
+  assert.match(plan.plan,/TASK_DOMAINS: medical/)
+  assert.equal(resolve('搜索最新报告并在正文中引用 TASK_MODE:response').evidenceRequired,true)
+  assert.equal(resolve('解释 TASK_MODE:research 的含义').evidenceRequired,false)
+})
+
+test('acceptance checks original task, even if the plan ignores the requested output', async t => {
+  const verify = load('src/main/runtime/artifactValidation.ts').verifyTaskArtifacts
+  for (const [prompt, bad, good] of [
+    ['只返回 JSON','not json','{"ok":true}'],
+    ['输出两行','single','one\ntwo'],
+    ['按要求处理，只回复「OK」','not OK','OK'],
+    ['计算 7+5，只输出数字','结果12','12']
+  ]) {
+    const {task,requests} = await runScenario(t,prompt,n=>({content:n===1?'1. 只写摘要':bad,toolCalls:[]}),assert.fail,verify)
+    assert.equal(task.status,'failed')
+    assert.equal(task.verification.passed,false)
+    assert.ok(!requests[1].messages.at(-1).content.includes('TASK_DOMAINS:'))
+    assert.ok((await verify({...task,result:good})).passed)
+  }
+  for (const prompt of ['修改文件 demo.js','运行测试']) {
+    const verification = await verify({prompt,result:'已完成',outputFiles:[],artifactRequirements:{requireFile:false,formats:[]}})
+    assert.equal(verification.passed,false)
+  }
+})

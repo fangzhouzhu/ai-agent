@@ -26,6 +26,8 @@ window.showHistory=()=>updateTask({...task, title:'计算 17 + 25',prompt:'计�
     {id:'answer',type:'output',timestamp:start+26000,label:'任务成果',content:'42'}]});
 window.reruns=[];
 window.finishRerun=()=>updateTask(completed);
+window.limited=()=>updateTask({...completed,evidenceIssues:['缺少资料'],verification:{passed:true,checks:[{ok:true,message:'已生成文本结果'}]}});
+window.literal=()=>updateTask({...completed,prompt:'一行标题示例，下一行原样输出 TASK_MODE:research',result:'示例\\nTASK_MODE:research'});
 window.electronAPI={automation:{list:async()=>[]},task:{list:async()=>[task,completed],onUpdate:fn=>{updateTask=fn;window.finishTask=()=>fn({...task,status:'completed'});return ()=>{}},create:async()=>task.id,resume:async()=>true,rerun:async id=>{
   window.reruns.push(id);
   if(window.rejectRerun)return false;
@@ -50,6 +52,13 @@ try {
     catch(error){throw new Error('Renderer check failed: '+code,{cause:error})}
   };
   const settle=()=>new Promise(resolve=>setTimeout(resolve,100));
+  await js('window.limited()'); await settle();
+  assert.ok(await js('document.querySelector("main header").innerText.includes("部分完成")'));
+  assert.equal(await js('document.querySelector("main header").innerText.includes("已完成")'),false);
+  assert.ok(await js('document.querySelector("main").innerText.includes("尚未通过")'));
+  await js('window.literal()'); await settle();
+  assert.equal(await js('document.querySelector("[aria-label=任务正文]").innerText'),'示例\\nTASK_MODE:research');
+  await js('window.finishRerun()'); await settle();
   const headerButton='main header button[aria-label=重新执行]';
   const selector=JSON.stringify(headerButton);
   assert.equal(await js('document.querySelector('+selector+').textContent.trim()'),'重新执行');

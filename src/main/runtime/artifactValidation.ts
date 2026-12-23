@@ -1,3 +1,4 @@
+import { literalAnswer, checkTaskText } from './taskRequirements';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
@@ -16,6 +17,7 @@ export type TaskVerification = {
 // Only explicit output instructions create file requirements. Mentions of input
 // documents and ordinary requests to summarize must remain text-capable.
 export function resolveArtifactRequirements(prompt: string): ArtifactRequirements {
+  if (literalAnswer(prompt) !== undefined) return { requireFile: false, formats: [] };
   const formats = new Set<string>();
   let requireFile = false;
   for (const clause of prompt.split(/[，,。；;！？!?\n]/)) {
@@ -39,6 +41,7 @@ export function resolveArtifactRequirements(prompt: string): ArtifactRequirement
 // artifacts from paths invented by the model in its final answer.
 export function artifactPathFromToolResult(name: string, result: string): string | null {
   const prefixes: Record<string, string> = {
+    replace_in_file: '文件内容替换成功', replace_regex_in_file: '正则替换成功', insert_into_file: '文本插入成功',
     generate_pdf: 'PDF 已生成', generate_pptx: 'PPT 已生成',
     write_file: '文件写入成功', append_file: '文件追加成功', write_json: 'JSON 写入成功',
   };
@@ -46,7 +49,7 @@ export function artifactPathFromToolResult(name: string, result: string): string
   if (!prefix) return null;
   const match = result.match(new RegExp(`^${prefix}[:：]([^\\r\\n]+)`));
   const target = match?.[1].trim();
-  return target && path.isAbsolute(target) ? target : null;
+  return target && path.isAbsolute(target) ? (name === 'insert_into_file' ? target.replace(/（第 \d+ 行，(?:之前|之后)）$/, '') : target) : null;
 }
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -130,11 +133,17 @@ async function validateFormat(target: string, data: Buffer, signal?: AbortSignal
 }
 
 export async function verifyTaskArtifacts(
-  task: { result: string; outputFiles: string[]; artifactRequirements: ArtifactRequirements },
+  task: { prompt?: string; result: string; outputFiles: string[]; artifactRequirements: ArtifactRequirements },
   signal?: AbortSignal,
 ): Promise<TaskVerification> {
   signal?.throwIfAborted();
-  const checks: TaskVerification['checks'] = [];
+  const checks: TaskVerification['checks'] = checkTaskText(task.prompt ?? '', task.result);
+  if (task.prompt && literalAnswer(task.prompt) === undefined) {
+    if (/(?:^|[，,。；;\n])\s*(?:请)?(?:修改|编辑|替换|追加到)(?:文件|[^，,。；;\n]*\.\w+\b)/.test(task.prompt) && !task.outputFiles.length)
+      checks.push({ ok: false, message: '要求修改文件，但未收到成功写入的工具回执' });
+    if (/(?:^|[，,。；;\n])\s*(?:请)?(?:运行|执行)(?:全部|单元|回归)?测试(?:[，,。；;\n]|$)/.test(task.prompt))
+      checks.push({ ok: false, message: '任务中心无法验证测试执行结果，请在项目会话中运行并核对测试回执' });
+  }
   const validFormats = new Set<string>();
   let validFiles = 0;
   for (const target of [...new Set(task.outputFiles)]) {

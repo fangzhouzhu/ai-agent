@@ -114,6 +114,7 @@ export type ChatToolResultEvent = {
 };
 
 export type ChatToolApprovalRequestEvent = {
+  source?: { title: string; project?: string; root?: string; runId: string };
   requestId: string;
   conversationId: string;
   toolName: string;
@@ -533,6 +534,7 @@ const api = {
       citationRequired?: boolean;
     },
     retryContext?: string,
+    skillId?: string,
   ) =>
     ipcRenderer.invoke("chat:send", {
       history,
@@ -543,6 +545,7 @@ const api = {
       attachments,
       ...knowledgeOptions,
       retryContext,
+      skillId,
     }),
 
   onToken: (callback: (data: ChatTokenEvent) => void) => {
@@ -594,8 +597,10 @@ const api = {
   respondToolApproval: (
     requestId: string,
     approved: boolean,
+    conversationId: string,
+    runId: string,
   ): Promise<boolean> =>
-    ipcRenderer.invoke("chat:tool-approval-response", { requestId, approved }),
+    ipcRenderer.invoke("chat:tool-approval-response", { requestId, approved, conversationId, runId }),
 
   onModelInfo: (callback: (data: ChatModelInfoEvent) => void) => {
     const handler = (_: Electron.IpcRendererEvent, data: ChatModelInfoEvent) =>

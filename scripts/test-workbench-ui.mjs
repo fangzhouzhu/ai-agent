@@ -421,6 +421,7 @@ async function check(url, output, automationOnly) {
   await click('保存')
   assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
   assert.equal(await js('window.savedSkills.find(skill => skill.name === "会议纪要").keywords[0]'), '会议记录')
+  assert.deepEqual(await js('window.composerSkills'),await js('window.savedSkills'))
   assert.equal(await js('document.querySelector("article h2").textContent'), '会议纪要')
   assert.equal(await js('document.querySelectorAll("article ol li").length'), 2)
   for (const theme of ['dark', 'light']) {
@@ -699,7 +700,7 @@ try {
         {tab==='项目执行测试' && <ProjectRun/>}
         {tab==='模型错误测试' && <ChatArea messages={[{id:'failed',role:'assistant',isError:true,content:'错误：'+'model'.repeat(80)+' does not support tools'}]} isLoading={false} onRegenerateMessage={id=>window.retried=id}/>}
         {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
-        {tab==='插件' && <ExtensionCenter/>}
+        {tab==='插件' && <ExtensionCenter onSkillsSaved={skills=>window.composerSkills=skills}/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
           {view==='task' && <TaskPanel onSelectedTaskIdChange={id=>window.historyTask=id}/>}

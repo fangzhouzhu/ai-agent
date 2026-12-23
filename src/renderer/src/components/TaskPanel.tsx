@@ -1,3 +1,5 @@
+import { literalAnswer } from '../../../shared/literalAnswer'
+import { taskOutcome } from '../taskOutcome'
 import AppIcon, { type IconName } from './AppIcon'
 import AutomationPanel, { describe, useSchedules } from "./AutomationPanel"
 import { ActionMenu, DisclosureChevron, TaskAction } from './TaskAction'
@@ -19,7 +21,7 @@ function matchesFilter(task: Task, filter: string) {
         || filter === 'done' && task.status === 'completed';
 }
 const time = (value: number) => new Date(value).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const phaseName = (task: Task) => TASK_PHASES.find(phase => phase.id === task.workflow?.phase)?.label || (task.status === 'completed' ? '验收完成' : task.status === 'pending' ? '等待调度' : '任务记录');
+const phaseName = (task: Task) => TASK_PHASES.find(phase => phase.id === task.workflow?.phase)?.label || (task.status === 'completed' ? taskOutcome(task) ?? '验收完成' : task.status === 'pending' ? '等待调度' : '任务记录');
 const stepKinds = { plan: '计划', thinking: '进度', tool_call: '执行', tool_result: '返回', output: '成果', error: '异常' };
 const stepIcons: Record<TaskStep['type'], IconName> = {
     plan: 'list', thinking: 'activity', tool_call: 'code', tool_result: 'document', output: 'check', error: 'alert',
@@ -236,6 +238,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
     const lastError = latest?.type === 'error' ? latest.content : undefined;
     const recoverable = selected?.workflow?.recoverable && ['failed', 'blocked'].includes(selected.status);
     const plan = selected?.steps.filter(step => step.type === 'plan').at(-1)?.content;
+    const accepted = selected?.verification?.passed && !selected.evidenceIssues?.length;
     const hasOutput = selected && (selected.result.trim() || selected.outputFiles.length > 0);
     const resultLabel = selected?.status === 'completed' ? '任务结果' : hasOutput ? '草稿与成果' : '进度';
     const reason = selected?.inputRequest || selected?.workflow?.failure?.message || lastError;
@@ -306,7 +309,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             aria-current={!composing && task.id === selected?.id || undefined} className={styles.taskCard} onClick={() => select(task.id)}>
             <AppIcon name={task.scheduleId ? 'clock' : 'document'}/>
             <strong title={task.title}>{taskTitle(task).replace(/^>\s*/, '')}</strong>
-            <span className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{labels[task.status]}</span>
+            <span className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{taskOutcome(task) ?? labels[task.status]}</span>
             <time title={time(task.updatedAt)}>{new Date(task.updatedAt).toDateString() === new Date().toDateString() ? time(task.updatedAt).slice(-5) : new Date(task.updatedAt).toLocaleDateString('zh-CN',{month:'numeric', day:'numeric'})}</time>
           </button>)}
         </div>
@@ -360,7 +363,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
           <h1 title={selected.title}>{taskTitle(selected).replace(/^>\s*/, '')}</h1>
           <div className={styles.meta}>
             <span className={`${styles.status} ${styles[selected.status]}`}>
-              {selected.status === 'completed' && <AppIcon name="check" size={16}/>}{labels[selected.status]}
+              {selected.status === 'completed' && !taskOutcome(selected) && <AppIcon name="check" size={16}/>}{taskOutcome(selected) ?? labels[selected.status]}
             </span>
             {selected.workflow && active.has(selected.status) && <span>{phaseName(selected)}</span>}
             <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
@@ -415,7 +418,9 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             {selected.status !== 'completed' && selected.result && <p className={styles.draftNote}>草稿尚未完成验收。</p>}
             {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => <button key={file} title={file} className={styles.file} onClick={() => void action(async () => { const failure = await window.electronAPI.openPath(file); if (failure)
                 throw new Error(failure); })}><AppIcon name="document" size={22} /><div><strong>{file.split(/[\\/]/).at(-1)}</strong></div><span>打开</span></button>)}</section>}
-            {selected.result.trim() && <article aria-label="任务正文" className={styles.answer} data-short={selected.result.trim().length <= 24}><Markdown text={selected.result}/></article>}
+            {selected.result.trim() && <article aria-label="任务正文" className={styles.answer} data-short={selected.result.trim().length <= 24}>{literalAnswer(selected.prompt) !== undefined
+              ? <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{selected.result}</div>
+              : <Markdown text={selected.result}/>}</article>}
             {!hasOutput && active.has(selected.status) && plan && <section className={styles.section}><h3>执行计划</h3><Markdown text={plan} /></section>}
             {!hasOutput && !(plan && active.has(selected.status)) && !attention.has(selected.status) && <p className={styles.muted}>
               {selected.status === 'completed' ? '这条记录没有保存成果。' : selected.status === 'cancelled' ? '任务已停止。' : selected.status === 'paused' ? '继续任务后将恢复执行。' : latest?.label || '正在准备任务…'}
@@ -426,7 +431,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
               {selected.evidence.map(source => <article className={styles.source} key={source.url}><div className={styles.sourceMeta}><span>{source.authority === 'official-candidate' ? '官方来源候选' : '网页来源'}</span><time>抓取于 {time(source.fetchedAt)}</time></div><h3><a href={source.url} target="_blank" rel="noreferrer">{source.title} <AppIcon name="openExternal" size={14} /></a></h3><small>{source.host} · 发布日期未核实</small><p>{source.excerpt.slice(0, 420)}</p></article>)}
             </details>}
             {selected.verification && <details className={styles.extra}><summary><DisclosureChevron />成果验收
-              <span className={selected.verification.passed ? styles.completed : styles.failure}>{selected.verification.passed ? '已通过' : '尚未通过'}</span></summary>{selected.verification.checks.map((check, index) => <p key={index}>{check.ok ? <AppIcon name="check" size={14} /> : '·'} {check.message}</p>)}</details>}
+              <span className={accepted ? styles.completed : styles.failure}>{accepted ? '已通过' : '尚未通过'}</span></summary>{selected.verification.checks.map((check, index) => <p key={index}>{check.ok ? <AppIcon name="check" size={14} /> : '·'} {check.message}</p>)}</details>}
           </>}
           {tab === 'details' && <section className={styles.extra}>
               <time>创建于 {time(selected.createdAt)}</time><h3>任务目标</h3>

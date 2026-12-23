@@ -1,3 +1,4 @@
+import { literalAnswer, parsePlan } from './runtime/taskRequirements';
 import { connection } from './runtime/modelGateway';
 import { dataRoot } from './runtime/dataLocation'
 import type { ApprovalScope } from '../shared/approvalMode';
@@ -164,7 +165,7 @@ async function confirmTaskTool(task: Task, request: Parameters<typeof requestApp
   task.status = 'waiting_for_approval';
   pushUpdate(task); saveTasks();
   try {
-    return await requestApproval(request, { webContents, conversationId: `task:${task.id}`, signal });
+    return await requestApproval(request, { webContents, conversationId: `task:${task.id}`, signal, source: { title: task.prompt.slice(0, 80), runId: task._workflow?.runId ?? task.id } });
   } finally {
     if (task.status === 'waiting_for_approval') { task.status = 'running'; pushUpdate(task); saveTasks(); }
   }
@@ -618,7 +619,11 @@ async function runTask(task: Task): Promise<void> {
       const provider = getAgentProvider();
       const model = getAgentModel();
 
-      await runTaskWithOpenAI(task, model, provider);
+      const literal = literalAnswer(task.prompt);
+      if (literal !== undefined && !task._workflow) {
+        task.result = literal;
+        addStep(task, { type: 'output', label: '按原文输出', content: literal });
+      } else await runTaskWithOpenAI(task, model, provider);
     }));
 
     taskSignal(task);
@@ -629,7 +634,11 @@ async function runTask(task: Task): Promise<void> {
     if (!task.verification.passed) {
       throw new Error(`成果验收未通过：${task.verification.checks.filter(check => !check.ok).map(check => `${check.path ? check.path + '：' : ''}${check.message}`).join('；')}`);
     }
-    addStep(task, { type: 'thinking', label: '成果验收通过', content: task.verification.checks.map(check => `${check.path ? check.path + '：' : ''}${check.message}`).join('\n') });
+    if (task.evidenceIssues?.length) {
+      task.verification.passed = false;
+      task.verification.checks.push(...task.evidenceIssues.map(message => ({ ok: false, message })));
+    }
+    addStep(task, { type: 'thinking', label: task.verification.passed ? '成果验收通过' : '部分完成，仍有待核对事项', content: task.verification.checks.map(check => `${check.path ? check.path + '：' : ''}${check.message}`).join('\n') });
     if (task._workflow) { task._workflow.phase = 'done'; await saveWorkflow(task, task._workflow); }
     task.status = "completed";
     updateCheckpoint(task, { node: "completed", canResume: false });
@@ -687,6 +696,7 @@ async function runTaskWithOpenAI(task: Task, model: string, provider: import("./
     signal: taskSignal(task),
     system: () => buildTaskSystemPrompt(task.prompt, task.strategy),
     planPrompt: buildTaskPlanPrompt(task.prompt),
+    originalPrompt: task.prompt,
     needsEvidence: () => !!task.strategy?.evidenceRequired,
     model: (messages, tools, maxTokens, signal) => invokeTaskModel(task, { signal, settings, model, messages, maxTokens, preserveMessages: true,
       thinkingLevel,
@@ -697,10 +707,8 @@ async function runTaskWithOpenAI(task: Task, model: string, provider: import("./
       },
     }),
     acceptPlan: raw => {
-      const domainLine = /^TASK_DOMAINS:[ \t]*([^\r\n]*)/im.exec(raw);
-      const modeLine = /^TASK_MODE:[ \t]*(response|research|action)[ \t]*$/im.exec(raw);
-      task.strategy = resolveTaskStrategy(task.prompt, new Date(), domainLine?.[1].split(/[,，\s]+/) ?? [], modeLine?.[1].toLowerCase() as 'response' | 'research' | 'action' | undefined);
-      const plan = raw.replace(/^(?:TASK_DOMAINS|TASK_MODE):[^\r\n]*\r?\n?/gim, '').trim();
+      const { domains, mode, plan } = parsePlan(raw);
+      task.strategy = resolveTaskStrategy(task.prompt, new Date(), domains, mode);
       const question = /^INPUT_REQUIRED:\s*([\s\S]+)/i.exec(plan)?.[1];
       if (question) {
         addStep(task, { type: 'thinking', label: '自动处理信息缺口', content: question });

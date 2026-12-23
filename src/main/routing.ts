@@ -41,6 +41,7 @@ export type RouteDecision = {
 export function resolveRouteDecision(
   message: string,
   options?: {
+    skillId?: string;
     suppressToolsForRag?: boolean;
     useRag?: boolean;
     forceAgent?: boolean;
@@ -49,7 +50,7 @@ export function resolveRouteDecision(
 ): RouteDecision {
   const useRag = options?.useRag ?? false;
   const suppressToolsForRag = options?.suppressToolsForRag ?? useRag;
-  const matchedSkill = matchSkillForInput(message, skills);
+  const matchedSkill = matchSkillForInput(message, skills, options?.skillId);
   const skillAttachmentPaths =
     matchedSkill?.skill.attachments
       ?.map((item) => item.path?.trim())

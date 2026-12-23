@@ -1,3 +1,4 @@
+import { taskOutcome } from '../taskOutcome'
 import React, { useEffect, useRef, useState } from 'react'
 import type { Task } from '../../../preload'
 import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/automation'
@@ -188,9 +189,9 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
             <td><RunTime value={task.createdAt}/></td>
             <td className={statusClass(task.status)}>
               <span className={styles.runStatus}>
-                {task.status === 'completed' && <AppIcon name="check" size={15}/>}
+                {task.status === 'completed' && !taskOutcome(task) && <AppIcon name="check" size={15}/>}
                 {task.status === 'failed' && <AppIcon name="alert" size={15}/>}
-                {taskStatusLabels[task.status]}
+                {taskOutcome(task) ?? taskStatusLabels[task.status]}
               </span>
             </td>
             <td>{elapsed ? (elapsed >= 60 ? Math.floor(elapsed / 60) + '分' : '') + elapsed % 60 + '秒' : '—'}</td>

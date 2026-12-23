@@ -22,6 +22,7 @@ interface Props {
   onEditProject: (project: Project) => void
   onUpdateProject: (id: string, name: string | null) => Promise<void>
   projectError: string
+  approvalIds?: string[]
   conversations: Conversation[]
   activeId: string | null
   onSelect: (id: string) => void
@@ -41,6 +42,7 @@ interface Props {
 const Sidebar: React.FC<Props> = ({
   collapsed,
   projects, activeProjectId, onOpenProject, onSelectProject, onEditProject, onUpdateProject, projectError,
+  approvalIds = [],
   conversations,
   activeId,
   onSelect,
@@ -231,7 +233,7 @@ const Sidebar: React.FC<Props> = ({
           {!inProject && <span className={styles.navIcon}><AppIcon name="chat" size={15} /></span>}
           <span className={styles.itemTitle}>{conv.title}</span>
           {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
-          {renderConvStatus(conv.id)}
+          {approvalIds.includes(conv.id) ? <span className={styles.countBadge}>待审批 {approvalIds.filter(id => id === conv.id).length}</span> : renderConvStatus(conv.id)}
         </button>
         <button
           type="button"

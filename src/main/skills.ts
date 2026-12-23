@@ -61,7 +61,13 @@ export function buildSkillPrompt(skill?: SkillConfig | null): string {
 export function matchSkillForInput(
   message: string,
   skills: SkillConfig[],
+  skillId?: string,
 ): ResolvedSkillMatch | null {
+  if (skillId) {
+    const skill = skills.find(item => item.id === skillId && item.enabled && item.id !== FRONTEND_DESIGN_SKILL_ID);
+    if (!skill) throw new Error('所选技能已停用或删除，请重新选择。');
+    return { skill, reason: '显式选择技能“' + skill.name + '”', matchedKeywords: [] };
+  }
   const text = normalizeText(message);
   if (!text) return null;
 

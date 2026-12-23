@@ -1,3 +1,4 @@
+import { taskOutcome } from '../taskOutcome'
 import { FormTextarea } from './FormField'
 import React, { useRef } from 'react'
 import StreamingMarkdown from './StreamingMarkdown'
@@ -451,7 +452,7 @@ const TaskMessagePanel: React.FC<{
           <div className={styles.taskPanelTitle}>{task.title}</div>
           <div className={styles.taskPanelMeta}>
             <span className={`${styles.taskStatusBadge} ${styles[`taskStatus_${task.status}`]}`}>
-              {TASK_STATUS_LABELS[task.status]}
+              {taskOutcome(task) ?? TASK_STATUS_LABELS[task.status]}
             </span>
             <span>{task.steps.length} 步</span>
             <span>{new Date(task.updatedAt).toLocaleString('zh-CN')}</span>

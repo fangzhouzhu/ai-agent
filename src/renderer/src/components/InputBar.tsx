@@ -89,6 +89,7 @@ function modelBrand(model: string, provider?: string): string | undefined {
 }
 
 type SkillConfig = {
+  keywords?: string[]
   id: string
   name: string
   description: string
@@ -169,7 +170,8 @@ interface Props {
   onSend: (
     message: string,
     attachments: ImageAttachment[],
-    documentAttachments: RagFileMeta[]
+    documentAttachments: RagFileMeta[],
+    skillId?: string
   ) => void
   onAbort: () => void
   isLoading: boolean
@@ -224,15 +226,17 @@ const shortcuts = [
 
 function filterSuggestedSkills(skills: SkillConfig[], query: string, selectedIds: Set<string>): SkillConfig[] {
   const normalizedQuery = normalizeSkillToken(query)
+  const rank = (skill: SkillConfig) => {
+    const name = normalizeSkillToken(skill.name)
+    if (name === normalizedQuery) return 0
+    if (name.startsWith(normalizedQuery)) return 1
+    if (name.includes(normalizedQuery)) return 2
+    if ([skill.description, ...(skill.keywords ?? [])].some(word => normalizeSkillToken(word || '').includes(normalizedQuery))) return 3
+    return 4
+  }
   return skills
-    .filter((skill) => skill.enabled && !selectedIds.has(skill.id))
-    .filter((skill) => {
-      if (!normalizedQuery) return true
-      return (
-        normalizeSkillToken(skill.name).includes(normalizedQuery) ||
-        normalizeSkillToken(skill.description).includes(normalizedQuery)
-      )
-    })
+    .filter(skill => skill.enabled && !selectedIds.has(skill.id) && rank(skill) < 4)
+    .sort((a, b) => rank(a) - rank(b))
     .slice(0, 5)
 }
 
@@ -338,7 +342,8 @@ const InputBar: React.FC<Props> = ({
   onUpdateModelThinking,
 }) => {
   const [localDraft, setLocalDraft] = useState<InputBarDraft>({ input: '', imageAttachments: [], selectedSkills: [] })
-  const { input, imageAttachments, selectedSkills } = externalDraft ?? localDraft
+  const { input, imageAttachments, selectedSkills: chosen } = externalDraft ?? localDraft
+  const selectedSkills = useMemo(() => chosen.flatMap(item => skills.find(skill => skill.id === item.id && skill.enabled) ?? []), [chosen, skills])
   const updateDraft = onDraftChange ?? setLocalDraft
   const setInput = (input: string) => updateDraft(current => ({ ...current, input }))
   const setImageAttachments: React.Dispatch<React.SetStateAction<ImageAttachment[]>> = value => updateDraft(current => ({ ...current, imageAttachments: typeof value === 'function' ? value(current.imageAttachments) : value }))
@@ -600,7 +605,7 @@ const InputBar: React.FC<Props> = ({
     setImageAttachments([])
     setSelectedSkills([])
     setActiveSuggestionIndex(0)
-    onSend(message, imageAttachments, ragFiles)
+    onSend(message, imageAttachments, ragFiles, selectedSkills[0]?.id)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

@@ -13,6 +13,7 @@ const tabs = [
 ] as const
 
 export type PanelProps = {
+  onSkillsSaved?: (skills: import('../../../preload').SkillConfig[]) => void
   renderPanel: (parts: {
     action: React.ReactNode
     list: React.ReactNode
@@ -24,7 +25,7 @@ export type PanelProps = {
 
 type TabId = (typeof tabs)[number]['id']
 
-export default function ExtensionCenter() {
+export default function ExtensionCenter({ onSkillsSaved }: Pick<PanelProps, "onSkillsSaved">) {
   const [tab, setTab] = useState<TabId>('skills')
   const baseId = useId()
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({})
@@ -90,7 +91,7 @@ export default function ExtensionCenter() {
   )
 
   const Panel = tab === 'skills' ? SkillsPanel : McpPanel
-  return <div className={styles.container}><Panel renderPanel={renderPanel} /></div>
+  return <div className={styles.container}><Panel renderPanel={renderPanel} onSkillsSaved={onSkillsSaved} /></div>
 }
 
 function McpPanel({ renderPanel }: PanelProps) {

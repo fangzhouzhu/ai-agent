@@ -64,3 +64,13 @@ test('PDF preview validates size and format before returning an embedded documen
   fs.truncateSync(file,8388609)
   assert.throws(()=>readFilePreview(file),/8MB/)
 })
+
+test('explicit skill id wins and a deleted or disabled selection never falls back to an automatic match', () => {
+  const {matchSkillForInput} = load('src/main/skills.ts')
+  const skills = [{id:'qa',name:'QA-REVIEW-42',enabled:true,priority:1,keywords:[]},
+    {id:'other',name:'other',enabled:true,priority:99,keywords:['检查']}]
+  assert.equal(matchSkillForInput('#other 检查', skills, 'qa').skill.id,'qa')
+  skills[0].enabled = false
+  assert.throws(()=>matchSkillForInput('检查', skills, 'qa'),/停用/)
+  assert.throws(()=>matchSkillForInput('检查', skills, 'missing'),/删除/)
+})

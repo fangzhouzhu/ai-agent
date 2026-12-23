@@ -32,7 +32,8 @@ import { loadSettingsResources, type SettingsResource } from './settingsLoader'
 import { messageDelta, trackConversationSave } from './conversationPersistence'
 import { reconcileModelSelection, selectProfileModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
-import { projectWriteConfirmation, useAppDialog } from './components/AppDialogProvider'
+import { ApprovalInbox, useApprovals } from './components/ApprovalInbox'
+import { useAppDialog } from './components/AppDialogProvider'
 import type { ImageAttachment, RagFileMeta, Task, CodeChange } from '../../preload/index'
 
 import {
@@ -553,6 +554,13 @@ const App: React.FC = () => {
     })
   }, [])
 
+  const syncSavedSkills = useCallback((saved: SkillConfig[]) => {
+    // A settings request started before this save cannot replace the newer list.
+    settingsLoadVersions.current.skills = (settingsLoadVersions.current.skills ?? 0) + 1
+    setSettingsLoading(prev => ({ ...prev, skills: false }))
+    setDraftSkills(saved)
+  }, [])
+
   const previousKnowledgeView = useRef(currentView)
   useEffect(() => {
     if (previousKnowledgeView.current === 'kb' && currentView !== 'kb') void refreshModelConfig('knowledge')
@@ -697,48 +705,7 @@ const App: React.FC = () => {
     void init().catch(error => console.error('加载会话历史失败', error))
   }, [refreshModelConfig])
 
-  useEffect(() => {
-    const controllers = new Map<string, AbortController>()
-    const removeCancelled = window.electronAPI.onToolApprovalCancelled(requestId => controllers.get(requestId)?.abort())
-    const remove = window.electronAPI.onToolApprovalRequest(async ({ requestId, toolName, input, policy, preview }) => {
-      const controller = new AbortController()
-      controllers.set(requestId, controller)
-      const filePath =
-        input && typeof input === 'object' && 'filePath' in input
-          ? String((input as { filePath?: unknown }).filePath ?? '')
-          : ''
-
-      const command = input && typeof input === 'object' && 'command' in input ? input.command : undefined
-      const projectWrite = toolName === 'run_project_command' &&
-        (command === 'apply_patch' || (filePath && (command === 'create_file' || command === 'replace_text')))
-      const approved = toolName === 'delete_file'
-        ? await confirm({
-            signal: controller.signal,
-            title: '确认删除文件',
-            message: '即将把文件移入系统回收站，是否继续？',
-            description: preview || filePath,
-            confirmText: '删除',
-            cancelText: '取消',
-            tone: 'danger',
-          })
-        : projectWrite && preview
-        ? await confirm({ ...projectWriteConfirmation(preview), signal: controller.signal })
-        : await confirm({
-            signal: controller.signal,
-            title: `确认执行${policy?.displayName ?? toolName}`,
-            message: toolName === 'run_project_command' ? '即将在当前项目目录执行终端命令，请检查命令内容。' : '该操作需要你的确认后才能继续执行。',
-            description: preview || JSON.stringify(input, null, 2) || policy?.description,
-            confirmText: toolName === 'run_project_command' ? '运行命令' : '确定',
-            cancelText: '取消',
-            tone: 'default',
-          })
-
-      controllers.delete(requestId)
-      await window.electronAPI.respondToolApproval(requestId, approved)
-    })
-
-    return () => { remove(); removeCancelled(); controllers.forEach(controller => controller.abort()) }
-  }, [confirm])
+  const approvals = useApprovals(currentView === 'chat' ? activeId : null)
 
   const savedSnapshots = useRef(new Map<string, Conversation>())
   const persistConversation = useCallback((conv: Conversation) => {
@@ -941,6 +908,7 @@ const App: React.FC = () => {
   // 删除对话
   const handleDelete = useCallback(
     async (id: string) => {
+      if (isConversationLoading(id)) window.electronAPI.abortChat(id)
       try { await window.electronAPI.storage.delete(id) }
       catch (error) {
         window.alert(`删除对话失败，记录已保留：${error instanceof Error ? error.message : '请重试'}`)
@@ -960,7 +928,7 @@ const App: React.FC = () => {
         if (nextId === null) window.electronAPI.storage.setActive(null)
       }
     },
-    [activeId, conversations, resetAttachments]
+    [activeId, conversations, resetAttachments, isConversationLoading]
   )
 
   const handleRenameConversation = useCallback(async (id: string, title: string) => {
@@ -1826,7 +1794,8 @@ const App: React.FC = () => {
     async (
       text: string,
       attachments: ImageAttachment[] = [],
-      documentAttachments: RagFileMeta[] = []
+      documentAttachments: RagFileMeta[] = [],
+      skillId?: string
     ) => {
       if (isRagProcessing) return
 
@@ -2108,6 +2077,8 @@ const App: React.FC = () => {
           documentAttachments.map((file) => file.id),
           userMsg.attachments ?? [],
           knowledge,
+          undefined,
+          skillId,
         )
       } catch (error) {
         finalize({
@@ -2266,6 +2237,7 @@ const App: React.FC = () => {
         setSearchJump(hit.messageId ? { messageId: hit.messageId, requestId: Date.now() } : null)
         setShowSearch(false)
       }} />}
+      <ApprovalInbox inbox={approvals} onSelect={handleSelect} />
       <TitleBar collapsed={collapsed} onToggle={currentView === 'settings' ? undefined : () => setCollapsed(value => !value)} />
       {currentView !== 'settings' && <Sidebar
         collapsed={collapsed}
@@ -2279,6 +2251,7 @@ const App: React.FC = () => {
           setProjects(await window.electronAPI.projects.update(id, name))
           if (name === null && id === activeProjectId) handleNew()
         }}
+        approvalIds={approvals.requests.map(item => item.conversationId)}
         conversations={conversations}
         activeId={activeId}
         onSelect={handleSelect}
@@ -2312,7 +2285,7 @@ const App: React.FC = () => {
         ) : currentView === 'kb' ? (
           <KnowledgeBasePanel activeKbId={activeKbId} onActiveKbIdChange={setActiveKbId} />
         ) : currentView === 'skills' ? (
-          <ExtensionCenter />
+          <ExtensionCenter onSkillsSaved={syncSavedSkills} />
         ) : currentView === 'task' ? (
           <TaskPanel
             selectedTaskId={activeTaskId}

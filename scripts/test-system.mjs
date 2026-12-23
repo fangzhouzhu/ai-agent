@@ -805,7 +805,8 @@ for (const scope of ['task', 'regular']) test('task tools await approval and ver
   const approval = load('src/main/runtime/toolApprovals.ts')
   const request = events.find(e => e.channel === 'chat:tool-approval-request').data
   assert.equal(approval.resolveApproval(request.requestId, true, webContents.id + 100), false)
-  assert.equal(approval.resolveApproval(request.requestId, true, webContents.id), true)
+  assert.equal(approval.resolveApproval(request.requestId, true, webContents.id,
+    {conversationId:request.conversationId,runId:request.source.runId}), true)
   await until(() => !runner.hasActiveTasks())
   assert.equal(calls, 1)
   assert.equal(runner.getTask(id).status, 'completed')
@@ -852,21 +853,26 @@ test('task persistence errors are exposed and a successful retry clears the erro
   assert.equal(runner.getTask(id).status, 'cancelled')
 })
 
-test('concurrent approval dialogs are serialized and cancellation releases the queue', async () => {
+test('concurrent approval requests are independent and cancellation invalidates only its request', async () => {
   const { load, events, webContents } = environment()
   const approval = load('src/main/runtime/toolApprovals.ts')
   const controller = new AbortController()
-  const first = approval.requestApproval({ toolName: 'one', args: {} }, { webContents, conversationId: 'one', signal: controller.signal })
+  const first = approval.requestApproval({ toolName: 'one', args: {} }, { webContents, conversationId: 'one', source: { title:'QA', project:'a', root:'C:/a', runId:'run1' }, signal: controller.signal })
   const second = approval.requestApproval({ toolName: 'two', args: {} }, { webContents, conversationId: 'two' })
   await tick()
-  assert.equal(events.filter(e => e.channel === 'chat:tool-approval-request').length, 1)
+  assert.equal(events.filter(e => e.channel === 'chat:tool-approval-request').length, 2)
+  const id = events.find(e => e.channel === 'chat:tool-approval-request').data.requestId
+  assert.equal(approval.resolveApproval(id,true,webContents.id,{conversationId:'two',runId:'run1'}),false)
+  assert.equal(approval.resolveApproval(id,true,webContents.id,{conversationId:'one',runId:'old'}),false)
   controller.abort()
   await assert.rejects(first)
   await tick()
   const requests = events.filter(e => e.channel === 'chat:tool-approval-request')
   assert.equal(requests.length, 2)
   assert.ok(events.some(e => e.channel === 'chat:tool-approval-cancelled'))
-  approval.resolveApproval(requests[1].data.requestId, false, webContents.id)
+  assert.equal(requests[0].data.source.root, 'C:/a')
+  assert.equal(approval.resolveApproval(requests[0].data.requestId, true, webContents.id), false)
+  assert.equal(approval.resolveApproval(requests[1].data.requestId, false, webContents.id), true)
   assert.equal(await second, false)
 })
 

@@ -108,7 +108,7 @@ function SkillInstructions({ skill }: { skill: SkillConfig }) {
   </>
 }
 
-const SkillsPanel = ({ renderPanel }: PanelProps) => {
+const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
   const [selectedId, setSelectedId] = useState('')
   const { confirm } = useAppDialog()
   const [skills, setSkills] = useState<SkillConfig[]>([])
@@ -279,7 +279,8 @@ const SkillsPanel = ({ renderPanel }: PanelProps) => {
       [...nextSkills].sort((a, b) => b.priority - a.priority || b.updatedAt - a.updatedAt),
     )
     setSkills(saved)
-  }, [])
+    onSkillsSaved?.(saved)
+  }, [onSkillsSaved])
 
   const handleSaveDraft = useCallback(async () => {
     if (!draft || saving) return
