@@ -560,13 +560,6 @@ const TaskMessagePanel: React.FC<{
   )
 }
 
-const CopyIcon: React.FC = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="9" y="9" width="11" height="11" rx="2" />
-    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-  </svg>
-)
-
 function CopyMessage({ onCopy }: { onCopy: () => void }) {
   const [feedback, setFeedback] = React.useState('')
   React.useEffect(() => {
@@ -584,7 +577,7 @@ function CopyMessage({ onCopy }: { onCopy: () => void }) {
           setFeedback('复制失败，请重试')
         }
       }}>
-      {feedback === '已复制' ? <AppIcon name="check" size={16} /> : <CopyIcon />}
+      <AppIcon name={feedback === '已复制' ? 'check' : 'copy'} size={16} />
     </button>
     {feedback && <span className={styles.copyFeedback} role="status">{feedback}</span>}
   </>
@@ -625,13 +618,6 @@ function AnswerFile({ change, thumbnail, onPreview }: {
     {error && <p role="alert">{error}</p>}
   </div>
 }
-
-const EditIcon: React.FC = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 20h9" />
-    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5z" />
-  </svg>
-)
 
 const codeTheme = { ...oneDark, comment: { color: '#a0acbf', fontStyle: 'italic' } }
 
@@ -1032,14 +1018,14 @@ const MessageBubble: React.FC<Props> = ({
               />}
               {isUser && isLast && (
                 <button type="button" className={styles.actionBtn} onClick={() => { setDraft(message.content); setIsEditing(true) }} disabled={isLoading} title="编辑消息" aria-label="编辑消息">
-                  <EditIcon />
+                  <AppIcon name="edit" size={16} />
                 </button>
               )}
               {!isUser && !message.task && (
                 <button type="button" className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading}
                   aria-label={retryWithoutTools ? '仅重试回答' : '重试'}
                   title={retryWithoutTools ? '重新生成回答，工具保持关闭' : '使用当前模型重试'}>
-                  <AppIcon name="refresh" size={14} />
+                  <AppIcon name="refresh" size={16} />
                 </button>
               )}
             </div>
