@@ -26,7 +26,7 @@ window.electronAPI={
   },
 };
 function ProjectActivity(){
-  const [generating,setGenerating]=useState(true);window.setGenerating=setGenerating;
+  const [generating,setGenerating]=useState(false);const [store]=useState(createComposerDraft);window.setGenerating=setGenerating;
   return <section id="project-activity" hidden style={{position:'fixed',inset:0,width:'min(100%, var(--project-activity-width, 1000px))',zIndex:20,background:'var(--ui-bg-page)'}}>
     <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
       <ProjectWorkbench project={{id:'one',name:'很长的项目名称'.repeat(15)}} conversationTitle={'很长的会话标题'.repeat(15)} onEdit={()=>{}}
@@ -36,6 +36,9 @@ function ProjectActivity(){
             toolCalls:[{toolName:'project_model_round',input:{phase:'连接重试 2/3'}}]}]}
           isLoading={generating} isGenerating={generating} />
       </ProjectWorkbench>
+      {generating && <ChatComposer store={store} projects={[]} isLoading onAbort={()=>setGenerating(false)}
+        ragFiles={[]} skills={[]} localModels={[]} onlineModelCandidates={[]}
+        modelConfig={{chat:{provider:'ollama',model:'test'},onlineProfiles:[]}} />}
     </div>
   </section>;
 }
@@ -414,6 +417,7 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   await moveMouse(4,4);await wait();
   assert.equal(await js('document.querySelector("#project-activity").innerText.includes("连接重试 2/3")'),true);
   assert.equal(await js('getComputedStyle('+wave+').opacity'),'1');
+  fs.writeFileSync(path.join(${JSON.stringify(output)},'generating-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
   // Offscreen rendering keeps the hidden window painting. Check actual frames, not just animationPlayState.
   const heights = () => js('Array.from('+wave+'.children, bar => bar.getBoundingClientRect().height)');
   const samples = [await heights()];
@@ -426,18 +430,33 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   }
   await moveMouse(150,220);await wait();
   assert.deepEqual(await js('[getComputedStyle('+wave+').opacity,getComputedStyle('+wave+'.firstChild).animationPlayState]'),['1','running']);
+  const checkPulse = async () => {
+    await wait();
+    const before=await heights();
+    const opacity=()=>js('Array.from('+wave+'.children, bar=>getComputedStyle(bar).opacity)');
+    const first=await opacity();
+    await wait();await wait();
+    assert.deepEqual(await heights(),before);
+    assert.notDeepEqual(await opacity(),first);
+  };
   await motion('reduce');
-  assert.equal(await js('getComputedStyle('+wave+'.firstChild).animationName'),'none');
+  await checkPulse();
   await motion('no-preference');
   await js('document.documentElement.dataset.reduceMotion="true"');
-  assert.equal(await js('getComputedStyle('+wave+'.firstChild).animationName'),'none');
+  await checkPulse();
   await js('delete document.documentElement.dataset.reduceMotion');
   assert.deepEqual(await js('(()=>{const header=document.querySelector("#project-activity header");const [project,title]=header.querySelectorAll("strong span");const toggle=header.querySelector("[data-open-workbench]");return [Math.round(title.getBoundingClientRect().left-project.getBoundingClientRect().right),getComputedStyle(title).paddingInlineStart,getComputedStyle(toggle).borderWidth,toggle.getBoundingClientRect().right<=header.clientWidth,project.scrollWidth>project.clientWidth,title.scrollWidth>title.clientWidth]})()'),[12,'12px','0px',true,true,true]);
   await js('document.querySelector("#project-activity [aria-label=编辑项目]").focus()');
   for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
   await wait();
   assert.deepEqual(await js('[document.activeElement.getAttribute("aria-label"),getComputedStyle(document.activeElement).outlineWidth]'),['展开工作区','1px']);
-  await js('window.setGenerating(false)');await wait();
+  const stop='document.querySelector("#project-activity button[aria-label=停止生成]")';
+  assert.deepEqual(await js('(()=>{const b='+stop+',s=getComputedStyle(b); return [s.backgroundColor,s.color,s.borderRadius,b.offsetWidth,b.offsetHeight]})()'),['rgb(56, 56, 56)','rgb(255, 255, 255)','50%',36,36]);
+  await js(stop+'.focus()');
+  assert.equal(await js('document.activeElement === '+stop),true);
+  for(const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});
+  await wait();
+  assert.equal(await js(stop),null);
   assert.equal(await js(wave),null);
 }
 assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project and knowledge tabs, selection, loading and retry, interrupted replies, draft preservation, keyboard and theme checks.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);

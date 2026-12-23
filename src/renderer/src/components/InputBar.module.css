@@ -449,19 +449,18 @@ textarea.textarea:enabled:is(:hover, :focus) {
 .sendBtn:disabled { background: light-dark(#eeeeee, var(--dark-surface-raised)); color: var(--ui-color-muted); cursor: default; box-shadow: none; }
 
 .stopBtn {
-  border: 0;
-  background: var(--ui-surface-glass-strong);
-  color: var(--ui-color-body);
+  border: 1px solid #737373;
+  background: #383838;
+  color: #fff;
 }
 
 .stopBtn svg {
-  width: 14px;
-  height: 14px;
+  width: 22px;
+  height: 22px;
 }
 
 .stopBtn:hover {
-  background: var(--ui-icon-hover);
-  color: light-dark(#d33a48, var(--dark-text-danger));
+  background: #505050;
 }
 
 @keyframes spin {

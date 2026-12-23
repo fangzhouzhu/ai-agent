@@ -1005,8 +1005,8 @@ const InputBar: React.FC<Props> = ({
                 }
               />
               {isLoading ? (
-                <button className={styles.stopBtn} onClick={onAbort} title="停止生成">
-                  <svg viewBox="0 0 24 24" fill="currentColor">
+                <button type="button" className={styles.stopBtn} onClick={onAbort} aria-label="停止生成" title="停止生成">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <rect x="6" y="6" width="12" height="12" rx="2" />
                   </svg>
                 </button>

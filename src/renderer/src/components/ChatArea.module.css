@@ -63,26 +63,38 @@
 
 .activityWave > span {
   width: 2px;
-  height: 14px;
+  height: 16px;
   border-radius: 2px;
   background: currentColor;
-  transform: scaleY(.3);
-  animation: activityWave 900ms ease-in-out -450ms infinite;
+  animation: activityWave 800ms ease-in-out infinite;
+  animation-delay: var(--delay, -800ms);
 }
-.activityWave > span:nth-child(2) { transform: scaleY(.65); animation-delay: -350ms; }
-.activityWave > span:nth-child(3) { transform: scaleY(1); animation-delay: -250ms; }
-.activityWave > span:nth-child(4) { transform: scaleY(.65); animation-delay: -150ms; }
-.activityWave > span:nth-child(5) { animation-delay: -50ms; }
+.activityWave > span:nth-child(2) { --delay: -680ms; --bar-height: .65; }
+.activityWave > span:nth-child(3) { --delay: -560ms; --bar-height: 1; }
+.activityWave > span:nth-child(4) { --delay: -440ms; --bar-height: .65; }
+.activityWave > span:nth-child(5) { --delay: -320ms; }
 
 @keyframes activityWave {
-  0%, 100% { transform: scaleY(.25); }
-  50% { transform: scaleY(1); }
+  0%, 80%, 100% { transform: scaleY(.2); opacity: .55; }
+  40% { transform: scaleY(1); opacity: 1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .activityWave > span { animation: none; }
+@keyframes activityPulse {
+  0%, 100% { opacity: .45; }
+  50% { opacity: 1; }
 }
-:global(html[data-reduce-motion='true']) .activityWave > span { animation: none; }
+
+/* Keep the bars still and signal progress with a softer change in brightness. */
+@media (prefers-reduced-motion: reduce) {
+  .activityWave > span {
+    transform: scaleY(var(--bar-height, .3));
+    animation: activityPulse 1.6s ease-in-out var(--delay, -800ms) infinite !important;
+  }
+}
+:global(html[data-reduce-motion='true']) .activityWave > span {
+  transform: scaleY(var(--bar-height, .3));
+  animation: activityPulse 1.6s ease-in-out var(--delay, -800ms) infinite !important;
+}
 
 .scrollToBottomBtn {
   width: 42px;
