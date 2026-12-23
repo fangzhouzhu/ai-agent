@@ -101,8 +101,30 @@ export function ProjectStep({ run, message }: { run: ProjectRun; message: Messag
   )
 }
 
-export function ProjectFiles({ runs }: { runs: ProjectRun[] }) {
-  const files = [...new Set(runs.flatMap(run => run.result?.filePath ? [run.result.filePath] : []))]
+export function projectOutputPaths(message: Message) {
+  if (message.fileChanges?.length) return message.fileChanges.filter(file => !file.reverted).map(file => file.filePath)
+  const files = new Map<string, string>()
+  const add = (path: string) => files.set(path.replaceAll('\\', '/'), path)
+  for (const { toolName, result } of message.toolResults ?? []) {
+    if (toolName !== 'run_project_command' && toolName !== 'run_project_script') continue
+    const { status, filePath, verification } = readCommandResult(result)
+    if (status !== 'completed') continue
+    if (filePath) add(filePath)
+    // A previously generated page may only have a successful layout check.
+    if (verification?.phase !== 'check' || verification.status !== 'passed' || !verification.cwd) continue
+    const command = verification.invocation || verification.command || ''
+    const relative = /^verify_html +(['"]?)([^"'<>:|?*\r\n]+\.html?)\1$/i.exec(command.trim())?.[2]
+    if (!relative || /^[\\/]/.test(relative) || relative.split(/[\\/]/).includes('..')) continue
+    const cwd = verification.cwd
+    const separator = cwd.includes('\\') ? '\\' : '/'
+    const parts = relative.split(/[\\/]/).filter(part => part && part !== '.')
+    const path = [cwd.replace(/[\\/]$/, ''), ...parts].join(separator)
+    if (message.content.includes(parts.at(-1)!)) add(path)
+  }
+  return [...files.values()]
+}
+
+export function ProjectFiles({ files }: { files: string[] }) {
   return <>{files.map(filePath => (
     <div key={filePath} className={styles.fileActions}>
       <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>

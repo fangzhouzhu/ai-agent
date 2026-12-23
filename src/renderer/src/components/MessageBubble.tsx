@@ -13,6 +13,7 @@ import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import ConversationActivity from './ConversationActivity'
+import { ProjectFiles, projectOutputPaths } from './ProjectCommandPanel'
 import { previewKindOf } from '../../../shared/preview'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
@@ -797,6 +798,9 @@ const MessageBubble: React.FC<Props> = ({
     setIsEditing(false)
   }
 
+  const outputs = React.useMemo(() => isUser || message.isStreaming || readOnly ? [] : projectOutputPaths(message),
+    [message, isUser, readOnly])
+
   // 编辑模式：全宽 InputBar 风格
   if (!readOnly && isUser && isEditing) {
     return (
@@ -916,6 +920,22 @@ const MessageBubble: React.FC<Props> = ({
                 remarkPlugins={[remarkGfm]}
                 urlTransform={(href) => preserveMarkdownHref(href)}
                 components={{
+                  code({ node, children, ...props }) {
+                    if (typeof children === 'string' && /\.html?$/i.test(children) && !children.includes('\n')) {
+                      const name = children.replaceAll('\\', '/').replace(/^\.\//, '')
+                      const matches = outputs.filter(path => {
+                        const normalized = path.replaceAll('\\', '/')
+                        return normalized === name || normalized.endsWith('/' + name)
+                      })
+                      if (matches.length === 1) return (
+                        <button type="button" className={styles.outputLink} title={matches[0]}
+                          aria-label={'打开 ' + children} onClick={() => void handleOpenLocalPath(matches[0])}>
+                          {children}<AppIcon name="openExternal" size={13} />
+                        </button>
+                      )
+                    }
+                    return <code {...props}>{children}</code>
+                  },
                   img({ src = '', alt = '', ...props }) {
                     return (
                       <button
@@ -977,6 +997,7 @@ const MessageBubble: React.FC<Props> = ({
         </div>
         )}
 
+        {!message.fileChanges?.length && outputs.length > 0 && <ProjectFiles files={outputs} />}
         {!isUser && <EvidencePanel evidence={evidence} />}
         {!isUser && citationAnchor && evidence && (
           <CitationPopover anchor={citationAnchor} evidence={evidence} onClose={() => setCitationAnchor(null)} />

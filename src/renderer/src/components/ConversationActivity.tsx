@@ -8,7 +8,7 @@ import {
 } from '../messagePresentation'
 import AppIcon from './AppIcon'
 import { StableMarkdown } from './StreamingMarkdown'
-import ProjectCommandPanel, { CommandOutput, ProjectFiles, projectRun, readCommandResult, type ProjectRun } from './ProjectCommandPanel'
+import ProjectCommandPanel, { CommandOutput, projectRun, readCommandResult, type ProjectRun } from './ProjectCommandPanel'
 import styles from './ConversationActivity.module.css'
 
 type Props = {
@@ -249,7 +249,6 @@ export default function ConversationActivity(props: Props) {
         {!!model?.filesRead && <span>已读 {model.filesRead} 个文件</span>}
         {!!model?.reusedReads && <span>复用 {model.reusedReads} 次</span>}
       </div>}
-      {!streaming && !message.fileChanges?.length && <ProjectFiles runs={runs} />}
     </div>)}
   </details>
 }

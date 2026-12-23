@@ -48,6 +48,19 @@
 
 .aiBubble { align-self: flex-start; width: 100%; background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 4px 0; }
 
+.outputLink {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ui-color-accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.outputLink svg { margin-inline-start: 3px; vertical-align: middle; }
+
 .errorBubble {
   padding: 6px 0;
   color: var(--ui-color-body);

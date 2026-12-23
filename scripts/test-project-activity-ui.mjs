@@ -56,6 +56,7 @@ const files = [change, { ...change, id:'source', filePath:'output/demo.js', rela
 window.electronAPI = {
   changes: { status: async ids => files.filter(file => ids.includes(file.id)) },
   revealInFolder: async path => { window.revealed = path },
+  openPath: async path => { window.opened = path; return window.openError },
 }
 const canvas = document.createElement('canvas')
 canvas.width = 240
@@ -94,7 +95,7 @@ function Fixture() {
   if (mode.startsWith('example')) {
     const live = mode === 'example-live'
     const sample = { ...chat, isStreaming: live, durationMs: 20000,
-      content: live ? '' : '海边骑行的动画已保存到 **demo.html**，可以直接预览。\n\n**动画效果**\n\n- 自行车向前行驶，车轮和脚踏同步旋转。\n- 背景中的海浪和云以不同速度移动。\n\n**验证结果**\n\n静态布局和脚本检查已通过，动画效果还需在预览中确认。',
+      content: live ? '' : '海边骑行的动画已保存到 \x60demo.html\x60，可以直接预览。\n\n**动画效果**\n\n- 自行车向前行驶，车轮和脚踏同步旋转。\n- 背景中的海浪和云以不同速度移动。\n\n**验证结果**\n\n静态布局和脚本检查已通过，动画效果还需在预览中确认。',
       toolCalls: chat.toolCalls.slice(0, live ? 4 : 5),
       toolResults: [received, ...Array(live ? 2 : 4).fill(result('run_project_command',completed))],
       layoutPreview: live ? undefined : chat.layoutPreview }
@@ -116,6 +117,14 @@ function Fixture() {
       command({ command: 'old-command' }), command({ command: 'interrupted' }),
     ],
     toolResults: [result('run_project_script', { ...completed, output: '文件读取成功（第 2–4 行）\n旧记录' }), result('run_project_command', '旧版错误详情')] }
+  if (mode === 'verified-page') return <main style={{width:310}}>
+    <button id="before">前置按钮</button>
+    <MessageBubble projectMode isLast message={{id:'verified',role:'assistant',durationMs:4000,
+      content:'已生成 \x60pelican-bike.html\x60，可直接双击打开。\n\n\x60missing.html\x60',
+      toolCalls:[command({operation:'verify_command',command:'verify_html pelican-bike.html'})],
+      toolResults:[result('run_project_command',{...completed,verification:{
+        phase:'check',status:'passed',cwd:'D:\\demo',command:'verify_html pelican-bike.html'}})]}} />
+  </main>
   return <main style={{ width: 'min(100%, var(--fixture-width, 720px))', margin: '0 auto' }}>
     <button id="before">前置按钮</button>
     {mode.startsWith('chat') ? <MessageBubble isLast key={mode === 'chat-history' ? 'history' : 'chat'}
@@ -370,6 +379,20 @@ app.whenReady().then(async () => {
     await mode('chat-empty')
     assert.equal(await visible('未收到回复正文'), true)
     assert.ok(await js('!!document.querySelector("button[aria-label=重试]")'))
+    await mode('verified-page')
+    assert.equal(await js(panel + '.open'), false)
+    assert.equal(await js('document.querySelectorAll(".markdown-body button").length'), 1)
+    await js('document.getElementById("before").focus()')
+    await press('Tab', 9)
+    await press('Tab', 9)
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '打开 pelican-bike.html')
+    await press('Enter', 13)
+    assert.equal(await js('window.opened'), 'D:\\demo\\pelican-bike.html')
+    assert.equal(await visible('打开所在目录'), true)
+    await js('window.openError="打开失败"; document.querySelector(".markdown-body button").click()')
+    await paint()
+    assert.equal(await js('window.revealed'), 'D:\\demo\\pelican-bike.html')
+    await js('window.openError=null')
     for (const theme of ['light', 'dark']) {
       await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
       for (const width of [310, 720]) {
@@ -386,6 +409,8 @@ app.whenReady().then(async () => {
           const arrow = panel + '.firstElementChild.querySelector("svg")'
           assert.equal(await js('getComputedStyle(' + arrow + ').transform === "none"'), state === 'collapsed')
           if (state !== 'live') {
+            await js('window.opened=null; document.querySelector(".markdown-body button").click()')
+            assert.equal(await js('window.opened'), 'output/demo.html')
             const answer = 'Array.from(document.querySelectorAll("main p")).find(p => p.textContent.startsWith("海边骑行"))'
             assert.equal(await js('getComputedStyle(' + panel + '.firstElementChild.querySelector("span")).fontSize'),
               await js('getComputedStyle(' + answer + ').fontSize'))
