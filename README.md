@@ -29,8 +29,8 @@
 准备 Node.js 22.13 或更高版本（推荐 24 LTS）和 Git，在终端运行以下命令。
 
 ```bash
-git clone https://github.com/fangzhouzhu/ai-agent.git
-cd ai-agent
+git clone https://github.com/fangzhouzhu/sage.git
+cd sage
 npm ci
 npm run dev
 ```
