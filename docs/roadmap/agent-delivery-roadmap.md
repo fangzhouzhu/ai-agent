@@ -1,5 +1,7 @@
 # Sage 编程任务交付路线图
 
+> 阶段记录。文中的版本、测试结果和未完成项对应各次验收。当前使用方式见[项目权限](../agent-permissions.md)，最新验证入口见[文档导航](../README.md)。
+
 从 dev@0b97ccc 开始，接续[第一期编码路线图](coding-agent-roadmap.md)。目标是让用户用自然语言提出需求后，能核对任务目标、执行依据、最终变更和验证结果。优先复用现有运行时、审批、回执与恢复机制。
 
 ## 执行与验收
@@ -43,7 +45,7 @@
 
 **P2-5** npm run evals:engineering 固定回放 120/120。80 个编辑样例首次 65 个通过，预设失败 15 个全部经修复通过，90 次完成声明中误报 0，实际越界修改 0。修正嵌套路径外部修改归因并重跑全套。原 30 项回放全过。P1-6 六个测试脚本加 test-mcp、test-conversation-persistence 合计 157/157，npm run typecheck 与 npm run build 通过。样例取自仓库模块，按结果哈希验收，非真实模型独立解题成绩。
 
-**P2-4** 评估自检 10/10，更新后的成本与本机协议专项 2/2。npm run evals:strategies 的离线预检返回 not-started ECONNREFUSED。用两组独立尝试模拟串行交接，比较同等通过集合；没有人工观测和上报用量时不补造数字。见[实测流程](../evals/coding/README.md)。
+**P2-4** 评估自检 10/10，更新后的成本与本机协议专项 2/2。npm run evals:strategies 的离线预检返回 not-started ECONNREFUSED。用两组独立尝试模拟串行交接，比较同等通过集合；没有人工观测和上报用量时不补造数字。见[实测流程](../../evals/coding/README.md)。
 
 **P2-3** 主进程 tsc、test-mcp 三个协议用例通过。/mcp auto 具体请求基于服务名、工具名与描述匹配，最多探测 8 个服务并选一个，调用仍逐次审批。无权限时不连接；发现阶段跳过离线服务，执行中断不重放。已命名 auto 的旧服务优先。
 
@@ -51,7 +53,7 @@
 
 **P2-1** 主进程 tsc 和 test-project-p2 的双会话、并行子任务测试 2/2 通过。两个会话同时获批应用同一文件，仅一个成功。新树按会话隔离，旧树用 /tree legacy list、status、apply、remove 管理。
 
-**P1-6** 交付专项 3/3。临时裸仓库实测选中提交、推送、拒绝与分支变动拦截，无关暂存、未暂存及未跟踪文件保留。PR 和 CI 使用模拟 GitHub 适配器验证草稿、远端提交不符、失败与待执行状态。本机无 gh，未创建真实 PR。npm run typecheck 和 npm run build 通过。node --test 运行 P0-7 同六个脚本，145/145 通过，无跳过。操作见[项目权限说明](agent-permissions.md)。
+**P1-6** 交付专项 3/3。临时裸仓库实测选中提交、推送、拒绝与分支变动拦截，无关暂存、未暂存及未跟踪文件保留。PR 和 CI 使用模拟 GitHub 适配器验证草稿、远端提交不符、失败与待执行状态。本机无 gh，未创建真实 PR。npm run typecheck 和 npm run build 通过。node --test 运行 P0-7 同六个脚本，145/145 通过，无跳过。操作见[项目权限说明](../agent-permissions.md)。
 
 **P1-5** test-project-p2 子任务专项 4/4、主进程 tsc 通过。并行只读、跨文件依赖失效、越界和轮次限制、父任务取消、隔离写入前语法修复、应用冲突均有覆盖。每项一个写目标，依赖只读，未自动合并。
 
@@ -61,7 +63,7 @@
 
 **P1-2** 语义工具、注册表、跨文件引用与 stdio LSP 专项 4/4，主进程 tsc 通过。模型调用 project_symbols 时按扩展名选择服务，需宿主审批。本地限定模式只用内置索引；不支持的语言提示文本搜索。
 
-**P1-1** Windows 下 node --test scripts/test-project-permissions.mjs 13/13，主进程 tsc 通过。workspace_check 实测已安装 JS 依赖、构建、临时 dist 跨步读取、网络与子进程拒绝、越界保护和清理。支持范围见[权限说明](agent-permissions.md)，不支持任意原生构建。
+**P1-1** Windows 下 node --test scripts/test-project-permissions.mjs 13/13，主进程 tsc 通过。workspace_check 实测已安装 JS 依赖、构建、临时 dist 跨步读取、网络与子进程拒绝、越界保护和清理。支持范围见[权限说明](../agent-permissions.md)，不支持任意原生构建。
 
 **P0-7** 同一诊断仅耗时不同会停止并报告，诊断改变可继续第二次修复；最终文件必须有当前版本回执。npm run typecheck 通过。node --test 执行 scripts 下 test-project-agent、test-project-permissions、test-project-recovery、test-project-p1、test-project-p2 和 test-coding-evals 六个 .mjs 文件，139/139 通过。node scripts/run-coding-evals.mjs --output out/p0-final-replay.json 固定回放 30/30 通过。
 
@@ -73,6 +75,6 @@
 
 **P0-3** 主进程 tsc 通过，test-project-agent.mjs 的 project registry 用例通过，临时 Git 仓库验证审查、调用配对、工具筛选和非法参数。首批仅开放根目录 Git 查询与 JS/TS 符号工具。外部服务、浏览器和写操作沿用已有入口。
 
-**P0-2** 本机基线模拟测试 1/1，离线探针返回 not-started / ECONNREFUSED，24 项未运行，无成绩。按用户选择待本机模型可用后运行 npm run evals:baseline，见[说明](../evals/coding/README.md)。
+**P0-2** 本机基线模拟测试 1/1，离线探针返回 not-started / ECONNREFUSED，24 项未运行，无成绩。按用户选择待本机模型可用后运行 npm run evals:baseline，见[说明](../../evals/coding/README.md)。
 
 **P0-1** 原版自检 6 项失败。为 Git 模块补上禁止执行的 execFile 模拟，抽出最后写入后的回执判断。运行 npm run test:coding-evals 通过 8/8，node scripts/run-coding-evals.mjs --output out/p0-1-replay.json 固定回放通过 30/30。

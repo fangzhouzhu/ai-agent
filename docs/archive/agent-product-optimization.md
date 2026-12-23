@@ -1,5 +1,7 @@
 # Sage Agent 产品与架构优化建议
 
+> 历史存档。下文保留成文时的设计、判断和待办，当前行为请查阅[技术架构](../technical-architecture.md)和[使用指南](../user-guide.md)。
+
 更新时间：2026-06-11
 
 > 本文保留历史方案。当前代码已有统一工具执行器、确认队列、Trace、系统测试和行为 eval；中文编码也应以 UTF-8 读取结果核实。最新差距与验收建议见 [2026-10 产品与开发评审](agent-product-review-2026-10.md)。
@@ -590,4 +592,3 @@ export type AgentTraceEvent =
 - LangGraph Durable Execution：https://docs.langchain.com/oss/javascript/langgraph/durable-execution
 - LangGraph Human-in-the-loop：https://docs.langchain.com/oss/javascript/langgraph/use-human-in-the-loop
 - Google Agent Development Kit：https://google.github.io/adk-docs/
-

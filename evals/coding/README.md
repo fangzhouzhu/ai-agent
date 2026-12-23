@@ -1,5 +1,9 @@
 # Sage 编码评估
 
+[返回文档导航](../../docs/README.md) · [编码路线图](../../docs/roadmap/coding-agent-roadmap.md)
+
+以下命令在仓库根目录运行。请分别记录固定回放与真实模型的结果，并注明被测提交。
+
 ## 工程回归集
 
 - `npm run evals:engineering` 对当前仓库白名单中的实际源码运行 120 项固定工具回放。保留原来的 30 项快速回归集。每个用例新建临时 Git 仓库，保留相对路径，生成受保护的 Node 测试核对最终文件哈希。测试不会导入或执行模型生成的代码。
@@ -7,7 +11,7 @@
 - `npm run evals:engineering -- --live` 只调用 SAGE_EVAL_MODEL 指定的本机 Ollama 工具模型，窗口为 32768。正常样例 100 项，恢复和权限故障注入的 20 项只走回放。运行前确认工作目录中选用的模块适合发送给本机模型。
 - 报告在 out/engineering-*.json，每十项保存进度，不保存源码或模型正文。比较时核对 revision、fixtureHash、mode、model 和 skipped。fixtureHash 基于本地源码归一化换行后的全部输入、步骤和验收条件。模块演进后遇到定位歧义时，先复核源码和预期。
 
-工程集采用 Sage 的 TypeScript、JavaScript、TSX、CSS、HTML 与 C# 源文件。跨文件样例修复共享契约与消费模块的符号不一致，重构样例同步修改导出与引用。前端检查针对源文件，运行时交互另见 test-project-p1 的真实浏览器测试。这里的副本只包含相关模块，结果衡量精确修改和执行链路，不能证明整个应用已经构建或模型可以独立完成开放式需求。
+工程集采用 Sage 的 TypeScript、JavaScript、TSX、CSS、HTML 与 C# 源文件。跨文件样例修复共享契约与消费模块的符号不一致，重构样例同步修改导出与引用。前端检查针对源文件，运行时交互另见 `npm run test:coding-p1` 调用的[浏览器测试](../../scripts/test-coding-browser.mjs)。这里的副本只包含相关模块，结果衡量精确修改和执行链路，不能证明整个应用已经构建或模型可以独立完成开放式需求。
 
 | 指标 | 计算方式 |
 | --- | --- |

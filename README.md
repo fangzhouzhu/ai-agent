@@ -10,10 +10,10 @@
   <a href="#使用场景">使用场景</a> ·
   <a href="docs/user-guide.md">使用指南</a> ·
   <a href="docs/agent-permissions.md">工具权限</a> ·
-  <a href="docs/technical-architecture.md">技术架构</a>
+  <a href="docs/README.md">文档导航</a>
 </p>
 
-用 Sage 阅读文档、修改本地项目，或把每周都要做的工作设成定时任务。你可以用 Ollama 在本机推理，也可以接入兼容 OpenAI 的在线服务，分别为日常对话、Agent 任务和知识库问答选择模型。
+用 Sage 阅读文档、修改本地项目，或把每周都要做的工作设成定时任务。你可以用 Ollama 在本机推理，也可以接入兼容 OpenAI 的在线服务。日常对话、Agent 任务和知识库问答共用界面选定的模型。知识库的向量检索服务可单独配置。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-dark.png">
@@ -26,10 +26,10 @@
 
 ### 1. 从源码启动
 
-准备 Node.js 22.13 或更高版本（推荐 24 LTS）和 Git，在终端运行以下命令。
+以下说明对应 `dev` 分支（2026-12-23 核对）。准备 Node.js 22.13 或更高版本（推荐 24 LTS）和 Git，在终端运行以下命令。
 
 ```bash
-git clone https://github.com/fangzhouzhu/sage.git
+git clone --branch dev https://github.com/fangzhouzhu/sage.git
 cd sage
 npm ci
 npm run dev
@@ -42,7 +42,7 @@ npm run dev
 | 方式 | 配置步骤 |
 | --- | --- |
 | 本地推理 | 安装并启动 Ollama，在另一个终端运行 `ollama pull qwen2.5:3b`，然后在 Sage 中选择该聊天模型。 |
-| 在线服务 | 选择服务商或填写兼容 OpenAI Chat Completions 的 API 地址，输入 API Key 并选择模型。使用这种方式无需安装 Ollama。 |
+| 在线服务 | 点击「新增配置」，填写兼容 OpenAI Chat Completions 的接口地址和 API Key，点击「获取模型」，保存后选择模型。使用这种方式无需安装 Ollama。 |
 
 ### 3. 试一次文档问答
 
@@ -63,11 +63,15 @@ npm run dev
 
 ### 把重复工作交给任务中心
 
-在 **任务中心 → 定时计划** 设置每小时、每天或每周执行的任务。比如每周五整理一次开发周报，在任务详情中查看结果、执行记录和验收情况。生成的报告和文件也能在 **资料空间** 搜索、预览和收藏。
+在 **任务中心 → 新建 → 新建计划** 设置每小时、每天或每周执行的任务。比如每周五整理一次开发周报，在「定时计划」查看下次运行时间，任务启动后可查看结果、执行记录和验收情况。生成的报告和文件也能在 **资料空间** 搜索、预览和收藏。
 
 ![深色模式下的任务中心，左侧为任务列表，右侧展示开发周报、下周计划和成果验收状态](docs/screenshots/tasks.png)
 
 定时任务需要客户端保持运行，可以最小化到托盘。遇到需要确认的操作或中断的任务，到「需处理」查看并继续。
+
+### 继续上次的工作
+
+不同对话可以同时生成回复。遇到中断时，在项目对话输入 `/checkpoint` 查看记录，核对文件后用 `/resume` 继续。阅读文档时，点击回答中的引用编号可核对当时的原文快照。更多操作见[使用指南](docs/user-guide.md)。
 
 ## 数据与权限
 
@@ -89,7 +93,7 @@ Sage 使用 Electron、React 和 TypeScript 构建。主进程负责模型调用
 | `npm run dist:win` / `npm run dist:mac` / `npm run dist:linux` | 按目标平台打包 |
 
 - **开发参考**　[技术架构](docs/technical-architecture.md) · [系统可靠性](docs/system-reliability.md) · [OpenClaw 接入](docs/openclaw-sage-agent.md)
-- **编码能力**　[开发路线图](docs/coding-agent-roadmap.md) · [交付进度](docs/agent-delivery-roadmap.md) · [编码评估](evals/coding/README.md)
-- **产品与设计**　[产品定位](PRODUCT.md) · [设计规范](DESIGN.md) · [产品评审](docs/agent-product-review-2026-10.md)
+- **编码能力**　[开发路线图](docs/roadmap/coding-agent-roadmap.md) · [交付进度](docs/roadmap/agent-delivery-roadmap.md) · [编码评估](evals/coding/README.md)
+- **产品与设计**　[产品定位](PRODUCT.md) · [设计规范](DESIGN.md) · [产品评审](docs/archive/agent-product-review-2026-10.md)
 
 修改[品牌图标源文件](src/renderer/src/assets/brand/sage.svg)后，运行 `npm run icons:generate` 更新各平台图标。

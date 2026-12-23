@@ -26,101 +26,27 @@ argument-hint: "描述要开发的新功能"
 3. **检查类型定义**：阅读 `src/renderer/src/types/conversation.ts` 和 `src/preload/index.ts` 中的类型
 4. **查看样式模式**：阅读相似组件的 `.module.css` 文件，记录它使用的颜色和布局模式
 
-### 第二步：遵循组件结构模板
+### 第二步　复用组件
 
-新 React 组件必须遵循以下结构：
+先查阅[协作约定](../../../AGENTS.md)和[设计规范](../../../DESIGN.md)，再检查[共享组件](../../../src/renderer/src/components)。新增通用能力时，先评估能否扩展现有组件。沿用同类组件的 Props、状态和事件命名，按实际需要使用 React hooks。
 
-```tsx
-import React, { useState, useCallback, useRef, useEffect } from "react";
-import styles from "./ComponentName.module.css";
-// 类型导入
-import type { SomeType } from "../types/conversation";
+### 第三步　选择主题变量
 
-// Props 接口在组件之前定义
-interface Props {
-  // 回调用 on 前缀：onSend, onDelete, onCopyMessage
-  // 布尔值用 is 前缀：isLoading, isActive
-}
+参考[配色规范](references/color-palette.md)。通过语义变量适配浅色、深色、窗口配色与用户强调色。状态同时提供文字或图标，保留清晰的键盘焦点。
 
-const ComponentName: React.FC<Props> = (
-  {
-    /* 解构 props */
-  },
-) => {
-  // 1. State 声明
-  const [value, setValue] = useState("");
+### 第四步　布局与交互
 
-  // 2. Ref 声明（后缀 Ref）
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  // 3. 派生状态
-  const isBusy = isLoading || isProcessing;
-
-  // 4. useCallback 包裹的事件处理（handle 前缀）
-  const handleAction = useCallback(() => {
-    // 实现
-  }, [dependencies]);
-
-  // 5. useEffect 副作用
-  useEffect(() => {
-    // 初始化逻辑
-    return () => {
-      /* 清理 */
-    };
-  }, [dependencies]);
-
-  // 6. JSX
-  return <div className={styles.container}>{/* 组件内容 */}</div>;
-};
-
-export default ComponentName;
-```
-
-### 第三步：遵循配色规范
-
-**严格使用以下颜色体系，不要引入新颜色：**
-
-详见 [配色规范](./references/color-palette.md)。
-
-核心原则：
-
-- **背景**：`#f0f4ff`（主背景）、`#ffffff`（卡片/面板）、`#e8f0ff` / `#eef3ff`（浅蓝高亮）
-- **文字**：`#1a2650`（主文本）、`#4a5a88`（次要）、`#6a7890`（辅助）、`#8a9ab8`（弱化）
-- **主色调**：`#3b82f6`（主蓝）、`#1f42d1`（深蓝）、`#7c3aed`（紫色）
-- **边框**：`#d0deff`（标准）、`#dce8ff`（浅）、`#b0c8f5`（输入框/卡片）
-- **状态色**：`#7dff99` / `#27ae60`（成功）、`#ff7070` / `#e74c3c`（错误）、`#f0a500`（警告）
-- **渐变**：`linear-gradient(135deg, #7c3aed, #2563eb)`（紫→蓝）、`linear-gradient(135deg, #4a7cf0, #00c8ff)`（蓝→青）
-- **阴影**：`rgba(45, 78, 170, 0.1~0.12)` 蓝色调阴影
-
-### 第四步：遵循样式模式
-
-新增 CSS Module 文件时：
-
-1. **文件命名**：`ComponentName.module.css`
-2. **类名 camelCase**：`.container`、`.scrollArea`、`.toolbarInner`
-3. **布局统一用 Flexbox**，间距使用标准尺度：`4/6/8/10/12/14/16/20/24px`
-4. **圆角标准**：`4px`（小按钮）→ `8px`（按钮）→ `12px`（气泡）→ `14px`（卡片/弹窗）
-5. **焦点态**：`:focus-within` 配合 `box-shadow: 0 0 0 3px rgba(74, 124, 240, 0.12)`
-6. **渐变边框技巧**：
-
-```css
-.card {
-  background:
-    linear-gradient(#ffffff, #ffffff) padding-box,
-    linear-gradient(135deg, #4a7cf0, #7c3aed, #00c8ff) border-box;
-  border: 1px solid transparent;
-  border-radius: 14px;
-}
-```
-
-7. **过渡动画**：统一 `transition: all 0.2s` 或 `0.25s`
+1. 使用与组件同名的 CSS Module，沿用相邻组件的尺寸和间距。根据内容宽度选择 Flex 或 Grid，检查长文本和窄内容区。
+2. 独立输入框使用 FormInput、FormNumberInput、FormTextarea。下拉使用 CustomSelect 或 FormSelect。保留单层 1px 边框，聚焦时调整该边框颜色和底色。
+3. 使用原生按钮和链接，图标按钮要有可访问名称。弹窗使用原生 dialog 或公共确认组件，检查初始焦点、Esc 关闭和焦点恢复。
+4. 区分加载、空数据、失败和成功。提交失败时保留输入和重试入口。动效遵守减少动画设置。
 
 ### 第五步：遵循 IPC 通信模式
 
 新增后端交互时：
 
 1. **频道命名**：`"namespace:action"` 格式，如 `"chat:send"`、`"kb:list"`
-2. **主进程注册**（`src/main/index.ts`）：
+2. **主进程注册**（参考 [IPC 模块](../../../src/main/ipc)和[主进程入口](../../../src/main/index.ts)）：
 
 ```typescript
 ipcMain.handle("namespace:action", async (event, params) => {
@@ -164,12 +90,12 @@ namespace: {
 
 功能开发完成后，逐项检查：
 
-- [ ] 新组件结构与现有组件一致（Props 接口 → state → ref → callback → effect → JSX）
-- [ ] 所有颜色值都来自上述配色规范，没有引入新颜色
+- [ ] 复用了适用的共享组件和表单样式
+- [ ] 使用语义变量，在浅色、深色、1000 × 600 及窄内容区检查交互、焦点与主操作
 - [ ] CSS 类名使用 camelCase
 - [ ] 间距/圆角/字号在标准尺度范围内
 - [ ] IPC 频道遵循 `namespace:action` 命名
 - [ ] Preload 层正确暴露了新 API 并有类型
-- [ ] 事件处理函数使用 `useCallback` 包裹
+- [ ] 订阅在组件卸载时清理，异步失败保留输入和重试入口
 - [ ] 新类型/接口导出并在 renderer 和 main 之间保持一致
 - [ ] 没有硬编码的 magic numbers，间距和颜色可追溯

@@ -1,5 +1,7 @@
 # Sage Agent Runtime 落地文档
 
+> 历史存档。下文保留成文时的设计、判断和待办，当前行为请查阅[技术架构](../technical-architecture.md)和[使用指南](../user-guide.md)。
+
 更新时间：2026-06-11
 
 ## 1. 本次实现范围
