@@ -1,10 +1,31 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createServer } from 'node:http'
+import { baseline } from './lib/local-baseline.mjs'
 import { cases } from '../evals/coding/cases.mjs'
 import { runCase, verifiedAfterWrites } from './lib/coding-eval.mjs'
 
 const sum = cases.find(t => t.id === 'sum')
+test('local baseline separates offline, interrupted and measured samples', async () => {
+  let available = 0
+  const route = { localEndpoint: () => 'http://localhost', verifyLocal() { if (available-- <= 0) throw Error('offline') } }
+  const run = async (task, config) => {
+    assert.ok(config.localOnly)
+    assert.notEqual(task.group, 'fault')
+    return { passed: false, failures: ['read'], elapsedMs: 10, diff: 'private' }
+  }
+  const offline = await baseline('fake', route, run)
+  assert.equal(offline.status, 'not-started')
+  assert.deepEqual(offline.groups, {})
+  available = 1
+  const partial = await baseline('fake', route, run)
+  assert.equal(partial.status, 'partial')
+  assert.equal(partial.skipped.length, offline.skipped.length - 1)
+  assert.equal(partial.groups.read.successRate, 0)
+  assert.ok(!JSON.stringify(partial).includes('private'))
+  available = 100
+  assert.equal((await baseline('fake', route, run)).status, 'complete')
+})
 const [read, edit, verify] = sum.steps
 // Keep the oracle's mandatory check, but omit the automatic verification trigger.
 const implicitCheck = { ...sum, prompt: '修改 math.js，减号改为加号。' }

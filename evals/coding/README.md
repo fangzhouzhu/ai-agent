@@ -1,5 +1,9 @@
 # Sage 编码评估
 
+## 本机基线
+
+在 PowerShell 中将 `$env:SAGE_EVAL_MODEL` 设为已安装且支持工具的 Ollama 模型名称，运行 `npm run evals:baseline`。固定 16384 上下文，逐项核实本机模型，不回退到在线服务。只运行 24 个正常样例。每次保留独立的 `out/baseline-*.json`，包含版本、环境、分组通过率、耗时、调用次数和失败阶段。服务不可用时查看 status 与 skipped，只有 complete 才能作为全量基线。未完成或有失败时退出码为 1。仅比较相同模型、窗口与样例版本。
+
 在仓库根目录运行，使用项目已有的 Node.js、Git 和 npm 依赖。默认不联网，不需要启动 Electron。
 
 ```powershell
