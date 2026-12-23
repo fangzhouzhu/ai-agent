@@ -21,6 +21,8 @@ try {
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import AppDialogProvider, { projectWriteConfirmation, useAppDialog } from '../src/renderer/src/components/AppDialogProvider'
+import { DocumentBody, FilePreview } from '../src/renderer/src/components/Workbench'
+import TracePanel from '../src/renderer/src/components/TracePanel'
 import MessageBubble from '../src/renderer/src/components/MessageBubble'
 import { recordToolCall, toStoredMessage } from '../src/renderer/src/types/conversation'
 import '../src/renderer/src/styles/global.css'
@@ -94,11 +96,34 @@ function WriteApproval() {
     window.decision = await confirm(projectWriteConfirmation('创建 new.txt\n完整正文：\n' + 'x'.repeat(5000) + '\n<尾行>'))
   }}>预览</button>
 }
+window.electronAPI.projects = {preview:async(id,name)=>{
+  window.previewRequest=[id,name]
+  if(name.endsWith('.png')) return {name,kind:'image',dataUrl:document.createElement('canvas').toDataURL()}
+  return {name,kind:'pdf',dataUrl:window.pdf}
+}}
+window.electronAPI.diagnostics = {getTrace:async id=>{
+  if (window.failTrace) throw new Error('ECONNREFUSED')
+  const events=[{type:'first_token',model:'test',at:100,latencyMs:10}]
+  if (id==='trace1') events.push({type:'request_end',outcome:'done',at:300})
+  return events
+}}
 function Fixture() {
   const [mode, setMode] = useState('done')
   const [, setRevision] = useState(0)
   window.setMode = setMode
   window.tick = () => setRevision(value => value + 1)
+  if (mode === 'png') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="test.png"/></main>
+  if (mode === 'pdf') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="sample.pdf"/></main>
+  if (mode === 'trace') return <main style={{width:310,height:540}}><TracePanel traceSummaries={Array.from({length:25},(_,i)=>({traceId:'trace'+i,updatedAt:300,eventCount:1,lastEventType:'first_token'}))}/></main>
+  if (mode === 'documents') return <main style={{width:310}}>
+    <DocumentBody ext=".md" content="# 说明 ![图片](https://example.invalid/image.png)" />
+    <DocumentBody ext=".csv" content={'a,"b,c"'} />
+    <DocumentBody ext=".json" content={'{"x":1}'} />
+    <DocumentBody ext=".json" content="{" />
+  </main>
+  if (mode === 'versions') return <main style={{width:310}}><MessageBubble isLast message={{id:'v',role:'assistant',content:'当前答案',
+    modelInfo:{model:'test',skill:'review',skillReason:'显式指定'},
+    versions:['第一版','第二版'].map(content=>({content,prompt:'原始问题',savedAt:100}))}} /></main>
   if (mode === 'no-vision') return <MessageBubble isLast message={{id:'no-vision',role:'assistant',isError:true,content:'This model does not support image input'}} />
   if (mode === 'resume' || mode === 'review') return <main style={{width:310}}><MessageBubble
     isLast projectMode message={{ id:'stop', role:'assistant', isStopped:true, checkpoint:mode, content:'请核对变更。' }}
@@ -441,6 +466,49 @@ app.whenReady().then(async () => {
     for (const theme of ['light','dark']) {
       win.setContentSize(1000,600)
       await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
+      await mode('documents')
+      assert.equal(await js('document.querySelector("h1").textContent'), '说明 图片')
+      assert.equal(await js('document.images.length'),0)
+      assert.equal(await js('document.querySelectorAll("td")[1].textContent'),'b,c')
+      assert.ok(await js('document.querySelector("pre").innerText.includes("  ")'))
+      assert.ok(await visible('JSON 格式无效'))
+      await mode('png')
+      await js('document.querySelector("img").decode()')
+      assert.deepEqual(await js('window.previewRequest'),['sample','test.png'])
+      assert.ok(await visible('系统打开'))
+      if (theme === 'light') {
+        const pdf = await win.webContents.printToPDF({})
+        await js('window.pdf="data:application/pdf;base64,'+pdf.toString('base64')+'"')
+        await mode('pdf')
+        assert.deepEqual(await js('window.previewRequest'),['sample','sample.pdf'])
+        assert.ok(await visible('系统打开'))
+        const readerLoaded = () => win.webContents.mainFrame.framesInSubtree.some(frame=>frame.url.startsWith('chrome-extension://'))
+        for (let i=0; i<60 && !readerLoaded(); i++) await paint()
+        assert.ok(readerLoaded(), 'Electron PDF reader did not load')
+      }
+      await mode('versions')
+      await click('历史版本')
+      assert.ok(await visible('第二版'))
+      const button = label => js('Array.from(document.querySelectorAll("button")).find(b=>b.innerText.includes('+JSON.stringify(label)+')).click()')
+      await button('上一版')
+      await paint()
+      assert.ok(await visible('第一版'))
+      assert.ok(await visible('当前答案'))
+      await click('review')
+      assert.ok(await visible('显式指定'))
+      await js('window.failTrace=true')
+      await mode('trace')
+      await paint()
+      assert.ok(await visible('服务拒绝连接'))
+      await click('技术详情')
+      assert.ok(await visible('ECONNREFUSED'))
+      await js('window.failTrace=false')
+      await button('重试')
+      await paint()
+      assert.ok(await visible('暂无结束记录'))
+      await button('trace1')
+      await paint()
+      assert.ok(await visible('执行完成'))
       await mode('no-vision')
       assert.equal(await visible('当前模型不支持图片输入'), true)
       for (const stage of ['resume', 'review']) {

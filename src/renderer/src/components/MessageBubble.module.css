@@ -1046,3 +1046,11 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   font-weight: 550;
   font-size: 13px;
 }
+
+.skillStatus { font-size: 12px; color: var(--ui-color-muted); overflow-wrap: anywhere; }
+.skillStatus summary { cursor: pointer; color: var(--ui-color-accent); }
+
+.versions { margin-block: 10px; font-size: 13px; color: var(--ui-color-body); }
+.versions summary { cursor: pointer; color: var(--ui-color-muted); }
+.versions .checkpointActions { align-items: center; }
+.versionText { padding: 12px; max-height: 42vh; overflow: auto; background: var(--ui-surface-card-soft); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

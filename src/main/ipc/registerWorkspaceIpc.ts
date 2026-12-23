@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
-import { listProjects, openProject, editProject, updateProject, listProjectDirectory, readProjectFile, saveProjectFile } from '../runtime/projects';
+import { listProjects, openProject, editProject, updateProject, listProjectDirectory, projectPath, readProjectFile, saveProjectFile } from '../runtime/projects';
 import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
 import { readFilePreview } from '../runtime/filePreview';
 import { getApprovalMode, getApprovalSettings, setApprovalMode } from '../runtime/approvalMode';
@@ -73,6 +73,10 @@ export function registerWorkspaceIpcHandlers(): void {
   });
   ipcMain.handle('projects:update', (event, id: string, name: string | null) => { assertMainFrame(event); return updateProject(id, name); });
   ipcMain.handle('projects:directory', (event, id: string, relative: string) => { assertMainFrame(event); return listProjectDirectory(id, relative); });
+  ipcMain.handle('projects:preview', (event, id: string, relative: string) => {
+    assertMainFrame(event);
+    return readFilePreview(projectPath(id, relative));
+  });
   ipcMain.handle('projects:read', (event, id: string, relative: string) => { assertMainFrame(event); return readProjectFile(id, relative); });
   ipcMain.handle('projects:save', (event, id: string, relative: string, content: string, version: string | null) => { assertMainFrame(event); return saveProjectFile(id, relative, content, version); });
   ipcMain.handle('workspaces:list', event => { assertMainFrame(event); return listWorkspaces(); });

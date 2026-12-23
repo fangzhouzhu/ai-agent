@@ -126,3 +126,27 @@ test('reply timing uses recorded totals, never first-token latency or an unfinis
   assert.equal(elapsedLabel(36500), '36秒')
   assert.equal(elapsedLabel(65000), '1分钟 5秒')
 })
+
+test('history keeps only public answer versions, excludes them from inference and protects tool runs', () => {
+  const api = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const reply = {id:'reply',role:'assistant',content:'<think>private</think>answer',toolCalls:[{toolName:'write_file'}]}
+  const versions = api.previousVersions('prompt',reply)
+  assert.equal(versions[0].content,'answer')
+  assert.doesNotMatch(JSON.stringify(versions),/private|write_file/)
+  assert.equal(api.previousVersions('prompt',{...reply,versions,isError:true}),versions)
+  assert.equal(api.toStoredMessage({...reply,versions}).versions,versions)
+  assert.equal(api.modelHistory([{...reply,versions}])[0].versions,undefined)
+  assert.ok(api.hasRecordedActions(reply))
+  assert.ok(api.interruptedReplyContext(reply,api.hasRecordedActions(reply)))
+  assert.equal(api.hasRecordedActions({toolCalls:[{toolName:'project_model_round'}]}),false)
+})
+
+test('release documents only after completion of the same unpinned draft', () => {
+  const {shouldReleaseDocuments} = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const files = [{id:'one'}]
+  assert.ok(shouldReleaseDocuments('done',undefined,false,files,files))
+  for(const args of [['aborted'],['failed'],['done','resume'],['done',undefined,true]]) {
+    assert.equal(shouldReleaseDocuments(args[0],args[1],args[2],files,files),false)
+  }
+  assert.equal(shouldReleaseDocuments('done',undefined,false,files,[...files]),false)
+})

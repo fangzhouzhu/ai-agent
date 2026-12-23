@@ -21,6 +21,11 @@ export function readFilePreview(filePath: string): FilePreview {
   if (!stat.isFile()) throw new Error('目标不是文件，无法预览。');
   if (stat.size > MAX_PREVIEW_BYTES) throw new Error('文件超过 8MB，无法在应用内预览。');
   const name = path.basename(filePath);
+  if (kind === 'pdf') {
+    const bytes = fs.readFileSync(filePath);
+    if (!bytes.subarray(0, 1024).includes('%PDF-')) throw new Error('PDF 文件格式无效。');
+    return { name, kind, dataUrl: 'data:application/pdf;base64,' + bytes.toString('base64') };
+  }
   if (kind === 'image') {
     const mime = IMAGE_MIME[fileExtension(filePath)] ?? 'application/octet-stream';
     return { name, kind, dataUrl: `data:${mime};base64,${fs.readFileSync(filePath).toString('base64')}` };

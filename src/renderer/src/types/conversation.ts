@@ -7,6 +7,7 @@ export interface MessageModelInfo {
   model: string;
   scene: string;
   skill?: string;
+  skillReason?: string;
   routeMs?: number;
   diagnostics?: {
     routeMs?: number;
@@ -40,6 +41,7 @@ export interface Message {
   isError?: boolean;
   replyError?: ReplyError;
   isStopped?: boolean;
+  versions?: import('../../../shared/replyVersion').ReplyVersion[];
   checkpoint?: 'resume' | 'review';
   bookmarked?: boolean;
 }
@@ -129,9 +131,22 @@ export function toStoredMessage(m: Message) {
     isError: m.isError,
     replyError: m.replyError,
     isStopped: m.isStopped,
+    versions: m.versions,
     checkpoint: m.checkpoint,
     bookmarked: m.bookmarked,
   };
+}
+
+// Version snapshots contain display text only, never tool calls, images or private reasoning.
+export function previousVersions(prompt: string, reply?: Message) {
+  const content = stripPrivateReasoning(reply?.content ?? '');
+  if (!content.trim() || reply?.isError) return reply?.versions;
+  return [...(reply?.versions ?? []), { prompt, content, model: reply?.modelInfo?.model, savedAt: Date.now() }];
+}
+
+export function hasRecordedActions(message: Message) {
+  return Boolean(message.fileChanges?.length || message.toolCalls?.some(({ toolName }) =>
+    !['model_retry', 'model_without_tools', 'project_model_round', 'project_model_progress'].includes(toolName)));
 }
 
 export function failedReplyUpdate({ error, retryWithoutTools }: ChatErrorEvent): Pick<Message, 'isError' | 'replyError'> {
@@ -151,12 +166,18 @@ export function shouldRetryWithoutTools(message: Message): boolean {
     !['model_retry', 'model_without_tools', 'project_model_round', 'project_model_progress'].includes(toolName)));
 }
 
-export function interruptedReplyContext(message: Message): string | undefined {
-  if (!shouldRetryWithoutTools(message)) return undefined;
+export function interruptedReplyContext(message: Message, answerOnly = false): string | undefined {
+  if (!answerOnly && !shouldRetryWithoutTools(message)) return undefined;
   const reply = message.replyError ? stripPrivateReasoning(message.content).slice(-4000) : '';
   const toolResults = (message.toolResults ?? [])
     .filter(({ toolName }) => toolName !== 'project_model_round')
     .slice(-8)
     .map(({ toolName, result }) => [toolName, stripPrivateReasoning(result).slice(0, 1000)]);
   return JSON.stringify({ reply, toolResults });
+}
+
+// A late completion must never detach a new draft's documents.
+export function shouldReleaseDocuments(status: string, checkpoint: string | undefined, pinned: boolean,
+  sent: readonly DocumentAttachment[], current: readonly DocumentAttachment[]) {
+  return status === 'done' && !checkpoint && !pinned && sent.length > 0 && sent === current;
 }

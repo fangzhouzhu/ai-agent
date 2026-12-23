@@ -2,6 +2,7 @@ export type Frequency = 'hourly' | 'daily' | 'weekly'
 export type Plan = { name: string; prompt: string; frequency: Frequency; time: string; weekday: number }
 export type Schedule = Plan & {
   id: string; enabled: boolean; next: number; lastTask?: string; issue?: string
+  lastSlot?: number; checkedAt?: number
 }
 export type ScheduleChange =
   | { action: 'save'; plan: Plan; id?: string }

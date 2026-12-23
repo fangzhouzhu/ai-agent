@@ -107,7 +107,13 @@
   padding: 14px 18px 0;
 }
 
+.attachmentHint label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.attachmentHint input { accent-color: var(--ui-color-accent); }
 .attachmentHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
   flex-basis: 100%;
   font-size: 12px;
   color: var(--ui-color-muted);

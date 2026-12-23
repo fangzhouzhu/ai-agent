@@ -78,7 +78,7 @@ export function editProject(id: string, name: string, folder?: string, mode?: Ap
   return updated;
 }
 
-function projectPath(id: string, relative: string, write = false): string {
+export function projectPath(id: string, relative: string, write = false): string {
   if (typeof relative !== 'string' || path.isAbsolute(relative)) throw new Error('请提供项目内的相对路径。');
   const project = getProject(id);
   const target = path.resolve(project.root, relative);

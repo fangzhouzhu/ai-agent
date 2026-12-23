@@ -12,7 +12,11 @@ import { writeAppLog } from './logger'
 // Do not import armed schedules when restoring a backup on another machine.
 const file = () => join(app.getPath('userData'), 'sage-schedules.json')
 export const listSchedules = () => readActiveConfig<Schedule[]>(file(), [])
-const save = (items: Schedule[]) => atomicWriteJsonSync(file(), JSON.stringify(items))
+let reschedule: ((items: Schedule[]) => void) | undefined
+const save = (items: Schedule[]) => {
+  atomicWriteJsonSync(file(), JSON.stringify(items))
+  reschedule?.(items)
+}
 const unavailable = () => isShutdownPending() || isRestorePending()
 
 export function validatePlan(plan: Plan): Plan {
@@ -59,21 +63,44 @@ export function dispatchDue(now = Date.now()) {
   for (const item of items) {
     if (!item.enabled || !Number.isFinite(item.next) || item.next > now) continue
     const missed = now - item.next > 90000
+    item.lastSlot = item.next
+    item.checkedAt = now
     item.next = nextOccurrence(validatePlan(item), now)
     // Claim the slot before dispatch. A restart must not replay side effects.
-    item.issue = missed ? '上次到点时客户端离线或休眠，已跳过。' : '上一次调度中断，请核对任务记录。'
+    item.issue = missed ? '超过计划时间 90 秒，已跳过本次执行。请检查客户端是否离线或休眠。' : '上一次调度中断，请核对任务记录。'
     save(items)
     if (missed) continue
-    try { start(item) } catch (e) { item.issue = (e as Error).message }
+    try { start(item) } catch (e) { item.issue = '本次未启动。' + (e as Error).message }
     save(items)
   }
 }
 
+// Wake at the next deadline, with a bounded fallback for clock changes and sleep.
+export function scheduleDelay(items: Schedule[], now: number) {
+  return items.reduce((delay, item) => item.enabled && Number.isFinite(item.next)
+    ? Math.min(delay, Math.max(1, item.next - now)) : delay, 20000)
+}
+
 export function startSchedules() {
-  const tick = () => {
-    void dispatchCoding().catch(error => writeAppLog('error', 'coding-schedule', '编码调度失败', String(error)))
-    try { dispatchDue() } catch (e) { writeAppLog('error', 'schedules', '自动化调度失败', String(e)) }
+  if (reschedule) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const arm = (items: Schedule[]) => {
+    clearTimeout(timer)
+    timer = setTimeout(tick, scheduleDelay(items, Date.now()))
+    timer.unref()
   }
+  const tick = () => {
+    try {
+      dispatchDue()
+      arm(unavailable() ? [] : listSchedules())
+    } catch (e) {
+      arm([])
+      writeAppLog('error', 'schedules', '自动化调度失败', String(e))
+    }
+  }
+  reschedule = arm
   tick()
-  setInterval(tick, 20000).unref()
+  const coding = () => void dispatchCoding().catch(error => writeAppLog('error', 'coding-schedule', '编码调度失败', String(error)))
+  coding()
+  setInterval(coding, 20000).unref()
 }

@@ -26,7 +26,7 @@ window.electronAPI={
   },
 };
 function ProjectActivity(){
-  const [generating,setGenerating]=useState(false);const [store]=useState(createComposerDraft);window.setGenerating=setGenerating;
+  const [pin,setPin]=useState(false);const [generating,setGenerating]=useState(false);const [store]=useState(createComposerDraft);window.setGenerating=setGenerating;window.showPin=()=>setGenerating("draft");
   return <section id="project-activity" hidden style={{position:'fixed',inset:0,width:'min(100%, var(--project-activity-width, 1000px))',zIndex:20,background:'var(--ui-bg-page)'}}>
     <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
       <ProjectWorkbench project={{id:'one',name:'很长的项目名称'.repeat(15)}} conversationTitle={'很长的会话标题'.repeat(15)} onEdit={()=>{}}
@@ -36,7 +36,7 @@ function ProjectActivity(){
             toolCalls:[{toolName:'project_model_round',input:{phase:'连接重试 2/3'}}]}]}
           isLoading={generating} isGenerating={generating} />
       </ProjectWorkbench>
-      {generating && <ChatComposer store={store} projects={[]} isLoading onAbort={()=>setGenerating(false)}
+      {generating && <ChatComposer store={store} projects={[]} isLoading={generating===true} keepDocuments={pin} onKeepDocuments={setPin} onAbort={()=>setGenerating(false)}
         ragFiles={[{id:'attached',name:'qa.txt',chunks:1}]} skills={[]} localModels={[]} onlineModelCandidates={[]}
         modelConfig={{chat:{provider:'ollama',model:'test'},onlineProfiles:[]}} />}
     </div>
@@ -66,7 +66,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
     onRegenerate={id=>window.retriedReply=id} />
 </section>
 </React.Profiler></div><ProjectActivity />
-<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent',root:'project-a'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','custom/example:free','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'or',name:'OpenRouter',provider:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1/',apiKey:'fixture-or',models:['openrouter/auto','openrouter/free','example/model:free']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
+<ChatComposer key={project||'none'} store={store} projects={[{id:'a',name:'ai-agent',root:'project-a'},{id:'b',name:'moneyBoom'}]} selectedProjectId={project} onSelectProject={sent?undefined:setProject} knowledgeBases={kbState==='ready'?[{id:'kb1',name:'产品手册'},{id:'kb2',name:'项目资料'.repeat(24)}]:[]} selectedKnowledgeBaseId={kb} onSelectKnowledgeBase={sent?undefined:setKb} knowledgeState={kbState} onRetryKnowledge={()=>setKbState('ready')} onNewProject={()=>{window.created=true}} projectMode={!!project} onSend={(text)=>{window.sent={text,project,kb};setSent(true)}} onAbort={()=>{}} isLoading={false} isRagProcessing={false} ragStatusText="" ragFiles={[]} onPickFiles={()=>{}} onRemoveFile={()=>{}} modelConfig={{chat:{provider:'openai-compatible',model:'model-74'},agent:{provider:'openai-compatible',model:'model-74'},rag:{provider:'openai-compatible',model:'model-74'},onlineProfiles:[{id:'api',name:'DeepSeek 工作',provider:'DeepSeek',baseUrl:'https://example.invalid',apiKey:'fixture',chatModel:'allowed',models:['allowed','blocked','custom/example:free','deepseek-ai/DeepSeek-V3',...Array.from({length:75},(_,i)=>'model-'+i)],disabledModels:['blocked']},{id:'zhipu',name:'智谱项目',provider:'智谱 AI',baseUrl:'https://example.invalid',apiKey:'fixture-zhipu',chatModel:'glm-4.5',models:['glm-4.5','glm-4.7','glm-5.3-flash'],modelConfigs:{'glm-5.3-flash':{thinking:'disabled'}}},{id:'sf',name:'硅基流动',provider:'SiliconFlow',baseUrl:'https://api.siliconflow.cn/v1',apiKey:'fixture-sf',models:['LoRA/Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','BAAI/bge-m3','Pro/BAAI/bge-m3']},{id:'or',name:'OpenRouter',provider:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1/',apiKey:'fixture-or',models:['openrouter/auto','openrouter/free','example/model:free']},{id:'off',name:'停用 API',provider:'Custom',enabled:false,chatModel:'hidden',models:['hidden']}],activeOnlineProfileId:'api'}} localModels={['test']} onlineModelCandidates={[]} skills={[{id:'one',name:'review',description:'检查',enabled:true},{id:'off',name:'hidden',description:'隐藏',enabled:false}]} onUpdateRoute={()=>{window.routeUpdated=true}} onUpdateModelThinking={(...args)=>{window.thinking=args}} onApplyOnlineProfile={(id,model)=>{window.applied={id,model}}} /></div>};document.body.style.margin='0';createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 try {
   await server.listen();
@@ -78,6 +78,28 @@ assert.equal(await js('getComputedStyle(document.querySelector("pre > code")).co
 assert.ok(await js('document.querySelector("pre > code").childElementCount > 0'));
 assert.equal(await js('document.querySelectorAll("pre > code")[1].childElementCount'),0);
 assert.equal(await js('document.querySelectorAll("pre > code")[2].childElementCount'),0);
+const initialDraft=await js('document.querySelector("textarea").value');
+await js('document.querySelector("textarea").select()');
+for (const prefix of ['/', '#']) {
+  await win.webContents.insertText(prefix);
+  await wait();
+  assert.deepEqual(await js('Array.from(document.querySelectorAll("[role=option]")).map(el=>el.innerText.includes("review"))'),[true]);
+  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+  await wait();
+  assert.equal(await js('document.querySelectorAll("[role=option]").length'),0);
+  await js('(()=>{const el=document.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(el,"");el.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await wait();
+}
+await win.webContents.insertText('/rev');
+await wait();
+win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});
+await wait();
+assert.ok(await js('!!document.querySelector("[aria-label^=移除技能]")'));
+assert.equal(await js('document.querySelector("textarea").value'),'');
+win.webContents.sendInputEvent({type:'keyDown',keyCode:'Backspace'});
+await wait();
+assert.equal(await js('document.querySelector("[aria-label^=移除技能]")'),null);
+await win.webContents.insertText(initialDraft);await wait();
 const before=await js('window.historyRenders');
 await js('document.querySelector("textarea").focus()');
 for (const char of '直接输入测试长对话') await win.webContents.insertText(char);
@@ -257,12 +279,12 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await moveMouse(...buttonPoint);await wait();
     assert.notEqual(await js('getComputedStyle('+copyReply+').backgroundColor'),'rgba(0, 0, 0, 0)');
     assert.equal(await js('getComputedStyle('+copyReply+').borderRadius'),'50%');
-    const icons=await js('Array.from(document.querySelectorAll("#user-actions button svg, #reply-activity [aria-label=复制消息] svg, #reply-activity [aria-label=重试] svg"),svg=>{const s=getComputedStyle(svg);return [s.stroke,s.strokeWidth,svg.getBoundingClientRect().width]})');
+    const icons=await js('Array.from(document.querySelectorAll("#user-actions button svg, #reply-activity [aria-label=复制消息] svg, #reply-activity [aria-label=仅重试回答] svg"),svg=>{const s=getComputedStyle(svg);return [s.stroke,s.strokeWidth,svg.getBoundingClientRect().width]})');
     assert.equal(icons.length,4);
     for(const icon of icons) assert.deepEqual(icon,[icons[0][0],"1.875px",16]);
     // Keep the pointer off the model menu during the keyboard checks below.
     await moveMouse(1,1);
-    assert.equal(await js('document.querySelector("#reply-activity [aria-label=重试]").textContent'),'');
+    assert.equal(await js('document.querySelector("#reply-activity [aria-label=仅重试回答]").textContent'),'');
     assert.ok(await js('document.querySelector("#reply-activity").scrollWidth <= document.querySelector("#reply-activity").clientWidth'));
     await js('window.setActivity(null)');await wait();
     await js('window.thinking=null;document.querySelector("[aria-label=聊天模型]").click()');await wait();
@@ -431,7 +453,7 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   const wave='document.querySelector("#project-activity [aria-label=正在处理请求]")';
   await moveMouse(4,4);await wait();
   assert.equal(await js('document.querySelector("#project-activity").innerText.includes("连接重试 2/3")'),true);
-  assert.equal(await js('document.querySelector("#project-activity").innerText.includes("文档会持续附带")'),true);
+  assert.equal(await js('document.querySelector("#project-activity").innerText.includes("本次回复完成后移除")'),true);
   assert.ok(await js('Boolean(document.querySelector("#project-activity [aria-label^=移除文档]"))'));
   assert.equal(await js('getComputedStyle('+wave+').opacity'),'1');
   fs.writeFileSync(path.join(${JSON.stringify(output)},'generating-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
@@ -475,6 +497,11 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   await wait();
   assert.equal(await js(stop),null);
   assert.equal(await js(wave),null);
+  await js('window.showPin()');await wait();
+  const pin='document.querySelector("#project-activity input[type=checkbox]")';
+  await js(pin+'.click()');await wait();
+  assert.ok(await js('document.querySelector("#project-activity").innerText.includes("文档会持续附带")'));
+  await js(pin+'.click()');await wait();
 }
 assert.deepEqual(errors,[]);console.log('Composer UI checks passed: project and knowledge tabs, selection, loading and retry, interrupted replies, draft preservation, keyboard and theme checks.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;

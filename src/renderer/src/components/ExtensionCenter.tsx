@@ -1,3 +1,4 @@
+import OperationError from './OperationError'
 import { FormButton, FormInput } from './FormField'
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { McpConnection, ExtensionChange } from '../../../shared/extensions'
@@ -132,7 +133,7 @@ function McpPanel({ renderPanel }: PanelProps) {
         setNotice(`已移除 ${request.name}。`)
       }
     } catch (e) {
-      setError(key === 'connect' ? (e as Error).message : `${request.name}：${(e as Error).message}`)
+      setError((e as Error).message)
     } finally {
       setPending(null)
     }
@@ -167,10 +168,7 @@ function McpPanel({ renderPanel }: PanelProps) {
     ),
     list: <>
       {servers === null && !loadError && <p role="status" className={styles.status}>正在读取 MCP 服务…</p>}
-      {loadError && <div role="alert" className={styles.alert}>
-        <span>{loadError}</span>
-        <FormButton onClick={() => void load()}>重试</FormButton>
-      </div>}
+      {loadError && <OperationError error={loadError} retry={() => void load()} />}
       {servers && <p className={styles.status}>{servers.length} 个服务 · {servers.filter(item => item.enabled).length} 个已启用</p>}
       {servers?.map(item => (
         <button key={item.name} className={styles.row} type="button" disabled={!!pending}
@@ -184,7 +182,7 @@ function McpPanel({ renderPanel }: PanelProps) {
     detailKey: formOpen ? undefined : server?.name,
     detail: <section aria-label="本机 MCP 服务">
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {error && <OperationError error={error} />}
       {formOpen && servers !== null && (
         <form className={styles.form} onSubmit={event => { event.preventDefault(); void change({ action: 'connect', name: name.trim(), url }) }}>
           <div className={styles.formHead}>

@@ -1,0 +1,12 @@
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--ui-color-danger);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.notice details { flex-basis: 100%; min-width: 0; color: var(--ui-color-muted); }
+.notice summary { cursor: pointer; }
+.notice pre { white-space: pre-wrap; max-height: 24vh; overflow: auto; user-select: text; }

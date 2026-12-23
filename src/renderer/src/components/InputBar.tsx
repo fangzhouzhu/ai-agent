@@ -177,6 +177,8 @@ interface Props {
   ragStatusText: string
   ragFiles: RagFileMeta[]
   onPickFiles: () => void | Promise<void>
+  keepDocuments?: boolean
+  onKeepDocuments?: (keep: boolean) => void
   onRemoveFile: (id: string) => void | Promise<void>
   modelConfig: ModelRouteConfig
   localModels: string[]
@@ -210,18 +212,15 @@ function getSkillByExactName(token: string, skills: SkillConfig[], selectedIds: 
 function getSkillQueryContext(input: string, caret: number) {
   const safeCaret = Math.max(0, Math.min(caret, input.length))
   const beforeCaret = input.slice(0, safeCaret)
-  const hashIndex = beforeCaret.lastIndexOf('#')
-  if (hashIndex < 0) return null
-
-  const token = beforeCaret.slice(hashIndex + 1)
-  if (/[\s，。,！!？?；;：:()[\]（）]/.test(token)) return null
-
-  return {
-    start: hashIndex,
-    end: safeCaret,
-    query: token.trim(),
-  }
+  const match = /(?:^|\s)([#/@])([^\s#/@，。,！!？?；;：:()[\]（）]*)$/.exec(beforeCaret)
+  if (!match) return null
+  return { start: safeCaret - match[2].length - 1, end: safeCaret, query: match[2], prefix: match[1] }
 }
+
+const shortcuts = [
+  ['checkpoint', '查看当前任务检查点'], ['resume', '继续未完成的任务'],
+  ['cost', '查看项目用量'], ['replay', '查看执行记录'],
+].map(([name, description]) => ({ name, description, id: 'command:' + name, enabled: true, command: true }))
 
 function filterSuggestedSkills(skills: SkillConfig[], query: string, selectedIds: Set<string>): SkillConfig[] {
   const normalizedQuery = normalizeSkillToken(query)
@@ -278,7 +277,7 @@ function hasSelection(textarea: HTMLTextAreaElement) {
   return textarea.selectionStart !== textarea.selectionEnd
 }
 
-function insertSkillTag(input: string, start: number, end: number, skillName: string) {
+function insertSkillTag(input: string, start: number, end: number) {
   const prefix = input.slice(0, start)
   const suffix = input.slice(end)
   const compactPrefix = prefix.replace(/\s+$/, '')
@@ -288,7 +287,7 @@ function insertSkillTag(input: string, start: number, end: number, skillName: st
 }
 
 function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedIds: Set<string>) {
-  const regex = /#([^\s#，。,！!？?；;：:()[\]（）]+)/g
+  const regex = /(?<!\S)#([^\s#，。,！!？?；;：:()[\]（）]+)/g
   const added: SkillConfig[] = []
   const parts: string[] = []
   let lastIndex = 0
@@ -297,6 +296,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
     const token = match[1] ?? ''
     const raw = match[0] ?? ''
     const index = match.index ?? 0
+    if (index + raw.length === input.length) continue
     const skill = getSkillByExactName(token, skills, new Set([...selectedIds, ...added.map((item) => item.id)]))
 
     parts.push(input.slice(lastIndex, index))
@@ -309,7 +309,7 @@ function extractSkillsFromInput(input: string, skills: SkillConfig[], selectedId
   }
 
   parts.push(input.slice(lastIndex))
-  const nextInput = parts.join('').replace(/\s{2,}/g, ' ').trimStart()
+  const nextInput = added.length ? parts.join('').trimStart() : input
 
   return { nextInput, added }
 }
@@ -326,6 +326,8 @@ const InputBar: React.FC<Props> = ({
   ragStatusText,
   ragFiles,
   onPickFiles,
+  keepDocuments = false,
+  onKeepDocuments,
   onRemoveFile,
   modelConfig,
   localModels,
@@ -342,6 +344,8 @@ const InputBar: React.FC<Props> = ({
   const setImageAttachments: React.Dispatch<React.SetStateAction<ImageAttachment[]>> = value => updateDraft(current => ({ ...current, imageAttachments: typeof value === 'function' ? value(current.imageAttachments) : value }))
   const setSelectedSkills: React.Dispatch<React.SetStateAction<SkillConfig[]>> = value => updateDraft(current => ({ ...current, selectedSkills: typeof value === 'function' ? value(current.selectedSkills) : value }))
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0)
+  const [dismissed, setDismissed] = useState(false)
+  const suggestionId = React.useId()
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
@@ -397,11 +401,19 @@ const InputBar: React.FC<Props> = ({
 
 
   const selectedSkillIds = useMemo(() => new Set(selectedSkills.map((skill) => skill.id)), [selectedSkills])
-  const skillQueryContext = getSkillQueryContext(input, getCaret(textareaRef.current, input.length))
-  const suggestedSkills = useMemo(
-    () => filterSuggestedSkills(skills, skillQueryContext?.query ?? '', selectedSkillIds),
-    [skills, skillQueryContext?.query, selectedSkillIds]
-  )
+  const skillQueryContext = dismissed ? null : getSkillQueryContext(input, getCaret(textareaRef.current, input.length))
+  const suggestedSkills = useMemo(() => {
+    if (!skillQueryContext) return []
+    const { prefix, query } = skillQueryContext
+    const commands = prefix === '/' && projectMode && !skillQueryContext.start
+      ? shortcuts.filter(item => item.name.startsWith(query)) : []
+    if (commands.some(item => item.name === query)) return []
+    return [...filterSuggestedSkills(skills, query, selectedSkillIds), ...commands]
+  }, [skills, skillQueryContext?.prefix, skillQueryContext?.query, skillQueryContext?.start, selectedSkillIds, projectMode])
+  const suggestionIndex = Math.min(activeSuggestionIndex, suggestedSkills.length - 1)
+  useEffect(() => {
+    if (suggestionIndex >= 0) document.getElementById(suggestionId + suggestionIndex)?.scrollIntoView({ block: 'nearest' })
+  }, [suggestionId, suggestionIndex])
   const contextMenuItems = useMemo(
     () => [
       { action: 'copy' as const, label: '复制', shortcut: 'Ctrl+C', disabled: !contextMenu?.canCopy },
@@ -556,7 +568,12 @@ const InputBar: React.FC<Props> = ({
   const applySuggestion = (skill: SkillConfig) => {
     if (!skillQueryContext) return
 
-    const nextInput = insertSkillTag(input, skillQueryContext.start, skillQueryContext.end, skill.name)
+    if ('command' in skill && skill.command) {
+      setInput('/' + skill.name + ' ')
+      textareaRef.current?.focus()
+      return
+    }
+    const nextInput = insertSkillTag(input, skillQueryContext.start, skillQueryContext.end)
     setSelectedSkills((prev) => (prev.some((item) => item.id === skill.id) ? prev : [...prev, skill]))
     setInput(nextInput)
     setActiveSuggestionIndex(0)
@@ -595,6 +612,11 @@ const InputBar: React.FC<Props> = ({
     }
 
     if (skillQueryContext && suggestedSkills.length > 0) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setDismissed(true)
+        return
+      }
       if (e.key === 'ArrowDown') {
         e.preventDefault()
         setActiveSuggestionIndex((current) => (current >= suggestedSkills.length - 1 ? 0 : current + 1))
@@ -609,7 +631,7 @@ const InputBar: React.FC<Props> = ({
 
       if ((e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) && activeSuggestionIndex >= 0) {
         e.preventDefault()
-        applySuggestion(suggestedSkills[activeSuggestionIndex])
+        applySuggestion(suggestedSkills[suggestionIndex])
         return
       }
     }
@@ -632,6 +654,7 @@ const InputBar: React.FC<Props> = ({
   }
 
   const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setDismissed(false)
     const rawValue = e.target.value
     const extracted = extractSkillsFromInput(rawValue, skills, selectedSkillIds)
     if (extracted.added.length > 0) {
@@ -755,7 +778,11 @@ const InputBar: React.FC<Props> = ({
               </div>
             )}
 
-            {ragFiles.length > 0 && <span className={styles.attachmentHint}>文档会持续附带，移除后停止</span>}
+            {ragFiles.length > 0 && <div className={styles.attachmentHint}>
+              <span role="status">{isRagProcessing ? '正在解析' : '文档已解析'} · {keepDocuments ? '文档会持续附带' : '本次回复完成后移除'}</span>
+              <label><input type="checkbox" checked={keepDocuments} disabled={isBusy}
+                onChange={e => onKeepDocuments?.(e.target.checked)} />持续附带</label>
+            </div>}
             {ragFiles.map((file) => (
               <div key={file.id} className={styles.fileChip} title={`${file.name} · ${file.chunks} 个片段`}>
                 <span className={styles.fileName}>{file.name}</span>
@@ -764,7 +791,7 @@ const InputBar: React.FC<Props> = ({
                   onClick={() => void onRemoveFile(file.id)}
                   title="移除该文档"
                   aria-label={`移除文档 ${file.name}`}
-                  disabled={isRagProcessing}
+                  disabled={isBusy}
                 >
                   ×
                 </button>
@@ -825,7 +852,7 @@ const InputBar: React.FC<Props> = ({
                         type="button"
                         className={styles.imagePreviewRemove}
                         onClick={() => removeImageAttachment(attachment.id)}
-                        title="移除图片"
+                        title="移除图片" aria-label={'移除图片 ' + attachment.name}
                       >
                         ×
                       </button>
@@ -844,6 +871,9 @@ const InputBar: React.FC<Props> = ({
                 onClick={() => setActiveSuggestionIndex(0)}
                 onContextMenu={handleTextareaContextMenu}
                 aria-label="消息输入框"
+                aria-autocomplete="list"
+                aria-controls={suggestedSkills.length ? suggestionId : undefined}
+                aria-activedescendant={suggestedSkills.length ? suggestionId + suggestionIndex : undefined}
                 placeholder={placeholder}
                 spellCheck={false}
                 rows={1}
@@ -879,20 +909,22 @@ const InputBar: React.FC<Props> = ({
                   suggestionPlacement === 'above' ? styles.suggestionDropdownAbove : ''
                 }`}
               >
-                <div className={styles.suggestionList}>
+                <div id={suggestionId} role="listbox" aria-label="技能与命令" className={styles.suggestionList}>
                   {suggestedSkills.map((skill, index) => (
                     <button
                       key={`${skill.id}-${skill.name}`}
                       type="button"
-                      className={`${styles.suggestionItem} ${index === activeSuggestionIndex ? styles.suggestionItemActive : ''}`}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        applySuggestion(skill)
-                      }}
-                      aria-label={`插入技能 ${skill.name}`}
+                      className={`${styles.suggestionItem} ${index === suggestionIndex ? styles.suggestionItemActive : ''}`}
+                      id={suggestionId + index}
+                      role="option"
+                      aria-selected={index === suggestionIndex}
+                      tabIndex={-1}
+                      onMouseDown={e => e.preventDefault()}
+                      onClick={() => applySuggestion(skill)}
+                      aria-label={('command' in skill ? '插入命令 ' : '插入技能 ') + skill.name}
                       title={skill.description?.trim() || skill.name}
                     >
-                      <strong>#{skill.name}</strong>
+                      <strong>{'command' in skill ? '/' : '#'}{skill.name}</strong>
                       <span>{skill.description?.trim() || '显式命中该技能'}</span>
                     </button>
                   ))}

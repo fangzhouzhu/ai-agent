@@ -964,3 +964,30 @@ aside + .main {
 .modal .primaryBtn:hover:not(:disabled) { background: var(--ui-action-hover); box-shadow: none; }
 .modal input, .modal select, .modal textarea { font-size: 14px; }
 :global(html[data-compact='true']) .modalSection { padding-top: 16px; padding-bottom: 16px; }
+
+.traceWorkspace {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+.traceWorkspace .traceList, .traceWorkspace .traceDetailCard {
+  min-width: 0;
+  margin-top: 0;
+  max-height: min(60vh, 680px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  align-content: start;
+  padding: 4px;
+}
+.traceWorkspace .traceDetailCard { padding: 12px; box-shadow: none; }
+.traceWorkspace .traceHeader, .traceWorkspace .traceMeta, .traceWorkspace .traceDetailHeader { flex-wrap: wrap; }
+.traceWorkspace .traceListItem { min-width: 0; }
+.traceWorkspace .traceHeader code { overflow-wrap: anywhere; white-space: normal; }
+.traceWorkspace button.routeTitle { cursor: pointer; color: var(--ui-color-accent); }
+@container (max-width: 640px) {
+  .traceWorkspace .traceList, .traceWorkspace .traceDetailCard { grid-column: 1 / -1; }
+  .traceWorkspace .traceList { max-height: 22vh; }
+  .traceWorkspace .traceDetailCard { max-height: 46vh; }
+}

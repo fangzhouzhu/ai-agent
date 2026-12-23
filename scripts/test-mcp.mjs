@@ -101,3 +101,12 @@ test('auto discovery limits tools by permission, skips offline services and neve
   await api.changeConnection({action:'toggle',name:'docs'})
   assert.match(await api.autoMcp('检索资料',host),/未找到/)
 })
+
+test('MCP connection refused explains recovery without persisting a broken service', async () => {
+  const server = http.createServer()
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
+  const url = 'http://127.0.0.1:' + server.address().port + '/mcp'
+  await new Promise(resolve => server.close(resolve))
+  await assert.rejects(api.changeConnection({action:'connect',name:'offline-test',url}), /服务拒绝连接.*端口/)
+  assert.ok(!stored.some(item => item.name === 'offline-test'))
+})

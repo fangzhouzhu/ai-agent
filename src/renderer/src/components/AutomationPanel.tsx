@@ -139,6 +139,7 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
       <label className={styles.field}>任务要求
         <FormTextarea required maxLength={12000} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
       </label>
+      <p className={panelStyles.muted}>按本机时间调度。请保持客户端运行，迟到超过 90 秒或上次任务尚未结束时跳过本次。</p>
       <p className={panelStyles.muted}>使用执行时的 Agent 模型和任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
       <div className={panelStyles.row}>
         <button className={panelStyles.primary} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</button>
@@ -168,7 +169,12 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
         <div><dt><AppIcon name="clock" size={16}/>执行频率</dt><dd>{describe(item)}</dd></div>
         <div><dt><AppIcon name="tasks" size={16}/>下次执行</dt><dd>{item.enabled ? <RunTime value={item.next}/> : '暂停调度'}</dd></div>
       </dl>
-      {item.issue && <p className={styles.issue} role="status">{item.issue}</p>}
+      <p className={panelStyles.muted}>按本机时间调度，需保持客户端运行。超过 90 秒或上次任务未结束时跳过。</p>
+      {item.lastSlot !== undefined && item.checkedAt !== undefined &&
+        <p className={panelStyles.muted}>上次计划于 {new Date(item.lastSlot).toLocaleString('zh-CN')}，调度延迟 {((item.checkedAt - item.lastSlot) / 1000).toFixed(1)} 秒</p>}
+      {item.issue && <div className={styles.issue} role="status">{item.issue}
+        {!active && <FormButton disabled={busy} onClick={() => void apply({ action: 'run', id: item.id })}>手动补跑</FormButton>}
+      </div>}
       <h2>执行历史</h2>
       {historyState === 'loading' && <p role="status">正在读取执行记录…</p>}
       {historyState === 'ready' && item.lastTask && !runs.some(task => task.id === item.lastTask) && <p>最近记录不可用</p>}

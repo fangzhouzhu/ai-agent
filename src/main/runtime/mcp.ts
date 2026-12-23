@@ -39,6 +39,14 @@ async function withClient<T>(endpoint: string, signal: AbortSignal | undefined, 
     fetch: (input, init) => {
       if (new URL(String(input)).href !== url.href) throw new Error('MCP 连接地址发生变化。')
       return fetch(input, { ...init, redirect: 'error', signal: AbortSignal.any([signal, init?.signal, AbortSignal.timeout(65000)].filter((s): s is AbortSignal => !!s)) })
+        .catch(error => {
+          if (signal?.aborted || init?.signal?.aborted) throw error
+          const reason = error?.cause?.code ?? error?.cause?.message ?? error?.name
+          if (reason === 'ECONNREFUSED') throw new Error('服务拒绝连接，请确认 MCP 服务已启动并核对端口。')
+          if (reason === 'bad port') throw new Error('此端口受限，请更换 MCP 服务端口。')
+          if (reason === 'TimeoutError' || reason === 'ETIMEDOUT') throw new Error('连接超时，请检查本机 MCP 服务是否响应。')
+          throw error
+        })
     },
   })
   try {

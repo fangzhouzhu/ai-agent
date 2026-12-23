@@ -19,7 +19,7 @@ interface Props {
   isGenerating?: boolean
   onToggleBookmark: (id: string) => void
   onCopyMessage: (message: Message) => void
-  onEditUserMessage: (messageId: string, content: string) => void
+  onEditUserMessage: (messageId: string, content: string) => void | Promise<void | boolean>
   onRegenerateMessage: (messageId: string) => void
   onCheckpoint?: (command: '/resume' | '/checkpoint' | '/discard') => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void

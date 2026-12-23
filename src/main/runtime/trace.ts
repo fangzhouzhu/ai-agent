@@ -4,6 +4,7 @@ import { writeAppLog } from "./logger";
 import { sanitizeDiagnosticValue } from "./diagnostics";
 
 export type AgentTraceEvent =
+  | { type: "request_end"; traceId: string; outcome: "done" | "aborted" | "failed"; at: number }
   | { type: "model_start"; traceId: string; model: string; messages: number; at: number }
   | { type: "model_end"; traceId: string; model: string; durationMs: number; at: number }
   | {

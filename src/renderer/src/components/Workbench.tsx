@@ -1,3 +1,6 @@
+import ReactMarkdown from 'react-markdown'
+import { fileExtension, previewKindOf } from '../../../shared/preview'
+import OperationError from './OperationError'
 import { FormInput } from './FormField'
 import React, { useReducer, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FilePreview as FilePreviewData, Project, ProjectEntry } from '../../../preload'
@@ -147,66 +150,122 @@ function PreviewBrowser({ initialUrl, name, onTitle }: {
   )
 }
 
+export function DocumentBody({ content, ext }: { content: string; ext: string }) {
+  if (content.length > 250000 && ext) return <><small>大文件仅展示源码</small><pre className={styles.code}>{content}</pre></>
+  if (ext === '.md') return <article className={styles.markdown}>
+    <ReactMarkdown components={{ img: ({ alt }) => <span>{alt}</span>, a: ({ children }) => <span>{children}</span> }}>{content}</ReactMarkdown>
+  </article>
+  if (ext === '.json') {
+    try { return <pre className={styles.code}>{JSON.stringify(JSON.parse(content), null, 2)}</pre> }
+    catch { return <><small role="status">JSON 格式无效，显示源码</small><pre className={styles.code}>{content}</pre></> }
+  }
+  if (ext === '.csv' && content) {
+    const rows = csvRows(content)
+    if (rows) return <div className={styles.sheet} tabIndex={0}><table><tbody>{rows.map((row, i) =>
+      <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>
+    return <><small role="status">表格格式不完整或超出预览范围，显示源码</small><pre className={styles.code}>{content}</pre></>
+  }
+  return <pre className={styles.code}>{content}</pre>
+}
+
+function csvRows(content: string) {
+  const rows: string[][] = []
+  let row: string[] = [], cell = '', quoted = false, cells = 0
+  const text = content.replace(/\r\n?/g, '\n').replace(/\n$/, '')
+  for (let i = 0; i <= text.length; i++) {
+    const ch = text[i]
+    if (ch === '"') {
+      if (quoted && text[i + 1] === '"') { cell += '"'; i++ }
+      else quoted = !quoted
+    } else if (!quoted && (ch === ',' || ch === '\n' || ch === undefined)) {
+      if (++cells > 10000) return
+      row.push(cell); cell = ''
+      if (ch !== ',') { rows.push(row); row = [] }
+    } else cell += ch
+  }
+  return quoted ? undefined : rows
+}
+
 function ProjectFiles({ project, initial }: { project: Project; initial: string }) {
   const [path, setPath] = useState(initial)
   const [folder, setFolder] = useState(initial.split('/').slice(0, -1).join('/'))
   const [entries, setEntries] = useState<ProjectEntry[]>([])
-  const [content, setContent] = useState<string>()
   const [error, setError] = useState('')
-  const [preview, setPreview] = useState(true)
   const [revision, refresh] = useState(0)
+  const [loading, setLoading] = useState(true)
   useEffect(() => {
+    if (path) return
     let live = true
-    setError(''); setEntries([]); setContent(undefined)
-    const api = window.electronAPI.projects
-    const load = path ? api.read(project.id, path).then(file => { if (live) setContent(file.content) })
-      : api.directory(project.id, folder).then(items => { if (live) setEntries(items) })
-    void load.catch(e => { if (live) setError(e.message) })
+    setError(''); setEntries([]); setLoading(true)
+    window.electronAPI.projects.directory(project.id, folder)
+      .then(items => { if (live) setEntries(items) })
+      .catch(e => { if (live) setError(e.message) })
+      .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
   }, [project.id, folder, path, revision])
-  const html = /\.html?$/i.test(path)
+  if (path) return <FilePreview key={path} path={path} project={project} back={() => setPath('')} />
   return <>
     <div className={styles.row}>
-      <Action icon="arrowLeft" label="返回上级" disabled={!path && !folder} onClick={() => path ? setPath('') : setFolder(folder.split('/').slice(0,-1).join('/'))} />
+      <Action icon="arrowLeft" label="返回上级" disabled={!folder} onClick={() => setFolder(folder.split('/').slice(0,-1).join('/'))} />
       <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
-      {html && <Action label={preview ? '查看源码' : '网页预览'} onClick={() => setPreview(!preview)} />}
-      <span className={styles.muted}>{path || folder || project.name}</span>
+      <span className={styles.muted}>{folder || project.name}</span>
     </div>
-    {error && <p role="alert" className={styles.error}>{error}</p>}
-    {!path && <div>{entries.map(item => <button key={item.path} className={styles.file} onClick={() => item.directory ? setFolder(item.path) : setPath(item.path)}>
+    {error && <OperationError error={error} retry={() => refresh(n => n + 1)} />}
+    {loading && <p role="status">正在读取目录…</p>}
+    {!loading && !error && !entries.length && <p className={styles.muted}>此目录为空</p>}
+    <div>{entries.map(item => <button key={item.path} className={styles.file} onClick={() => item.directory ? setFolder(item.path) : setPath(item.path)}>
       <AppIcon name={item.directory ? 'folder' : 'document'} size={16} />{item.name}
-    </button>)}</div>}
-    {content !== undefined && (html && preview ? <PreviewBrowser
-      initialUrl={fileUrl(`${project.root}/${path}`)}
-      name={path}
-    /> : <pre className={styles.code}>{content}</pre>)}
+    </button>)}</div>
   </>
 }
 
-function FilePreview({ path }: { path: string }) {
+export function FilePreview({ path, project, back }: { path: string; project?: Project; back?: () => void }) {
+  const fullPath = project ? project.root + '/' + path : path
+  const [source, setSource] = useState(false)
+  const [actionError, setActionError] = useState('')
   const [data, setData] = useState<FilePreviewData | null>(null)
   const [error, setError] = useState('')
   const [revision, refresh] = useState(0)
   useEffect(() => {
     let live = true
-    setData(null); setError('')
-    window.electronAPI.files.preview(path).then(value => { if (live) setData(value) }).catch(e => { if (live) setError(e.message) })
+    setData(null); setError(''); setActionError(''); setSource(false)
+    const load = async (): Promise<FilePreviewData> => {
+      if (!project) return window.electronAPI.files.preview(path)
+      const kind = previewKindOf(path)
+      if (kind === 'image' || kind === 'pdf') return window.electronAPI.projects.preview(project.id, path)
+      const { content } = await window.electronAPI.projects.read(project.id, path)
+      return { name: path, kind: /\.html?$/i.test(path) ? 'html' : 'text', content }
+    }
+    void load().then(value => { if (live) setData(value) }).catch(e => { if (live) setError(e.message) })
     return () => { live = false }
-  }, [path, revision])
+  }, [path, project?.id, revision])
+  const ext = fileExtension(path)
+  const toggle = data?.kind === 'html' || ['.md', '.json', '.csv'].includes(ext)
+  const open = async (reveal: boolean) => {
+    try {
+      const api = window.electronAPI
+      setActionError(await (reveal ? api.revealInFolder(fullPath) : api.openPath(fullPath)) || '')
+    } catch (e) { setActionError((e as Error).message) }
+  }
   return <>
-    {data?.kind !== 'html' && <div className={styles.row}>
+    {(project || data?.kind !== 'html') && <div className={styles.row}>
+      {back && <Action icon="arrowLeft" label="返回上级" onClick={back} />}
       <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
-      <Action icon="folder" label="在资源管理器中显示" onClick={() => void window.electronAPI.revealInFolder(path)} />
+      <Action icon="folder" label="在资源管理器中显示" onClick={() => void open(true)} />
+      {data && toggle && <Action label={source ? '查看预览' : '查看源码'} onClick={() => setSource(!source)} />}
+      {data && (data.kind === 'pdf' || data.kind === 'image') && <Action label="系统打开" onClick={() => void open(false)} />}
       <span className={styles.muted} title={path}>{data?.name ?? path}</span>
     </div>}
-    {error && <p role="alert" className={styles.error}>{error}</p>}
+    {error && <OperationError error={error} retry={() => refresh(n => n + 1)} />}
+    {actionError && <OperationError error={actionError} />}
     {!error && !data && <p className={styles.muted} role="status">正在加载预览…</p>}
-    {data?.kind === 'html' && <PreviewBrowser
-      initialUrl={fileUrl(path)}
+    {data?.kind === 'html' && !source && <PreviewBrowser
+      initialUrl={fileUrl(fullPath)}
       name={data.name}
     />}
-    {data?.kind === 'image' && <img className={styles.image} src={data.dataUrl} alt={data.name} />}
-    {data?.kind === 'text' && <pre className={styles.code}>{data.content}</pre>}
+    {data?.kind === 'image' && <img className={styles.image} src={data.dataUrl} alt={data.name} onError={() => setActionError('图片解码失败，请检查文件或使用系统打开。')} />}
+    {data?.kind === 'pdf' && <iframe className={styles.pdf} title={data.name} src={data.dataUrl} />}
+    {data && (data.kind === 'text' || source) && <DocumentBody content={data.content ?? ''} ext={source ? '' : ext} />}
   </>
 }
 

@@ -67,6 +67,7 @@ export type StoredMessage = {
   firstTokenMs?: number;
   isError?: boolean;
   isStopped?: boolean;
+  versions?: import('../shared/replyVersion').ReplyVersion[];
   checkpoint?: 'resume' | 'review';
   bookmarked?: boolean;
 };
@@ -87,6 +88,7 @@ export type ModelRouteInfo = {
   model: string;
   scene: string;
   skill?: string;
+  skillReason?: string;
   routeMs?: number;
   diagnostics?: ModelRouteDiagnostics;
 };
@@ -501,6 +503,7 @@ const api = {
     pick: (): Promise<Project | null> => ipcRenderer.invoke('projects:pick'),
     update: (id: string, name: string | null): Promise<Project[]> => ipcRenderer.invoke('projects:update', id, name),
     directory: (id: string, relative = ''): Promise<ProjectEntry[]> => ipcRenderer.invoke('projects:directory', id, relative),
+    preview: (id: string, relative: string): Promise<import('../shared/preview').FilePreview> => ipcRenderer.invoke('projects:preview', id, relative),
     read: (id: string, relative: string): Promise<ProjectFile> => ipcRenderer.invoke('projects:read', id, relative),
     save: (id: string, relative: string, content: string, version: string | null): Promise<ProjectFile> => ipcRenderer.invoke('projects:save', id, relative, content, version),
   },

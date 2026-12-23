@@ -1,4 +1,4 @@
-export type PreviewKind = 'html' | 'image' | 'text';
+export type PreviewKind = 'html' | 'image' | 'text' | 'pdf';
 
 export type FilePreview = { name: string; kind: PreviewKind; content?: string; dataUrl?: string };
 
@@ -14,6 +14,7 @@ export function fileExtension(path: string): string {
 export function previewKindOf(path: string): PreviewKind | null {
   const ext = fileExtension(path);
   if (ext === '.html' || ext === '.htm' || ext === '.svg') return 'html';
+  if (ext === '.pdf') return 'pdf';
   if (IMAGE_EXTENSIONS.has(ext)) return 'image';
   if (TEXT_EXTENSIONS.has(ext)) return 'text';
   return null;

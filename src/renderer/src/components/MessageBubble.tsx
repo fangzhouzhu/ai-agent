@@ -7,7 +7,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import type { CodeChange, DocumentAttachment, ImageAttachment } from '../../../preload'
 import type { EvidenceSource } from '../../../shared/evidence'
-import { shouldRetryWithoutTools, type Message } from '../types/conversation'
+import { hasRecordedActions, shouldRetryWithoutTools, type Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
@@ -28,7 +28,7 @@ interface Props {
   readOnly?: boolean
   onCopy: (message: Message) => void
   onStreamLayout?: () => void
-  onEdit: (messageId: string, content: string) => void
+  onEdit: (messageId: string, content: string) => void | Promise<void | boolean>
   onRegenerate: (messageId: string) => void
   onCheckpoint?: (command: '/resume' | '/checkpoint' | '/discard') => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
@@ -561,6 +561,24 @@ const TaskMessagePanel: React.FC<{
   )
 }
 
+function ReplyVersions({ message, onCopy }: Pick<Props, 'message' | 'onCopy'>) {
+  const versions = message.versions ?? []
+  const [offset, setOffset] = React.useState(0)
+  const index = versions.length - 1 - offset
+  const version = versions[index]
+  if (!version) return null
+  return <details className={styles.versions}>
+    <summary>历史版本（{versions.length}）</summary>
+    <div className={styles.checkpointActions}>
+      <button type="button" className={styles.taskActionBtn} disabled={!index} onClick={() => setOffset(offset + 1)}>上一版</button>
+      <span role="status">{index + 1} / {versions.length} · {version.model} · {new Date(version.savedAt).toLocaleString('zh-CN')}</span>
+      <button type="button" className={styles.taskActionBtn} disabled={!offset} onClick={() => setOffset(offset - 1)}>下一版</button>
+      <CopyMessage key={index} onCopy={() => onCopy({ ...message, content: version.content })} />
+    </div>
+    <div className={styles.versionText} tabIndex={0}><strong>原问题</strong><p>{version.prompt}</p><strong>原回复</strong><p>{version.content}</p></div>
+  </details>
+}
+
 function CopyMessage({ onCopy }: { onCopy: () => void }) {
   const [feedback, setFeedback] = React.useState('')
   React.useEffect(() => {
@@ -778,11 +796,10 @@ const MessageBubble: React.FC<Props> = ({
     },
   }), [citationSources, citationAnchor])
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const next = draft.trim()
     if (!next) return
-    onEdit(message.id, next)
-    setIsEditing(false)
+    if (await onEdit(message.id, next) !== false) setIsEditing(false)
   }
 
   const handleCancelEdit = () => {
@@ -854,7 +871,7 @@ const MessageBubble: React.FC<Props> = ({
   const diagnostic = message.replyError ? stripPrivateReasoning(message.replyError.message) : visibleReply
   const failure = !isUser && (message.isError || /^本轮未成功执行命令。模型未返回/.test(displayContent))
     ? modelFailure(diagnostic) : null
-  const retryWithoutTools = shouldRetryWithoutTools(message)
+  const retryWithoutTools = shouldRetryWithoutTools(message) || hasRecordedActions(message)
   const hasTextContent = Boolean(displayContent?.trim())
   const showReplyBody = !failure || Boolean(message.replyError && hasTextContent)
   const attachments = message.attachments ?? []
@@ -1019,6 +1036,11 @@ const MessageBubble: React.FC<Props> = ({
           </div>
         )}
 
+        {!isUser && !readOnly && !!message.versions?.length && <ReplyVersions message={message} onCopy={onCopy} />}
+        {!isUser && message.modelInfo?.skill && <details className={styles.skillStatus}>
+          <summary>已使用技能 · {message.modelInfo.skill}</summary>
+          {message.modelInfo.skillReason || '根据本轮消息匹配'}
+        </details>}
         <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
           {!isUser && !message.isStreaming && message.modelInfo?.model && (
             <span className={styles.replyModel} title={message.modelInfo.model}>{message.modelInfo.model}</span>

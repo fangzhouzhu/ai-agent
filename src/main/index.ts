@@ -935,6 +935,12 @@ ipcMain.handle(
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();
+    let routeRecorded = false;
+    const finishTrace = (outcome: 'done' | 'aborted' | 'failed') => {
+      if (!routeRecorded) return;
+      routeRecorded = false;
+      recordTrace({ type: 'request_end', traceId: routeTraceId, outcome, at: Date.now() });
+    };
 
     // 中止上一次未完成的请求
     const requestConversationId = conversationId ?? randomUUID();
@@ -1107,6 +1113,7 @@ ipcMain.handle(
       });
     };
     const emitDone = (status: "done" | "aborted" = "done", showCheckpoint = false) => {
+      finishTrace(status);
       webContents.send("chat:done", {
         checkpoint: showCheckpoint && checkpointStore ? checkpointAction(checkpointStore) : undefined,
         conversationId: requestConversationId,
@@ -1114,6 +1121,7 @@ ipcMain.handle(
       });
     };
     const emitError = (message: string, streamInterrupted: boolean) => {
+      finishTrace('failed');
       const retryWithoutTools = retryContext !== undefined || firstTokenSent || toolCount > 0 || streamInterrupted;
       webContents.send("chat:error", {
         conversationId: requestConversationId,
@@ -1447,9 +1455,11 @@ ipcMain.handle(
 
       const decoratedModelInfo = {
         ...modelInfo,
+        skillReason: modelInfo.skill ? matchedSkill?.reason : undefined,
         scene: `${modelInfo.scene} · 路由 ${routeMs} ms`,
         routeMs,
       };
+      routeRecorded = true;
       recordTrace({
         type: "route_decision",
         traceId: routeTraceId,

@@ -81,11 +81,11 @@ export function matchSkillForInput(
       (keyword) => keyword.length >= 2 && text.includes(keyword),
     );
 
-    const explicitMatch =
-      skillName.length >= 2 &&
-      [text.includes(`#${skillName}`), text.includes(`【${skillName}】`)].some(
-        Boolean,
-      );
+    const explicitMatch = Boolean(skillName) && (text.includes('【' + skillName + '】') ||
+      [...text.matchAll(/(?:^|\s)[#/@]/g)].some(match => {
+        const rest = text.slice(match.index! + match[0].length);
+        return rest.startsWith(skillName) && /^(?:$|[\s，。！？,!:：])/u.test(rest.slice(skillName.length));
+      }));
     const nameMatch = skillName.length >= 2 && text.includes(skillName);
 
     let score = 0;

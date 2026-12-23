@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTsLoader } from './lib/load-typescript.mjs'
 
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+
 const load = createTsLoader()
 const { prepareHistory, historyBudget } = load('src/shared/chatContext.ts')
 const { createToolGuard } = load('src/main/runtime/toolGuard.ts')
@@ -33,4 +37,30 @@ test('repeat guard scopes equivalent arguments and permits configured read retri
   createToolGuard()('write_file', { a: 1, b: 2 })
   const readGuard = createToolGuard({ repeatableTools: ['read_file'] })
   for (let i = 0; i < 5; i++) readGuard('read_file', { filePath: 'index.html' })
+})
+
+test('explicit skill syntax has precedence over automatic keyword matches and ignores disabled skills', () => {
+  const {matchSkillForInput} = load('src/main/skills.ts')
+  const skill = {name:'review',enabled:true,priority:1,keywords:['check']}
+  const skills = [skill,{...skill,name:'other',priority:99},{...skill,name:'disabled',enabled:false}]
+  for(const prefix of ['/', '#', '@']) {
+    const hit = matchSkillForInput(prefix+'review check',skills)
+    assert.equal(hit.skill.name,'review')
+    assert.match(hit.reason,/显式/)
+  }
+  assert.match(matchSkillForInput('check',skills).reason,/关键词/)
+  assert.equal(matchSkillForInput('#disabled',skills),null)
+})
+
+test('PDF preview validates size and format before returning an embedded document', t => {
+  const {readFilePreview} = load('src/main/runtime/filePreview.ts')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'sage-preview-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const file = path.join(dir,'test.PDF')
+  fs.writeFileSync(file,'html')
+  assert.throws(()=>readFilePreview(file),/格式无效/)
+  fs.writeFileSync(file,'%PDF-1.7')
+  assert.match(readFilePreview(file).dataUrl,/^data:application\/pdf;base64,/)
+  fs.truncateSync(file,8388609)
+  assert.throws(()=>readFilePreview(file),/8MB/)
 })

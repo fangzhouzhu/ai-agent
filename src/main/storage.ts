@@ -123,12 +123,13 @@ export interface StoredMessage {
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
   fileChanges?: CodeChange[];
-  modelInfo?: { model: string; scene: string; skill?: string; evidence?: EvidenceSnapshot };
+  modelInfo?: { model: string; scene: string; skill?: string; skillReason?: string; evidence?: EvidenceSnapshot };
   ragContextId?: string;
   durationMs?: number;
   isError?: boolean;
   replyError?: import('../shared/assistantText').ReplyError;
   isStopped?: boolean;
+  versions?: import('../shared/replyVersion').ReplyVersion[];
   checkpoint?: 'resume' | 'review';
   bookmarked?: boolean;
 }
