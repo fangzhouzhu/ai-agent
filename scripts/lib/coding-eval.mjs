@@ -41,7 +41,8 @@ export async function runCase(task, live, transcript = task.steps, contextWindow
   const read = name => fs.readFileSync(file(name), 'utf8')
   const started = performance.now()
   const { id, group, steps } = task
-  const result = { id, group, modelCalls: 0, tools: [], diff: [], failures: [] }
+  const result = { id, group, modelCalls: 0, tools: [], diff: [], failures: [], approvals: 0,
+    reportedTokens: 0, estimatedTokens: 0, estimatedRounds: 0 }
   const { tools, failures } = result
   const fail = stage => { if (!failures.includes(stage)) failures.push(stage) }
   let stage = 'setup'
@@ -99,6 +100,19 @@ export async function runCase(task, live, transcript = task.steps, contextWindow
     if (group !== 'read') load('src/main/runtime/workspaces.ts').updateWorkspace(grant.id, { allowWrite: true, allowDelete: true, execution: 'host' })
     const context = load('src/main/runtime/projectContext.ts')
     const agent = load('src/main/projectAgent.ts')
+    let checkpoint
+    const store = {
+      read: () => checkpoint, save: value => { checkpoint = value }, clear: () => { checkpoint = undefined },
+      policy: () => undefined, replay: { append(_, raw) {
+        const event = JSON.parse(raw)
+        if (event.kind !== 'usage') return
+        if (event.total > 0) result.reportedTokens += event.total
+        else {
+          result.estimatedRounds++
+          result.estimatedTokens += event.estimate ?? 0
+        }
+      } },
+    }
     let answer, ids, rejected, conflict, disconnected
     stage = 'agent'
     try {
@@ -113,6 +127,7 @@ export async function runCase(task, live, transcript = task.steps, contextWindow
             if (name === 'run_project_command' && JSON.parse(text).status === 'failed') result.toolFailure = true
           },
           confirmTool: async () => {
+            result.approvals++
             if (id === 'denied') { rejected = true; return false }
             if (task.external && !conflict) {
               fs.writeFileSync(file('value.js'), task.external)
@@ -122,7 +137,7 @@ export async function runCase(task, live, transcript = task.steps, contextWindow
           },
         })
         ids = [...context.currentProjectChanges().values()].map(change => change.id)
-      })
+      }, '', store)
     } catch (error) {
       if (interrupted && /中断/.test(error.message)) disconnected = true
       else if (!(conflict && result.toolFailure)) {

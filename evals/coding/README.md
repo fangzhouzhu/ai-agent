@@ -1,5 +1,11 @@
 # Sage 编码评估
 
+## 双模型成本对比
+
+将 SAGE_LOCAL_MODELS 设为两个不同的已安装 Ollama 工具模型名，用英文逗号隔开。运行 `npm run evals:strategies`。对 24 个正常样例交替先后顺序、固定 16384 窗口、每次独立初始化仓库。报告保存在 out/strategies-*.json，预检失败或未完成不生成对比结论。
+
+使用两次独立实测记录计算主模型失败再由第二模型从干净仓库重做的串行成本，越界失败不重试。这是模拟交接，没有共享模型上下文。只有通过的任务集合完全一致才报告差值。耗时含评估器准备和清理。缺失上报用量时单列估算，Token 差值留空。审批回调数单列，自动运行没有人工干预观测值，保留 null。如另有人工观测，可为两组每条样本填入 humanInterventions 后调用 scripts/lib/model-comparison.mjs 的 compareStrategies(primary, secondary) 重新汇总。
+
 ## 本机基线
 
 在 PowerShell 中将 `$env:SAGE_EVAL_MODEL` 设为已安装且支持工具的 Ollama 模型名称，运行 `npm run evals:baseline`。固定 16384 上下文，逐项核实本机模型，不回退到在线服务。只运行 24 个正常样例。每次保留独立的 `out/baseline-*.json`，包含版本、环境、分组通过率、耗时、调用次数和失败阶段。服务不可用时查看 status 与 skipped，只有 complete 才能作为全量基线。未完成或有失败时退出码为 1。仅比较相同模型、窗口与样例版本。

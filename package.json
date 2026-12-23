@@ -29,6 +29,7 @@
     "test:runtime": "node --test scripts/test-agent-runtime.mjs",
     "evals:local": "node scripts/compare-local-models.mjs",
     "evals:baseline": "node scripts/local-baseline.mjs",
+    "evals:strategies": "node scripts/compare-strategies.mjs",
     "test:coding-p2": "node --test scripts/test-project-p2.mjs scripts/test-mcp.mjs",
     "test:coding-p1": "node --test scripts/test-project-p1.mjs && node scripts/test-coding-browser.mjs",
     "test:recovery": "node --test scripts/test-project-recovery.mjs",

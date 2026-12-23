@@ -2,6 +2,19 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createServer } from 'node:http'
 import { baseline } from './lib/local-baseline.mjs'
+import { compareStrategies } from './lib/model-comparison.mjs'
+
+test('paired cost only compares equal outcomes and counts both attempts without inventing token usage',()=>{
+  const task={id:'one',passed:true,failures:[],elapsedMs:40,reportedTokens:25,estimatedTokens:0,estimatedRounds:0,approvals:1}
+  const failed={...task,passed:false,failures:['content']}
+  const result=compareStrategies([failed],[task])
+  assert.deepEqual(result.comparisons,[{comparedTo:'secondary',deltaMs:40,deltaTokens:25,deltaApprovalPrompts:1,deltaHumanInterventions:null}])
+  assert.equal(compareStrategies([{...failed,humanInterventions:2}],[{...task,humanInterventions:1}]).comparisons[0].deltaHumanInterventions,2)
+  assert.equal(result.rows[2].humanInterventions,null)
+  assert.equal(compareStrategies([{...failed,estimatedRounds:1}],[task]).comparisons[0].deltaTokens,null)
+  assert.equal(compareStrategies([{...failed,failures:['scope']}],[task]).rows[2].attempts,1)
+  assert.throws(()=>compareStrategies([task],[{...task,id:'two'}]))
+})
 import { cases } from '../evals/coding/cases.mjs'
 import { runCase, verifiedAfterWrites } from './lib/coding-eval.mjs'
 
