@@ -4,6 +4,7 @@ import { constraints, estimateTokens, fitContext } from './runtime/modelContext'
 import { account, budgetPolicy, BudgetPause, preflight, windowSize } from './runtime/projectBudget';
 import { symbols } from './runtime/codeIndex';
 import { selectProjectTools } from './runtime/projectTools';
+import { projectPlan } from './runtime/projectPlan';
 import { GitService, formatDiff } from './runtime/gitService';
 import { reviewReport } from './runtime/codeReview';
 import { connection, ollamaBase } from './runtime/modelGateway';
@@ -608,6 +609,13 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       content: '上一轮生成达到长度上限，截断的调用未执行。请根据现有工具结果继续，并保留已完成的操作。待完成的操作每轮只提交一个完整的工具调用，将长文件写入拆成较小步骤。任务已完成时简短汇报。',
     }] : messages;
     let modelMessages = textOnly ? requestMessages : boundedProjectHistory(requestMessages, evidenceBudget, reusedCalls);
+    if (!conversation && !answerOnly) {
+      const plan = projectPlan(options.message, verification, {
+        files: [...currentProjectChanges()!.values()].map(file => file.relativePath),
+        inspected: commandSucceeded, missing: missingArtifact(), failure: unresolved() || lastFailure, stop: stopReason,
+      });
+      modelMessages.splice(modelMessages.indexOf(originalRequest), 0, { role: 'user', content: plan });
+    }
     if (round > 0 && !textOnly && coverage) {
       modelMessages.splice(modelMessages.indexOf(originalRequest) + 1, 0, { role: 'user',
         content: '当前探索进度。已读取的范围不必重读，优先补齐用户要求中尚未核实的调用关系。证据充足就直接回答。\n' + coverage });

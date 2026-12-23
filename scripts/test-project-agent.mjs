@@ -56,6 +56,19 @@ function environment(replies = [], overrides = {}) {
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 
+test('project plan follows actual edits and checks without accumulating old plans', async () => {
+  const env = environment([
+    { content: '', toolCalls: [call('read', 'run_project_command', { command: 'read_text', filePath: 'input.css' })] },
+    { content: '', toolCalls: [call('edit', 'run_project_command', { command: 'replace_text', filePath: 'input.css', search: '50px', stdin: '80px' })] },
+    '已调整。',
+  ])
+  await env.run()
+  const plans = env.requests.map(req => req.messages.filter(m => m.content?.startsWith?.('任务计划（')))
+  assert.ok(plans.every(items => items.length === 1))
+  assert.match(plans[0][0].content, /定位相关文件.*图片改为80px/)
+  assert.match(plans[2][0].content, /input.css.*verify_changes.*passed/)
+})
+
 test('project registry offers relevant read tools and preserves wire call IDs', async () => {
   const env = environment([{ content: '', toolCalls: [call('g', 'project_git', { action: 'review' })] }, '已审查。'])
   const { execFileSync } = await import('node:child_process')
