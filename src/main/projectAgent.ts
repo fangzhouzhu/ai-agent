@@ -3,6 +3,9 @@ import { localFetch } from './runtime/localRoute';
 import { constraints, estimateTokens, fitContext } from './runtime/modelContext';
 import { account, budgetPolicy, BudgetPause, preflight, windowSize } from './runtime/projectBudget';
 import { symbols } from './runtime/codeIndex';
+import { selectProjectTools } from './runtime/projectTools';
+import { GitService, formatDiff } from './runtime/gitService';
+import { reviewReport } from './runtime/codeReview';
 import { connection, ollamaBase } from './runtime/modelGateway';
 import * as path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
@@ -277,7 +280,9 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const local = options.provider === 'ollama'
     ? new ChatOllama({ maxRetries: 0, fetch: options.localOnly ? localFetch : undefined, model: options.model, baseUrl: ollamaBase, numCtx: window, numPredict: Math.min(8192, Math.floor(window / 4)) })
     : null;
-  const llm = local?.bindTools([commandTool]);
+  const projectTools = selectProjectTools(options.message, !conversation && cwd === root && isProjectOperationAllowed('read'));
+  const tools = [commandTool, ...projectTools.definitions];
+  const llm = local?.bindTools(tools);
   let answerOnly = false;
   const evidence: Evidence[] = [];
   const fileReads = new ProjectReadCache();
@@ -336,7 +341,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const restricted = !action && command && execution && approvalMode
       ? safeCheck(command, args?.stdin, approvalMode === 'full' && execution === 'host') : undefined;
     const semantic = /^(definition|references) /.test(command ?? '');
-    const operation = semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
+    const gitAction = /^project_git (status|diff|review)$/.exec(command ?? '')?.[1];
+    const operation = gitAction ? (gitAction === 'review' ? 'review' : 'git') : semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command'
         : /^rg\s+--files\b/.test(command ?? '') ? 'search_files' : /^rg\s/.test(command ?? '') ? 'search_file_content' : commandName;
     replay.begin(command === 'apply_patch' ? 'apply_patch' : operation);
@@ -400,7 +406,13 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         throw new Error('读取起始行和行数必须为正整数。');
       }
       if (args?.edits && command !== 'apply_patch') throw new Error('edits 仅可用于 apply_patch。');
-      if (semantic) {
+      if (gitAction) {
+        if (conversation || cwd !== root || args?.stdin !== undefined || target) throw new Error('只支持在项目根目录只读查询 Git。');
+        const git = new GitService(options.signal);
+        const output = gitAction === 'status' ? await git.status()
+          : gitAction === 'review' ? reviewReport(await git.diff()) : formatDiff(await git.diff());
+        result = { status: 'completed', output, durationMs: Date.now() - started };
+      } else if (semantic) {
         result = { status: 'completed', output: symbols(command, options.signal), durationMs: Date.now() - started };
       } else if (command === 'apply_patch') {
         if (!args?.edits || target || args.stdin !== undefined) throw new Error('apply_patch 请用 edits 指定修改。');
@@ -636,7 +648,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     };
     let response: Result;
     let retries = 0;
-    const overhead = 128 + (textOnly ? 0 : estimateTokens(commandTool));
+    const overhead = 128 + (textOnly ? 0 : estimateTokens(tools));
     let inputEstimate = 0;
     if (!remaining.length) {
       checkpoint?.model();
@@ -657,7 +669,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     try {
       response = remaining.length ? { content: '', toolCalls: remaining.splice(0) } : await runtime.model(async signal => {
         if (!llm) return invokeOpenAICompatibleChat({
-          settings: connection(options.provider, options.settings), model: options.model, messages: modelMessages, tools: textOnly ? undefined : [commandTool],
+          settings: connection(options.provider, options.settings), model: options.model, messages: modelMessages, tools: textOnly ? undefined : tools,
           maxTokens, preserveMessages: true, signal, onProjectProgress: progress,
           onRetry: notice => {
             retries++;
@@ -774,9 +786,10 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     }
     if (answerOnly) return finish(answer || '当前模型无法调用工具，请切换模型后重试。');
     const markup = parseProjectToolMarkup(stripPrivateReasoning(response.content));
-    const calls = response.toolCalls?.length ? response.toolCalls : markup?.calls.map(({ name, args }) => ({
+    const wireCalls = response.toolCalls?.length ? response.toolCalls : markup?.calls.map(({ name, args }) => ({
       id: randomUUID(), type: 'function' as const, function: { name, arguments: JSON.stringify(args) },
     })) ?? [];
+    const calls = wireCalls.map(projectTools.normalize);
     if (previousPartial !== undefined && !calls.length && !answer) return finish(truncatedAnswer(previousPartial), 'partial');
     previousPartial = undefined;
     if (!calls.length) {
@@ -844,7 +857,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       continue;
     }
     checkpoint?.batch(calls);
-    messages.push({ role: 'assistant', content: answer, tool_calls: calls, reasoning_content: response.reasoningContent });
+    messages.push({ role: 'assistant', content: answer, tool_calls: wireCalls, reasoning_content: response.reasoningContent });
     let changed = false;
     let madeProgress = false;
     let reusedRead = false;

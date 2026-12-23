@@ -56,6 +56,22 @@ function environment(replies = [], overrides = {}) {
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 
+test('project registry offers relevant read tools and preserves wire call IDs', async () => {
+  const env = environment([{ content: '', toolCalls: [call('g', 'project_git', { action: 'review' })] }, '已审查。'])
+  const { execFileSync } = await import('node:child_process')
+  execFileSync('git', ['init', '-q'], { cwd: env.project })
+  await env.run({ message: '审查当前变更' })
+  assert.deepEqual(Array.from(env.requests[0].tools, t => t.function.name), ['run_project_command', 'project_git'])
+  const messages = env.requests[1].messages
+  assert.equal(messages.find(m => m.tool_calls)?.tool_calls[0].function.name, 'project_git')
+  assert.ok(messages.some(m => m.tool_call_id === 'g' && m.content.includes('审查')))
+  assert.equal(env.approvals.length, 0)
+  const tools = env.load('src/main/runtime/projectTools.ts').selectProjectTools('查找接口引用', true)
+  assert.equal(tools.definitions[0].function.name, 'project_symbols')
+  const invalid = call('bad', 'project_symbols', { action: 'delete', command: 'ls' })
+  assert.equal(tools.normalize(invalid), invalid)
+})
+
 test('auto project creates and checks SVG HTML without host prompts and still asks for untrusted verification', async () => {
   const html = '<html><body><svg width="20" height="20"></svg></body></html>'
   const previews = []
