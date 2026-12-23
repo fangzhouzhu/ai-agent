@@ -338,6 +338,7 @@ export type OnlineProviderSettings = {
 };
 
 export type OnlineProviderProfile = {
+  modelLabels?: Record<string,string>;
   models?: string[];
   enabled?: boolean;
   disabledModels?: string[];
@@ -387,6 +388,7 @@ export type FullModelConfig = {
 };
 
 export type OnlineApiTestResult = {
+  modelLabels?: Record<string,string>;
   ok: boolean;
   message: string;
   models: string[];
@@ -666,6 +668,8 @@ const api = {
     ipcRenderer.invoke("settings:get-model-config"),
   saveModelConfig: (config: FullModelConfig): Promise<FullModelConfig> =>
     ipcRenderer.invoke("settings:save-model-config", config),
+  chatgptSignIn: (ref?:string):Promise<{ref:string;email:string}> => ipcRenderer.invoke('settings:chatgpt-sign-in',ref),
+  chatgptSignOut: (ref:string):Promise<{revoked:boolean}> => ipcRenderer.invoke('settings:chatgpt-sign-out',ref),
   testOnlineApi: (
     online: OnlineProviderSettings,
     model?: string,

@@ -11,6 +11,7 @@ export type ModelProviderDefinition = {
 // Presets use the OpenAI-compatible API roots, never native protocol endpoints.
 export const MODEL_PROVIDERS: ModelProviderDefinition[] = [
   { id: 'OpenAI', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', logo: 'openai' },
+  { id: 'ChatGPT Plan', label: 'OpenAI · ChatGPT 订阅', baseUrl: 'https://api.openai.com/v1', logo: 'openai', hint: '使用已授权的 ChatGPT 订阅额度，不使用 API Key。' },
   { id: 'DeepSeek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', logo: 'deepseek' },
   { id: 'Moonshot', label: 'Moonshot · Kimi', baseUrl: 'https://api.moonshot.cn/v1', logo: 'moonshot' },
   { id: 'SiliconFlow', label: 'SiliconFlow · 硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', logo: 'siliconflow' },

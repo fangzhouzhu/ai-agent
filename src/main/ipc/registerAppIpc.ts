@@ -71,6 +71,14 @@ function persistModelConfig(patch: ModelSettings): Promise<ModelSettings> {
 }
 
 export function registerAppIpcHandlers(): void {
+  ipcMain.handle('settings:chatgpt-sign-in', async (_event, ref?: string) => {
+    if(ref !== undefined && (typeof ref !== 'string' || !/^siwc:[0-9a-f-]{36}$/.test(ref))) throw new Error('无效的 ChatGPT 连接。');
+    return (await import('../runtime/chatgptPlanAuth')).signInChatGPT(ref);
+  });
+  ipcMain.handle('settings:chatgpt-sign-out', async (_event, ref: string) => {
+    if(typeof ref !== 'string' || !/^siwc:[0-9a-f-]{36}$/.test(ref)) throw new Error('无效的 ChatGPT 连接。');
+    return (await import('../runtime/chatgptPlanAuth')).signOutChatGPT(ref);
+  });
   ipcMain.handle('capabilities:check', (_event, kind: CapabilityKind, projectId?: string) => checkCapability(kind, projectId));
   const searchVersions = new WeakMap<Electron.WebContents, number>();
   ipcMain.handle('storage:search', (event, query: string) => {

@@ -22,6 +22,7 @@ type RouteModelConfig = {
 }
 
 type SavedOnlineProfile = {
+  modelLabels?: Record<string,string>
   id: string
   enabled?: boolean
   disabledModels?: string[]
@@ -54,6 +55,7 @@ type ModelOption = {
   kind: ModelOptionKind
   provider: ModelProvider
   model?: string
+  displayModel?: string
   profileId?: string
   brand?: string
   free?: boolean
@@ -490,7 +492,7 @@ const InputBar: React.FC<Props> = ({
           const info = siliconFlowChina ? siliconFlowModelInfo(model) : undefined
           const billing = siliconFlowChina ? siliconFlowBilling(info) : undefined
           return {
-            ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${model}`, brand: modelBrand(model, profile.provider),
+            ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${profile.modelLabels?.[model] || model}`, displayModel:profile.modelLabels?.[model], brand: modelBrand(model, profile.provider),
             group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
             siliconFlow: billing ? { info, billing } : undefined,
             free: billing === 'free' || (openRouter && (model.endsWith(':free') || model === 'openrouter/free')),
@@ -977,7 +979,7 @@ const InputBar: React.FC<Props> = ({
                 renderValue={option => {
                   const model = modelOptionByValue.get(option.value)
                   const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
-                  return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.model || option.label}</span></span>
+                  return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.displayModel || model?.model || option.label}</span></span>
                 }}
                 fixedHeader
                 tabs={{ items: modelTabs, value: activeModelTab, onChange: setModelTab }}
@@ -1004,7 +1006,7 @@ const InputBar: React.FC<Props> = ({
                   return (
                     <>
                       <ProviderIcon provider={model?.brand} size={14} />
-                      <span className={styles.modelOptionName}>{model?.model || option.label}</span>
+                      <span className={styles.modelOptionName}>{model?.displayModel || model?.model || option.label}</span>
                       {billing && <span className={styles.modelBilling} data-billing={billing}>{modelBillingLabels[billing]}</span>}
                     </>
                   )

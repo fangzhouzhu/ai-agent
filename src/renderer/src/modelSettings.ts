@@ -3,6 +3,7 @@ export type ModelProvider = 'ollama' | 'openai-compatible'
 export type RouteModelConfig = { provider: ModelProvider; model: string }
 export type OnlineProviderConfig = { name: string; provider: string; baseUrl: string; apiKey: string }
 export type SavedOnlineProfile = OnlineProviderConfig & {
+  modelLabels?: Record<string,string>
   id: string
   enabled?: boolean
   disabledModels?: string[]
@@ -36,6 +37,7 @@ export function validateOnlineConnection(online: OnlineProviderConfig): string |
   } catch {
     return '请填写完整的接口地址，例如 https://api.openai.com/v1。'
   }
+  if (online.provider === 'ChatGPT Plan') return online.baseUrl.trim().replace(/\/+$/, '') !== 'https://api.openai.com/v1' || !/^siwc:[0-9a-f-]{36}$/.test(online.apiKey) ? '请先登录 ChatGPT 并授权订阅额度。' : null
   if (!online.apiKey.trim()) return '请填写 API Key。'
   return null
 }

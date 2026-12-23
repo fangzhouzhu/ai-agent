@@ -90,6 +90,11 @@ const catalogs = new Map<string, {
 }>()
 
 export async function loadOnlineModelMetadata(profile: OnlineProviderProfile, model: string): Promise<ModelMetadata | undefined> {
+  if (profile.provider === 'ChatGPT Plan') {
+    const catalog = await (await import('./runtime/chatgptPlanResponses')).planModels(profile.apiKey);
+    const selected = catalog.find(item => item.slug === model);
+    return selected ? {name: selected.label} : undefined;
+  }
   if (!URL.canParse(profile.baseUrl)) return undefined
   const url = new URL(profile.baseUrl)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {

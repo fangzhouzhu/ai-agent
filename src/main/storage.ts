@@ -168,6 +168,7 @@ export interface OnlineProviderSettings {
 }
 
 export interface OnlineProviderProfile extends Required<OnlineProviderSettings> {
+  modelLabels?: Record<string,string>;
   enabled?: boolean;
   disabledModels?: string[];
   models?: string[];

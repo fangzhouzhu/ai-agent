@@ -3,6 +3,7 @@ import { createAssistantTextStream, stripPrivateReasoning } from "../shared/assi
 import { fetchModelResponse, ModelTransportError, type ModelRetryNotice } from './runtime/modelTransport';
 import type { OnlineProviderSettings } from "./storage";
 import { requiresThinking, type ThinkingLevel } from "../shared/modelAvailability";
+import { CHATGPT_PLAN_PROVIDER, invokeChatGPTPlan, planModels } from './runtime/chatgptPlanResponses';
 
 export type CompatibleContentPart =
   | {
@@ -481,6 +482,7 @@ export async function invokeOpenAICompatibleChat(options: {
 }): Promise<{ content: string; toolCalls: CompatibleToolCall[]; finishReason?: string; reasoningContent?: string; metadata?: CompatibleResponseMetadata }> {
   const { settings, model, messages, tools, signal } = options;
   assertCompatibleToolHistory(messages);
+  if (settings.provider === CHATGPT_PLAN_PROVIDER) return invokeChatGPTPlan(settings.apiKey ?? '', model, messages, tools, options);
   const resolved = ensureOnlineSettings(settings, model);
   const hasTools = Boolean(tools && tools.length > 0);
   const hasActiveToolMessages = messages.some(
@@ -589,6 +591,11 @@ export async function streamOpenAICompatibleChat(options: {
   onRetry?: (notice: ModelRetryNotice) => void;
 }): Promise<string> {
   const { settings, model, messages, onToken, signal } = options;
+  if (settings.provider === CHATGPT_PLAN_PROVIDER) {
+    const text = createAssistantTextStream(onToken);
+    await invokeChatGPTPlan(settings.apiKey ?? '', model, messages, undefined, { ...options, onContent: text.append });
+    return text.finish(false);
+  }
   const resolved = ensureOnlineSettings(settings, model);
   const providerHint = getProviderHint(settings);
   const isZhipu =
@@ -703,11 +710,16 @@ export async function testOpenAICompatibleApi(options: {
   ok: boolean;
   message: string;
   models: string[];
+  modelLabels?: Record<string,string>;
   latencyMs?: number;
   balanceInfo?: string;
   testedAt?: number;
 }> {
   const { settings, model } = options;
+  if(settings.provider === CHATGPT_PLAN_PROVIDER){
+    try {const catalog=await planModels(settings.apiKey ?? '');return {ok:true,message:'已获取 ChatGPT 订阅模型列表。',models:catalog.map(m=>m.slug),modelLabels:Object.fromEntries(catalog.map(m=>[m.slug,m.label])),testedAt:Date.now()};}
+    catch(e){return {ok:false,message:e instanceof Error?e.message:'读取 ChatGPT 模型失败',models:[],testedAt:Date.now()};}
+  }
   const baseUrl = normalizeBaseUrl(settings.baseUrl || "");
   const apiKey = (settings.apiKey || "").trim();
 
@@ -806,6 +818,7 @@ export async function generateOpenAICompatibleImage(options: {
   size?: string;
 }): Promise<{ images: ImageAttachment[]; revisedPrompt?: string }> {
   const { settings, model, prompt, size = "1024x1024" } = options;
+  if(settings.provider === CHATGPT_PLAN_PROVIDER) throw new Error('ChatGPT 订阅接入暂不支持图片生成，请选择其他图片模型供应商。');
   const resolved = ensureOnlineSettings(settings, model);
   const response = await fetch(`${resolved.baseUrl}/images/generations`, {
     method: "POST",
