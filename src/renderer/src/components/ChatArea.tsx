@@ -334,7 +334,15 @@ const ChatArea: React.FC<Props> = ({
         <div className={styles.bottomControls}>
           {isGenerating && (
             <span className={styles.activityWave} role="img" aria-label="正在处理请求">
-              <span /><span /><span /><span /><span />
+              <svg width="18" height="18" viewBox="0 -9 18 18" fill="currentColor" aria-hidden="true">
+                {[0, 1, 2, 3, 4].map(i => (
+                  <rect key={i} x={i * 4} y="-8" width="2" height="16" rx="1">
+                    <animateTransform attributeName="transform" type="scale"
+                      values="1 .2;1 1;1 .2" begin={((i - 5) * 144) + 'ms'} dur="720ms"
+                      calcMode="spline" keySplines=".42 0 .58 1;.42 0 .58 1" repeatCount="indefinite" />
+                  </rect>
+                ))}
+              </svg>
             </span>
           )}
           {showScrollToBottom && (

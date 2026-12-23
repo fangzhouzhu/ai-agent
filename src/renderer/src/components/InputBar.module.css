@@ -450,13 +450,13 @@ textarea.textarea:enabled:is(:hover, :focus) {
 
 .stopBtn {
   border: 1px solid #737373;
-  background: #383838;
+  background: #606060;
   color: #fff;
 }
 
 .stopBtn svg {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
 }
 
 .stopBtn:hover {

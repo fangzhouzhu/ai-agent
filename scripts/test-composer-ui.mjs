@@ -419,31 +419,30 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   assert.equal(await js('getComputedStyle('+wave+').opacity'),'1');
   fs.writeFileSync(path.join(${JSON.stringify(output)},'generating-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
   // Offscreen rendering keeps the hidden window painting. Check actual frames, not just animationPlayState.
-  const heights = () => js('Array.from('+wave+'.children, bar => bar.getBoundingClientRect().height)');
-  const samples = [await heights()];
-  for(let i=0;i<4;i++){await wait();samples.push(await heights())}
-  assert.equal(samples[0].length,5);
-  assert.ok(samples.every(frame=>Math.max(...frame)-Math.min(...frame)>2),'Wave bars should move out of phase');
-  for(let i=0;i<5;i++){
-    const sizes=samples.map(frame=>frame[i]);
-    assert.ok(Math.max(...sizes)-Math.min(...sizes)>2,'Each bar should move without hover or focus');
-  }
-  await moveMouse(150,220);await wait();
-  assert.deepEqual(await js('[getComputedStyle('+wave+').opacity,getComputedStyle('+wave+'.firstChild).animationPlayState]'),['1','running']);
-  const checkPulse = async () => {
-    await wait();
-    const before=await heights();
-    const opacity=()=>js('Array.from('+wave+'.children, bar=>getComputedStyle(bar).opacity)');
-    const first=await opacity();
-    await wait();await wait();
-    assert.deepEqual(await heights(),before);
-    assert.notDeepEqual(await opacity(),first);
+  const checkWave = async () => {
+    const frames=[];
+    for(let i=0;i<6;i++){
+      await wait();
+      frames.push(await js('Array.from('+wave+'.querySelectorAll("rect"), bar => {const {top,bottom}=bar.getBoundingClientRect();return {top,bottom,opacity:getComputedStyle(bar).opacity}})'));
+    }
+    assert.equal(frames[0].length,5);
+    const range = values => Math.max(...values)-Math.min(...values);
+    for(const frame of frames){
+      assert.ok(frame.every(bar=>bar.opacity==='1'));
+      assert.ok(range(frame.map(bar=>bar.top))>3,'Bars should move out of phase');
+    }
+    for(let i=0;i<5;i++){
+      assert.ok(range(frames.map(frame=>frame[i].top))>3,'Each bar should rise');
+      assert.ok(range(frames.map(frame=>frame[i].bottom))>3,'Each bar should extend downward');
+    }
   };
+  await checkWave();
+  await moveMouse(150,220);
   await motion('reduce');
-  await checkPulse();
+  await checkWave();
   await motion('no-preference');
   await js('document.documentElement.dataset.reduceMotion="true"');
-  await checkPulse();
+  await checkWave();
   await js('delete document.documentElement.dataset.reduceMotion');
   assert.deepEqual(await js('(()=>{const header=document.querySelector("#project-activity header");const [project,title]=header.querySelectorAll("strong span");const toggle=header.querySelector("[data-open-workbench]");return [Math.round(title.getBoundingClientRect().left-project.getBoundingClientRect().right),getComputedStyle(title).paddingInlineStart,getComputedStyle(toggle).borderWidth,toggle.getBoundingClientRect().right<=header.clientWidth,project.scrollWidth>project.clientWidth,title.scrollWidth>title.clientWidth]})()'),[12,'12px','0px',true,true,true]);
   await js('document.querySelector("#project-activity [aria-label=编辑项目]").focus()');
@@ -451,7 +450,8 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   await wait();
   assert.deepEqual(await js('[document.activeElement.getAttribute("aria-label"),getComputedStyle(document.activeElement).outlineWidth]'),['展开工作区','1px']);
   const stop='document.querySelector("#project-activity button[aria-label=停止生成]")';
-  assert.deepEqual(await js('(()=>{const b='+stop+',s=getComputedStyle(b); return [s.backgroundColor,s.color,s.borderRadius,b.offsetWidth,b.offsetHeight]})()'),['rgb(56, 56, 56)','rgb(255, 255, 255)','50%',36,36]);
+  assert.deepEqual(await js('(()=>{const b='+stop+',s=getComputedStyle(b); return [s.backgroundColor,s.color,s.borderRadius,b.offsetWidth,b.offsetHeight]})()'),['rgb(96, 96, 96)','rgb(255, 255, 255)','50%',36,36]);
+  assert.equal(await js(stop+'.querySelector("rect").getBoundingClientRect().width'),9);
   await js(stop+'.focus()');
   assert.equal(await js('document.activeElement === '+stop),true);
   for(const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});
