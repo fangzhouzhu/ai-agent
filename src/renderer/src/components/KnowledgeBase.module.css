@@ -86,7 +86,7 @@
   border-top: 1px solid var(--line);
 }
 .kbItem:hover { background: var(--ui-hover); }
-.kbItem[aria-current] { background: var(--ui-surface-accent); box-shadow: inset 3px 0 var(--ui-color-accent); }
+.kbItem[aria-current] { background: var(--ui-surface-accent); }
 .kbItem[aria-current] svg { color: var(--ui-color-accent); }
 .kbItem[aria-current]::before, .kbItem[aria-current] + .kbItem::before { display: none; }
 .kbItem > span { min-width: 0; display: grid; gap: 4px; }

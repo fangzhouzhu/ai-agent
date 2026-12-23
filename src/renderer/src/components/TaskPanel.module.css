@@ -117,7 +117,6 @@
 .taskCard:hover { background:var(--ui-hover); }
 .taskCard[aria-current] {
   background:color-mix(in srgb,var(--ui-color-accent) 8%,var(--ui-bg-page));
-  box-shadow:inset 3px 0 var(--ui-color-accent);
 }
 .taskCard:not([aria-current])::after {
   content:''; position:absolute; bottom:0; left:8px; right:8px; border-bottom:1px solid var(--ui-border);
