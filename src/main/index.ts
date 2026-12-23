@@ -1,5 +1,6 @@
 import { verifyLocal } from './runtime/localRoute';
-import { delegate } from './runtime/delegation';
+import { delegate, type Inference } from './runtime/delegation';
+import { modelReview } from './runtime/modelReview';
 import { scheduleCommand } from './runtime/codingSchedules';
 import { managePlugin, activePlugin } from './runtime/plugins';
 import { chatWithProjectAgent } from './projectAgent';
@@ -1173,14 +1174,17 @@ ipcMain.handle(
           assertModelAvailable(getModelSettingsSnapshot(), 'ollama', pinned);
           await verifyLocal(pinned, signal);
         }
-        if (command.startsWith('/delegate ')) {
+        if (command.startsWith('/delegate ') || /^\/review-model(?:\s|$)/.test(command)) {
           const provider = pinned ? 'ollama' : getAgentProvider();
           const model = pinned ?? getAgentModel();
           assertModelAvailable(getModelSettingsSnapshot(), provider, model);
           const settings = connection(provider, getModelSettingsSnapshot().online ?? {});
-          emitToken(await delegate(command.slice(10), { provider, model, request: (messages, maxTokens, signal) =>
+          const inference: Inference = { provider, model, request: (messages, maxTokens, signal) =>
             invokeOpenAICompatibleChat({ settings, model, messages, maxTokens, signal, preserveMessages: true, onProjectProgress: () => {} })
-          }, requestToolApproval, signal));
+          };
+          emitToken(command.startsWith('/delegate ')
+            ? await delegate(command.slice(10), inference, requestToolApproval, signal)
+            : await modelReview(command.slice('/review-model'.length).trim(), inference, requestToolApproval, signal));
           emitDone();
           return;
         }

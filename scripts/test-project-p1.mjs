@@ -36,6 +36,32 @@ function fixture(t) {
   return { load, git, file, write, run, allow, init, scope, root }
 }
 
+test('independent review grounds added lines, scores labeled false positives and rejects stale approvals', async t => {
+  const { init, write, load, scope, root } = fixture(t)
+  init()
+  write('a.ts','export const result = 1 / 0\nconst ok = 1\n')
+  const { modelReview, groundedFindings } = load('src/main/runtime/modelReview.ts')
+  const valid = {file:'a.ts',line:1,severity:'P1',evidence:'export const result = 1 / 0',trigger:'执行除法',impact:'产生 Infinity'}
+  const content = JSON.stringify([valid, valid, {...valid,line:3}, {...valid,line:2,evidence:'const ok = 1'}])
+  const model = {provider:'openai-compatible',model:'mock',request:async messages=>{
+    assert.equal(messages.length,2)
+    assert.match(messages[1].content,/result = 1 \/ 0/)
+    return {content}
+  }}
+  const run = confirm => modelReview('',model,confirm,new AbortController().signal)
+  await scope.withProjectRoot(root, async () => {
+    assert.match(await run(async()=>false),/取消/)
+    assert.match(await run(async()=>true),/排除无效或重复证据 2 项[\s\S]*a.ts:1[\s\S]*执行除法[\s\S]*Infinity/)
+    const {GitService} = load('src/main/runtime/gitService.ts')
+    const {accepted} = groundedFindings(await new GitService().diff(),content)
+    const labels = new Set(['a.ts:1'])
+    const falsePositives = accepted.filter(f=>!labels.has(f.file+':'+f.line)).length
+    t.diagnostic('synthetic false discoveries '+falsePositives+'/'+accepted.length)
+    assert.equal(falsePositives,1)
+    await assert.rejects(run(async()=>{write('a.ts','changed');return true}),/已变化/)
+  })
+})
+
 test('TS definitions and references cross imports, refresh after edits and reject escapes', async t => {
   const { write, run } = fixture(t)
   write('lib.ts','export function add() { return 1 }')
