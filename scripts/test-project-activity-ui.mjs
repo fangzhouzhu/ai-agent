@@ -20,6 +20,7 @@ try {
   fs.writeFileSync(fixture, String.raw`
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import AppDialogProvider, { projectWriteConfirmation, useAppDialog } from '../src/renderer/src/components/AppDialogProvider'
 import MessageBubble from '../src/renderer/src/components/MessageBubble'
 import { recordToolCall, toStoredMessage } from '../src/renderer/src/types/conversation'
 import '../src/renderer/src/styles/global.css'
@@ -87,11 +88,18 @@ const chat = recordToolCall({
 }, 'project_layout_preview', [{path:'demo.html',src:canvas.toDataURL('image/jpeg')}])
 window.stored = JSON.stringify(toStoredMessage(chat))
 
+function WriteApproval() {
+  const { confirm } = useAppDialog()
+  return <button id="approve" onClick={async () => {
+    window.decision = await confirm(projectWriteConfirmation('创建 new.txt\n完整正文：\n' + 'x'.repeat(5000) + '\n<尾行>'))
+  }}>预览</button>
+}
 function Fixture() {
   const [mode, setMode] = useState('done')
   const [, setRevision] = useState(0)
   window.setMode = setMode
   window.tick = () => setRevision(value => value + 1)
+  if (mode === 'approval') return <AppDialogProvider><WriteApproval /></AppDialogProvider>
   if (mode.startsWith('example')) {
     const live = mode === 'example-live'
     const sample = { ...chat, isStreaming: live, durationMs: 20000,
@@ -425,6 +433,33 @@ app.whenReady().then(async () => {
           }
         }
       }
+    }
+    await mode('approval')
+    for (const theme of ['light', 'dark']) {
+      win.setContentSize(1000, 600)
+      await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
+      await js('document.querySelector("#approve").focus()')
+      await press('Enter', 13)
+      await paint()
+      assert.equal(await js('document.activeElement.textContent'), '取消')
+      await press('Tab', 9, 8)
+      assert.equal(await js('document.activeElement.id'), 'confirm-description')
+      await press('ArrowDown', 40)
+      await paint()
+      assert.equal(await js('document.activeElement.scrollHeight > document.activeElement.clientHeight'), true)
+      assert.equal(await js('document.activeElement.scrollWidth <= document.activeElement.clientWidth'), true)
+      assert.equal(await js('document.querySelector("dialog pre").textContent.endsWith("<尾行>")'), true)
+      assert.equal(await js('document.querySelector("dialog footer").getBoundingClientRect().bottom <= innerHeight'), true)
+      if (theme === 'light') await press('Escape', 27)
+      else {
+        await press('Tab', 9)
+        await press('Tab', 9)
+        assert.equal(await js('document.activeElement.textContent'), '应用变更')
+        await press('Enter', 13)
+      }
+      await paint()
+      assert.equal(await js('window.decision'), theme === 'dark')
+      assert.equal(await js('document.activeElement.id'), 'approve')
     }
     assert.deepEqual(errors, [])
     console.log('Activity UI passed: conversation progress, thumbnails, file links, project phases, grouped tools, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')

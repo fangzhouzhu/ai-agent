@@ -31,7 +31,7 @@ import { loadSettingsResources, type SettingsResource } from './settingsLoader'
 import { messageDelta, trackConversationSave } from './conversationPersistence'
 import { reconcileModelSelection, selectProfileModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
-import { useAppDialog } from './components/AppDialogProvider'
+import { projectWriteConfirmation, useAppDialog } from './components/AppDialogProvider'
 import type { ImageAttachment, RagFileMeta, Task, CodeChange } from '../../preload/index'
 
 import {
@@ -848,6 +848,9 @@ const App: React.FC = () => {
           ? String((input as { filePath?: unknown }).filePath ?? '')
           : ''
 
+      const command = input && typeof input === 'object' && 'command' in input ? input.command : undefined
+      const projectWrite = toolName === 'run_project_command' &&
+        (command === 'apply_patch' || (filePath && (command === 'create_file' || command === 'replace_text')))
       const approved = toolName === 'delete_file'
         ? await confirm({
             signal: controller.signal,
@@ -858,6 +861,8 @@ const App: React.FC = () => {
             cancelText: '取消',
             tone: 'danger',
           })
+        : projectWrite && preview
+        ? await confirm({ ...projectWriteConfirmation(preview), signal: controller.signal })
         : await confirm({
             signal: controller.signal,
             title: `确认执行${policy?.displayName ?? toolName}`,

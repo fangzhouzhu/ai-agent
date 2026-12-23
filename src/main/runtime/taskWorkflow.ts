@@ -38,6 +38,11 @@ function partial(state: WorkflowState): string {
   return state.draft.trim() || '尚未形成可核实的结论。已完成的资料采集和工具结果保留在本任务中，可继续处理。';
 }
 /** Explicit, checkpointed phases. Only the working phase may select tools. */
+// Preserve quoted examples inside the answer. Only the planner's prefix is private.
+function taskBody(content: string): string {
+  return content.trim().replace(/^(?:(?:TASK_DOMAINS|TASK_MODE):[^\r\n]*(?:\r?\n\s*|$))+/i, '');
+}
+
 export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Promise<string> {
   const runtime = new AgentRuntime(state, host.signal);
   const model = (messages: CompatibleMessage[], tools: boolean, maxTokens: number) =>
@@ -48,6 +53,7 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
     const repairs = Math.min(state.repairs, base.qualityRetries);
     return { ...base, calls: base.calls + repairs * 4, searches: base.searches + repairs * 2, rounds: base.rounds + repairs * 4 };
   };
+  state.draft = taskBody(state.draft);
   const enter = async (phase: TaskPhase) => { state.phase = phase; await host.save(state); };
   if (state.pending?.mutating && !Object.hasOwn(state.receipts, state.pending.id)) throw new WorkflowBlockedError(`上次执行 ${state.pending.name} 时中断，结果尚不确定。请先核对文件或外部状态，不能自动重复执行。`, 'UNCERTAIN_SIDE_EFFECT');
   if (state.phase === 'planning') {
@@ -84,7 +90,7 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
       // Persist the response before executing any external effect.
       const toolCalls = response.toolCalls.length ? response.toolCalls : host.collect?.(state) ?? [];
       if (!toolCalls.length) {
-        state.draft = response.content.trim();
+        state.draft = taskBody(response.content);
         await enter(response.finishReason === 'length' || !state.draft ? 'synthesizing' : 'checking');
         break;
       }
@@ -139,9 +145,10 @@ export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Pro
     for (let attempt = 0; attempt < 2; attempt++) {
       await host.ready();
       const response = await model([...state.messages, { role: 'user', content: host.needsEvidence?.() === false ? '直接输出原任务的最终答案，不调用工具，不要只给思考或计划。' : '现在输出最终正文，不调用工具。基于已获得的原文资料，逐项说明结论、来源链接、适用日期及未核实事项。资料不足时如实列出缺口，不编造。不要只给思考或计划。' }], false, attempt ? 16384 : 8192);
-      if (response.content.trim()) state.draft = response.content.trim();
+      const body = taskBody(response.content);
+      if (body) state.draft = body;
       await host.save(state);
-      if (response.content.trim() && response.finishReason !== 'length') { await enter('checking'); break; }
+      if (body && response.finishReason !== 'length') { await enter('checking'); break; }
     }
     if (state.phase === 'synthesizing') throw new WorkflowBlockedError(`模型未能形成完整正文，已保留资料。${partial(state)}`, 'EMPTY_OR_TRUNCATED_RESULT');
   }

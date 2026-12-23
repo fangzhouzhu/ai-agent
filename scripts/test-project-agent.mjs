@@ -563,7 +563,8 @@ test('a project dependency follow-up retries once when the model only describes 
 test('a missing project call after the retry reports failure while ordinary chat can answer directly', async () => {
   const env = environment(['我将创建文件。', '接下来会写入。', '你好！'])
   const { answer } = await env.run({ message: createPageRequest })
-  assert.match(answer, /本轮未成功执行命令/)
+  assert.match(answer, /本轮未成功执行命令[\s\S]*未经验证[\s\S]*我将创建文件/)
+  assert.equal(env.modelEvents.at(-1)[2].taskStatus, 'partial')
   assert.equal(env.requests.length, 2)
   assert.equal(env.approvals.length, 0)
   assert.equal((await env.run({ message: '你好', history: [{ role: 'user', content: createPageRequest }] })).answer, '你好！')
@@ -715,6 +716,8 @@ test('ordinary file requests reuse an isolated conversation workspace while norm
   assert.equal(wantsConversationCommands('不要分析这个项目', [], { inProject: true }), false)
   assert.equal(wantsConversationCommands("Don't review this repository", [], { inProject: true }), false)
   assert.equal(wantsConversationCommands('你好', []), false)
+  assert.equal(wantsConversationCommands('增加 filterTasks、测试、README 和示例', [], { inProject: true }), true)
+  assert.equal(wantsConversationCommands('请只回复 项目测试成功', [], { inProject: true }), false)
   const first = conversationWorkspace('first')
   assert.equal(first, conversationWorkspace('first'))
   const second = conversationWorkspace('../../second')
@@ -1402,4 +1405,82 @@ test('instructions prioritize nearer text within budget and host commands run in
   assert.doesNotMatch(context, /project-rule/)
   assert.ok(env.approvals.some(item => item.args.cwd === child))
   assert.ok(env.events.some(([event, , data]) => event === 'result' && data.output?.includes('selected-directory')))
+})
+
+test('explicit answer-only project turns preserve final text and never dispatch tools', async () => {
+  for (const message of ['请遵循项目指令 QA-PROJECT-TEST，禁止调用任何工具', '只回复 项目测试成功', '继续，不使用工具，只回复 OK']) {
+    const env = environment(['[COMPLETE] QA-OK'])
+    env.load('src/main/runtime/approvalMode.ts').setApprovalMode('full')
+    const { answer } = await env.run({ message, history: [{ role: 'user', content: '修改项目文件' }] })
+    assert.equal(answer, 'QA-OK')
+    assert.equal(env.requests[0].tools, undefined)
+    assert.equal(env.requests.length, 1)
+    assert.equal(env.modelEvents.at(-1)[2].taskStatus, 'completed')
+    assert.equal(env.events.filter(([kind]) => kind === 'token').map(e => e[1]).join(''), answer)
+    assert.equal(env.events.some(([kind]) => kind === 'call'), false)
+  }
+  const env = environment([commandReply('unwanted', { command: 'create_file', filePath: 'unexpected.txt', stdin: 'x' })])
+  const { changes } = await env.run({ message: '不调用工具，只说明如何创建项目文件' })
+  assert.equal(env.requests[0].tools, undefined)
+  assert.equal(changes.length, 0)
+  assert.equal(env.approvals.length, 0)
+})
+
+test('review requests mentioning edits only need read evidence', async () => {
+  const env = environment([commandReply('inspect', { command: 'read_text', filePath: 'input.css' }), '[COMPLETE] 建议使用相对单位'])
+  const { answer } = await env.run({ message: '查看 input.css 并给出修改建议' })
+  assert.equal(answer, '建议使用相对单位')
+  assert.equal(env.requests.length, 2)
+  assert.equal(env.modelEvents.at(-1)[2].taskStatus, 'completed')
+})
+
+test('duplicate patch paths never reach approval and a corrected batch can proceed', async () => {
+  const edit = { filePath: 'input.css', action: 'replace', search: '50px', content: '60px' }
+  const patch = edits => ({ command: 'apply_patch', edits })
+  const env = environment([commandReply('bad', patch([edit, { ...edit, filePath: './input.css' }])),
+    commandReply('ok', patch([edit])), '已修改'])
+  await env.run({ message: '修改 input.css' })
+  assert.match(env.requests[1].messages.at(-1).content, /重复路径/)
+  assert.equal(env.approvals.length, 1)
+  assert.match(env.approvals[0].preview, /1 个文件.*1 项操作[\s\S]*50px[\s\S]*60px/)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /60px/)
+})
+
+test('native writes show full body or exact replacement before approval, including long lines', async () => {
+  const body = '正文'.repeat(1200) + '\n<尾行>'
+  for (const args of [
+    { command: 'create_file', filePath: 'new.txt', stdin: body },
+    { command: 'replace_text', filePath: 'input.css', search: '50px', stdin: '80px' },
+    { command: 'apply_patch', edits: [{ filePath: 'new.txt', action: 'create', content: body }] },
+  ]) {
+    const env = environment([commandReply('write', args)])
+    let preview
+    await env.run({ confirmTool: async request => { preview = request.preview; return false } })
+    if (args.search) assert.match(preview, /修改前：\n50px\n修改后：\n80px/)
+    else assert.ok(preview.includes(body))
+    assert.equal(fs.existsSync(path.join(env.project, 'new.txt')), false)
+    assert.match(fs.readFileSync(env.file, 'utf8'), /50px/)
+  }
+})
+
+test('edit reserve permits a late write after exploration and prompts reuse before the limit', async () => {
+  const reads = Array.from({ length: 15 }, (_, i) => commandReply('r' + i,
+    { command: 'read_text', filePath: 'notes.txt', startLine: i + 1, lineCount: 1 }))
+  const env = environment([...reads, editWidth('late', 50, 80), '已修改'])
+  fs.writeFileSync(path.join(env.project, 'notes.txt'), Array.from({ length: 15 }, (_, i) => String(i)).join('\n'))
+  await env.run({ message: '修改 input.css 并补充测试' })
+  assert.match(env.requests[12].messages[0].content, /停止重复探索/)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+})
+
+test('an edit can recover from two cached reads without treating read-only progress as completion', async () => {
+  const reads = ['first', 'again', 'again2'].map(id => commandReply(id, { command: 'read_text', filePath: 'input.css' }))
+  const env = environment([...reads, '已修改', editWidth('edit', 50, 80), '已修改'])
+  fs.appendFileSync(env.file, '/*' + 'long-range'.repeat(120) + '*/')
+  await env.run({ message: '修改 input.css' })
+  assert.equal(env.events.filter(e => e[0] === 'call' && e[2].command === 'read_text').length, 1)
+  const history = env.requests[3].messages
+  definitions.assertCompatibleToolHistory(history)
+  assert.equal(history.filter(m => m.role === 'tool' && m.content.includes('long-range')).length, 1)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
 })

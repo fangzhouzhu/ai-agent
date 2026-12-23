@@ -187,3 +187,20 @@ test('malformed model batches are rejected before any external operation', async
   await assert.rejects(runWorkflow(newWorkflow(), host({ model: async () => ++modelCalls === 1 ? { content: 'plan', toolCalls: [] } : { content: '', toolCalls: [toolCall('same', 'write_file'), toolCall('same', 'write_file')] }, execute: async () => { tools++; return 'must not execute'; } })), error => error.code === 'INVALID_TOOL_RESPONSE');
   assert.equal(tools, 0);
 });
+
+test('task metadata stays out of direct, synthesized and resumed deliverables', async () => {
+  const prefix = ' TASK_DOMAINS: general\r\n TASK_MODE: response\r\n'
+  const body = '14\n示例\nTASK_MODE: research'
+  for (const phase of ['working', 'synthesizing', 'verifying']) {
+    const state = { ...newWorkflow(), phase, draft: prefix + body }
+    let delivered
+    const result = await runWorkflow(state, host({
+      model: async () => ({ content: prefix + body, toolCalls: [] }),
+      check: value => { assert.equal(value, body); return [] },
+      deliver: async value => { delivered = value },
+    }))
+    assert.equal(delivered, body)
+    assert.equal(result, body)
+    assert.equal(state.draft, body)
+  }
+})

@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { z } from 'zod';
-import { prepareEdit, textAt } from './changeSet';
-import { applyCodeEdits, diffText } from './codeChanges';
+import { assertUniqueTargets, prepareEdit, textAt } from './changeSet';
+import { applyCodeEdits } from './codeChanges';
 import { withFileOperationLock } from './fileOperations';
 import { assertWorkspaceAccess } from './workspaces';
 import { getToolPermissions, isProjectOperationAllowed } from './toolPermissions';
@@ -61,12 +61,7 @@ export async function runProjectPatch(input: unknown, options: {
     if (bytes > 16_000_000) throw new Error('变更集快照超过 16 MB，请拆分。');
     return prepareEdit({ filePath: target, before, after });
   });
-  const preview = edits.map(({ before, after }, i) => {
-    const lines = diffText(before, after).filter(line => line.kind !== 'context');
-    const body = lines.slice(0, 60).map(line => (line.kind === 'removed' ? '- ' : '+ ') + line.text.slice(0, 240)).join('\n');
-    const cut = lines.length > 60 || lines.some(line => line.text.length > 240);
-    return patch[i].action + ' ' + patch[i].filePath + '\n' + body + (cut ? '\n（差异已截断）' : '');
-  }).join('\n\n');
+  assertUniqueTargets(edits);
   const policy = { ...toolPolicies.run_project_command, displayName: '项目变更集' };
   policy.risk = needsDelete ? ['write', 'delete'] : ['write'];
   options.checkpoint?.prepare(edits);
@@ -74,9 +69,14 @@ export async function runProjectPatch(input: unknown, options: {
   if (options.checkpoint?.forceApproval || resolveApprovalRequirement(policy.risk, !automaticEdit)) {
     options.approval?.('waiting');
     if (!options.confirm) throw new Error('变更集需要用户确认。');
+    const preview = patch.map(({ filePath, action, search, content }) => {
+      if (action === 'create') return '创建 ' + filePath + '\n完整正文：\n' + (content || '（空文件）');
+      if (action === 'delete') return '删除 ' + filePath + '\n原正文：\n' + (search || '（空文件）');
+      return '修改 ' + filePath + '\n修改前：\n' + search + '\n修改后：\n' + (content || '（删除该片段）');
+    }).join('\n\n');
     const approved = await runWithSignal(() => options.confirm!({
       toolName: 'run_project_command', policy, args: { command: 'apply_patch', files: patch.map(item => item.filePath) },
-      preview: '将一起应用 ' + edits.length + ' 个文件的变更。失败时尝试恢复，冲突文件保留现场。\n' + preview,
+      preview: '将一起应用 ' + edits.length + ' 个文件的变更，共 ' + patch.length + ' 项操作。失败时尝试恢复，冲突文件保留现场。\n' + preview,
     }), { signal: options.signal });
     options.approval?.(approved ? 'approved' : 'denied');
     if (!approved) return { status: 'cancelled', durationMs: Date.now() - started, output: '' };

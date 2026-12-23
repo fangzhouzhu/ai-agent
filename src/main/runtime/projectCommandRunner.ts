@@ -116,7 +116,7 @@ export async function runProjectCommand(command: string, options: {
     if (content === source) throw new Error('替换前后内容相同。');
     replacement = { content, plan: prepareFileOperation('write_file', { filePath: file, content, existingOnly: true })! };
   }
-  const warning = replacement?.plan.preview ?? (native ? '项目文件操作：' + native.action + ' ' + native.target
+  const warning = (native ? '项目文件操作：' + native.action + ' ' + native.target
     : workspace ? 'Windows 沙箱使用含本地依赖的副本，仅临时 dist 可写，不开放网络和子进程。'
     : check?.kind === 'environment' ? '仅查询固定的安装位置，不执行原命令或导入模块。'
     : check?.kind === 'html' ? '隔离浏览器检查静态页面布局，禁止网络和页面脚本。'
@@ -144,11 +144,16 @@ export async function runProjectCommand(command: string, options: {
   if (!approved) {
     options.approval?.('waiting');
     if (!options.confirm) throw new Error('命令执行需要用户确认，当前入口不支持确认。');
+    const inputPreview = native?.action === 'create_file'
+      ? '完整正文（' + Buffer.byteLength(options.stdin ?? '') + ' 字节）：\n' + (options.stdin || '（空内容）')
+      : native?.action === 'replace_text'
+        ? '修改前：\n' + native.search + '\n修改后：\n' + (options.stdin || '（删除该片段）')
+        : options.stdin === undefined ? '' : '标准输入：' + Buffer.byteLength(options.stdin) + ' 字节';
     approved = await runWithSignal(() => options.confirm!({
       toolName: 'run_project_command',
-      args: { command, cwd },
+      args: { command, cwd, ...(native && operation === 'write' ? { filePath: native.target } : {}) },
       policy,
-      preview: `工作目录：${cwd}\n\n${warning}\n\n${command}${options.stdin === undefined ? '' : `\n\n标准输入：${Buffer.byteLength(options.stdin)} 字节`}`,
+      preview: ['工作目录：' + cwd, warning, command, inputPreview].filter(Boolean).join('\n\n'),
     }), { signal: options.signal });
     options.approval?.(approved ? 'approved' : 'denied');
   } else options.approval?.('automatic');

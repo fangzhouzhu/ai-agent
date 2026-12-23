@@ -53,11 +53,15 @@ function write(edit: Prepared) {
   }
 }
 
+export function assertUniqueTargets(edits: Pick<Edit, 'filePath'>[]) {
+  const key = (file: string) => process.platform === 'win32' ? file.toLowerCase() : file;
+  if (new Set(edits.map(edit => key(edit.filePath))).size !== edits.length) throw new Error('变更集含重复路径。请将同一文件的修改合并为一项后重新提交。');
+}
+
 // Called under the file operation lock. Never hold it while awaiting approval.
 export function commitEdits(edits: Prepared[], publish: () => () => void, signal?: AbortSignal) {
   if (!edits.length) return;
-  const key = (file: string) => process.platform === 'win32' ? file.toLowerCase() : file;
-  if (new Set(edits.map(edit => key(edit.filePath))).size !== edits.length) throw new Error('变更集含重复路径。');
+  assertUniqueTargets(edits);
   const id = randomUUID();
   const dir = path.join(dataRoot(), 'code-changes', 'sets', id);
   const entries = edits.map(({ filePath, before, after, plan, mode }) => ({

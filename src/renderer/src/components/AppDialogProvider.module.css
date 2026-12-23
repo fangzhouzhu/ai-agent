@@ -68,6 +68,17 @@
   line-height: 1.35;
 }
 
+.writePreview {
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-surface-card-soft);
+  font: 13px/1.6 Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .dialogDescription {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -13,6 +13,16 @@ type ConfirmOptions = {
   signal?: AbortSignal
 }
 
+export function projectWriteConfirmation(preview: string): ConfirmOptions {
+  return {
+    title: '确认文件变更',
+    message: '请核对文件路径和写入内容。',
+    details: <pre className={styles.writePreview}>{preview}</pre>,
+    confirmText: '应用变更',
+    cancelText: '取消',
+  }
+}
+
 type PromptOptions = {
   title?: string
   message?: string
@@ -139,7 +149,7 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
                 {confirmState.title ?? confirmState.message}
               </div>
             </div>
-            <div id="confirm-description" className={styles.dialogDescription}>
+            <div id="confirm-description" className={styles.dialogDescription} tabIndex={confirmState.details ? 0 : undefined}>
               {!confirmState.details
                 ? [confirmState.title && confirmState.message, confirmState.description].filter(Boolean).join('\n')
                 : <>

@@ -44,7 +44,7 @@ import { parseProjectToolMarkup, stripProjectToolMarkup } from '../shared/projec
 import { getApprovalMode, projectApprovalMode } from './runtime/approvalMode';
 import { safeCheck, hostRisk } from './runtime/projectRisk';
 import { inspectProject, verifyEdits, failureAdvice, publicPreview, literalProjectRead, literalProjectReadBatch, literalProjectReadList } from './runtime/projectWorkflow';
-import { wantsConversationCommands, wantsNewArtifact } from './runtime/commandRouting';
+import { requestsProjectEdit, textOnlyRequest, wantsConversationCommands, wantsNewArtifact } from './runtime/commandRouting';
 import { writeAppLog } from './runtime/logger';
 import { ModelTransportError } from './runtime/modelTransport';
 
@@ -148,12 +148,15 @@ function boundedProjectHistory(messages: CompatibleMessage[], budget: number, re
   let remaining = budget;
   const total = messages.reduce((size, message) => message.role === 'tool' && typeof message.content === 'string'
     ? size + message.content.length : size, 0);
-  if (total <= budget) return messages.slice();
+  // Drop older cached copies even below the context limit. Keep the latest tool
+  // reply intact so the model can still act on the exact range it just requested.
+  if (total <= budget && !reusedCalls.size) return messages.slice();
   return messages.slice().reverse().map(message => {
     if (message.role !== 'tool' || typeof message.content !== 'string') return message;
     if (message !== messages.at(-1) && message.tool_call_id && reusedCalls.has(message.tool_call_id) && message.content.length > 700) {
       return { ...message, content: '已复用先前读取的文件，原始结果见对应读取记录。' };
     }
+    if (total <= budget) return message;
     const content = excerpt(message.content, Math.max(700, remaining));
     remaining -= content.length;
     return content === message.content ? message : { ...message, content };
@@ -254,7 +257,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       : execution === 'host' && isToolAllowed(commandName) ? '可请求运行宿主终端命令。' : '禁止 Shell 命令。需要调整时请到设置的权限审批中修改文件夹权限。',
   ].join('');
 
-  const protectExisting = wantsNewArtifact(options.message, options.history);
+  const noTools = textOnlyRequest(options.message);
+  const protectExisting = !noTools && wantsNewArtifact(options.message, options.history);
   const created = checkpoint?.created ?? new Set<string>();
   const reference = projectReference();
   const knowledge = checkpoint?.knowledge();
@@ -555,6 +559,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   let verificationError = '';
   const failedChecks = new Map<string, string>();
   let retriedWithoutCommand = false;
+  let unverifiedAnswer = '';
   const originalRequest = messages.at(-1)!;
   const verifyChanges = async () => {
     const version = verification.version();
@@ -583,8 +588,10 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   let previousPartial: string | undefined;
   const partialHeader = () => '本次仅完成部分工作。' + stopReason;
   const unresolved = () => [verificationError, ...failedChecks.values()].filter(Boolean).join('\n');
-  const missingArtifact = () => needsNewFile && !created.size ? '尚未记录到新建文件。' : '';
-  const canComplete = () => !verification.pending.length && commandSucceeded && !lastFailure && !unresolved() && !missingArtifact();
+  const editing = needsNewFile || requestsProjectEdit(options.message);
+  const missingArtifact = () => needsNewFile && !created.size ? '尚未记录到新建文件。'
+    : editing && expectsCommands && !editVersion && !currentProjectChanges()?.size ? '尚未记录到文件修改。' : '';
+  const canComplete = () => !verification.pending.length && (commandSucceeded || (!expectsCommands && !stopReason)) && !lastFailure && !unresolved() && !missingArtifact();
   const fallbackSummary = () => {
     const completed = evidence.filter(item => item.result.status === 'completed');
     const failures = evidence.filter(item => item.result.status === 'failed');
@@ -598,7 +605,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   };
   let duplicateRounds = 0;
   const availableRounds = () => projectRounds(editVersion, currentProjectChanges()?.size ?? 0,
-    verification.plan.size, duplicateRounds);
+    verification.plan.size, duplicateRounds, editing);
   let roundLimit = availableRounds();
   // Keep the final text-only round available even after the command budget is spent.
   while (runtime.nextRound({ rounds: roundLimit, calls: stopReason ? Infinity : commandLimit })) {
@@ -607,7 +614,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     options.signal?.throwIfAborted();
     if (round === roundLimit - 1 && !stopReason) stopReason = '已用完探索轮次。';
     const finalizing = Boolean(stopReason);
-    const textOnly = answerOnly || finalizing;
+    const textOnly = noTools || answerOnly || finalizing;
     const recovering = Boolean(lastFailure);
     const startedAt = Date.now();
     const retrying = !finalizing && previousPartial !== undefined;
@@ -623,7 +630,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       ...(guidance.context ? [{ role: 'user' as const, content: guidance.context }] : []),
       originalRequest,
       { role: 'user', content: [stopReason, missingArtifact(), unresolved(), coverage, ...summaryEvidence(evidence, evidenceBudget)].filter(Boolean).join('\n\n') },
-    ] : answerOnly ? [
+    ] : answerOnly || noTools ? [
       { role: 'system', content: options.systemPrompt + '\n本次只能文字回答，不可调用工具或声称已经执行操作。' },
       ...messages.slice(1),
     ] : retrying ? [...messages, {
@@ -631,7 +638,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       content: '上一轮生成达到长度上限，截断的调用未执行。请根据现有工具结果继续，并保留已完成的操作。待完成的操作每轮只提交一个完整的工具调用，将长文件写入拆成较小步骤。任务已完成时简短汇报。',
     }] : messages;
     let modelMessages = textOnly ? requestMessages : boundedProjectHistory(requestMessages, evidenceBudget, reusedCalls);
-    if (!conversation && !answerOnly) {
+    if (!conversation && !answerOnly && !noTools) {
       const plan = projectPlan(options.message, verification, {
         files: [...currentProjectChanges()!.values()].map(file => file.relativePath),
         inspected: commandSucceeded, missing: missingArtifact(), failure: unresolved() || lastFailure, stop: stopReason,
@@ -641,6 +648,10 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (round > 0 && !textOnly && coverage) {
       modelMessages.splice(modelMessages.indexOf(originalRequest) + 1, 0, { role: 'user',
         content: '当前探索进度。已读取的范围不必重读，优先补齐用户要求中尚未核实的调用关系。证据充足就直接回答。\n' + coverage });
+    }
+    if (!textOnly && editing && !editVersion && (round >= 12 || stalledRounds)) {
+      modelMessages[0] = { ...modelMessages[0], content: modelMessages[0].content +
+        '\n优先复用已读内容，停止重复探索。证据充分时立即提交修改，为验证预留轮次；仍缺关键内容时一次合并读取，受阻则说明原因。' };
     }
     if (!textOnly && round >= roundLimit - 4) {
       modelMessages[0] = { ...modelMessages[0], content: modelMessages[0].content + `\n剩余 ${roundLimit - round - 1} 轮可用。已有证据足够时直接回答，缺少关键证据时请合并独立查询，为回答留一轮。` };
@@ -779,7 +790,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const completed = reportsOutcome && claimsCompletion(rawAnswer) && Boolean(answer) && !truncated
       && !response.toolCalls?.length && !parseProjectToolMarkup(stripPrivateReasoning(response.content));
     replay.emit(roundKind, truncated ? 'truncated' : 'completed', { durationMs });
-    const taskStatus = reportsOutcome ? (completed ? 'completed' : 'partial') : undefined;
+    const missingOperation = expectsCommands && !response.toolCalls?.length && (!commandSucceeded || Boolean(missingArtifact()));
+    const taskStatus = reportsOutcome ? (completed ? 'completed' : 'partial') : missingOperation ? 'partial' : undefined;
     // A tool call can arrive inside the 100 ms progress interval. Finish the
     // public sentence even when the command supplies its own progress note.
     if (lastPreview && !verification.pending.length) {
@@ -818,6 +830,11 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       retriedTruncation = true;
       previousPartial = answer;
       continue;
+    }
+    if (noTools) {
+      if (response.toolCalls?.length || parseProjectToolMarkup(stripPrivateReasoning(response.content)))
+        return finish('本轮禁止调用工具，已跳过模型请求的操作。', 'partial');
+      return finish(answer || '模型未返回可显示的结果。', answer && taskStatus !== 'partial' ? 'completed' : 'partial');
     }
     if (answerOnly) return finish(answer || '当前模型无法调用工具，请切换模型后重试。');
     const markup = parseProjectToolMarkup(stripPrivateReasoning(response.content));
@@ -862,20 +879,26 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         stopReason = '仍有操作失败，模型未返回新的恢复操作。' + lastFailure;
         continue;
       }
-      if (expectsCommands && (!commandSucceeded || (needsNewFile && !created.size))) {
+      if (expectsCommands && (!commandSucceeded || missingArtifact())) {
         if (!retriedWithoutCommand && round < roundLimit - 2) {
           retriedWithoutCommand = true;
-          if (answer) messages.push({ role: 'assistant', content: answer, reasoning_content: response.reasoningContent });
+          if (answer) {
+            unverifiedAnswer = answer;
+            messages.push({ role: 'assistant', content: answer, reasoning_content: response.reasoningContent });
+          }
           messages.push({ role: 'user', content: '请在用户约束内继续完成请求的操作，通过 run_project_command 发出有效的工具调用，收到结果后再汇报。'
             + (needsNewFile ? '新建文件请用 command=create_file、filePath 和 stdin。' : '') });
           continue;
         }
-        if (commandSucceeded && needsNewFile) return finish('本轮只完成了部分操作，未记录到新建文件。请核对命令记录后重试。', 'partial');
+        if (commandSucceeded && missingArtifact()) return finish('本轮只完成了部分操作。' + missingArtifact() + '请核对命令记录后重试。', 'partial');
         if (!needsNewFile && evidence.some(item => item.result.status === 'completed')) {
           stopReason = '模型未提交进一步操作，探索范围有限。';
           continue;
         }
-        return finish('本轮未成功执行命令。模型未返回可继续执行的工具调用，已停止重试。', 'partial');
+        const draft = unverifiedAnswer || answer;
+        return finish(draft
+          ? '本轮未成功执行命令。以下是模型回复，操作结果未经验证。\n\n' + draft
+          : '本轮未成功执行命令。模型未返回可继续执行的工具调用，已停止重试。', 'partial');
       }
       return finish(answer || '模型未返回可显示的结果。', answer && !lastFailure && !unresolved() && taskStatus !== 'partial' ? 'completed' : 'partial');
     }
@@ -1018,8 +1041,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (changed) await verifyChanges();
     if (runtime.state.calls >= commandLimit && !stopReason) stopReason = '已用完命令执行预算。';
     stalledRounds = madeProgress ? 0 : stalledRounds + 1;
-    if (stalledRounds === 2 && reusedRead && missingArtifact() && !stopReason) {
-      messages.push({ role: 'user', content: '所需内容已经读取。尚未创建用户要求的文件，请完成创建或说明阻塞原因。' });
+    if (stalledRounds === 2 && reusedRead && editing && !editVersion && !stopReason) {
+      messages.push({ role: 'user', content: '所需内容已经读取。尚未记录到用户要求的文件变更，请完成修改或说明阻塞原因。' });
     } else if (stalledRounds >= 2 && !stopReason) {
       stopReason = '连续两轮只收到重复操作。';
     }

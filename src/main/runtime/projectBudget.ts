@@ -20,10 +20,12 @@ type Policy = z.infer<typeof schema>;
 
 // Keep read-only exploration at its original cost. Count actual file revisions
 // and distinct paths, never model claims or repeated tool requests.
-export function projectRounds(revisions: number, files: number, checks: number, duplicates: number) {
+export function projectRounds(revisions: number, files: number, checks: number, duplicates: number, editing = false) {
   const edits = Math.min(4, revisions) + Math.min(4, Math.max(0, files - 1));
   const validation = revisions && checks ? 4 : 0;
-  return 16 + Math.min(12, edits + validation + Math.min(4, duplicates));
+  // Reserve two action rounds before the first edit and keep room for verification afterwards.
+  const reserve = editing ? 2 : 0;
+  return 16 + Math.min(12, reserve + edits + validation + Math.min(4, duplicates));
 }
 export type Usage = {
   input?: number; output?: number; total?: number; estimate?: number; retries?: number;
