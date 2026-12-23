@@ -74,6 +74,7 @@ export class ConversationStore {
   projectRun(chat: string) {
     checkId(chat)
     return {
+      chat,
       local: () => (this.db.prepare('SELECT model FROM local_routes WHERE chat=?').get(chat) as {model:string} | undefined)?.model,
       setLocal: (model?: string) => {
         if (model) this.db.prepare('INSERT INTO local_routes(chat,model) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET model=excluded.model').run(chat, model)

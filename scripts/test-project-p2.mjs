@@ -40,6 +40,32 @@ function fixture(t) {
 const yes = async () => true
 const signal = new AbortController().signal
 
+test('separate conversations isolate background trees and concurrent same-file application has one winner', async t => {
+  const {init,allow,load,root,scope,file}=fixture(t)
+  init()
+  allow()
+  const { Worktrees }=load('src/main/runtime/worktrees.ts')
+  const chat=(id,work)=>scope.withProjectRoot(root,work,'',{chat:id})
+  const ids=[]
+  for(const id of ['a','b']) await chat(id,async()=>{
+    const trees=new Worktrees(yes,signal)
+    const tree=await trees.create()
+    fs.writeFileSync(path.join(tree.dir,'a.ts'),'export const result = "'+id+'"\n')
+    ids.push(tree.id)
+  })
+  let ready=0, release
+  const gate=new Promise(resolve=>{release=resolve})
+  const results=await Promise.allSettled(['a','b'].map((id,i)=>chat(id,async()=>{
+    const trees=new Worktrees(async()=>{if(++ready===2) release();await gate;return true},signal)
+    assert.deepEqual(Array.from(await trees.list()),[ids[i]])
+    await assert.rejects(trees.treeStatus(ids[1-i]),/没有该工作树/)
+    return trees.apply(ids[i],'a.ts')
+  })))
+  assert.equal(ready,2)
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+  assert.match(fs.readFileSync(file('a.ts'),'utf8'),/result = "[ab]"/)
+})
+
 test('child loops isolate context, bound reads, and repair syntax before a single approved write',async t=>{
   const {init,allow,load,root,scope,file,write}=fixture(t)
   init()

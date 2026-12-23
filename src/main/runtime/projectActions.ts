@@ -35,12 +35,14 @@ export async function projectAction(message: string, confirm: Confirm, signal?: 
   };
   const run = async () => {
     if (verb === '/tree') {
-      const trees = new Worktrees(approve, signal);
-      if (action === 'create') return JSON.stringify(await trees.create());
-      if (action === 'list') return (await trees.list()).join('\n') || '没有独立工作树。';
-      if (action === 'status') return JSON.stringify(await trees.treeStatus(rest[0]));
-      if (action === 'apply') return trees.apply(rest[0], rest.slice(1).join(' '));
-      if (action === 'remove') return trees.remove(rest[0]);
+      const legacy = action === 'legacy';
+      const op = legacy ? rest.shift() : action;
+      const trees = new Worktrees(approve, signal, legacy);
+      if (op === 'create' && !legacy) return JSON.stringify(await trees.create());
+      if (op === 'list') return (await trees.list()).join('\n') || '没有独立工作树。';
+      if (op === 'status') return JSON.stringify(await trees.treeStatus(rest[0]));
+      if (op === 'apply') return trees.apply(rest[0], rest.slice(1).join(' '));
+      if (op === 'remove') return trees.remove(rest[0]);
       throw new Error('使用 /tree create、list、status、apply 或 remove。');
     }
     if (verb === '/lsp') return lspQuery(first.slice(5).trim(), approve, signal);

@@ -944,6 +944,8 @@ ipcMain.handle(
           return { ...att, filePath: result.filePath };
         }))
       : [];
+    // Attachment persistence may have yielded to another request in the same chat.
+    if (chatRequests.has(requestConversationId)) throw new Error('当前对话正在生成中，请先停止当前回复。');
     const controller = new AbortController();
     chatRequests.set(requestConversationId, { controller, webContents });
     // 把落盘后的 attachments 回传给渲染层，让 userMsg 里也有 filePath
@@ -1747,9 +1749,9 @@ ${context}
         emitError((err.message || "未知错误") + hint, err instanceof ModelTransportError && err.code.startsWith('STREAM_'));
       }
     } finally {
-      resolvePendingApprovalsForConversation(requestConversationId, false);
       const currentRequest = chatRequests.get(requestConversationId);
       if (currentRequest?.controller === controller) {
+        resolvePendingApprovalsForConversation(requestConversationId, false);
         chatRequests.delete(requestConversationId);
       }
     }

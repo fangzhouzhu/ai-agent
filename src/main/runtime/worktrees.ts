@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { GitService, type Confirm } from './gitService';
 import { app } from 'electron';
 import { assertWorkspaceAccess, projectExecution } from './workspaces';
-import { currentProjectRoot } from './projectContext';
+import { currentProjectRoot, currentProjectStore } from './projectContext';
 import { isProjectOperationAllowed } from './toolPermissions';
 import { withFileOperationLock } from './fileOperations';
 import { isRestorePending } from '../storage';
@@ -16,8 +16,13 @@ const valid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const busy = new Set<string>();
 export class Worktrees extends GitService {
   private repo = currentProjectRoot()!;
-  private base = path.join(app.getPath('userData'), 'coding-trees', createHash('sha256').update(this.repo).digest('hex'));
-  constructor(private approve: Confirm, private abort?: AbortSignal) { super(abort); }
+  private base: string;
+  constructor(private approve: Confirm, private abort?: AbortSignal, legacy = false) {
+    super(abort);
+    const chat = !legacy && currentProjectStore()?.chat;
+    const namespace = chat ? JSON.stringify([this.repo, chat]) : this.repo;
+    this.base = path.join(app.getPath('userData'), 'coding-trees', createHash('sha256').update(namespace).digest('hex'));
+  }
 
   private guard() {
     this.abort?.throwIfAborted();
@@ -116,6 +121,7 @@ export class Worktrees extends GitService {
         return '已取消应用。';
       this.guard();
       if (textAt(target) !== original) throw new Error('审批过程中主目录文件已变化。');
+      if (fs.readFileSync(treeFile(dir, name), 'utf8') !== content) throw new Error('审批过程中工作树文件已变化。');
       const result = await runProjectPatch([{ action: 'replace', filePath: name, search: original, content }],
         { protectExisting: false, signal: this.abort, confirm: async () => true });
       return result.output;
