@@ -241,12 +241,16 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await js('document.querySelector("#reply-activity summary").click()');
     const copyReply='document.querySelector("#reply-activity [aria-label=复制消息]")';
     await js('document.querySelector("textarea").focus();'+copyReply+'.scrollIntoView({block:"center"})');await wait();
-    const actionOpacity='getComputedStyle('+copyReply+'.parentElement).opacity';
+    const footer=copyReply+'.parentElement.parentElement';
+    const footerOpacity='getComputedStyle('+footer+').opacity';
+    assert.ok(await js(footer+'.querySelector("span[title]").textContent.startsWith("custom/")'));
     await moveMouse(1,await js('innerHeight-2'));await wait();
-    assert.equal(await js(actionOpacity),'0','鼠标移出时隐藏回复操作');
+    assert.equal(await js(footerOpacity),'0','鼠标移出时隐藏模型名称和回复操作');
+    const replyHeight=await js('document.querySelector("#reply-activity").offsetHeight');
     const replyPoint=await js('(()=>{const r=document.querySelector("#reply-activity .markdown-body").getBoundingClientRect();return {x:Math.round(r.left+8),y:Math.round(r.top+8)}})()');
     await moveMouse(replyPoint.x,replyPoint.y);await wait();
-    assert.equal(await js(actionOpacity),'1','悬停回复正文时显示操作');
+    assert.equal(await js(footerOpacity),'1','悬停回复正文时显示模型名称和操作');
+    assert.equal(await js('document.querySelector("#reply-activity").offsetHeight'),replyHeight);
     const buttonPoint=await js('(()=>{const r='+copyReply+'.getBoundingClientRect();return [Math.round(r.x+4),Math.round(r.y+r.height/2)]})()');
     await moveMouse(...buttonPoint);await wait();
     assert.notEqual(await js('getComputedStyle('+copyReply+').backgroundColor'),'rgba(0, 0, 0, 0)');
@@ -405,7 +409,7 @@ for (const theme of ['light','dark']) {
     for (const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
     await wait();
     assert.equal(await js('document.activeElement.getAttribute("aria-label")||document.activeElement.textContent.trim()'),label);
-    assert.equal(await js('getComputedStyle(document.activeElement.parentElement).opacity'),'1','Tab 聚焦时显示回复操作');
+    assert.equal(await js('getComputedStyle(document.activeElement.parentElement.parentElement).opacity'),'1','Tab 聚焦时显示回复页脚');
     const focus = await js('(()=>{const s=getComputedStyle(document.activeElement); return [s.outlineWidth,s.boxShadow]})()');
     assert.deepEqual(focus,['1px','none']);
     for (const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});

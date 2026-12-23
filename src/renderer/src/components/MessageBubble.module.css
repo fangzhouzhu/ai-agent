@@ -797,7 +797,7 @@
 .copyFeedback { font-size: 12px; white-space: nowrap; }
 
 @media (hover: hover) {
-  .wrapper:not(:hover, :has(:focus-visible)) .actions:not(:has(.copyFeedback)) {
+  .wrapper:not(:hover, :has(:focus-visible)) .responseFooter:not(:has(.copyFeedback)) {
     opacity: 0;
     pointer-events: none;
   }
