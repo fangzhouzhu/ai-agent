@@ -97,6 +97,58 @@ test('Playwright repeats a real failing page after a fix and saves evidence', as
   await assert.rejects(run('/ui flow.json'),/本机开发页面/)
 })
 
+test('delivery pushes only the approved tip, preserves unrelated edits and validates PR and CI identity', async t => {
+  const {init,allow,git,root,run,scope,load,write}=fixture(t)
+  init()
+  allow()
+  const remote = path.join(path.dirname(root),'remote.git')
+  git('init','--bare',remote)
+  git('remote','add','origin',remote)
+  git('switch','-c','feature/one')
+  write('b.ts','staged')
+  git('add','b.ts')
+  write('b.ts','local')
+  write('a.ts','<<<<<<< ours\n')
+  assert.match(await run('/git check\na.ts'),/冲突标记 a.ts:1/)
+  write('a.ts','export const result = 3\n')
+  assert.match(await run('/git check\na.ts'),/未发现新增冲突/)
+  await run('/git commit work\na.ts')
+  const head=git('rev-parse','HEAD')
+  assert.match(await run('/git push',async()=>false),/取消/)
+  assert.equal(git('ls-remote',remote),'')
+  await assert.rejects(run('/git push',async()=>{ git('branch','-m','renamed'); return true }),/已变化/)
+  git('branch','-m','feature/one')
+  assert.match(await run('/git push'),/已推送/)
+  assert.equal(git('ls-remote',remote).split('\t')[0],head)
+  assert.equal(git('show',':b.ts'),'staged')
+  assert.equal(fs.readFileSync(path.join(root,'b.ts'),'utf8'),'local')
+  const {GitDelivery}=load('src/main/runtime/gitDelivery.ts')
+  const calls=[]
+  let published = false
+  class MockGitHub extends GitDelivery {
+    async git(...args){
+      if(args[0]==='remote')return 'https://github.com/example/repo.git'
+      if(args[0]==='ls-remote')return published ? head+'\trefs/heads/feature/one' : ''
+      return super.git(...args)
+    }
+    async github(args){
+      calls.push(args)
+      return args[1]==='create' ? 'https://github.com/example/repo/pull/42' : JSON.stringify({
+        headRefOid:'f'.repeat(40),statusCheckRollup:[{name:'tests',conclusion:'FAILURE'},{context:'lint',state:'PENDING'}]})
+    }
+  }
+  await scope.withProjectRoot(root, async()=>{
+    const client=new MockGitHub(async()=>true)
+    await assert.rejects(client.deliver('pr',['main','Title']),/不一致/)
+    assert.equal(calls.length,0)
+    published=true
+    assert.match(await client.deliver('pr',['main','Title']),/pull\/42/)
+    assert.ok(calls[0].includes('--draft'))
+    assert.match(await client.deliver('ci',['42']),/不对应本地 HEAD[\s\S]*FAILURE[\s\S]*PENDING/)
+    await assert.rejects(client.deliver('ci',['--help']),/PR编号/)
+  })
+})
+
 test('TS definitions and references cross imports, refresh after edits and reject escapes', async t => {
   const { write, run } = fixture(t)
   write('lib.ts','export function add() { return 1 }')

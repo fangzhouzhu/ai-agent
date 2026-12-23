@@ -5,6 +5,7 @@ import { lstatSync } from 'node:fs';
 import { dataRoot } from './dataLocation';
 import { newRun } from './agentRuntime';
 import { GitService, formatDiff, type Confirm } from './gitService';
+import { GitDelivery } from './gitDelivery';
 import { symbols } from './codeIndex';
 import { reviewReport } from './codeReview';
 import { ProjectReplay } from './projectReplay';
@@ -76,10 +77,21 @@ export async function projectAction(message: string, confirm: Confirm, signal?: 
       return reviewReport(await git.diff(action));
     }
     if (action === 'status') return git.status();
+    if (['push','pr','ci'].includes(action)) {
+      if (localOnly || files.length) throw new Error('远程交付仅限非本地限定项目，请单独发送一行命令。');
+      return new GitDelivery(approve, signal).deliver(action, rest);
+    }
+    if (action === 'check') {
+      if (!files.length || rest.length) throw new Error('使用 /git check，第二行起逐行列出选中文件。');
+      const changes = await git.diff(undefined, files);
+      const conflicts = changes.flatMap(c => c.lines.filter(l => l.kind === 'added' && /^(?:<<<<<<< |=======\s*$|>>>>>>> )/.test(l.text))
+        .map(l => c.name + ':' + l.newLine));
+      return (conflicts.length ? '验证失败，发现冲突标记 ' + conflicts.join('、') : '未发现新增冲突标记。') + '\n\n' + reviewReport(changes);
+    }
     if (action === 'diff') return formatDiff(await git.diff(rest[0], files.length ? files : undefined));
     if (action === 'stage' || action === 'commit' || action === 'preview')
       return git.select(action, files, rest.join(' '), approve);
-    throw new Error('使用 /git status、diff、preview、stage 或 commit。选中文件逐行填写。');
+    throw new Error('使用 /git status、diff、preview、check、stage、commit、push、pr 或 ci。选中文件逐行填写。');
   };
   replay.emit('run', 'started');
   replay.begin(operation);
