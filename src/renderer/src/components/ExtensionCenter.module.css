@@ -129,7 +129,6 @@ button.row, .row > button { padding: 12px 12px 12px 16px; }
 .row:hover { background: var(--ui-surface-card-soft); }
 .row:is([data-selected="true"], [aria-current="true"]) {
   background: color-mix(in srgb, var(--ui-color-accent) 8%, var(--ui-bg-page));
-  box-shadow: inset 3px 0 var(--ui-color-accent);
 }
 
 .row svg { flex: none; }
