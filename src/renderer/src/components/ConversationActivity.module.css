@@ -13,7 +13,7 @@
   min-height: 28px;
   border-radius: var(--ui-radius-xs);
   color: var(--ui-inactive-ink);
-  font-size: 12px;
+  font-size: var(--chat-font-size);
   font-variant-numeric: tabular-nums;
   list-style: none;
 }

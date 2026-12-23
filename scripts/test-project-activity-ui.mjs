@@ -171,7 +171,7 @@ app.whenReady().then(async () => {
 
     assert.equal(await js(panel + '.open'), false)
     assert.equal(await js('document.body.innerText.split("用时 55秒").length'), 2)
-    assert.equal(await visible('部分完成'), true)
+    assert.equal(await visible('部分完成'), false)
     assert.equal(await visible('项目概况'), false)
     await js('document.getElementById("before").focus()')
     await press('Tab', 9)
@@ -179,6 +179,7 @@ app.whenReady().then(async () => {
     assert.equal(await js('getComputedStyle(document.activeElement).outlineWidth'), '1px')
     await press('Enter', 13)
     assert.equal(await js(panel + '.open'), true)
+    assert.equal(await visible('部分完成'), true)
     assert.equal(await visible('模型请求'), false)
     assert.equal(await visible('操作用时'), false)
     assert.equal(await visible('返回 2 个工具调用'), false)
@@ -241,7 +242,7 @@ app.whenReady().then(async () => {
     await mode('new-live')
     assert.equal(await js(panel + '.open'), true)
     await mode('new-done')
-    assert.equal(await js(panel + '.open'), true)
+    assert.equal(await js(panel + '.open'), false)
     await mode('covered')
     assert.equal(await js(panel + '.firstElementChild.textContent'), '用时 55秒')
     assert.equal(await visible('部分完成'), false)
@@ -330,9 +331,11 @@ app.whenReady().then(async () => {
     await new Promise(resolve => setTimeout(resolve, 300))
     await capture('dark')
     console.log('Activity capture', __dirname)
-    await js('window.step = document.activeElement')
     await mode('chat-done')
-    assert.equal(await js('document.activeElement === window.step'), true)
+    assert.equal(await js(panel + '.open'), false)
+    assert.equal(await js('document.activeElement === ' + panel + '.firstElementChild'), true)
+    assert.equal(await visible('已创建 demo.html'), false)
+    await press('Enter', 13)
     assert.equal(await js('document.body.innerText.split("画面已生成。").length'), 2)
     assert.equal(await js('document.body.innerText.split("我将按照要求绘制动画。").length'), 2)
     assert.equal(await visible('正在思考'), false)
@@ -340,7 +343,6 @@ app.whenReady().then(async () => {
     assert.equal(await visible('已创建 demo.html'), true)
     assert.equal(await js('Boolean(document.querySelector("[aria-label=文件改动]"))'), false)
     assert.equal(await js(panel + '.open'), true)
-    await press('Escape', 27)
     await press('Escape', 27)
     assert.equal(await js(panel + '.open'), false)
     assert.equal(await js('document.activeElement === ' + panel + '.firstElementChild'), true)
@@ -375,9 +377,9 @@ app.whenReady().then(async () => {
         await mode('empty')
         await mode('example-live')
         assert.equal(await visible('正在验证'), true)
-        for (const state of ['live','finished','collapsed']) {
-          if (state === 'finished') await mode('example-done')
-          if (state === 'collapsed') await click('用时')
+        for (const state of ['live','collapsed','finished']) {
+          if (state === 'collapsed') await mode('example-done')
+          if (state === 'finished') await click('用时')
           await paint()
           assert.equal(await js('document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth'), false)
           assert.equal(await js(panel + '.open'), state !== 'collapsed')
@@ -385,6 +387,8 @@ app.whenReady().then(async () => {
           assert.equal(await js('getComputedStyle(' + arrow + ').transform === "none"'), state === 'collapsed')
           if (state !== 'live') {
             const answer = 'Array.from(document.querySelectorAll("main p")).find(p => p.textContent.startsWith("海边骑行"))'
+            assert.equal(await js('getComputedStyle(' + panel + '.firstElementChild.querySelector("span")).fontSize'),
+              await js('getComputedStyle(' + answer + ').fontSize'))
             assert.equal(await js(panel + '.firstElementChild.querySelector("span").getBoundingClientRect().left'),
               await js(answer + '.getBoundingClientRect().left'))
           }

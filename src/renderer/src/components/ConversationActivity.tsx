@@ -15,7 +15,6 @@ type Props = {
   message: Message
   onPreviewFile?: (change: CodeChange) => void
   activity: ReturnType<typeof replyActivity>
-  isLast: boolean
   hasText: boolean
   projectMode: boolean
   children?: React.ReactNode
@@ -189,15 +188,20 @@ function runningStatus({ activity: { model }, hasText }: Props, rows: Row[]) {
 }
 
 export default function ConversationActivity(props: Props) {
-  const { message, activity, onPreviewFile, projectMode, isLast, children } = props
+  const { message, activity, onPreviewFile, projectMode, children } = props
   const { model, modelResult, items } = activity
   const streaming = Boolean(message.isStreaming)
-  // Keep the same disclosure mounted at handoff. Reading an older reply starts
-  // compact, while finishing a live turn never closes it underneath the reader.
-  const [live] = useState(streaming)
-  const [choice, setChoice] = useState<boolean>()
+  const panel = React.useRef<HTMLDetailsElement>(null)
+  const [open, setOpen] = useState(streaming)
+  React.useLayoutEffect(() => {
+    // Move focus out of the timeline before the finished reply unmounts it.
+    if (!streaming && panel.current?.contains(document.activeElement)) {
+      panel.current.querySelector('summary')?.focus({ preventScroll: true })
+    }
+    setOpen(streaming)
+  }, [streaming])
   const hasDetails = Boolean(children || items.length)
-  const expanded = hasDetails && (choice ?? (live && (streaming || isLast)))
+  const expanded = hasDetails && open
   const { rows, runs } = groupSteps(streaming || expanded ? items : [], streaming)
   const startedAt = (message.toolCalls?.[0]?.input as { startedAt?: number })?.startedAt
   const outcome = !streaming && !message.isError && !message.isStopped && modelResult
@@ -206,27 +210,27 @@ export default function ConversationActivity(props: Props) {
   const heading = <>
     {streaming && <span className={styles.status} role="status">{runningStatus(props, rows)}</span>}
     {streaming && startedAt && Number.isFinite(startedAt) ? <ElapsedTime startedAt={startedAt} /> : null}
-    {outcome === 'partial' && <span className={styles.partial}>部分完成</span>}
+    {outcome === 'partial' && (expanded || !hasDetails || total === undefined) && <span className={styles.partial}>部分完成</span>}
     {!streaming && total !== undefined && <span>用时 {elapsedLabel(total)}</span>}
-    {children && <span>任务记录</span>}
+    {children && (streaming || total === undefined) && <span>任务记录</span>}
     {!children && hasDetails && !streaming && total === undefined && outcome !== 'partial' && <span>过程记录</span>}
   </>
   if (!hasDetails) {
     if (!streaming && total === undefined && outcome !== 'partial') return null
     return <div className={styles.heading}>{heading}</div>
   }
-  return <details className={styles.activity} open={expanded} aria-label="回答过程" onKeyDown={event => {
+  return <details ref={panel} className={styles.activity} open={expanded} aria-label="回答过程" onKeyDown={event => {
     if (event.key !== 'Escape') return
     const current = (event.target as HTMLElement).closest('details[open]')
     if (!current || !event.currentTarget.contains(current)) return
     event.stopPropagation()
-    if (current === event.currentTarget) setChoice(false)
+    if (current === event.currentTarget) setOpen(false)
     else current.removeAttribute('open')
     current.querySelector('summary')?.focus()
   }}>
     <summary className={styles.heading} onClick={event => {
       event.preventDefault()
-      setChoice(!expanded)
+      setOpen(!expanded)
     }}>
       {heading}
       <AppIcon name="chevronRight" size={14} className={styles.toggle} />

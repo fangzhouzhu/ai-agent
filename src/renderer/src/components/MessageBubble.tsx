@@ -875,7 +875,6 @@ const MessageBubble: React.FC<Props> = ({
           message={message}
           activity={activity}
           hasText={hasTextContent}
-          isLast={isLast}
           projectMode={projectMode}
           onPreviewFile={onPreviewFile}
         >
