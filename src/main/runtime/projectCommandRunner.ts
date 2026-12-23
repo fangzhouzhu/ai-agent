@@ -83,7 +83,10 @@ export async function runProjectCommand(command: string, options: {
   const approvalMode = projectApprovalMode();
   const mode = native ? undefined : projectExecution(root, true);
   if (mode && !isProjectOperationAllowed('read')) throw new Error('当前智能体权限禁止该项目操作。');
-  const check = mode && approvalMode ? safeCheck(command, options.stdin, mode === 'host' && approvalMode === 'full') : undefined;
+  const workspace = !native && /^workspace_check(?:\s|$)/i.test(command.trim());
+  const check = mode && approvalMode ? safeCheck(workspace ? command.trim().replace(/^workspace_check/i, '') : command, options.stdin, !workspace && mode === 'host' && approvalMode === 'full') : undefined;
+  if (workspace && (!check || options.stdin !== undefined || !(check.kind === 'sequence' ? check.steps : [check])
+    .every(step => step.kind === 'snapshot'))) throw new Error('工作区沙箱仅接受可拆解的 Node 构建和测试，不转交宿主终端。');
   if (!native && !check && /^(?:inspect_environment|verify_html|compile_ts)(?:\s|$)/i.test(command.trim()))
     throw new Error('内置检查参数无效或当前项目未授权，不能改用宿主终端。');
   const operation = check?.kind === 'inspect' ? 'read' : check ? 'isolated' : native ? (native.action === 'create_file' || native.action === 'replace_text' ? 'write' : 'read') : mode;
@@ -114,6 +117,7 @@ export async function runProjectCommand(command: string, options: {
     replacement = { content, plan: prepareFileOperation('write_file', { filePath: file, content, existingOnly: true })! };
   }
   const warning = replacement?.plan.preview ?? (native ? '项目文件操作：' + native.action + ' ' + native.target
+    : workspace ? 'Windows 沙箱使用含本地依赖的副本，仅临时 dist 可写，不开放网络和子进程。'
     : check?.kind === 'environment' ? '仅查询固定的安装位置，不执行原命令或导入模块。'
     : check?.kind === 'html' ? '隔离浏览器检查静态页面布局，禁止网络和页面脚本。'
     : check?.kind === 'compile' ? '仅在内存中转译单个 TypeScript 文件。'
@@ -211,7 +215,13 @@ export async function runProjectCommand(command: string, options: {
       }
       return { status: 'completed' as const, output, readRange, totalLines, outputTruncated, durationMs: Date.now() - executionStarted, exitCode: 0 };
     }
-    if (check?.kind !== 'sequence') return execute(check, executionStarted);
+    const shared = workspace ? snapshotProject('', options.signal, true) : undefined;
+    try { return await runChecks(check, executionStarted, shared); }
+    finally { shared?.dispose(); }
+  };
+  type Snapshot = ReturnType<typeof snapshotProject>;
+  const runChecks = async (check: ReturnType<typeof safeCheck>, executionStarted: number, shared?: Snapshot) => {
+    if (check?.kind !== 'sequence') return execute(check, executionStarted, shared);
     const outputs: string[] = [];
     let truncated = false;
     for (const [index, step] of check.steps.entries()) {
@@ -220,7 +230,7 @@ export async function runProjectCommand(command: string, options: {
       authorize();
       if (Date.now() - executionStarted >= Math.min(30000, options.timeoutMs ?? 30000))
         throw new Error('组合检查超时，剩余步骤未执行。');
-      const result = await execute(step, executionStarted);
+      const result = await execute(step, executionStarted, shared);
       if (result.outputTruncated || result.output.length > 8000) truncated = true;
       outputs.push('步骤 ' + (index + 1) + '/' + check.steps.length + '\n' + result.output.slice(0, 8000));
       if (result.status !== 'completed' || index === check.steps.length - 1)
@@ -228,7 +238,7 @@ export async function runProjectCommand(command: string, options: {
     }
     throw new Error('没有可执行的检查。');
   };
-  const execute = async (check: SafeStep | undefined, executionStarted: number): Promise<ProjectCommandResult> => {
+  const execute = async (check: SafeStep | undefined, executionStarted: number, shared?: Snapshot): Promise<ProjectCommandResult> => {
     if (check?.kind === 'inspect') {
       const output = await inspectProjectPath(check, options.signal);
       authorize();
@@ -246,7 +256,7 @@ export async function runProjectCommand(command: string, options: {
       authorize();
       return { status: 'completed' as const, output, exitCode: 0, durationMs: Date.now() - executionStarted };
     }
-    const snapshot = check?.kind === 'snapshot' ? snapshotProject(check.entry, options.signal) : undefined;
+    const snapshot = shared ?? (check?.kind === 'snapshot' ? snapshotProject(check.entry, options.signal) : undefined);
     const controller = new AbortController();
     const revoked = new AbortController();
     const signal = AbortSignal.any([controller.signal, revoked.signal, ...(options.signal ? [options.signal] : [])]);
@@ -262,6 +272,7 @@ export async function runProjectCommand(command: string, options: {
         const env: NodeJS.ProcessEnv = { ...(isolated?.env ?? process.env) };
         if (check?.kind === 'snapshot' && snapshot) {
           env.SAGE_SNAPSHOT = snapshot.root;
+          if (shared) env.SAGE_WORKSPACE = '1';
           env.SAGE_TEST = check.test ? '1' : '0';
           env.SAGE_ENTRY = check.entry;
         }
@@ -303,7 +314,7 @@ export async function runProjectCommand(command: string, options: {
           const timedOut = signal.aborted && !cancelled;
           const error = revoked.signal.aborted ? '文件夹权限已变更，命令已停止。' : cancelled ? '命令已停止。' : timedOut ? '命令执行超时，进程已终止。' : launchError || (code === 0 ? undefined : `命令退出码：${String(code)}`);
           const errorOutput = Buffer.concat(stderr).toString('utf8').trimEnd();
-          const output = [check?.kind === 'snapshot' && (check.compiler
+          const output = [shared ? 'Windows 工作区沙箱，含依赖副本，dist 仅临时写入。' : check?.kind === 'snapshot' && (check.compiler
               ? '已使用 Sage 内置 TypeScript 编译器检查副本，未安装项目依赖或写回产物。'
               : 'Windows 沙箱运行只读副本，未启动包管理器，未复制依赖或写回项目。'),
             check?.kind === 'stdin' && 'Windows 沙箱单文件检查。', Buffer.concat(stdout).toString('utf8').trimEnd(), errorOutput && `stderr:\n${errorOutput}`, truncated && '…（输出超过 64 KiB，已截断）'].filter(Boolean).join('\n');
@@ -313,7 +324,7 @@ export async function runProjectCommand(command: string, options: {
     } finally {
       untrack();
       clearTimeout(timer);
-      snapshot?.dispose();
+      if (!shared) snapshot?.dispose();
     }
   };
   return !check && options.wrapExecution ? options.wrapExecution(run) : run();

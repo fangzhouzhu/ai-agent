@@ -165,6 +165,33 @@ test('nested build chains validate TypeScript, stop on error and do not write ba
   assert.equal(fs.existsSync(path.join(root,'src.js')),false)
 })
 
+test('workspace sandbox shares build outputs with tests and isolates installed dependencies', { skip:process.platform !== 'win32' }, async t => {
+  const {root, grant, run} = setup(t)
+  grant('auto')
+  const server = (await import('node:http')).createServer((req,res) => res.end('reachable'))
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
+  t.after(() => server.close())
+  const url = 'http://127.0.0.1:' + server.address().port
+  assert.equal(await (await fetch(url)).text(),'reachable')
+  fs.mkdirSync(path.join(root,'node_modules','value'), {recursive:true})
+  fs.writeFileSync(path.join(root,'node_modules','value','index.js'), 'module.exports=42')
+  fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({scripts:{build:'node build.js', test:'node --test check.test.js'}}))
+  fs.writeFileSync(path.join(root,'build.js'), "require('fs').writeFileSync('dist/result.json',JSON.stringify(require('value')))")
+  fs.writeFileSync(path.join(root,'check.test.js'), [
+    "const a=require('assert/strict'), fs=require('fs')",
+    "a.equal(require('./dist/result.json'),42)",
+    "a.throws(()=>fs.writeFileSync('build.js','x'),{code:'ERR_ACCESS_DENIED'})",
+    "a.throws(()=>fs.readFileSync("+JSON.stringify(path.join(root,'build.js'))+"),{code:'ERR_ACCESS_DENIED'})",
+    "a.throws(()=>require('child_process').spawnSync('whoami'),{code:'ERR_ACCESS_DENIED'})",
+    "require('node:test')('network restricted',async()=>{await a.rejects(fetch('"+url+"'))})",
+  ].join('\n'))
+  const result = await run('workspace_check npm run build && npm test', {confirm:undefined})
+  assert.equal(result.exitCode,0,JSON.stringify(result))
+  assert.match(result.output,/network restricted/)
+  assert.equal(fs.existsSync(path.join(root,'dist')), false)
+  await assert.rejects(run('workspace_check npm install'),/不转交/)
+})
+
 test('automatic sandbox supports multi-file tests without writeback or npm hooks', { skip:process.platform !== 'win32' }, async t => {
   const { root, grant, run } = setup(t)
   grant('auto')

@@ -103,6 +103,16 @@ public static class RestrictedNode {
             // The copy contains no links. Avoid Node probing ancestors outside its ACL.
             args.Append("--preserve-symlinks --preserve-symlinks-main ");
             args.Append("\"--allow-fs-read=").Append(cwd).Append("\" ");
+            if (Environment.GetEnvironmentVariable("SAGE_WORKSPACE") == "1") {
+                var dist = Path.Combine(cwd, "dist");
+                if ((File.GetAttributes(dist) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("Invalid output directory");
+                var writable = Directory.GetAccessControl(dist);
+                writable.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.Write,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                Directory.SetAccessControl(dist, writable);
+                args.Append("\"--allow-fs-write=").Append(dist).Append("\" ");
+            }
             if (Environment.GetEnvironmentVariable("SAGE_TEST") == "1") args.Append("--test --test-isolation=none ");
             else if (String.IsNullOrEmpty(entry)) throw new InvalidOperationException("Missing entry");
             args.Append(entry);

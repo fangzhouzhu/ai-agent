@@ -8,7 +8,7 @@ import { previewLocalHtml } from './browserCheck';
 import type { SafeCheck } from './projectRisk';
 import { assertWorkspaceAccess } from './workspaces';
 
-export function snapshotProject(entry: string, signal?: AbortSignal) {
+export function snapshotProject(entry: string, signal?: AbortSignal, workspace = false) {
   if (entry && entry !== '-' && (isAbsolute(entry) || entry.includes('..') || !/^[\w./\\-]+\.[cm]?js$/.test(entry)))
     throw new Error('隔离脚本路径无效。');
   const root = mkdtempSync(join(tmpdir(), 'sage-check-'));
@@ -21,8 +21,9 @@ export function snapshotProject(entry: string, signal?: AbortSignal) {
     if (depth > 20) throw new Error('隔离检查的项目层级过深。');
     for (const item of readdirSync(assertWorkspaceAccess(relative), { withFileTypes: true })) {
       signal?.throwIfAborted();
-      if (++count > 2000) throw new Error('隔离检查最多扫描 2000 项。');
-      if (item.name.startsWith('.') || item.name.toLowerCase() === 'node_modules' || item.isSymbolicLink()) continue;
+      if (++count > (workspace ? 80000 : 2000)) throw new Error('隔离检查超过文件数量限制。');
+      if (item.name.startsWith('.') || (!workspace && item.name.toLowerCase() === 'node_modules') || item.isSymbolicLink()) continue;
+      if (workspace && relative === '.' && /^dist$/i.test(item.name)) continue;
       const name = join(relative, item.name);
       const dest = join(root, name);
       if (item.isDirectory()) {
@@ -34,13 +35,14 @@ export function snapshotProject(entry: string, signal?: AbortSignal) {
         const stat = lstatSync(source);
         if (!stat.isFile() || stat.nlink !== 1) throw new Error('隔离检查不复制链接。');
         bytes += stat.size;
-        if (stat.size > 1_000_000 || bytes > 16_000_000) throw new Error('隔离源码快照超过限制。');
+        if (stat.size > (workspace ? 16_000_000 : 1_000_000) || bytes > (workspace ? 256_000_000 : 16_000_000)) throw new Error('隔离源码快照超过限制。');
         copyFileSync(source, dest);
       }
     }
   }
   try {
     copy('.', 0);
+    if (workspace) mkdirSync(join(root, 'dist'));
     if (entry && entry !== '-' && !lstatSync(join(root, entry), { throwIfNoEntry: false })?.isFile())
       throw new Error('隔离快照中没有指定脚本。');
     return { root, dispose };
