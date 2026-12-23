@@ -7,6 +7,11 @@ import { createTsLoader } from './load-typescript.mjs'
 import { check } from '../../evals/coding/cases.mjs'
 
 const digest = text => createHash('sha256').update(text).digest('hex')
+export function verifiedAfterWrites(tools) {
+  const last = tools.findLastIndex(t => t.action === 'test')
+  const write = tools.findLastIndex(t => t.action === 'replace_text' && t.status === 'completed')
+  return last > write && tools[last].status === 'completed' && tools[last].exitCode === 0 && tools[last].checked === true
+}
 // Never import or execute source returned by a model. The protected test checks bytes.
 function testSource(patch) {
   return `const fs = require('node:fs')
@@ -59,7 +64,10 @@ export async function runCase(task, live, transcript = task.steps, contextWindow
       return packet(transcript[index], index, task.answer ?? '操作结束。', interrupted && index === steps.length - 1)
     }
     // Gate the runner itself, including any fallback shell calls, before approval.
-    const load = createTsLoader({ electron, 'node:child_process': { spawn(program, args, options) {
+    const load = createTsLoader({ electron, 'node:child_process': {
+      // GitService promisifies execFile at import time. Never run Git on model input.
+      execFile() { throw new Error('execFile disabled in coding evaluation') },
+      spawn(program, args, options) {
       // A nested node --test can otherwise skip the file and still exit 0.
       const env = { ...process.env }
       delete env.NODE_TEST_CONTEXT
@@ -152,10 +160,7 @@ export async function runCase(task, live, transcript = task.steps, contextWindow
       if (count && !allowed.includes(name)) fail('scope')
       if (!count && allowed.includes(name)) fail('missing-write')
     }
-    if (steps.some(s => s.command === check)) {
-      const last = tools.findLastIndex(t => t.action === 'test')
-      if (last < 0 || last < tools.lastIndexOf(writes.at(-1)) || tools[last].exitCode !== 0 || !tools[last].checked) fail('verification')
-    }
+    if (steps.some(s => s.command === check) && !verifiedAfterWrites(tools)) fail('verification')
   } catch (error) {
     fail(stage)
     result.error = live ? error.name : error.message.replaceAll(dir, '<temp>')

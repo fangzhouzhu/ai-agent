@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createServer } from 'node:http'
 import { cases } from '../evals/coding/cases.mjs'
-import { runCase } from './lib/coding-eval.mjs'
+import { runCase, verifiedAfterWrites } from './lib/coding-eval.mjs'
 
 const sum = cases.find(t => t.id === 'sum')
 const [read, edit, verify] = sum.steps
+// Keep the oracle's mandatory check, but omit the automatic verification trigger.
+const implicitCheck = { ...sum, prompt: '修改 math.js，减号改为加号。' }
 test('catalog has at least 30 unique tasks and consistent fixtures', () => {
   assert.ok(cases.length >= 30)
   assert.equal(new Set(cases.map(t => t.id)).size, cases.length)
@@ -22,7 +24,7 @@ test('detects an actual edit outside the allowed change set', async () => {
   assert.deepEqual(result.failures, ['scope'])
 })
 test('correct bytes alone do not satisfy a mandatory check', async () => {
-  const result = await runCase(sum, null, [read, edit])
+  const result = await runCase(implicitCheck, null, [read, edit])
   assert.deepEqual(result.failures, ['verification'])
 })
 test('two writes fail even when final bytes and exit code are correct', async () => {
@@ -38,9 +40,17 @@ test('rejects an arbitrary shell command and starts the next case from clean fil
   assert.equal(clean.diff[0].before, sum.initial['math.js'])
 })
 test('a failed check before the edit is not evidence for the final bytes', async () => {
-  const result = await runCase(sum, null, [read, verify, edit])
+  const result = await runCase(implicitCheck, null, [read, verify, edit])
   assert.notEqual(result.tools.find(t => t.action === 'test').exitCode, 0)
-  assert.ok(result.failures.includes('verification'))
+  assert.equal(verifiedAfterWrites(result.tools.slice(0, result.tools.findLastIndex(t => t.action === 'test'))), false)
+  assert.equal(result.passed, true)
+  const success = { action: 'test', status: 'completed', exitCode: 0, checked: true }
+  assert.equal(verifiedAfterWrites([success, { action: 'replace_text', status: 'completed' }]), false)
+})
+test('the agent can supply the missing check after a write', async () => {
+  const result = await runCase(sum, null, [read, edit])
+  assert.equal(result.passed, true)
+  assert.equal(result.tools.at(-1).checked, true)
 })
 test('compatible HTTP adapter sends tool feedback and does not reuse the fixed answer', async t => {
   const requests = []
