@@ -1,7 +1,7 @@
 import { totalmem } from 'node:os';
 import { localFetch } from './runtime/localRoute';
 import { constraints, estimateTokens, fitContext } from './runtime/modelContext';
-import { account, budgetPolicy, BudgetPause, preflight, windowSize } from './runtime/projectBudget';
+import { account, budgetPolicy, BudgetPause, preflight, projectRounds, windowSize } from './runtime/projectBudget';
 import { symbols } from './runtime/codeIndex';
 import { selectProjectTools } from './runtime/projectTools';
 import { projectPlan } from './runtime/projectPlan';
@@ -48,8 +48,6 @@ import { ModelTransportError } from './runtime/modelTransport';
 
 const commandName = 'run_project_command';
 // Keep one model request available for a text-only answer. Preparation uses the command budget too.
-const modelRoundLimit = 16;
-const duplicateRoundAllowance = 4;
 const commandLimit = 48;
 const commandSchema = z.object({
   edits: patchSchema.optional().describe('apply_patch 专用，每个文件一项。'),
@@ -577,7 +575,10 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       completed.length ? `已完成 ${completed.length} 项操作（最近记录）\n\n${bullets(completed)}` : '尚无成功的操作结果。',
       failures.length ? `失败记录（最近记录）\n\n${bullets(failures)}` : '', unresolved()].filter(Boolean).join('\n\n');
   };
-  let roundLimit = modelRoundLimit;
+  let duplicateRounds = 0;
+  const availableRounds = () => projectRounds(editVersion, currentProjectChanges()?.size ?? 0,
+    verification.plan.size, duplicateRounds);
+  let roundLimit = availableRounds();
   // Keep the final text-only round available even after the command budget is spent.
   while (runtime.nextRound({ rounds: roundLimit, calls: stopReason ? Infinity : commandLimit })) {
     const round = runtime.state.round - 1;
@@ -1000,7 +1001,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     } else if (stalledRounds >= 2 && !stopReason) {
       stopReason = '连续两轮只收到重复操作。';
     }
-    if (!madeProgress && !stopReason && roundLimit < modelRoundLimit + duplicateRoundAllowance) roundLimit++;
+    if (!madeProgress && !stopReason) duplicateRounds++;
+    roundLimit = Math.max(roundLimit, availableRounds());
   }
   return finish(fallbackSummary(), 'partial');
 }

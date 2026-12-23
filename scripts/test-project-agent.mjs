@@ -1132,6 +1132,21 @@ const receipts = env => env.events.filter(([type, , data]) => type === 'result' 
   .map(([, , data]) => data.verification)
 const verifyCommand = 'node --test verify.test.cjs'
 
+test('dynamic project rounds leave repair capacity for a late edit and cap extensions', async () => {
+  const rounds = createTsLoader()('src/main/runtime/projectBudget.ts').projectRounds
+  assert.equal(rounds(0, 0, 0, 0), 16)
+  assert.equal(rounds(100, 100, 100, 100), 28)
+  const reads = Array.from({ length: 14 }, (_, i) =>
+    commandReply('r' + i, { command: 'read_text', filePath: 'notes.txt', startLine: i + 1, lineCount: 1 }))
+  const env = verificationFixture([...reads, editWidth('late', 50, 70), '完成。', editWidth('repair', 70, 80), '已修复。'],
+    (_, n) => n === 2 ? { status: 'failed', exitCode: 1, output: 'bad width', durationMs: 5 } : passedCheck())
+  fs.writeFileSync(path.join(env.project, 'notes.txt'), Array.from({length: 14}, (_, i) => String(i)).join('\n'))
+  const { answer } = await env.run()
+  assert.match(answer, /npm run test 通过/)
+  assert.match(fs.readFileSync(env.file, 'utf8'), /80px/)
+  assert.equal(env.requests.length, 18)
+})
+
 test('automatic verification runs a real baseline and repairs a new test failure without a model verify call', async () => {
   const env = environment([editWidth('bad', 50, 70), '测试已通过', editWidth('repair', 70, 80), '已修复。'])
   fs.writeFileSync(path.join(env.project, 'verify.test.cjs'),
