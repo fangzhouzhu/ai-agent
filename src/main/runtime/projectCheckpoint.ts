@@ -22,6 +22,7 @@ type Checkpoint = {
   version: 1; root: string; identity: string; rights: string; request: string;
   cwd?: { path: string; identity: string; grants: string; locks: string[] };
   run: RunState; stage: Stage; queue: CompatibleToolCall[]; pending?: Intent;
+  changedPaths?: string[];
   changes: string[]; created: string[]; files: [string, string][];
   history: Pick<ChatMessage, 'role' | 'content'>[];
   needsReview?: boolean;
@@ -47,6 +48,7 @@ const rights = (root: string) => {
   return JSON.stringify([grant.id, grant.allowWrite, grant.allowDelete, grant.execution, getToolPermissions()]);
 };
 const digest = (value: string | null) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export const emptyCheckpoint = '当前会话没有待恢复的任务，可以直接发送新消息。';
 const help = '在原项目对话输入 /checkpoint 查看，/resume 继续，/discard 放弃检查点（不会撤销文件）。';
 export const recoveryCommand = /^\/(?:checkpoint|resume(?: retry)?|discard)$/;
 
@@ -70,25 +72,29 @@ export function checkpointAction(store: ProjectRunStore) {
 export function checkpointNotice(store: ProjectRunStore, message: string) {
   if (message === '/discard') {
     let prior: Checkpoint | undefined;
-    try { prior = read(store); } catch { /* A damaged checkpoint must still be discardable. */ }
+    try { prior = read(store); if (!prior) return emptyCheckpoint; } catch { /* A damaged checkpoint must still be discardable. */ }
     store.clear();
     if (prior) new ProjectReplay(store.replay, prior.run).emit('run', 'discarded');
     return '已放弃当前对话的编码检查点，未修改项目文件。';
   }
   const saved = read(store);
-  if (!saved) return recoveryCommand.test(message) ? '当前对话没有待恢复的编码任务。' : undefined;
+  if (!saved) return recoveryCommand.test(message) ? emptyCheckpoint : undefined;
+  const completed = saved.run.steps?.filter(step => step.status === 'completed').length ?? 0;
+  const paths = saved.changedPaths?.length ? '（' + saved.changedPaths.join('、') + (saved.changes.length > saved.changedPaths.length ? '等' : '') + '）' : '';
+  const summary = '已完成 ' + completed + ' 项操作，已记录 ' + (saved.run.steps?.length ?? 0) + ' 条工具回执，' + saved.changes.length +
+    ' 个文件变更' + paths + '。' + (saved.queue.length ? '待核实或继续的操作 ' + saved.queue.length + ' 项。' : '待继续处理任务。');
   if (saved.stage === 'shell') {
     const status = saved.stoppedProcess ? '宿主命令进程已退出，外部副作用仍需核对。' : '宿主命令结果未知，不能自动重放。';
-    return status + '已记录 ' + saved.changes.length + ' 个文件变更。请核对文件和外部状态，输入 /discard 放弃检查点后重新规划，不会自动撤销变更。\n\n' +
+    return status + summary + '请核对文件和外部状态，输入 /discard 放弃检查点后重新规划，不会自动撤销变更。\n\n' +
       (saved.pending?.command ?? '').slice(0, 500);
   }
   if (saved.stage === 'test' && message !== '/resume retry')
-    return '验证命令可能已执行，请先核对变更。确认需要重跑时输入 /resume retry，或放弃检查点。不会自动撤销变更。';
+    return summary + '验证命令可能已执行，请先核对变更。确认需要重跑时输入 /resume retry，或放弃检查点。不会自动撤销变更。';
   if (message === '/resume' || message === '/resume retry') return;
   const progress = saved.draft ? '，已暂存 ' + saved.draft.filePath + ' ' + saved.draft.parts.length + '/' + saved.draft.total + ' 段，尚未写入' : '';
   const detail = saved.pending ? '，待核实操作 ' + saved.pending.command.slice(0, 200) : '';
   return '当前对话有未结束的编码任务。阶段为' + stages[saved.stage] + detail + progress +
-    '，已记录 ' + (saved.run.steps?.length ?? 0) + ' 条工具回执。\n' + saved.request.slice(0, 300) + '\n' + help;
+    '。' + summary + '\n' + saved.request.slice(0, 300) + '\n' + help;
 }
 
 export class ProjectCheckpoint {
@@ -107,7 +113,7 @@ export class ProjectCheckpoint {
     const prior = read(store);
     this.restored = !!prior;
     if (prior && !/^\/resume(?: retry)?$/.test(message)) throw new Error(help);
-    if (!prior && recoveryCommand.test(message)) throw new Error('没有待恢复的编码任务。');
+    if (!prior && recoveryCommand.test(message)) throw new Error(emptyCheckpoint);
     assertWorkspaceAccess(root);
     if (prior && (prior.root !== root || prior.identity !== identity(root))) throw new Error('项目路径或目录身份变化，已停止恢复。' + help);
     if (prior && prior.rights !== rights(root)) throw new Error('项目或智能体权限已变化，请核对授权后再恢复。' + help);
@@ -157,7 +163,9 @@ export class ProjectCheckpoint {
     data.stage = stage;
     data.updated = Date.now();
     data.verification = this.verification.snapshot();
-    data.changes = [...currentProjectChanges()!.values()].map(item => item.id);
+    const changed = [...currentProjectChanges()!.values()];
+    data.changes = changed.map(item => item.id);
+    data.changedPaths = changed.slice(0, 5).map(item => item.relativePath);
     data.created = [...this.created];
     data.files = [...this.files];
     try { this.store.save(JSON.stringify(data)); }

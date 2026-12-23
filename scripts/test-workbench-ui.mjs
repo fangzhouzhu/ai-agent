@@ -120,6 +120,19 @@ async function check(url, output, automationOnly) {
     assert.equal(await js('window.historyTask'), 'old')
     assert.ok(await js('!!document.querySelector("[aria-label=执行时间线]")'))
     await click('定时计划')
+    await js('window.pushRun=(status,result)=>window.taskUpdate({id:"new",title:"工作总结",scheduleId:"one",steps:[],outputFiles:[],createdAt:Date.now(),updatedAt:Date.now(),status,result,workflow:{failure:{message:"连接测试失败"}}});void 0')
+    await js('window.pushRun("failed","")')
+    await settle()
+    assert.ok(await js('document.body.innerText.includes("连接测试失败")'))
+    await js('window.pushRun("completed","新结果42")')
+    await settle()
+    assert.ok(await js('document.body.innerText.includes("新结果42")'))
+    await js('window.plan.issue="错过执行";window.refreshPlans()')
+    await settle()
+    assert.ok(await js('document.body.innerText.includes("错过执行") && document.body.innerText.includes("手动补跑")'))
+    await js('delete window.plan.issue;window.refreshPlans()')
+    await settle()
+    assert.ok(await js('!document.body.innerText.includes("错过执行")'))
     for (const [width, theme] of [[1000,'light'], [1000,'dark'], [640,'dark']]) {
       win.setContentSize(width,600)
       await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
@@ -634,8 +647,9 @@ try {
         return [
         {result:'周报正文',steps:[],prompt:'生成工作总结',updatedAt:Date.now(),outputFiles:[],scheduleId:'one',id:'old',createdAt:Date.now()-86400000,status:'failed',title:'较早记录'},
         {result:'周报正文',steps:[],prompt:'生成工作总结',updatedAt:Date.now(),outputFiles:[],scheduleId:'one',id:'new',attempts:[{startedAt:1000,endedAt:139000,firstStep:0,resumed:false}],createdAt:Date.now()-60000,status:'completed',title:'工作总结'.repeat(40)}
-      ]}, onUpdate:()=>()=>{}},
+      ]}, onUpdate:fn=>{window.taskUpdate=fn;return ()=>{window.taskUpdate=null}}},
       automation: {
+        onChange:fn=>{window.refreshPlans=fn;return ()=>{window.refreshPlans=null}},
         list:async()=>window.plan ? [{...window.plan}] : [],
         change:async change=>{
           if (window.rejectSave && change.action==='save') throw Error('模拟保存失败')

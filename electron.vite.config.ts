@@ -1,12 +1,17 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "path";
 
 export default defineConfig(({ mode }) => {
+  let commit = 'unknown'
+  try { commit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim() }
+  catch { /* Source archives have no Git metadata. */ }
   const isProd = mode === "production";
 
   return {
     main: {
+      define: { __SAGE_BUILD__: JSON.stringify({ commit, builtAt: new Date().toISOString() }) },
       plugins: [externalizeDepsPlugin()],
       build: {
         sourcemap: !isProd,

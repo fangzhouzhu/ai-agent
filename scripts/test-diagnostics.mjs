@@ -82,3 +82,30 @@ test('traces redact before storage, isolate callers and cap events and externall
   cycle.self = cycle
   assert.ok(!trace.previewTraceValue(cycle).includes('preview-secret'))
 })
+
+test('support report selects one conversation and emits only bounded public metadata', () => {
+  const { observeRequest, supportReport } = load('src/main/runtime/supportReport.ts')
+  const run = observeRequest('chat', 'trace-a', Date.now())
+  run.model('deepseek-flash · private-profile')
+  run.round()
+  run.tool('private-service')
+  run.approval('apply_patch', false)
+  run.fail('网络错误 private-body')
+  run.finish('failed')
+  observeRequest('other', 'trace-b', Date.now())
+  const json = supportReport('1.2.3', 'chat', {
+    chatModel: 'deepseek-flash', agentModel: 'sk-private', online: { apiKey: 'private-key' },
+    onlineProfiles: [{ id: 'p', baseUrl: 'private-url', modelConfigs: { 'deepseek-flash': { thinking: 'low' } } }],
+    activeOnlineProfileId: 'p',
+  }, [{ enabled: true, lastSlot: 100, checkedAt: 220, issue: 'private-error', prompt: 'private-prompt' }])
+  assert.doesNotMatch(json, /private|trace-b/)
+  const report = JSON.parse(json)
+  assert.equal(report.build.version, '1.2.3')
+  assert.equal(report.models[0].thinking, 'low')
+  assert.equal(report.schedules[0].delayMs, 120)
+  assert.equal(report.requests[0].traceId, 'trace-a')
+  assert.equal(report.requests[0].projectRounds, 1)
+  assert.equal(report.requests[0].error, 'connection')
+  assert.deepEqual(report.requests[0].approvals, [{tool:'apply_patch',granted:false}])
+  assert.equal(JSON.parse(supportReport('1', null, {}, [])).requests.length, 0)
+})

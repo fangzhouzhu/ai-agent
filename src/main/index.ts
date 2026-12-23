@@ -1,3 +1,8 @@
+import { observeRequest, supportReport } from './runtime/supportReport';
+import { writeFile } from 'node:fs/promises';
+import { attachmentHistory } from './agent';
+import { prepareHistory } from '../shared/chatContext';
+import { getKnowledgeBase } from './ragRepository';
 import { bindChatEvents } from './runtime/chatEvents';
 import { assertVisionInput, loadOnlineModelMetadata, readOllamaMetadata } from './modelMetadata';
 import { verifyLocal } from './runtime/localRoute';
@@ -65,6 +70,7 @@ import { registerAppIpcHandlers } from "./ipc/registerAppIpc";
 import { registerKnowledgeIpcHandlers } from "./ipc/registerKnowledgeIpc";
 import { registerWorkbenchIpcHandlers } from "./ipc/registerWorkbenchIpc";
 import {
+  listRagFiles,
   ingestAttachment,
   projectAttachmentContext,
   retrieveRelevantChunksByPaths,
@@ -88,7 +94,7 @@ import { autoMcp, availableTools, changeConnection, connections, runMcp } from '
 import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
-import { checkpointAction, checkpointNotice, recoveryCommand } from './runtime/projectCheckpoint';
+import { checkpointAction, checkpointNotice, emptyCheckpoint, recoveryCommand } from './runtime/projectCheckpoint';
 import { replayCommand, replayNotice, saveReplay } from './runtime/projectReplay';
 import { projectRunStore, getConversationMeta, persistAttachmentToDisk, resolveAttachmentDataUrl } from './storage';
 import { getEffectiveAgentProfile } from './runtime/agentAccess';
@@ -807,6 +813,13 @@ ipcMain.on("window:set-theme", (event, theme: unknown, palette: unknown) => {
   }
 });
 
+// Optional display metadata must never interrupt a request or checkpoint command.
+function documentNames(ids?: string[]) {
+  if (!ids?.length) return [];
+  try { return listRagFiles().filter(file => ids.includes(file.id)).map(file => file.name); }
+  catch { return []; }
+}
+
 function createWindow(): void {
   const colors = windowColors(nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
   const mainWindow = new BrowserWindow({
@@ -939,8 +952,10 @@ ipcMain.handle(
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();
+    const audit = observeRequest(conversationId ?? '', routeTraceId, requestStartedAt);
     let routeRecorded = false;
     const finishTrace = (outcome: 'done' | 'aborted' | 'failed') => {
+      audit.finish(outcome);
       if (!routeRecorded) return;
       routeRecorded = false;
       recordTrace({ type: 'request_end', traceId: routeTraceId, outcome, at: Date.now() });
@@ -972,7 +987,15 @@ ipcMain.handle(
       });
     }
     const { signal } = controller;
+    const context = {
+      traceId: routeTraceId,
+      historyCount: history.length,
+      attachments: [...requestAttachments.map(item => item.name),
+        ...documentNames(fileIds)],
+      knowledge: [] as string[],
+    };
     let latestModelInfo: {
+      context: typeof context;
       model: string;
       scene: string;
       skill?: string;
@@ -1039,11 +1062,13 @@ ipcMain.handle(
       });
     };
     const emitToolCall = (toolName: string, input: unknown) => {
+      if (toolName === 'project_model_round') audit.round();
       if (toolName === 'project_layout_preview' || toolName === 'project_model_progress' || toolName === 'project_model_round' || toolName === 'model_retry' || toolName === 'model_without_tools') {
         sendForRun('chat:tool-call', { conversationId: requestConversationId, toolName, input });
         return;
       }
       const now = Date.now();
+      audit.tool(toolName);
       toolCount += 1;
       currentToolStartedAt = now;
       if (firstToolCallAt === null) {
@@ -1095,8 +1120,10 @@ ipcMain.handle(
       diagnostics?: ChatModelDiagnostics;
       evidence?: EvidenceSnapshot;
     }) => {
+      audit.model(modelInfo.model);
       latestModelInfo = {
         ...modelInfo,
+        context: { ...context },
         diagnostics: {
           routeMs: modelInfo.routeMs,
           ...(modelInfo.diagnostics ?? {}),
@@ -1126,6 +1153,7 @@ ipcMain.handle(
       });
     };
     const emitError = (message: string, streamInterrupted: boolean) => {
+      audit.fail(message);
       finishTrace('failed');
       const retryWithoutTools = retryContext !== undefined || firstTokenSent || toolCount > 0 || streamInterrupted;
       sendForRun("chat:error", {
@@ -1137,6 +1165,9 @@ ipcMain.handle(
     const requestToolApproval = (request: ToolApprovalRequest): Promise<boolean> =>
       requestApproval(request, { webContents, conversationId: requestConversationId, signal,
         source: { title: conversation?.title || message.slice(0, 80), project: approvalProject?.name, root: approvalProject?.root ?? root, runId: routeTraceId },
+      }).then(granted => {
+        audit.approval(request.toolName, granted);
+        return granted;
       });
 
     const checkVision = async (routeProvider: 'ollama' | 'openai-compatible', routeModel: string) => {
@@ -1151,6 +1182,11 @@ ipcMain.handle(
     };
 
     try {
+      if (!checkpointStore && message.trim() === '/checkpoint') {
+        emitToken(emptyCheckpoint);
+        emitDone();
+        return;
+      }
       const pinned = checkpointStore?.local();
       if (pinned && retryContext !== undefined) throw new Error('本地限定会话请使用 /resume 或重新提交，不执行通用在线重试。');
       if (checkpointStore && retryContext === undefined) {
@@ -1382,6 +1418,8 @@ ipcMain.handle(
         onToolCall: emitToolCall, onToolResult: emitToolResult, confirmTool: requestToolApproval,
       };
       const runFallbackChat = async (reason: string) => {
+        context.historyCount = fallbackRealtimeTool ? 0 : prepareHistory(history).recent.length;
+        context.knowledge = [];
         emitEvidence([], 'fallback');
         const fallbackModelInfo = {
           model: describeRouteModel(
@@ -1476,10 +1514,13 @@ ipcMain.handle(
         forcedAgent: forceAgent,
         at: Date.now(),
       });
-      emitModelInfo(decoratedModelInfo);
       const projectKbIds = selectedKnowledgeBaseId
         ? [...new Set([selectedKnowledgeBaseId, ...memory.kbIds])]
         : memory.kbIds;
+      context.historyCount = useRag && useFileRag ? attachmentHistory(effectiveHistory).length : prepareHistory(effectiveHistory).recent.length;
+      context.knowledge = (root ? projectKbIds : useRag ? effectiveKbIds : [])
+        .map(id => getKnowledgeBase(id)?.name).filter((name): name is string => Boolean(name));
+      emitModelInfo(decoratedModelInfo);
       if (root && fileIds?.length) setProjectReference(await projectAttachmentContext(fileIds, message));
       if (root && projectKbIds.length) {
         const sources = await retrieveFromKbs(projectKbIds, message, 4, effectiveMinScore);
@@ -1806,7 +1847,7 @@ ${context}
         });
         if (checkpointStore) {
           try {
-            const notice = checkpointStore.read() ? checkpointNotice(checkpointStore, '/checkpoint') : '未留下待恢复的操作，可直接发送新请求。';
+            const notice = checkpointNotice(checkpointStore, '/checkpoint');
             emitToken('\n\n' + notice);
           } catch { emitToken('\n\n无法读取检查点，请先核对项目文件。'); }
         }
@@ -1859,6 +1900,19 @@ ipcMain.handle(
   },
 );
 
+ipcMain.handle('diagnostics:export-report', async (event, id: string | null) => {
+  assertMainFrame(event);
+  const result = await dialog.showSaveDialog({ title: '导出脱敏诊断报告',
+    defaultPath: 'sage-diagnostics-' + Date.now() + '.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (result.canceled || !result.filePath) return false;
+  const report = supportReport(app.getVersion(), id, getModelSettingsSnapshot(), listSchedules());
+  await writeFile(result.filePath, report, { flag: 'wx', mode: 0o600 });
+  return true;
+});
+ipcMain.handle('projects:checkpoint', (event, id: string) => {
+  assertMainFrame(event);
+  return checkpointAction(projectRunStore(id));
+});
 ipcMain.handle('automation:list', event => { assertMainFrame(event); return listSchedules(); });
 ipcMain.handle('automation:change', (event, change) => { assertMainFrame(event); return updateSchedule(change); });
 ipcMain.handle('automation:preview', (event, item) => { assertMainFrame(event); return previewOutput(item); });
@@ -2627,7 +2681,10 @@ app.whenReady().then(async () => {
 
   createWindow();
   createTray();
-  if (hasSingleInstanceLock) startSchedules();
+  if (hasSingleInstanceLock) startSchedules(() => {
+    const target = BrowserWindow.getAllWindows()[0]?.webContents;
+    if (target && !target.isDestroyed()) target.send('automation:changed');
+  });
   startSageAgentServer();
   void checkWechatBotBinding();
   void fetchOllamaModels()

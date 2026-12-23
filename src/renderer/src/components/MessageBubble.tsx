@@ -562,6 +562,21 @@ const TaskMessagePanel: React.FC<{
   )
 }
 
+function ContextSummary({ context, model, skill, toolCount, number }: {
+  context?: import('../../../shared/replyVersion').ReplyContext
+  model?: string; skill?: string; toolCount?: number; number: number
+}) {
+  if (!context) return null
+  return <details className={styles.skillStatus}>
+    <summary>回答上下文 · 第 {number} 版</summary>
+    <div>模型 · {model}　历史消息 · {context.historyCount} 条</div>
+    <div>附件 · {context.attachments.join('、') || '无'}</div>
+    <div>知识库 · {context.knowledge.join('、') || '无'}</div>
+    <div>技能 · {skill || '无'}　工具调用 · {toolCount ?? 0} 次</div>
+    <div>Trace ID · {context.traceId}</div>
+  </details>
+}
+
 function ReplyVersions({ message, onCopy }: Pick<Props, 'message' | 'onCopy'>) {
   const versions = message.versions ?? []
   const [offset, setOffset] = React.useState(0)
@@ -576,6 +591,7 @@ function ReplyVersions({ message, onCopy }: Pick<Props, 'message' | 'onCopy'>) {
       <button type="button" className={styles.taskActionBtn} disabled={!offset} onClick={() => setOffset(offset - 1)}>下一版</button>
       <CopyMessage key={index} onCopy={() => onCopy({ ...message, content: version.content })} />
     </div>
+    <ContextSummary {...version} number={index + 1} />
     <div className={styles.versionText} tabIndex={0}><strong>原问题</strong><p>{version.prompt}</p><strong>原回复</strong><p>{version.content}</p></div>
   </details>
 }
@@ -1037,6 +1053,8 @@ const MessageBubble: React.FC<Props> = ({
           </div>
         )}
 
+        {!isUser && !message.isStreaming && message.modelInfo?.context &&
+          <ContextSummary {...message.modelInfo} toolCount={message.modelInfo.diagnostics?.toolCount} number={(message.versions?.length ?? 0) + 1} />}
         {!isUser && !readOnly && !!message.versions?.length && <ReplyVersions message={message} onCopy={onCopy} />}
         {!isUser && message.modelInfo?.skill && <details className={styles.skillStatus}>
           <summary>已使用技能 · {message.modelInfo.skill}</summary>

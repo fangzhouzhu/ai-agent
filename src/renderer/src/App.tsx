@@ -1,3 +1,4 @@
+import DiagnosticReport from './components/DiagnosticReport'
 import TracePanel, { type TraceSummary } from './components/TracePanel'
 import StorageSettings from './components/StorageSettings'
 import { shouldStartBackgroundTask } from './backgroundTaskRouting'
@@ -234,10 +235,7 @@ type AgentProfile = {
 
 type WechatBotBindStatus = WechatBotStatus['status']
 
-type DiagnosticLogInfo = {
-  directory: string
-  currentFile: string
-}
+type DiagnosticLogInfo = import('../../preload').DiagnosticLogInfo
 
 const defaultModelConfig: ModelRouteConfig = {
   chat: { provider: 'ollama', model: 'qwen2.5:3b' },
@@ -2148,6 +2146,7 @@ const App: React.FC = () => {
 
       {!showWelcome && <ChatArea
         key={activeId}
+        conversationId={activeId}
         projectMode={Boolean(activeConversation?.projectId)}
         onToggleBookmark={toggleBookmark}
         jumpTarget={searchJump}
@@ -2547,14 +2546,14 @@ const App: React.FC = () => {
                   <div className={styles.traceMeta}>
                     <span>目录：{diagnosticLogInfo.directory || '待初始化'}</span>
                   </div>
-                  <div className={styles.diagnosticsActions}>
+                  <DiagnosticReport key={activeId} conversationId={activeId} build={diagnosticLogInfo.build}>
                     <button
                       className={`${styles.secondaryBtn} ${styles.diagnosticsActionBtn}`}
                       onClick={() => void handleOpenLogDirectory()}
                     >
                       打开日志目录
                     </button>
-                  </div>
+                  </DiagnosticReport>
                 </div>
                 <TracePanel traceSummaries={traceSummaries} />
               </div>

@@ -84,6 +84,7 @@ export type ModelRouteDiagnostics = {
 };
 
 export type ModelRouteInfo = {
+  context?: import('../shared/replyVersion').ReplyContext;
   evidence?: import('../shared/evidence').EvidenceSnapshot;
   model: string;
   scene: string;
@@ -448,6 +449,7 @@ export type TraceSummary = {
 };
 
 export type DiagnosticLogInfo = {
+  build?: { version: string; commit: string; builtAt: string; os: string }
   directory: string;
   currentFile: string;
 };
@@ -464,6 +466,11 @@ export type InputEditAction = "copy" | "cut" | "paste";
 
 const api = {
   automation: {
+    onChange: (callback: () => void) => {
+      const listener = () => callback()
+      ipcRenderer.on('automation:changed', listener)
+      return () => { ipcRenderer.removeListener('automation:changed', listener) }
+    },
     list: (): Promise<import('../shared/automation').Schedule[]> => ipcRenderer.invoke('automation:list'),
     change: (change: import('../shared/automation').ScheduleChange): Promise<import('../shared/automation').Schedule[]> => ipcRenderer.invoke('automation:change', change),
     preview: (item: import('../shared/automation').Output): Promise<import('../shared/automation').OutputPreview> => ipcRenderer.invoke('automation:preview', item),
@@ -497,6 +504,7 @@ const api = {
   },
   checkCapability: (kind: import('../shared/capabilities').CapabilityKind, projectId?: string): Promise<import('../shared/capabilities').CapabilityResult> => ipcRenderer.invoke('capabilities:check', kind, projectId),
   projects: {
+    checkpoint: (id: string): Promise<ChatDoneEvent['checkpoint']> => ipcRenderer.invoke('projects:checkpoint', id),
     edit: (id: string, name: string, token?: string): Promise<Project> => ipcRenderer.invoke('projects:edit', id, name, token),
     pickSource: (): Promise<{ token: string; path: string; mode: 'ask' | 'auto' } | null> => ipcRenderer.invoke('projects:pick-source'),
     create: (token: string, name: string): Promise<Project> => ipcRenderer.invoke('projects:create', token, name),
@@ -714,6 +722,7 @@ const api = {
     ipcRenderer.invoke("skills:pick-files"),
 
   diagnostics: {
+    exportReport: (id: string | null): Promise<boolean> => ipcRenderer.invoke('diagnostics:export-report', id),
     listTraces: (): Promise<TraceSummary[]> =>
       ipcRenderer.invoke("diagnostics:list-traces"),
     getTrace: (traceId: string): Promise<unknown[]> =>

@@ -1,3 +1,4 @@
+import { buildInfo } from '../runtime/supportReport'
 import { backupRunning } from './storageSettings'
 import { app, dialog, ipcMain, shell } from "electron";
 import { basename, join } from "node:path";
@@ -130,6 +131,7 @@ export function registerWorkbenchIpcHandlers(
   );
 
   ipcMain.handle("diagnostics:get-log-info", () => ({
+    build: buildInfo(app.getVersion()),
     directory: getLogDirectory(),
     currentFile: getCurrentLogFilePath(),
   }));

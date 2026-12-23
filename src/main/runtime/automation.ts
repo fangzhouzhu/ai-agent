@@ -13,9 +13,13 @@ import { writeAppLog } from './logger'
 const file = () => join(app.getPath('userData'), 'sage-schedules.json')
 export const listSchedules = () => readActiveConfig<Schedule[]>(file(), [])
 let reschedule: ((items: Schedule[]) => void) | undefined
-const save = (items: Schedule[]) => {
+let notify: (() => void) | undefined
+const save = (items: Schedule[], publish = true) => {
   atomicWriteJsonSync(file(), JSON.stringify(items))
   reschedule?.(items)
+  if (publish) {
+    try { notify?.() } catch (error) { writeAppLog('warn', 'schedules', '计划通知失败', String(error)) }
+  }
 }
 const unavailable = () => isShutdownPending() || isRestorePending()
 
@@ -68,7 +72,7 @@ export function dispatchDue(now = Date.now()) {
     item.next = nextOccurrence(validatePlan(item), now)
     // Claim the slot before dispatch. A restart must not replay side effects.
     item.issue = missed ? '超过计划时间 90 秒，已跳过本次执行。请检查客户端是否离线或休眠。' : '上一次调度中断，请核对任务记录。'
-    save(items)
+    save(items, missed)
     if (missed) continue
     try { start(item) } catch (e) { item.issue = '本次未启动。' + (e as Error).message }
     save(items)
@@ -81,7 +85,8 @@ export function scheduleDelay(items: Schedule[], now: number) {
     ? Math.min(delay, Math.max(1, item.next - now)) : delay, 20000)
 }
 
-export function startSchedules() {
+export function startSchedules(onChange?: () => void) {
+  notify = onChange
   if (reschedule) return
   let timer: ReturnType<typeof setTimeout> | undefined
   const arm = (items: Schedule[]) => {

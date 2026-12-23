@@ -61,8 +61,9 @@ export function useSchedules() {
       }
     }
     void load()
+    const unsubscribe = api.onChange?.(load)
     const timer = setInterval(load, 15000)
-    return () => { generation.current++; clearInterval(timer) }
+    return () => { generation.current++; unsubscribe?.(); clearInterval(timer) }
   }, [api, revision, busy])
 
   function choose(next?: string) {
@@ -120,6 +121,10 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
   const { draft, setDraft, error, loading, listError, busy, notice, retry, openEditor, closeEditor, apply } = schedules
   const [limit, setLimit] = useState(5)
   const runs = item ? tasks.filter(task => task.scheduleId === item.id) : []
+  const latest = runs[0]
+  const failure = latest?.status === 'failed' || latest?.status === 'blocked'
+  const outcome = failure ? latest.workflow?.failure?.message || latest.steps.filter(step => step.type === 'error').at(-1)?.content
+    : latest?.status === 'completed' ? latest.result : undefined
   const active = runs.find(task => !['completed', 'failed', 'cancelled'].includes(task.status))
   return <main className={styles.page}>
     {listError && <div role="alert">{listError} <FormButton onClick={retry}>重试</FormButton></div>}
@@ -176,6 +181,7 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
       {item.issue && <div className={styles.issue} role="status">{item.issue}
         {!active && <FormButton disabled={busy} onClick={() => void apply({ action: 'run', id: item.id })}>手动补跑</FormButton>}
       </div>}
+      {outcome && <p role="status" className={styles.prompt}>{failure ? '最近失败原因' : '最近结果'} · {outcome.slice(0, 200)}</p>}
       <h2>执行历史</h2>
       {historyState === 'loading' && <p role="status">正在读取执行记录…</p>}
       {historyState === 'ready' && item.lastTask && !runs.some(task => task.id === item.lastTask) && <p>最近记录不可用</p>}

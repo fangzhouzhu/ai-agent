@@ -182,3 +182,15 @@ test('model history drops interrupted pairs, detached attachments and inactive r
   assert.deepEqual(Array.from(modelHistory(history),m=>m.content),['A','B'])
   assert.deepEqual(Array.from(modelHistory(history,'pin'),m=>m.content),['file','result'])
 })
+
+test('version snapshots retain their own public context without tool inputs or excerpts', () => {
+  const { previousVersions } = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const context = { traceId:'trace', historyCount:4, attachments:['note.txt'], knowledge:['KB'] }
+  const [version] = previousVersions('question', { role:'assistant', content:'answer',
+    modelInfo: { context, model:'demo', skill:'review', diagnostics:{toolCount:2}, evidence:{content:'secret'} },
+    toolCalls:[{input:'secret'}] })
+  assert.equal(version.context.historyCount, 4)
+  assert.equal(version.toolCount, 2)
+  assert.equal(version.skill, 'review')
+  assert.doesNotMatch(JSON.stringify(version), /secret/)
+})

@@ -1,4 +1,4 @@
-.note { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--ui-color-subtle); }
+.note { overflow-wrap: anywhere; margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--ui-color-subtle); }
 
 .evidenceLink { display: block; width: fit-content; max-width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ui-color-accent); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; overflow-wrap: anywhere; transition: color .14s ease, text-decoration-color .14s ease; }
 .evidenceLink:hover { color: var(--ui-action-hover); text-decoration-color: currentColor; }

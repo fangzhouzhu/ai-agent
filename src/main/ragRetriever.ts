@@ -10,6 +10,8 @@ export interface RetrievedChunk {
   index: number;
   source: string;
   kbName: string;
+  originalPath?: string;
+  updatedAt?: number;
   content: string;
   score: number;
 }
@@ -51,6 +53,7 @@ export async function retrieveFromKbs(
         if (!doc || score < minScore || score <= 0) return;
         results.push({
           documentId: doc.id, chunkId: hit.id, version: hit.documentId,
+          originalPath: doc.originalPath, updatedAt: doc.updatedAt,
           kbName: kb.name, source: doc.fileName, content: hit.text, score,
         });
       };
@@ -92,6 +95,8 @@ export async function retrieveFromKbs(
     index: index + 1,
     source: item.source,
     kbName: item.kbName,
+    originalPath: item.originalPath,
+    updatedAt: item.updatedAt,
     content: item.content,
     score: item.score,
   }));

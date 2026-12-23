@@ -23,6 +23,7 @@ import { createRoot } from 'react-dom/client'
 import { ApprovalInbox, useApprovals } from '../src/renderer/src/components/ApprovalInbox'
 import AppDialogProvider, { projectWriteConfirmation, useAppDialog } from '../src/renderer/src/components/AppDialogProvider'
 import { DocumentBody, FilePreview } from '../src/renderer/src/components/Workbench'
+import DiagnosticReport from '../src/renderer/src/components/DiagnosticReport'
 import TracePanel from '../src/renderer/src/components/TracePanel'
 import MessageBubble from '../src/renderer/src/components/MessageBubble'
 import { recordToolCall, toStoredMessage } from '../src/renderer/src/types/conversation'
@@ -127,6 +128,9 @@ function Fixture() {
   window.tick = () => setRevision(value => value + 1)
   if (mode === 'png') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="test.png"/></main>
   if (mode === 'pdf') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="sample.pdf"/></main>
+  if (mode === 'diagnostics') return <main style={{width:310}}>
+    <DiagnosticReport conversationId="selected" build={{version:'1.2.3',commit:'abc123',builtAt:'2026-12-23T00:00:00Z',os:'win32'}}/>
+  </main>
   if (mode === 'trace') return <main style={{width:310,height:540}}><TracePanel traceSummaries={Array.from({length:25},(_,i)=>({traceId:'trace'+i,updatedAt:300,eventCount:1,lastEventType:'first_token'}))}/></main>
   if (mode === 'documents') return <main style={{width:310}}>
     <DocumentBody ext=".md" content="# 说明 ![图片](https://example.invalid/image.png)" />
@@ -134,8 +138,12 @@ function Fixture() {
     <DocumentBody ext=".json" content={'{"x":1}'} />
     <DocumentBody ext=".json" content="{" />
   </main>
-  if (mode === 'versions') return <main style={{width:310}}><MessageBubble isLast message={{id:'v',role:'assistant',content:'当前答案',
-    modelInfo:{model:'test',skill:'review',skillReason:'显式指定'},
+  if (mode === 'versions') return <main style={{width:310}}><MessageBubble isLast message={{id:'v',role:'assistant',content:'当前答案'+String.fromCharCode(10,10)+'- [1] sync.txt',
+    modelInfo:{model:'test',skill:'review',skillReason:'显式指定',
+      context:{historyCount:4,knowledge:['QA-KB'],attachments:['note.txt'],traceId:'trace-id'},diagnostics:{toolCount:2},
+      evidence:{mode:'retrieved',capturedAt:100,sources:['samples','other'].map((name,i)=>({
+        source:'sync.txt',originalPath:'C:/'+name+'/sync.txt',documentId:name,chunkId:name,content:'example',version:'abc',index:i+1,updatedAt:100
+      }))}},
     versions:['第一版','第二版'].map(content=>({content,prompt:'原始问题',savedAt:100}))}} /></main>
   if (mode === 'no-vision') return <MessageBubble isLast message={{id:'no-vision',role:'assistant',isError:true,content:'This model does not support image input'}} />
   if (mode === 'resume' || mode === 'review') return <main style={{width:310}}><MessageBubble
@@ -531,6 +539,14 @@ app.whenReady().then(async () => {
         assert.ok(readerLoaded(), 'Electron PDF reader did not load')
       }
       await mode('versions')
+      await click('回答上下文')
+      for(const text of ['第 3 版','QA-KB','note.txt','工具调用 · 2 次','历史消息 · 4 条','samples/sync.txt','other/sync.txt']) assert.ok(await visible(text),text)
+      await js('document.querySelector("[data-citation-mark]").click()')
+      await paint()
+      assert.ok(await visible('更新于'))
+      await js('document.querySelector("button[title*=samples]").click()')
+      assert.equal(await js('window.revealed'),'C:/samples/sync.txt')
+      await press('Escape',27)
       await click('历史版本')
       assert.ok(await visible('第二版'))
       const button = label => js('Array.from(document.querySelectorAll("button")).find(b=>b.innerText.includes('+JSON.stringify(label)+')).click()')
@@ -540,6 +556,17 @@ app.whenReady().then(async () => {
       assert.ok(await visible('当前答案'))
       await click('review')
       assert.ok(await visible('显式指定'))
+      await js('window.electronAPI.diagnostics.exportReport = async id => { window.reportId=id; if (!window.retryReport) throw Error(); return true }; window.retryReport=false')
+      await mode('diagnostics')
+      assert.ok(await visible('abc123'))
+      await button('导出脱敏诊断报告')
+      await paint()
+      assert.equal(await js('window.reportId'),'selected')
+      assert.ok(await visible('导出失败'))
+      await js('window.retryReport=true')
+      await button('重试导出')
+      await paint()
+      assert.ok(await visible('已导出脱敏诊断报告'))
       await js('window.failTrace=true')
       await mode('trace')
       await paint()

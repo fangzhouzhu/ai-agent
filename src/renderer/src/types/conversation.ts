@@ -3,6 +3,7 @@ import type { ChatErrorEvent, DocumentAttachment, ImageAttachment, Task, CodeCha
 import { stripPrivateReasoning, type ReplyError } from "../../../shared/assistantText";
 
 export interface MessageModelInfo {
+  context?: import('../../../shared/replyVersion').ReplyContext;
   evidence?: import('../../../shared/evidence').EvidenceSnapshot;
   model: string;
   scene: string;
@@ -141,7 +142,9 @@ export function toStoredMessage(m: Message) {
 export function previousVersions(prompt: string, reply?: Message) {
   const content = stripPrivateReasoning(reply?.content ?? '');
   if (!content.trim() || reply?.isError) return reply?.versions;
-  return [...(reply?.versions ?? []), { prompt, content, model: reply?.modelInfo?.model, savedAt: Date.now() }];
+  const info = reply?.modelInfo;
+  return [...(reply?.versions ?? []), { prompt, content, model: info?.model, savedAt: Date.now(),
+    context: info?.context, skill: info?.skill, toolCount: info?.diagnostics?.toolCount }];
 }
 
 export function hasRecordedActions(message: Message) {

@@ -9,6 +9,7 @@ import styles from './ChatArea.module.css'
 import AppIcon from './AppIcon'
 
 interface Props {
+  conversationId?: string | null
   projectMode?: boolean
   hasOlder?: boolean
   onLoadOlder?: (target?: string) => Promise<void>
@@ -27,6 +28,7 @@ interface Props {
 }
 
 const ChatArea: React.FC<Props> = ({
+  conversationId,
   projectMode,
   jumpTarget,
   hasOlder: hasOlderOnDisk,
@@ -43,6 +45,16 @@ const ChatArea: React.FC<Props> = ({
   onAttachmentsReuse,
   onPreviewFile,
 }) => {
+  const [recovery, setRecovery] = useState<{ id: string; action: Message['checkpoint'] }>()
+  const latest = history.at(-1)?.id
+  useEffect(() => {
+    if (!conversationId || !projectMode || !latest || isLoading || !window.electronAPI.projects?.checkpoint) return
+    let current = true
+    void window.electronAPI.projects.checkpoint(conversationId).then(action => {
+      if (current) setRecovery({ id: latest, action })
+    }).catch(() => { if (current) setRecovery({ id: latest, action: 'review' }) })
+    return () => { current = false }
+  }, [conversationId, projectMode, latest, isLoading])
   // Keep memoized bubbles stable while their event handlers see the latest
   // conversation state, including edits and a newly selected preview target.
   const actions = useRef({ onEditUserMessage, onRegenerateMessage, onPreviewFile, onCopyMessage, onAttachmentsReuse })
@@ -292,7 +304,7 @@ const ChatArea: React.FC<Props> = ({
                           else messageNodes.current.delete(msg.id)
                         }}>
                         <MessageBubble
-                          message={msg}
+                          message={recovery?.id === msg.id ? { ...msg, checkpoint: recovery.action } : msg}
                           projectMode={projectMode}
                           isLoading={isLoading}
                           isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
@@ -300,7 +312,7 @@ const ChatArea: React.FC<Props> = ({
                           onStreamLayout={msg.isStreaming ? followStream : undefined}
                           onEdit={edit}
                           onRegenerate={regenerate}
-                          onCheckpoint={msg.checkpoint ? onCheckpoint : undefined}
+                          onCheckpoint={onCheckpoint}
                           onAttachmentsReuse={onAttachmentsReuse && reuse}
                           onPreviewFile={onPreviewFile && preview}
                         />

@@ -1,5 +1,6 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
+import { sourceLabel } from '../../../shared/evidence'
 import type { EvidenceSnapshot, EvidenceSource } from '../../../shared/evidence'
 import styles from './EvidencePanel.module.css'
 
@@ -64,6 +65,7 @@ export function CitationPopover({ anchor, evidence, onClose }: {
   evidence: EvidenceSnapshot
   onClose: () => void
 }) {
+  const [problem, setProblem] = React.useState('')
   const panelRef = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     const closeOnOutsidePress = (event: MouseEvent) => {
@@ -109,12 +111,20 @@ export function CitationPopover({ anchor, evidence, onClose }: {
     >
       <div className={styles.popoverHeader}>
         <span>[{source.index}]</span>
-        <strong>{source.source}</strong>
+        <strong title={source.originalPath}>{sourceLabel(source, evidence.sources)}</strong>
         {source.kbName && <span>{source.kbName}</span>}
       </div>
       <div className={styles.popoverMeta} title={source.version}>
         原文快照 · 版本 {source.version.slice(0, 8)} · {new Date(evidence.capturedAt).toLocaleString('zh-CN')}
       </div>
+      {source.originalPath && <button type="button" className={styles.evidenceLink} title={source.originalPath}
+        onClick={async () => {
+          try {
+            const error = await window.electronAPI.revealInFolder(source.originalPath!)
+            setProblem(error ? '无法定位原文件，请检查文件是否仍在原位置。' : '')
+          } catch { setProblem('无法定位原文件，请重试。') }
+        }}>定位原文件{source.updatedAt ? ' · 更新于 ' + new Date(source.updatedAt).toLocaleString('zh-CN') : ''}</button>}
+      {problem && <p role="alert">{problem}</p>}
       <blockquote>{source.content}</blockquote>
       <p className={styles.note}>回答基于检索片段，未表示已通读全文。快照为回答时的原文，资料之后可能已修改或移除。</p>
     </div>,
@@ -126,5 +136,10 @@ export default function EvidencePanel({ evidence }: { evidence?: EvidenceSnapsho
   if (!evidence) return null
   if (evidence.mode === 'fallback') return <p className={styles.note}>本次已回退为普通回答，不代表资料中存在依据。</p>
   if (!evidence.sources.length) return <p className={styles.note}>本轮未检索到可用资料依据。</p>
-  return null
+  const duplicates = evidence.sources.filter(s => evidence.sources.some(other =>
+    s.documentId !== other.documentId && s.source.toLowerCase() === other.source.toLowerCase()))
+  if (!duplicates.length) return null
+  return <div className={styles.note}>存在同名资料，请核对来源和版本。
+    {duplicates.map(s => <div key={sourceKey(s)} title={s.originalPath}>[{s.index}] {sourceLabel(s, duplicates)}</div>)}
+  </div>
 }

@@ -127,6 +127,7 @@ test('model restart uses the original task, retains the ledger and never repeats
   duplicate.toolCalls[0].id = 'other-id'
   const next = boot([duplicate])
   assert.match(next.notice('/checkpoint'), /模型请求/)
+  assert.match(next.notice('/checkpoint'), /1 个文件变更/)
   assert.match(next.notice('new request'), /\/resume/)
   const { changes } = await next.run('/resume')
   assert.equal(changes.length, 1)
@@ -574,4 +575,11 @@ test('incomplete staged file survives restart and resumes at the next part witho
   assert.equal(second.approvals.length,1)
   assert.equal(fs.readFileSync(file('report.txt'),'utf8'),'第一行\n最后一行')
   assert.equal(second.store.read(),undefined)
+})
+
+test('empty checkpoints use one message across status and resume after reopening', t => {
+  const { boot } = fixture(t)
+  for (const command of ['/checkpoint', '/resume', '/resume retry', '/discard']) {
+    assert.equal(boot().notice(command), '当前会话没有待恢复的任务，可以直接发送新消息。')
+  }
 })

@@ -191,6 +191,23 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         });
         return () => { disposed = true; remove(); };
     }, [listRevision]);
+    // Recover missed task events (e.g. after sleep) without resetting the selected plan.
+    useEffect(() => {
+        if (!planning || listState !== 'ready') return
+        let disposed = false
+        let pending = false
+        const timer = window.setInterval(async () => {
+            if (pending) return
+            pending = true
+            try {
+                const list = await window.electronAPI.task.list()
+                // A newer push or deletion wins over an older in-flight snapshot.
+                if (!disposed) setTasks(current => current === tasks ? list : current)
+            } catch { /* Keep the current snapshot and retry on the next tick. */ }
+            finally { pending = false }
+        }, 15000)
+        return () => { disposed = true; window.clearInterval(timer) }
+    }, [planning, listState, tasks])
     function openRun(task: Task) {
         setPlanning(false)
         setQuery('')

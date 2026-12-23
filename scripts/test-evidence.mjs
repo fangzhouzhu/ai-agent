@@ -65,3 +65,12 @@ test('history pages start at the tail and saving a suffix preserves its earlier 
   assert.deepEqual(Array.from(store.loadConversation(meta.id), m => m.id), [...messages.map(m => m.id), 'new'])
   await assert.rejects(store.saveConversation(meta, [], 'missing'), /边界/)
 })
+
+test('same-name evidence uses the shortest unique parent across Windows and POSIX paths', () => {
+  const { sourceLabel } = createTsLoader()('src/shared/evidence.ts')
+  const sources = ['C:\\samples\\docs\\sync.txt', '/other/docs/sync.txt'].map((originalPath, i) =>
+    ({ originalPath, source: 'sync.txt', documentId: String(i) }))
+  assert.equal(sourceLabel(sources[0], sources), 'samples/docs/sync.txt')
+  assert.equal(sourceLabel(sources[1], sources), 'other/docs/sync.txt')
+  assert.equal(sourceLabel(sources[0], [sources[0], sources[0]]), 'sync.txt')
+})
