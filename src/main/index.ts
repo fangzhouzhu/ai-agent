@@ -1191,7 +1191,7 @@ ipcMain.handle(
         if (actionCommand.test(command) || command === '/probe') {
           emitToken(command === '/probe'
             ? await probeModel(pinned ? 'ollama' : getAgentProvider(), getModelSettingsSnapshot().online ?? {}, pinned ?? getAgentModel(), invokeOpenAICompatibleChat, signal)
-            : await projectAction(command, requestToolApproval, signal));
+            : await projectAction(command, requestToolApproval, signal, Boolean(pinned)));
           emitDone();
           return;
         }

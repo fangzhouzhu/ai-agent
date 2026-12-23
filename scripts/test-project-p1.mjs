@@ -62,6 +62,41 @@ test('independent review grounds added lines, scores labeled false positives and
   })
 })
 
+test('Playwright repeats a real failing page after a fix and saves evidence', async t => {
+  const { write, run, allow } = fixture(t)
+  const { createServer } = await import('node:http')
+  let fixed = false, visits = 0, outside = 0
+  const listen = async fn => {
+    const server = createServer(fn)
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+    t.after(()=>server.close())
+    return 'http://127.0.0.1:' + server.address().port + '/'
+  }
+  const foreign = await listen((req,res)=>{outside++;res.end()})
+  const page = await listen((req,res)=>{
+    visits++
+    res.setHeader('Content-Type','text/html')
+    res.end('<img src="'+foreign+'"><input id="name"><button onclick="document.querySelector(\'p\').innerText='+
+      (fixed ? 'document.querySelector(\'input\').value' : '\'wrong\'')+'">OK</button><p>initial</p>')
+  })
+  const spec = {page,steps:[{action:'fill',selector:'#name',value:'Ada'},{action:'click',selector:'button'},{action:'expect',selector:'p',text:'Ada'}]}
+  write('flow.json',JSON.stringify(spec))
+  await assert.rejects(run('/ui flow.json'),/宿主/)
+  allow()
+  assert.match(await run('/ui flow.json',async()=>false),/取消/)
+  assert.equal(visits,0)
+  for (fixed of [false,true]) {
+    const report = await run('/ui flow.json')
+    assert.match(report,fixed ? /验证通过/ : /验证失败/)
+    const dir = report.match(/截图和断言目录 ([^\n]+)/)[1]
+    assert.ok(fs.statSync(path.join(dir,'2.png')).size>500)
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'checks.json')))[2].passed,fixed)
+  }
+  assert.equal(outside,0)
+  write('flow.json',JSON.stringify({...spec,page:'https://example.invalid/'}))
+  await assert.rejects(run('/ui flow.json'),/本机开发页面/)
+})
+
 test('TS definitions and references cross imports, refresh after edits and reject escapes', async t => {
   const { write, run } = fixture(t)
   write('lib.ts','export function add() { return 1 }')

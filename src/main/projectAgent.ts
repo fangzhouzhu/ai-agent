@@ -4,6 +4,7 @@ import { constraints, estimateTokens, fitContext } from './runtime/modelContext'
 import { account, budgetPolicy, BudgetPause, preflight, projectRounds, windowSize } from './runtime/projectBudget';
 import { symbols } from './runtime/codeIndex';
 import { lookupSymbol } from './runtime/lsp';
+import { projectAction } from './runtime/projectActions';
 import { selectProjectTools } from './runtime/projectTools';
 import { projectPlan } from './runtime/projectPlan';
 import { GitService, formatDiff } from './runtime/gitService';
@@ -343,7 +344,8 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       ? safeCheck(command, args?.stdin, approvalMode === 'full' && execution === 'host') : undefined;
     const semantic = /^(definition|references|lookup_symbol) /.test(command ?? '');
     const gitAction = /^project_git (status|diff|review)$/.exec(command ?? '')?.[1];
-    const operation = gitAction ? (gitAction === 'review' ? 'review' : 'git') : semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
+    const browserCheck = command?.startsWith('browser_check ');
+    const operation = browserCheck ? 'browser' : gitAction ? (gitAction === 'review' ? 'review' : 'git') : semantic ? 'symbols' : action === 'replace_text' ? 'replace_in_file' : action === 'create_file' ? 'write_file' : action === 'read_text' ? 'read_file'
       : action === 'list_files' ? 'list_directory' : args?.purpose === 'verify' ? 'verify_command'
         : /^rg\s+--files\b/.test(command ?? '') ? 'search_files' : /^rg\s/.test(command ?? '') ? 'search_file_content' : commandName;
     replay.begin(command === 'apply_patch' ? 'apply_patch' : operation);
@@ -407,7 +409,13 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         throw new Error('读取起始行和行数必须为正整数。');
       }
       if (args?.edits && command !== 'apply_patch') throw new Error('edits 仅可用于 apply_patch。');
-      if (gitAction) {
+      if (browserCheck) {
+        if (!options.confirmTool || options.localOnly || conversation || cwd !== root || !/^browser_check [^:\r\n]+\.json$/i.test(command))
+          throw new Error('浏览器场景需要项目根目录、非本地限定模式和用户批准。');
+        const output = await projectAction('/ui ' + command.slice(14), options.confirmTool, options.signal);
+        const status = output.startsWith('验证通过') ? 'completed' : output.startsWith('已取消') ? 'cancelled' : 'failed';
+        result = { status, output, exitCode: status === 'completed' ? 0 : 1, durationMs: Date.now() - started };
+      } else if (gitAction) {
         if (conversation || cwd !== root || args?.stdin !== undefined || target) throw new Error('只支持在项目根目录只读查询 Git。');
         const git = new GitService(options.signal);
         const output = gitAction === 'status' ? await git.status()

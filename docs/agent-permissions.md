@@ -1,5 +1,9 @@
 # 操作审批与文件访问
 
+项目中输入 /ui flow.json 或让模型调用 project_browser。已有 HTML 相对路径仍使用隔离静态页面。访问正在运行的本机服务需要项目宿主权限、网络权限和逐次确认。Windows 需要 Edge，其他平台需要 Chrome。Playwright 使用新会话，页面请求只允许同源 GET，不跟随重定向，禁止 WebSocket、下载和服务工作线程。页面仍可能产生副作用，勿在场景中填写凭据。截图和断言保存在回执目录。场景示例
+
+    {"page":"http://127.0.0.1:5173/","steps":[{"action":"click","selector":"#open"},{"action":"expect","selector":"#status","text":"已打开"}]}
+
 Windows 项目中使用 `workspace_check npm run build && npm test` 可让受限 Node 构建和测试共享一次性副本。仅复制支持的源码、文本和已安装依赖中的对应文件，跳过隐藏项和软链接，拒绝硬链接。上限 8 万项、单文件 16 MB、合计 256 MB。只允许写临时 dist，结束即清理。不能安装包、运行原生扩展、使用网络、派生进程或执行任意 Shell。无法拆解的命令直接拒绝。普通只读检查不变。
 
 更新日期：2026-12-22。

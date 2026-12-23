@@ -9,6 +9,7 @@ import { symbols } from './codeIndex';
 import { reviewReport } from './codeReview';
 import { ProjectReplay } from './projectReplay';
 import { scenario, checkPage } from './browserCheck';
+import { browserTarget, liveBrowser } from './liveBrowser';
 import { isProjectOperationAllowed } from './toolPermissions';
 import { currentProjectStore, currentProjectRoot } from './projectContext';
 import { assertWorkspaceAccess } from './workspaces';
@@ -16,7 +17,7 @@ import { textAt } from './changeSet';
 import { toolPolicies } from '../tools/policy';
 
 export const actionCommand = /^\/(git|review|symbol|lsp|ui|tree)(?:\s|$)/;
-export async function projectAction(message: string, confirm: Confirm, signal?: AbortSignal) {
+export async function projectAction(message: string, confirm: Confirm, signal?: AbortSignal, localOnly = false) {
   const root = currentProjectRoot();
   if (!root || !isProjectOperationAllowed('read')) throw new Error('当前对话不能访问项目。');
   const [first, ...files] = message.split(/\r?\n/);
@@ -50,15 +51,20 @@ export async function projectAction(message: string, confirm: Confirm, signal?: 
         return textAt(file) ?? '';
       };
       const spec = scenario.parse(JSON.parse(read(first.slice(4).trim())));
-      const html = read(spec.page);
+      const live = /^https?:/i.test(spec.page);
+      if (live && localOnly) throw new Error('本地限定会话禁止访问开发服务。');
+      if (live) browserTarget(spec.page);
+      const html = live ? '' : read(spec.page);
       const directory = join(dataRoot(), 'browser-checks', state.runId);
       if (!await approve({ toolName: 'run_project_command', policy: toolPolicies.run_project_command,
         args: { command: 'browser', page: spec.page },
-        preview: '在隔离浏览器加载本地 HTML，不允许外部请求。每步截图可能包含敏感内容，将保存在 ' + directory +
+        preview: (live ? 'Playwright 将操作本机开发服务。允许同源 GET，交互可能产生副作用。\n' + JSON.stringify(spec.steps)
+          : '在隔离浏览器加载本地 HTML，不允许外部请求。') + '每步截图可能包含敏感内容，将保存在 ' + directory +
           '\n' + spec.page + '\n' + spec.steps.map(s => s.action + ' ' + s.selector).join('\n') })) return '已取消页面验证。';
       signal?.throwIfAborted();
       assertWorkspaceAccess(root);
-      const records = await checkPage(state.runId, directory, html, spec.steps, signal);
+      const records = live ? await liveBrowser(spec, directory, signal)
+        : await checkPage(state.runId, directory, html, spec.steps, signal);
       for (const r of records) replay.emit('check', r.passed ? 'passed' : 'failed', { operation, step: r.step + 1 });
       const failure = records.find(r => !r.passed);
       return (failure ? '验证失败 · 步骤 ' + (failure.step + 1) + ' ' + failure.action : '验证通过 · ' + records.length + ' 步') +

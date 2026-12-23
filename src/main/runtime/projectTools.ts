@@ -11,6 +11,8 @@ function entry<S extends z.AnyZodObject>(name: string, description: string, matc
 }
 
 const registry = [
+  entry('project_browser', '用户批准后复查项目场景 JSON。page 填本机 http://127.0.0.1:端口/ 或相对 HTML，steps 包含 click、fill、expect，至少一个 expect。', /浏览器|交互测试|页面测试|playwright|前端验证/i,
+    z.object({ file: z.string().regex(/^[^\r\n:]+\.json$/i) }).strict(), a => 'browser_check ' + a.file),
   entry('project_symbols', '查找定义或引用，行列从 1 开始。接口变更先用 references 定位跨文件调用方。优先已配置并获批的 LSP，JS/TS 可用内置索引。', /调用|引用|定义|重构|影响|接口|符号|函数|改名|重命名|references?|definition|refactor|rename|interface|callers?/i,
     z.object({ action: z.enum(['definition', 'references']), file: z.string().regex(/^[^:\r\n]+$/),
       line: z.number().int().positive(), column: z.number().int().positive() }).strict(),
