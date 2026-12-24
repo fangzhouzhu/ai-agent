@@ -145,6 +145,7 @@ test('HTTPS credentials stay sealed, bound to the endpoint and outside IPC respo
   let disk = []
   const secret = 'fixture-test-secret'
   let echo = false
+  let encoding = 'identity'
   let expected
   const remote = createTsLoader({
     electron: { app: { getPath: () => '.' } },
@@ -157,7 +158,7 @@ test('HTTPS credentials stay sealed, bound to the endpoint and outside IPC respo
     const result = method === 'initialize'
       ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
       : { tools: [{ name: 'search', description: echo ? secret : 'lookup', inputSchema: { type: 'object' } }] }
-    return Response.json({ jsonrpc: '2.0', id, result })
+    return Response.json({ jsonrpc: '2.0', id, result }, { headers: { 'Content-Encoding': encoding } })
   } })('src/main/runtime/mcp.ts')
   for (const auth of ['bearer', 'apiKey']) {
     expected = auth === 'bearer' ? 'authorization' : 'x-api-key'
@@ -167,6 +168,9 @@ test('HTTPS credentials stay sealed, bound to the endpoint and outside IPC respo
     assert.ok(!JSON.stringify(disk).includes(secret))
     assert.ok(!('credential' in view) && !('credential' in remote.connections()[0]))
     await remote.changeConnection({ action: 'refresh', name: auth })
+    encoding = 'gzip'
+    await assert.rejects(remote.changeConnection({ action: 'refresh', name: auth }), /不接受压缩/)
+    encoding = 'identity'
     echo = true
     await assert.rejects(remote.changeConnection({ action: 'refresh', name: auth }), /阻止转发/)
     echo = false

@@ -75,7 +75,8 @@ async function withClient<T>(server: Pick<Stored, 'url' | 'scope' | 'auth' | 'cr
           if (reason === 'MCP_PRIVATE') throw new Error('已阻止连接非公网地址。')
           throw new Error('MCP 连接失败，请检查地址、网络和 TLS 证书。')
         }).then(response => {
-          if (response.ok && !response.headers.get('content-encoding')) return response
+          const encoding = response.headers.get('content-encoding')?.trim().toLowerCase()
+          if (response.ok && (!encoding || encoding === 'identity')) return response
           void response.body?.cancel().catch(() => {})
           if (response.ok) throw new Error('不接受压缩的 MCP 响应。')
           if ([401, 403].includes(response.status)) throw new Error('MCP 认证失败，请检查凭据与权限。')
