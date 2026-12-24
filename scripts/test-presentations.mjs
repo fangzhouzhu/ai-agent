@@ -68,7 +68,7 @@ test('structured planner resumes after failure, bounded retry never delivers par
   assert.equal(requests.length,5)
   assert.equal(requests[2].maxTokens,16384)
   assert.equal(deliveries,1)
-  assert.equal(result.warnings.length,4)
+  assert.deepEqual([...result.warnings],['全部 4 页：未找到匹配素材'])
   const view=await preview(output,3)
   assert.equal(view.ratio,'4:3')
   assert.equal(view.page.notes,'Explain Snow')
@@ -108,6 +108,18 @@ test('chat and background tasks go through the same planner and actual PPTX tool
   assert.notEqual(task.outputFiles[0],file)
   assert.equal((await preview(task.outputFiles[0],0)).count,4)
 })
+test('automatic search runs without image instructions and respects opt-outs',async()=>{
+  for (const suffix of ['', '，离线制作', '，仅使用附件', '，不要图片']) {
+    let searches=0
+    const output=await produce({prompt:'制作4页PPT'+suffix,checkpoint:{outline,slides},model:{model:'mock',settings:{}},
+      progress:()=>{},web:async()=>{ searches++; return '' },
+      deliver:async()=> 'PPT 已生成：sample.pptx'})
+    assert.equal(searches,suffix?0:4)
+    assert.equal(output.warnings.length,0)
+    assert.match(output.summary,/4 页图形排版/)
+  }
+})
+
 test('image keys are protected and cannot be forwarded after endpoint changes',async()=>{
   const value={...initialPictures,mode:'ai',baseUrl:'https://example.com/v1',model:'image',apiKey:'TEST_SECRET'}
   await configure(value,false)
@@ -170,4 +182,54 @@ test('streaming continuation deduplicates the boundary and never enables tools',
   assert.equal(chunks.join(''),answer)
   assert.equal(calls.length,2)
   assert.equal(calls[1].tools,undefined)
+})
+
+test('default web illustrations filter unrelated, small, broken and duplicate pictures',async()=>{
+  assert.equal(initialPictures.mode,'web')
+  const downloads=[]
+  const isolated=createTsLoader({
+    electron:{app:{getPath:()=>root},nativeImage:{createFromBuffer:()=>photo}},
+    '../reportImages':{downloadImage:async url=>{
+      downloads.push(url)
+      if(url.endsWith('broken')) throw Error('404')
+      return {width:url.endsWith('small')?200:1200,height:700,dataUrl:'data:image/jpeg;base64,'+fixture.toString('base64')}
+    }},
+  })
+  const {illustrate}=isolated('src/main/runtime/presentation/pictures.ts')
+  const deck={theme,ratio:'16:9',slides:slides.slice(0,2).map(s=>({...s,search:'垂直森林'}))}
+  const web=async(name,args)=>{
+    if(name==='web_search') {
+      assert.equal(args.query,'垂直森林 图片')
+      return 'https://example.org/a https://example.org/b'
+    }
+    if(args.url.endsWith('/a'))throw Error('bad page')
+    return '图片候选: '+JSON.stringify(['logo','other','small','broken','great'].map(key=>({
+      alt:key==='other'?'火车':key==='logo'?'森林 logo':'垂直森林建筑',sourceUrl:args.url,url:'https://example.org/'+key
+    })))
+  }
+  await illustrate(deck,{...initialPictures,concurrency:1},new AbortController().signal,()=>{},[],[],web)
+  assert.deepEqual(downloads.map(url=>url.split('/').pop()),['small','broken','great'])
+  assert.equal(deck.slides[0].source,'https://example.org/b')
+  assert.ok(deck.slides[0].image)
+  assert.equal(deck.slides[1].issue,'未找到匹配素材')
+  let calls=0
+  const privateDeck={theme,slides:['Contact me@example.com','Visit https://example.org','Account 123456789'].map(title=>({...slides[0],title}))}
+  await illustrate(privateDeck,initialPictures,new AbortController().signal,()=>{},[],[],async()=>{calls++;return ''})
+  assert.equal(calls,0)
+})
+
+test('without photos the same layout boxes produce editable diagrams on both slide sizes',async()=>{
+  for (const ratio of ['16:9','4:3']) {
+    const deck={title:'未来',theme,ratio,slides:layouts.map(layout=>({...slides[0],layout,
+      title:'未来教育',content:'走进历史课堂\n已实现｜虚拟课堂\n2050年设想｜重建历史场景'}))}
+    const zip=await JSZip.loadAsync(await render(deck))
+    for(const [i,page] of deck.slides.entries()){
+      const boxes=compose(deck,page)
+      assert.ok(boxes.filter(b=>!b.text).length>=3,page.layout)
+      assert.ok(boxes.every(b=>!b.photo))
+      const xml=await zip.file('ppt/slides/slide'+(i+1)+'.xml').async('string')
+      assert.match(xml.replace(/<[^>]*>/g,''),/重建历史场景/)
+      assert.doesNotMatch(xml,/<p:pic>/)
+    }
+  }
 })

@@ -20,7 +20,7 @@ import {initialPictures} from '../src/shared/presentation'
 import '../src/renderer/src/styles/global.css'
 window.electronAPI={
   pictureSettings:async()=>initialPictures,savePictures:async()=>{},
-  previewDeck:async(file,index)=>({title:'Example',count:3,ratio:'16:9',theme:{background:'16273A',font:'Arial'},page:{notes:'备注',visual:'分镜'},warnings:[],boxes:[{text:'第'+(index+1)+'页',x:48,y:130,w:800,h:120,color:'FFFFFF',size:42}]}),
+  previewDeck:async(file,index)=>({title:'Example',count:3,ratio:'16:9',theme:{background:'16273A',font:'Arial'},page:{notes:'备注',visual:'分镜'},warnings:['全部 3 页：未找到匹配素材'],boxes:[{text:'第'+(index+1)+'页',x:48,y:130,w:800,h:120,color:'FFFFFF',size:42}]}),
   reviseSlide:async()=>{if(!window.allow)throw Error('请重试');return 'new.pptx'},
 }
 createRoot(document.getElementById('root')).render(<><Card path={'长标题'.repeat(18)+'.pptx'}/><Panel/></>)
@@ -44,6 +44,10 @@ app.whenReady().then(async()=>{
    await js('document.querySelector("button").focus()')
    await press('Enter',13)
    assert.equal(await js('document.activeElement.textContent'),'关闭')
+   assert.equal(await js('document.querySelector("aside details").open'),false)
+   assert.equal(await js('document.querySelector("aside").innerText.includes("未找到匹配素材")'),false)
+   await js('document.querySelector("aside summary").click()')
+   assert.ok(await js('document.querySelector("aside").innerText.includes("全部 3 页")'))
    await press('ArrowRight',39)
    assert.ok(await js('document.querySelector("dialog").textContent.includes("2 / 3")'))
    await press('ArrowLeft',37)

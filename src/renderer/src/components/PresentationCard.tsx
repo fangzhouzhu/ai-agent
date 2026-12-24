@@ -9,7 +9,7 @@ function Slide({view}:{view:Preview}) {
   return <div className={styles.slide} style={{aspectRatio:width+'/540',background:view.theme.background,fontFamily:view.theme.font}}>
     {view.rendered ? <img alt={view.page.title} src={view.rendered}/> : view.boxes.map((b,i)=><span key={i} style={{
       left:b.x/width*100+'%',top:b.y/540*100+'%',width:b.w/width*100+'%',height:b.h/540*100+'%',
-      opacity:b.opacity,color:b.color,background:b.text?undefined:b.color,fontSize:(b.size||1)/width*100+'cqw',
+      borderRadius:b.ellipse?'50%':undefined,opacity:b.opacity,color:b.color,background:b.text?undefined:b.color,fontSize:(b.size||1)/width*100+'cqw',
       fontWeight:b.bold?700:400,justifyContent:b.center?'center':'start',textAlign:b.center?'center':'left',
     }}>{b.photo ? <img alt={view.page.visual} src={view.page.image}/> : b.text}</span>)}
   </div>
@@ -73,7 +73,10 @@ export default function PresentationCard({path}:{path:string}) {
           <small>{view?.rendered?'PowerPoint 渲染预览':'版式预览，字体和换行以 PowerPoint 为准。'}</small>
         </div>
         <aside>
-          {view?.warnings.map(w=><p key={w}>{w}</p>)}
+          {!!view?.warnings.length && <details>
+            <summary>配图说明（{view.warnings.length} 项）</summary>
+            {view.warnings.map(w=><p key={w}>{w}</p>)}
+          </details>}
           {view && <details><summary>演讲备注与配图描述</summary><p>{view.page.notes}</p><p>{view.page.visual}</p><p>{view.page.source}</p></details>}
           <label>修改第 {index+1} 页<FormTextarea rows={3} value={drafts[index]||''} disabled={busy} onChange={e=>edit({...drafts,[index]:e.target.value})} placeholder="例如，改为时间轴并精简文字"/></label>
           <label><input type="checkbox" disabled={busy} checked={photo} onChange={e=>check(e.target.checked)}/> 重新生成配图（可能收费）</label>

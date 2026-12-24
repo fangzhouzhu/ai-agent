@@ -40,7 +40,7 @@ export default function PictureSettingsPanel() {
       </>}
     </fieldset>}
     {ai && <p>开启后会向图片服务发送分镜描述，每页最多生成一张，服务商可能按次收费。选择“仅使用指定素材”并保存可清除密钥。</p>}
-    {['web','mixed'].includes(cfg.mode) && <p>会使用页面标题搜索公开图片，请核对图片内容和使用许可。</p>}
+    {['web','mixed'].includes(cfg.mode) && <p>会用每页的主题关键词或标题搜索公开图片。没有合适素材时使用图形排版。请核对图片内容和使用许可。</p>}
     <div className={styles.actions}>
       {ready && <FormButton variant="primary" disabled={busy} onClick={()=>action('save')}>保存演示设置</FormButton>}
       {ai && <FormButton disabled={busy} onClick={()=>action('test')}>测试连接</FormButton>}

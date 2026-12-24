@@ -90,14 +90,44 @@ function normalize(bytes: Buffer) {
   return (width>1920 ? photo.resize({width:1920}) : photo).toJPEG(88)
 }
 export type Web = (name: string, args: Record<string, unknown>) => Promise<string>
-async function findImage(title: string, web: Web) {
-  const results = await web('web_search',{ query: title + ' 图片' })
-  for (const url of [...new Set(results.match(/https?:\/\/[^\s)]+/g))].slice(0,2)) {
-    const text = await web('fetch_url',{ url, publicOnly:true, maxLength:1000 })
-    const candidates = JSON.parse(text.match(/^图片候选[:：]\s*(.+)$/m)?.[1] || '[]')
-    const keywords = title.toLowerCase().match(/[a-z]{3,}|[\u4e00-\u9fa5]{2}/g) || []
-    const match = candidates.find((item: {alt:string})=>keywords.some(k=>item.alt?.toLowerCase().includes(k)))
-    if (match) return match
+async function findImage(subject: string, web: Web, used: Set<string>, signal: AbortSignal) {
+  if (/@|(?:https?:\/\/|www\.)|[a-z]:[\\/]|(?:\d[\s-]*){7,}/i.test(subject)) return
+  const keywords = subject.toLowerCase().match(/[a-z]{3,}|[\u4e00-\u9fa5]{2,}/g) || []
+  const terms = keywords.flatMap(word => /^[a-z]/.test(word) ? [word] :
+    Array.from({length:word.length-1},(_,i)=>word.slice(i,i+2)))
+    .filter(word=>!['未来','图片','配图','高清','世界','the','and','for'].includes(word))
+  if (!terms.length) return
+  const results = await web('web_search',{ query: subject + ' 图片' })
+  const pages = new Set(results.match(/https?:\/\/[^\s)<>"]+/g))
+  let attempts = 0
+  for (const url of [...pages].slice(0,3)) {
+    signal.throwIfAborted()
+    try {
+      const text = await web('fetch_url',{ url, publicOnly:true, maxLength:1000 })
+      const candidates: import('../reportImages').ReportImageCandidate[] =
+        JSON.parse(text.match(/^图片候选[:：]\s*(.+)$/m)?.[1] || '[]')
+      const ranked = candidates.filter(item=>item.sourceUrl && item.url && item.alt &&
+        !/需核对|logo|标志|二维码|头像|广告|水印/i.test(item.alt))
+        .map(item=>({item,score:terms.filter(term=>item.alt.toLowerCase().includes(term)).length}))
+        .filter(entry=>entry.score>0).sort((a,b)=>b.score-a.score)
+      for (const {item} of ranked) {
+        if (used.has(item.url)) continue
+        if (++attempts>4) return
+        used.add(item.url)
+        try {
+          const photo = await downloadImage(item.url,item.sourceUrl,AbortSignal.any([signal,AbortSignal.timeout(7000)]))
+          if (photo.width<800 || photo.height<400 || photo.width/photo.height>3) continue
+          const data = normalize(Buffer.from(photo.dataUrl.split(',')[1],'base64'))
+          const key = hash(data)
+          if (used.has(key)) continue
+          used.add(key)
+          return { data, source:item.sourceUrl }
+        } catch { signal.throwIfAborted() }
+      }
+    } catch (error) {
+      signal.throwIfAborted()
+      if (String(error).includes('取消工具调用')) throw error
+    }
   }
 }
 export async function illustrate(deck: Deck, cfg: PictureSettings, signal: AbortSignal, progress: Progress,
@@ -105,6 +135,7 @@ export async function illustrate(deck: Deck, cfg: PictureSettings, signal: Abort
   const queue = deck.slides.map((_,i)=>i).filter(i=>(only === undefined || i===only) &&
     (deck.slides[i].visual || local[i] || urls[i]))
   const network = getToolPermissions().allowNetwork
+  const used = new Set<string>()
   let imageBytes = 0
   let done = 0
   const total = queue.length
@@ -122,10 +153,10 @@ export async function illustrate(deck: Deck, cfg: PictureSettings, signal: Abort
           data = normalize(Buffer.from((await downloadImage(urls[i],urls[i],AbortSignal.any([signal,AbortSignal.timeout(15000)]))).dataUrl.split(',')[1],'base64'))
         } else if (cfg.mode === 'web' || cfg.mode === 'mixed') {
           try {
-            const found = web && await findImage(slide.title, web)
+            const found = web && await findImage(slide.search || slide.title, web, used, signal)
             if (found) {
-              data = normalize(Buffer.from((await downloadImage(found.url,found.sourceUrl,AbortSignal.any([signal,AbortSignal.timeout(15000)]))).dataUrl.split(',')[1],'base64'))
-              slide.source = found.sourceUrl
+              data = found.data
+              slide.source = found.source
             }
           } catch (e) {
             signal.throwIfAborted()
