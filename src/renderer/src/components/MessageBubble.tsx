@@ -1074,7 +1074,7 @@ const MessageBubble: React.FC<Props> = ({
             onClick={() => onRegenerate(message.id)}>
             <AppIcon name={interrupted ? 'play' : 'refresh'} size={14} />{recovery}
           </button>}
-        <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
+        <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : isLast ? styles.latestReplyFooter : ''}`}>
           {created && Number.isFinite(created.getTime()) && !message.isStreaming && !isEditing && (
             <time className={styles.messageTime} dateTime={created.toISOString()} title={created.toLocaleString('zh-CN')}>
               {created.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}

@@ -48,9 +48,9 @@ const mediumSource='~~~js\\n'+'const sample = Math.random() // 示例\\n'.repeat
 const longSource='~~~js\\n'+'const example = 1;\\n'.repeat(1500)+'~~~';
 return <div style={{height:'100vh',display:'flex',flexDirection:'column',justifyContent:'flex-end'}}><div style={{overflow:'auto',minHeight:0}}><React.Profiler id="history" onRender={()=>window.historyRenders=(window.historyRenders||0)+1}>
 {[source,mediumSource,longSource].map((content,i)=><MessageBubble key={i} message={{id:String(i),role:'assistant',content}} isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} />)}
-{(activity==='plain'||activity==='project') && <div id="reply-result"><MessageBubble message={{id:'result',role:'assistant',content:'已完成',durationMs:55000,firstTokenMs:1200,
+{(activity==='plain'||activity==='project') && <div id="reply-result" style={{width:280,maxWidth:'100%'}}><MessageBubble message={{id:'result',role:'assistant',createdAt:Date.now(),content:'已完成',durationMs:55000,firstTokenMs:1200,
   toolCalls:activity==='project'?[{toolName:'run_project_command',input:{command:'git status'}}]:[]}}
-  isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
+  isLoading={false} isLast onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 {activity==='done' && <div id="user-actions"><MessageBubble message={{id:'prompt',role:'user',createdAt:new Date(2026,0,1,12,19).getTime(),content:'12+34'}}
   isLoading={false} isLast onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 {activity && activity!=='plain' && activity!=='project' && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',createdAt:new Date(2026,0,1,12,20).getTime(),
@@ -254,10 +254,17 @@ for (const [width, height] of [[1000,600],[560,600]]) {
   for (const theme of ['light','dark']) {
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
     win.webContents.focus();
+    const checkReplyTime = async id => {
+      const [actionsRight,timeLeft,timeRight,replyRight] = await js('(()=>{const reply=document.getElementById('+JSON.stringify(id)+');const time=reply.querySelector("time").getBoundingClientRect();return [reply.querySelector("[aria-label=更多回答操作]").getBoundingClientRect().right,time.left,time.right,reply.firstElementChild.getBoundingClientRect().right]})()');
+      assert.ok(actionsRight < timeLeft && Math.abs(timeRight-replyRight)<1,'模型回复时间靠右，操作按钮在左');
+    };
+    await moveMouse(1,1);
     for (const kind of ['plain','project']) {
       await js('window.setActivity('+JSON.stringify(kind)+')');await wait();
       assert.doesNotMatch(await js('document.querySelector("#reply-result").innerText'),/用时|重试|重新生成/);
       assert.ok(await js('!!document.querySelector("#reply-result [aria-label=更多回答操作]")'));
+      assert.equal(await js('getComputedStyle(document.querySelector("#reply-result time").parentElement).opacity'),'1','最后一条回复无需悬停即可操作');
+      await checkReplyTime('reply-result');
     }
     await js('window.setActivity("waiting")');await wait();
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时/);
@@ -283,6 +290,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await moveMouse(1,await js('innerHeight-2'));await wait();
     assert.equal(await js(footerOpacity),'0','鼠标移出时隐藏回复操作');
     assert.equal(await js('document.querySelector("#reply-activity time").textContent'),'12:20');
+    await checkReplyTime('reply-activity');
     const userTime='document.querySelector("#user-actions time")';
     assert.equal(await js(userTime+'.textContent'),'12:19');
     const userOpacity='getComputedStyle('+userTime+'.parentElement).opacity';
