@@ -25,8 +25,9 @@ test('Completed response maps usage and stable function call ID; incomplete stre
   await assert.rejects(readPlanStream(SSE([{type:'response.failed',response:{error:{code:'subscription_sharing_usage_limit_exceeded'}}}])),/usage_limit/)
 })
 
-test('OAuth loopback validates state, signed ID, scoped grant; refresh runs once and only account reference is returned',async()=>{
-  const {generateKeyPairSync,sign}=await import('node:crypto')
+for (const rejectedCodes of [0, 1, 2]) test(`OAuth loopback, signed identity and scoped grant with ${rejectedCodes} rejected codes`,async()=>{
+  const attempts = []
+  const {generateKeyPairSync,sign,createHash}=await import('node:crypto')
   const fs=await import('node:fs/promises'), os=await import('node:os'), path=await import('node:path')
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'sage-plan-auth-test-'))
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048})
@@ -34,10 +35,16 @@ test('OAuth loopback validates state, signed ID, scoped grant; refresh runs once
   const clientId='oaiapp_fixture'
   const jwt=claims=>{const h=Buffer.from(JSON.stringify({alg:'RS256',kid:'fixture'})).toString('base64url'),p=Buffer.from(JSON.stringify(claims)).toString('base64url');return h+'.'+p+'.'+sign('RSA-SHA256',Buffer.from(h+'.'+p),privateKey).toString('base64url')}
   const mocks={electron:{app:{getPath:()=>root},safeStorage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from('protected:'+Buffer.from(s).toString('base64')),decryptString:b=>Buffer.from(b.toString().slice(10),'base64').toString()},shell:{openExternal:async uri=>{
-    const u=new URL(uri);assert.equal(u.origin,'https://auth.openai.com');assert.equal(u.searchParams.get('client_id'),'dynamic_agent_client')
+    const u=new URL(uri);assert.equal(u.origin,'https://auth.openai.com');assert.equal(u.searchParams.get('client_id'), attempts.length ? clientId : 'dynamic_agent_client')
+    assert.equal(u.searchParams.has('agent_name_hint'), !attempts.length)
+    if (attempts.length) {
+      assert.equal(u.searchParams.get('ext_agent_host_id'), attempts[0].get('ext_agent_host_id'))
+      for (const key of ['nonce','state','code_challenge']) assert.notEqual(u.searchParams.get(key), attempts[0].get(key))
+    }
+    attempts.push(u.searchParams)
     nonce=u.searchParams.get('nonce');redirect=u.searchParams.get('redirect_uri');assert.equal(new URL(redirect).hostname,'127.0.0.1')
     const bad=new URL(redirect);bad.searchParams.set('state','wrong');assert.equal((await fetch(bad)).status,400)
-    const callback=new URL(redirect);callback.searchParams.set('state',u.searchParams.get('state'));callback.searchParams.set('code','fixture-code');callback.searchParams.set('client_id',clientId);assert.equal((await fetch(callback)).status,200)
+    const callback=new URL(redirect);callback.searchParams.set('state',u.searchParams.get('state'));callback.searchParams.set('code','fixture-code-'+attempts.length);if(attempts.length===1)callback.searchParams.set('client_id',clientId);assert.equal((await fetch(callback)).status,200)
   }}}}
   const fakeFetch=async (url,init)=>{
     assert.equal(init.credentials, 'omit')
@@ -50,14 +57,24 @@ test('OAuth loopback validates state, signed ID, scoped grant; refresh runs once
       const body=init.body
       assert.equal(body.get('client_id'),clientId);assert.equal(body.get('resource'),'https://api.openai.com/v1')
       if(body.get('grant_type')==='refresh_token'){refreshes++;assert.equal(body.get('refresh_token'),'fixture-refresh');return Response.json({access_token:'fixture-access-2',refresh_token:'fixture-refresh-2',expires_in:3600})}
-      authRequests++;assert.equal(body.get('redirect_uri'),redirect);assert.ok(body.get('code_verifier'));return Response.json({id_token:jwt({iss:'https://auth.openai.com',aud:clientId,nonce,sub:'fixture-sub',email:'fixture@example.com',exp:Math.floor(Date.now()/1000)+3600}),access_token:'fixture-access',refresh_token:'fixture-refresh',scope:'openid chatgpt.tokens.use.direct offline_access',expires_in:30,token_type:'Bearer'})
+      authRequests++;assert.equal(body.get('redirect_uri'),redirect);assert.equal(body.get('code'),'fixture-code-'+authRequests)
+      assert.equal(createHash('sha256').update(body.get('code_verifier')).digest('base64url'),attempts.at(-1).get('code_challenge'))
+      if (authRequests <= rejectedCodes) return Response.json({error:'invalid_grant'}, {status:400})
+      return Response.json({id_token:jwt({iss:'https://auth.openai.com',aud:clientId,nonce,sub:'fixture-sub',email:'fixture@example.com',exp:Math.floor(Date.now()/1000)+3600}),access_token:'fixture-access',refresh_token:'fixture-refresh',scope:'openid chatgpt.tokens.use.direct offline_access',expires_in:30,token_type:'Bearer'})
     }throw new Error('Unknown test URL')
   }
   try{
     mocks.electron.net={fetch:fakeFetch}
     const auth=createTsLoader(mocks,{URLSearchParams})('src/main/runtime/chatgptPlanAuth.ts')
+    if (rejectedCodes === 2) {
+      await assert.rejects(auth.signInChatGPT(), /invalid_grant/)
+      assert.equal(attempts.length, 2)
+      assert.equal(authRequests, 2)
+      assert.deepEqual(await fs.readdir(path.join(root,'chatgpt-plan')), ['host-id'])
+      return
+    }
     const info=await auth.signInChatGPT()
-    assert.equal(authRequests,1);assert.match(info.ref,/^siwc:/);assert.equal(info.email,'fixture@example.com');assert.ok(!JSON.stringify(info).includes('fixture-access'))
+    assert.equal(authRequests,1+rejectedCodes);assert.match(info.ref,/^siwc:/);assert.equal(info.email,'fixture@example.com');assert.ok(!JSON.stringify(info).includes('fixture-access'))
     const [a,b]=await Promise.all([auth.planAccessToken(info.ref),auth.planAccessToken(info.ref)])
     assert.equal(a,'fixture-access-2');assert.equal(b,a);assert.equal(refreshes,1)
     assert.equal((await auth.signOutChatGPT(info.ref)).revoked,true);assert.equal(revocations,1)

@@ -51,11 +51,16 @@ async function save(ref: string, value: Registration) {
   await mkdir(root(), { recursive: true, mode: 0o700 });
   await atomic(join(root(), validRef(ref) + '.bin'), safeStorage.encryptString(JSON.stringify(value)));
 }
+class InvalidAuthorizationGrant extends Error {}
+
 async function oauth(params: Record<string, string>): Promise<TokenSet> {
   const res = await planFetch(AUTH + '/api/accounts/oauth/token', { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params), signal: AbortSignal.timeout(25000) });
   if (!res.ok) {
     const data = await res.json().catch(() => ({})) as { error?: string };
     const code = typeof data.error === 'string' && /^[a-z_]+$/.test(data.error) ? data.error : '';
+    if (params.grant_type === 'authorization_code' && code === 'invalid_grant') {
+      throw new InvalidAuthorizationGrant('ChatGPT 拒绝了授权码（invalid_grant）。请关闭旧授权页，重新登录并只使用最新打开的页面。');
+    }
     throw new Error('ChatGPT OAuth 请求失败 (HTTP ' + res.status + ')' + (code ? ': ' + code : ''));
   }
   return await res.json() as TokenSet;
@@ -86,6 +91,34 @@ function checkedTokens(tokens: TokenSet, previous?: Registration) {
   if (!tokens.access_token || (tokens.token_type && tokens.token_type.toLowerCase() !== 'bearer') || !Number.isFinite(tokens.expires_in) || Number(tokens.expires_in) <= 0) throw new Error('OpenAI 未返回有效授权令牌。');
   return {accessToken:tokens.access_token,refreshToken:tokens.refresh_token ?? previous?.refreshToken,expiresAt:Date.now()+Number(tokens.expires_in)*1000,scopes};
 }
+async function requestAuthorization(host: string, clientId?: string, email?: string) {
+  const state = random(), nonce = random(), verifier = random();
+  const server = createServer();
+  try {
+    await new Promise<void>((resolve,reject)=>{ server.once('error',reject); server.listen(0,'127.0.0.1',resolve); });
+    const redirect = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/auth/callback';
+    const url = new URL(AUTH + '/api/accounts/authorize');
+    for (const [k,v] of Object.entries({client_id:clientId ?? 'dynamic_agent_client', ...(clientId ? {} : {agent_name_hint:'Sage'}), ext_agent_host_id:host,response_type:'code',redirect_uri:redirect,scope:SCOPE,resource:RESOURCE,state,nonce,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')})) url.searchParams.set(k,v);
+    if (email) url.searchParams.set('login_hint', email);
+    const result = await new Promise<{code:string; clientId:string}>((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('登录授权超时，请重试。')),180000);
+      server.on('request',(req,res)=>{
+        const callback=new URL(req.url ?? '/',redirect);
+        if (req.method !== 'GET' || callback.pathname !== '/auth/callback' || callback.searchParams.get('state') !== state) {res.writeHead(400).end('Invalid callback');return;}
+        clearTimeout(timer);
+        const code=callback.searchParams.get('code'), id=callback.searchParams.get('client_id') ?? clientId;
+        if (callback.searchParams.has('error') || !code || !id || id==='dynamic_agent_client' || (clientId && id!==clientId)) {res.writeHead(400).end('Authorization not completed. Return to Sage.');reject(new Error('ChatGPT 授权未完成。'));return;}
+        res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('已收到网页回调。如再次打开授权页，请完成新页面的登录。请返回 Sage 查看连接结果，显示“ChatGPT 已授权”后再保存配置。');
+        resolve({code,clientId:id});
+      });
+      shell.openExternal(url.toString()).catch(()=>{clearTimeout(timer);reject(new Error('无法打开 ChatGPT 授权页面。'));});
+    });
+    return { ...result, verifier, redirect, nonce };
+  } finally {
+    server.close();
+  }
+}
+
 let signingIn = false;
 export async function signInChatGPT(ref?: string) {
   if (signingIn) throw new Error('已有授权窗口，请先完成或等待超时。');
@@ -94,36 +127,31 @@ export async function signInChatGPT(ref?: string) {
     protectedStorage();
     const previous = ref ? await load(ref) : undefined;
     const host = await hostId();
-    const state = random(), nonce = random(), verifier = random();
-    const server = createServer();
-    try {
-      await new Promise<void>((resolve,reject)=>{ server.once('error',reject); server.listen(0,'127.0.0.1',resolve); });
-      const redirect = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/auth/callback';
-      const url = new URL(AUTH + '/api/accounts/authorize');
-      for (const [k,v] of Object.entries({client_id:previous?.clientId ?? 'dynamic_agent_client', ...(previous ? {} : {agent_name_hint:'Sage'}), ext_agent_host_id:host,response_type:'code',redirect_uri:redirect,scope:SCOPE,resource:RESOURCE,state,nonce,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')})) url.searchParams.set(k,v);
-      if (previous?.email) url.searchParams.set('login_hint', previous.email);
-      const result = await new Promise<{code:string; clientId:string}>((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(new Error('登录授权超时，请重试。')),180000);
-        server.on('request',(req,res)=>{
-          const callback=new URL(req.url ?? '/',redirect);
-          if (req.method !== 'GET' || callback.pathname !== '/auth/callback' || callback.searchParams.get('state') !== state) {res.writeHead(400).end('Invalid callback');return;}
-          clearTimeout(timer);
-          const code=callback.searchParams.get('code'), id=callback.searchParams.get('client_id') ?? previous?.clientId;
-          if (callback.searchParams.has('error') || !code || !id || id==='dynamic_agent_client' || (previous && id!==previous.clientId)) {res.writeHead(400).end('Authorization not completed. Return to Sage.');reject(new Error('ChatGPT 授权未完成。'));return;}
-          res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('已收到网页回调。请返回 Sage 查看连接结果，显示“ChatGPT 已授权”后再保存配置。');
-          resolve({code,clientId:id});
+    let clientId = previous?.clientId;
+    let tokens: TokenSet;
+    let nonce: string;
+    for (let attempt = 0; ; attempt++) {
+      const grant = await requestAuthorization(host, clientId, previous?.email);
+      clientId = grant.clientId;
+      nonce = grant.nonce;
+      try {
+        tokens = await oauth({
+          grant_type: 'authorization_code', client_id: clientId, code: grant.code,
+          code_verifier: grant.verifier, redirect_uri: grant.redirect, resource: RESOURCE,
         });
-        shell.openExternal(url.toString()).catch(()=>{clearTimeout(timer);reject(new Error('无法打开 ChatGPT 授权页面。'));});
-      });
-      const tokens=await oauth({grant_type:'authorization_code',client_id:result.clientId,code:result.code,code_verifier:verifier,redirect_uri:redirect,resource:RESOURCE});
-      if (!tokens.id_token) throw new Error('未返回身份令牌。');
-      const identity=await validateIdentity(tokens.id_token,result.clientId,nonce);
-      if (previous && previous.subject!==identity.subject) throw new Error('登录账户与原授权账户不一致。请新建连接。');
-      const credentials=checkedTokens(tokens);
-      const id=ref ?? prefix+randomUUID();
-      await save(id,{clientId:result.clientId,...identity,idToken:tokens.id_token,...credentials});
-      return {ref:id,email:identity.email};
-    } finally {server.close();}
+        break;
+      } catch (error) {
+        // Keep the issued registration, but never replay a rejected authorization code.
+        if (!(error instanceof InvalidAuthorizationGrant) || attempt > 0) throw error;
+      }
+    }
+    if (!tokens.id_token) throw new Error('未返回身份令牌。');
+    const identity=await validateIdentity(tokens.id_token,clientId,nonce);
+    if (previous && previous.subject!==identity.subject) throw new Error('登录账户与原授权账户不一致。请新建连接。');
+    const credentials=checkedTokens(tokens);
+    const id=ref ?? prefix+randomUUID();
+    await save(id,{clientId,...identity,idToken:tokens.id_token,...credentials});
+    return {ref:id,email:identity.email};
   } finally {signingIn=false;}
 }
 const refreshing=new Map<string,Promise<string>>();
