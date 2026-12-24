@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Preview } from '../../../shared/presentation'
 import { FormButton, FormTextarea } from './FormField'
+import AppIcon from './AppIcon'
 import { showModalWithFocusReturn } from './AppDialogProvider'
 import styles from './Presentation.module.css'
 
@@ -14,7 +15,8 @@ function Slide({view}:{view:Preview}) {
     }}>{b.photo ? <img alt={view.page.visual} src={view.page.image}/> : b.text}</span>)}
   </div>
 }
-export default function PresentationCard({path}:{path:string}) {
+export default function PresentationCard({path,taskView}:{path:string;taskView?:boolean}) {
+  const variant = taskView ? 'outline' : 'default'
   const [file,setFile] = useState(path)
   const [index,go] = useState(0)
   const [view,set] = useState<Preview>()
@@ -46,15 +48,21 @@ export default function PresentationCard({path}:{path:string}) {
     } catch(e) {fail(String(e))} finally {wait(false)}
   }
   const actions = <div className={styles.actions}>
-    <FormButton onClick={()=>window.electronAPI.openPath(file).then(e=>fail(e||''),e=>fail(String(e)))}>打开文件</FormButton>
-    <FormButton onClick={()=>window.electronAPI.revealInFolder(file).then(e=>fail(e||''),e=>fail(String(e)))}>打开文件夹</FormButton>
+    <FormButton variant={variant} onClick={()=>window.electronAPI.openPath(file).then(e=>fail(e||''),e=>fail(String(e)))}>
+      {taskView && <AppIcon name="document" size={16}/>}打开文件
+    </FormButton>
+    <FormButton variant={variant} onClick={()=>window.electronAPI.revealInFolder(file).then(e=>fail(e||''),e=>fail(String(e)))}>
+      {taskView && <AppIcon name="folder" size={16}/>}打开文件夹
+    </FormButton>
     {file!==path && <FormButton disabled={busy} onClick={()=>setFile(path)}>返回原稿</FormButton>}
   </div>
   const notice = error && <div role="alert">{error} <FormButton onClick={()=>reload(retry+1)}>重试预览</FormButton></div>
   return <section className={styles.card} aria-label="演示文稿">
     {view && <button className={styles.thumb} aria-label="预览演示文稿" onClick={()=>show(true)}><Slide view={view}/></button>}
     <strong>{name}</strong>
-    {view ? <div className={styles.actions}><FormButton onClick={()=>show(true)}>预览与修改</FormButton>
+    {view ? <div className={styles.actions}><FormButton variant={variant} onClick={()=>show(true)}>
+      {taskView && <AppIcon name="edit" size={16}/>}预览与修改
+    </FormButton>
       <span>{view.count} 页 · {view.ratio} {view.warnings.length>0 && ' · 有配图提示'}</span></div> : !error && <span role="status">正在加载预览…</span>}
     {actions}{!open && notice}
     {open && <dialog ref={dialog} className={styles.dialog} aria-label="逐页预览" onCancel={()=>show(false)} onKeyDown={e=>{

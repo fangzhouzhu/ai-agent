@@ -6,9 +6,9 @@ import AppIcon from './AppIcon'
 import styles from './ResultFile.module.css'
 
 // Use only the paths from successful tool receipts or persisted task outputs.
-export default function ResultFile({path,onPreview}:{path:string;onPreview?:(target:PreviewTarget)=>void}) {
+export default function ResultFile({path,onPreview,taskView}:{path:string;onPreview?:(target:PreviewTarget)=>void;taskView?:boolean}) {
   const [error,setError] = useState('')
-  if (/\.pptx$/i.test(path)) return <PresentationCard path={path}/>
+  if (/\.pptx$/i.test(path)) return <PresentationCard path={path} taskView={taskView}/>
   const name = path.split(/[\\/]/).at(-1) || path
   const open = async () => {
     setError('')

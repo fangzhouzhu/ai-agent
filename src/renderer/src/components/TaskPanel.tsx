@@ -20,6 +20,28 @@ import styles from './TaskPanel.module.css';
 const labels: Record<Task['status'], string> = { pending: '等待开始', running: '进行中', paused: '已暂停', waiting_for_approval: '待审批', waiting_for_input: '待补充', blocked: '需要处理', completed: '已完成', failed: '执行中断', cancelled: '已停止' };
 const active = new Set<Task['status']>(['running', 'pending', 'paused', 'waiting_for_approval']);
 const attention = new Set<Task['status']>(['failed', 'blocked', 'waiting_for_input', 'waiting_for_approval']);
+
+function TaskStatus({ task }: { task: Task }) {
+    const outcome = taskOutcome(task)
+    const state = task.status === 'completed' && outcome ? 'partial' : task.status
+    return <span className={styles.status} data-state={state}>
+        {state === 'completed' && <AppIcon name="check" size={14}/>}
+        {state === 'partial' && <span className={styles.halfCircle} aria-hidden="true"/>}
+        {outcome ?? labels[task.status]}
+    </span>
+}
+
+function TaskTypeIcon({ task }: { task: Task }) {
+    const scheduled = !!task.scheduleId
+    const slides = !scheduled && task.outputFiles.some(path => /\.pptx$/i.test(path))
+    const label = scheduled ? '定时任务' : slides ? '演示文稿任务' : '普通任务'
+    return <span className={styles.taskType} role="img" aria-label={label} title={label}>
+        {slides ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.slides}>
+            <path d="M2 4h20M4 4v12h16V4M12 2v2M12 16v2m-4 4 4-4 4 4M7 12l3-3 3 2 4-4"/>
+        </svg> : <AppIcon name={scheduled ? 'clock' : 'document'} size={18} className={scheduled ? styles.scheduled : styles.document}/>}
+    </span>
+}
 function matchesFilter(task: Task, filter: string) {
     return filter === 'all'
         || filter === 'active' && active.has(task.status)
@@ -341,7 +363,7 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
           {plans.map(item => <div key={item.id} className={styles.planRow}>
             <button className={styles.taskCard} disabled={!!schedules.draft || schedules.busy} onClick={() => schedules.choose(item.id)}
               aria-current={item === schedule && !schedules.draft || undefined} ref={item === schedule ? currentItem : undefined}>
-              <AppIcon name="clock"/><strong title={item.name}>{item.name}</strong>
+              <AppIcon name="clock" size={18} className={styles.scheduled}/><strong title={item.name}>{item.name}</strong>
               <span className={styles.cardMeta}>{describe(item)}{item.issue && <span title={item.issue} className={styles.failure}><AppIcon name="alert" size={14}/></span>}</span>
             </button>
             <button role="switch" aria-checked={item.enabled} aria-label={(item.enabled ? '暂停' : '启用') + item.name}
@@ -354,9 +376,9 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
           {listState === 'ready' && !visible.length && <p className={styles.listNote} role="status">{tasks.length ? '没有匹配的任务' : '暂无任务'}</p>}
           {(ascending ? [...visible].reverse() : visible).map(task => <button type="button" key={task.id} ref={!composing && task.id === selected?.id ? currentItem : undefined}
             aria-current={!composing && task.id === selected?.id || undefined} className={styles.taskCard} onClick={() => select(task.id)}>
-            <AppIcon name={task.scheduleId ? 'clock' : 'document'}/>
+            <TaskTypeIcon task={task}/>
             <strong title={task.title}>{taskTitle(task).replace(/^>\s*/, '')}</strong>
-            <span className={styles.cardMeta}><span className={`${styles.dot} ${styles[task.status]}`}/>{taskOutcome(task) ?? labels[task.status]}</span>
+            <TaskStatus task={task}/>
             <time title={time(task.updatedAt)}>{new Date(task.updatedAt).toDateString() === new Date().toDateString() ? time(task.updatedAt).slice(-5) : new Date(task.updatedAt).toLocaleDateString('zh-CN',{month:'numeric', day:'numeric'})}</time>
           </button>)}
         </div>
@@ -409,13 +431,11 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
         <header className={styles.header}>
           <h1 title={selected.title}>{taskTitle(selected).replace(/^>\s*/, '')}</h1>
           <div className={styles.meta}>
-            <span className={`${styles.status} ${styles[selected.status]}`}>
-              {selected.status === 'completed' && !taskOutcome(selected) && <AppIcon name="check" size={16}/>}{taskOutcome(selected) ?? labels[selected.status]}
-            </span>
+            <TaskStatus task={selected}/>
             {approvals && <ApprovalAction waiting={selected.status === 'waiting_for_approval'} inbox={approvals} conversationId={`task:${selected.id}`} />}
             {selected.workflow && active.has(selected.status) && <span>{phaseName(selected)}</span>}
             <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
-            {selected.status === 'completed' && !!selected.evidenceIssues?.length && <span className={styles.failure}>有限交付</span>}
+            {selected.status === 'completed' && !!selected.evidenceIssues?.length && <span className={styles.status} data-state="limited">有限交付</span>}
           </div>
           <div className={styles.actions} role="group" aria-label="任务操作">
             {selected.status === 'completed' && <FormButton variant="outline" aria-label="重新执行" disabled={busy} onClick={() => void rerun(selected.id)}><AppIcon name="restart" size={16}/>重新执行</FormButton>}
@@ -464,7 +484,7 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
         </section>}
           {tab === 'result' && <>
             {selected.status !== 'completed' && selected.result && <p className={styles.draftNote}>草稿尚未完成验收。</p>}
-            {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => <ResultFile key={file} path={file}/>)}</section>}
+            {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => <ResultFile key={file} path={file} taskView/>)}</section>}
             {selected.result.trim() && <article aria-label="任务正文" className={styles.answer}>{literalAnswer(selected.prompt) !== undefined
               ? <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{selected.result}</div>
               : <Markdown key={selected.id} task={selected} text={selected.result}/>}</article>}

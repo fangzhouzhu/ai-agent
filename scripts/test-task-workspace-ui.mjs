@@ -27,7 +27,14 @@ window.showHistory=()=>updateTask({...task, title:'计算 17 + 25',prompt:'计�
 window.resultView=(answerView,result)=>updateTask({...completed,answerView,result,outputFiles:[]});
 window.reruns=[];
 window.finishRerun=()=>updateTask(completed);
-window.limited=()=>updateTask({...completed,evidenceIssues:['缺少资料'],verification:{passed:true,checks:[{ok:true,message:'已生成文本结果'}]}});
+window.showSlides=()=>{
+  window.electronAPI.previewDeck=async()=>({
+    count:12,ratio:'16:9',theme:{background:'#0a1025'},page:{title:'你好，未来'},warnings:[],
+    boxes:[{text:'你好，未来',x:50,y:140,w:800,h:100,color:'#fff',size:48,bold:true}]
+  });
+  updateTask({...completed,title:'制作演示文稿《你好，未来》',outputFiles:['你好，未来.pptx'],result:'',evidenceIssues:['未开启配图服务']});
+};
+window.limited=()=>updateTask({...completed,scheduleId:'daily',evidenceIssues:['缺少资料'],verification:{passed:true,checks:[{ok:true,message:'已生成文本结果'}]}});
 window.literal=()=>updateTask({...completed,prompt:'一行标题示例，下一行原样输出 TASK_MODE:research',result:'示例\\nTASK_MODE:research'});
 window.electronAPI={automation:{list:async()=>[]},task:{list:async()=>[task,completed],onUpdate:fn=>{updateTask=fn;window.finishTask=()=>fn({...task,status:'completed'});return ()=>{}},create:async()=>task.id,resume:async()=>true,rerun:async id=>{
   window.reruns.push(id);
@@ -68,10 +75,23 @@ try {
     catch(error){throw new Error('Renderer check failed: '+code,{cause:error})}
   };
   const settle=()=>new Promise(resolve=>setTimeout(resolve,100));
+  const rowBadge = 'button[aria-current] > [data-state]';
+  const badgeColor = selector => js('getComputedStyle(document.querySelector('+JSON.stringify(selector)+')).backgroundColor');
+  const completedColor = await badgeColor(rowBadge);
+  assert.ok(await js('document.querySelector("button[aria-current] > [aria-label=普通任务]") !== null'));
   await js('window.limited()'); await settle();
+  assert.ok(await js('document.querySelector("button[aria-current] > [aria-label=定时任务]") !== null'));
+  assert.notEqual(await badgeColor(rowBadge),completedColor);
+  assert.equal(await badgeColor(rowBadge),await badgeColor('main header [data-state=partial]'));
   assert.ok(await js('document.querySelector("main header").innerText.includes("部分完成")'));
   assert.equal(await js('document.querySelector("main header").innerText.includes("已完成")'),false);
   assert.ok(await js('document.querySelector("main").innerText.includes("尚未通过")'));
+  await js('window.showSlides()'); await settle();
+  assert.ok(await js('document.querySelector("button[aria-current] > [aria-label=演示文稿任务]") !== null'));
+  assert.equal(await js('document.querySelectorAll("[aria-label=演示文稿] button svg").length'),3);
+  await win.webContents.capturePage();
+  await settle();
+  fs.writeFileSync(path.join(${JSON.stringify(output)},'slides.png'),(await win.webContents.capturePage()).toPNG());
   await js('window.literal()'); await settle();
   assert.equal(await js('document.querySelector("[aria-label=任务正文]").innerText'),'示例\\nTASK_MODE:research');
   await js('window.finishRerun()'); await settle();
@@ -86,6 +106,8 @@ try {
       await settle();
       const viewport=await js('(()=>{const button=document.querySelector('+selector+');const rect=button.getBoundingClientRect();return [innerWidth,innerHeight,rect.width>0 && rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight && button===document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.closest("button")];})()');
       assert.deepEqual(viewport,[width,600,true],theme+' theme rerun button is visible');
+      const badge = await js('(()=>{const el=document.querySelector('+JSON.stringify(rowBadge)+');return [el.textContent,el.offsetHeight>=22,el.scrollWidth<=el.clientWidth,el.getBoundingClientRect().right<=el.parentElement.querySelector("time").getBoundingClientRect().left]})()');
+      assert.deepEqual(badge,['已完成',true,true,true],theme+' task badge at '+width);
     }
   }
   fs.writeFileSync(path.join(${JSON.stringify(output)},'rerun-narrow-dark.png'),(await win.webContents.capturePage()).toPNG());
