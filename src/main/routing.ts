@@ -1,3 +1,4 @@
+import { deckIntent } from '../shared/artifactRequirements';
 import type { SkillConfig } from './storage';
 import { matchSkillForInput, type ResolvedSkillMatch } from './skills';
 import { isLocalActionQuery, isRealtimeFactQuery, shouldUseWebSearchForQuery, extractMathExpression } from './queryRouting';
@@ -63,10 +64,11 @@ export function resolveRouteDecision(
   const useCalculatorTool =
     toolChecksEnabled && shouldUseCalculatorTool(message);
 
+  const deck = toolChecksEnabled && deckIntent(message);
   let useTools =
     toolChecksEnabled &&
     (Boolean(options?.forceAgent) ||
-      useRealtimeTool ||
+      deck || useRealtimeTool ||
       useWebSearchTool ||
       useCalculatorTool ||
       shouldUseAgentTools(message));
@@ -79,7 +81,7 @@ export function resolveRouteDecision(
   if (
     !useRag &&
     preferredScene === "chat" &&
-    !useRealtimeTool &&
+    !deck && !useRealtimeTool &&
     !useWebSearchTool &&
     !useCalculatorTool &&
     !options?.forceAgent

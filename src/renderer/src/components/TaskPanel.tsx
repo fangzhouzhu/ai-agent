@@ -1,3 +1,4 @@
+import PresentationCard from './PresentationCard'
 import { literalAnswer } from '../../../shared/literalAnswer'
 import { taskOutcome } from '../taskOutcome'
 import AppIcon, { type IconName } from './AppIcon'
@@ -433,7 +434,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         </section>}
           {tab === 'result' && <>
             {selected.status !== 'completed' && selected.result && <p className={styles.draftNote}>草稿尚未完成验收。</p>}
-            {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => <button key={file} title={file} className={styles.file} onClick={() => void action(async () => { const failure = await window.electronAPI.openPath(file); if (failure)
+            {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => /\.pptx$/i.test(file) ? <PresentationCard key={file} path={file}/> : <button key={file} title={file} className={styles.file} onClick={() => void action(async () => { const failure = await window.electronAPI.openPath(file); if (failure)
                 throw new Error(failure); })}><AppIcon name="document" size={22} /><div><strong>{file.split(/[\\/]/).at(-1)}</strong></div><span>打开</span></button>)}</section>}
             {selected.result.trim() && <article aria-label="任务正文" className={styles.answer} data-short={selected.result.trim().length <= 24}>{literalAnswer(selected.prompt) !== undefined
               ? <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{selected.result}</div>

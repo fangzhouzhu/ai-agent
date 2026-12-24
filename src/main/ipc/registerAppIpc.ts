@@ -1,3 +1,4 @@
+import { registerPresentationIpc } from './presentationIpc';
 import { searchInWorker } from '../runtime/maintenanceClient'
 import type { MessagePatch } from '../../shared/messagePatch'
 import { assertModelAvailable, enabledProfileModels } from '../../shared/modelAvailability';
@@ -72,6 +73,7 @@ function persistModelConfig(patch: ModelSettings): Promise<ModelSettings> {
 }
 
 export function registerAppIpcHandlers(): void {
+  registerPresentationIpc();
   ipcMain.handle('settings:chatgpt-sign-in', async (_event, ref?: string) => {
     if(ref !== undefined && (typeof ref !== 'string' || !/^siwc:[0-9a-f-]{36}$/.test(ref))) throw new Error('无效的 ChatGPT 连接。');
     return (await import('../runtime/chatgptPlanAuth')).signInChatGPT(ref);

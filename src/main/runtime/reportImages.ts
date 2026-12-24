@@ -50,7 +50,7 @@ export function extractReportImages(html: string, sourceUrl: string): ReportImag
   return candidates;
 }
 
-async function downloadImage(url: string, sourceUrl: string, signal: AbortSignal): Promise<{ dataUrl: string; width: number; height: number }> {
+export async function downloadImage(url: string, sourceUrl: string, signal: AbortSignal): Promise<{ dataUrl: string; width: number; height: number }> {
   let target = url;
   let response: Response | undefined;
   for (let redirects = 0; redirects <= 3; redirects++) {
@@ -94,7 +94,7 @@ async function downloadImage(url: string, sourceUrl: string, signal: AbortSignal
 }
 
 /** Download only explicitly selected Markdown images, never every image on a page. */
-export async function prepareReportImages(content: string): Promise<Map<string, ReportImageAsset>> {
+export async function prepareReportImages(content: string, limit = MAX_IMAGES): Promise<Map<string, ReportImageAsset>> {
   const selected = new Map<string, string>();
   for (const block of markdown.parse(content, {})) for (const token of block.children ?? []) {
     if (token.type !== 'image') continue;
@@ -110,7 +110,7 @@ export async function prepareReportImages(content: string): Promise<Map<string, 
       if (!entry) return;
       const [url, sourceUrl] = entry;
       throwIfToolAborted();
-      if (assets.size >= MAX_IMAGES) { assets.set(url, { sourceUrl, error: '单份报告最多嵌入 8 张图片' }); continue; }
+      if (assets.size >= limit) { assets.set(url, { sourceUrl, error: `单份报告最多嵌入 ${limit} 张图片` }); continue; }
       // Reserve the slot before awaiting concurrent downloads.
       assets.set(url, { sourceUrl });
       const taskSignal = currentToolSignal();

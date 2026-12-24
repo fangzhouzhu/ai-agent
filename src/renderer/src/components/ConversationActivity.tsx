@@ -46,6 +46,7 @@ const toolLabels: Record<string, string> = {
 
 function describeOperation(run: NonNullable<ActivityItem['run']>, streaming: boolean) {
   const input = run.input as { attempt?: number; limit?: number; query?: string } | undefined
+  if (run.toolName === 'presentation_progress') return { label: (run.input as {text:string}).text, target:'', status:'note' }
   if (run.toolName === 'model_retry') {
     return { label: `重试模型请求（${input?.attempt}/${input?.limit}）`, target: '', status: 'note' }
   }

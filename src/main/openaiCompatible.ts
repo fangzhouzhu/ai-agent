@@ -509,9 +509,7 @@ export async function invokeOpenAICompatibleChat(options: {
     : trimmedMessages;
   const isZhipu =
     /智谱|zhipu|bigmodel/.test(providerHint);
-  const defaultMaxTokens = options.onContent
-    ? (isZhipu ? 4096 : 8192)
-    : hasTools ? (isZhipu ? 1024 : 1400) : isZhipu ? 1200 : 1800;
+  const defaultMaxTokens = isZhipu ? 4096 : 8192;
   const maxTokens = options.maxTokens === undefined || !Number.isFinite(options.maxTokens)
     ? defaultMaxTokens : Math.max(512, Math.min(16384, Math.floor(options.maxTokens)));
 
@@ -599,6 +597,22 @@ export function streamOpenAICompatibleChat(options: ChatStreamOptions): Promise<
   return chatModelRequest((signal, onActivity) => streamChat({ ...options, signal, onActivity }), options.signal);
 }
 
+// A continuation has no tools, never replays side effects, and can run at
+// most once. Preserve the original partial response if the provider fails.
+export async function continueVisible(options: ChatStreamOptions, output: ReturnType<typeof createAssistantTextStream>, prefix: string) {
+  if (!prefix.trim()) return output.finish(true);
+  const tail = await chatModelRequest((signal,onActivity)=>invokeOpenAICompatibleChat({
+    settings:options.settings,model:options.model,signal,onActivity,onContent:()=>{},thinkingLevel:options.thinkingLevel,
+    messages:[...options.messages,{role:'assistant',content:prefix},{role:'user',content:'从截断处继续上文，只补充未完成的正文，不重复，不调用工具。'}],
+  }),options.signal).catch(()=>{ options.signal?.throwIfAborted(); return undefined; });
+  if (!tail?.content || tail.toolCalls.length) return output.finish(true);
+  let overlap = Math.min(1024, prefix.length, tail.content.length);
+  while (overlap && !prefix.endsWith(tail.content.slice(0,overlap))) overlap--;
+  const rest = tail.content.slice(overlap);
+  output.append(rest);
+  return output.finish(!rest || ['length','max_tokens'].includes(tail.finishReason ?? ''));
+}
+
 async function streamChat(options: ChatStreamOptions & { onActivity: () => void }): Promise<string> {
   const { settings, model, messages, onToken, signal } = options;
   if (settings.provider === CHATGPT_PLAN_PROVIDER) {
@@ -649,7 +663,10 @@ async function streamChat(options: ChatStreamOptions & { onActivity: () => void 
   } else {
     ({ finishReason } = await readProjectStream(response, options.onActivity, text.append));
   }
-  return text.finish(finishReason === 'length' || finishReason === 'max_tokens');
+  if (finishReason === 'length' || finishReason === 'max_tokens') {
+    return continueVisible(options,text,text.visible());
+  }
+  return text.finish();
 }
 
 export function buildCompatibleUserContent(

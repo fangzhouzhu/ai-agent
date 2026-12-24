@@ -176,6 +176,9 @@ export const toolSchemas = {
       .array(
         z.object({
           title: z.string().describe("幻灯片标题"),
+          notes: z.string().optional(),
+          visual: z.string().optional(),
+          layout: z.string().optional(),
           content: z
             .string()
             .describe("幻灯片 Markdown 正文，支持列表、链接和 ![图注](图片URL \"来源页面URL\") 配图"),

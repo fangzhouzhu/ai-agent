@@ -1,3 +1,4 @@
+import { deckIntent, slideCount } from '../shared/artifactRequirements';
 import { literalAnswer, parsePlan } from './runtime/taskRequirements';
 import { connection } from './runtime/modelGateway';
 import { dataRoot } from './runtime/dataLocation'
@@ -491,7 +492,7 @@ ${taskNeedsFileOutput(prompt) ? '仅生成用户明确要求的文件格式，�
 法律适用地区、医疗个体条件、金融市场等关键事实不明时，可以先完成不依赖这些信息的部分。创建后自主完成，不要求用户补充输入。可合理选择的范围需明确说明假设；无法推断的个人事实不得编造，完成可执行部分并列出限制。不得假设所有用户都在同一地区。
 研究步骤：拆解问题 -> 搜索线索 -> 抓取原文 -> 核对时间/范围/冲突 -> 形成带引用的结论。
 研究时把宽泛查询拆成具体对象、事件或机构，找不到原文就换关键词或站点继续。需要 PPT 时，使用简洁的二级标题组织内容，每个对象一节，写清日期、关键参数和可点击的原文链接。尽量使用短要点，必要时用表格比较。
-文档交付时主动判断视觉材料是否帮助理解。介绍外观、作品、地点或解释图表时，优先从 fetch_url 返回的图片候选中选取相关图片；纯文字分析不强行配图。仅在图片 alt、图注及页面上下文可确认对应关系时采用；无法确认则说明未取得合适配图，不声称已进行视觉核验。图片候选不是图意证明，不把站点标志、分享封面或无关图片标成特定对象。用 ![准确的图注](图片URL "来源页面URL") 将已选图片放在相应段落，来源必须是已抓取页面。不要臆造图片地址，最多选取 8 张。用户要求不配图时遵守。
+文档交付时主动判断视觉材料是否帮助理解。介绍外观、作品、地点或解释图表时，优先从 fetch_url 返回的图片候选中选取相关图片；纯文字分析不强行配图。仅在图片 alt、图注及页面上下文可确认对应关系时采用；无法确认则说明未取得合适配图，不声称已进行视觉核验。图片候选不是图意证明，不把站点标志、分享封面或无关图片标成特定对象。用 ![准确的图注](图片URL "来源页面URL") 将已选图片放在相应段落，来源必须是已抓取页面。不要臆造图片地址，PDF 最多选取 8 张，PPT 每页可选一张。用户要求不配图时遵守。
 工具失败时可以更换查询或来源，不重复同一失败操作；证据不足时说明限制，不能编造成功或输出虚假的完整报告。
 所有工具调用通过标准 tool_calls 发出，等待对应工具结果后继续。文件操作遵守任务审批模式与项目访问范围。`;
 }
@@ -593,11 +594,16 @@ async function ensureTaskArtifacts(task: Task, evidence: TaskEvidence[]): Promis
   }
 }
 
+
 async function runTask(task: Task): Promise<void> {
   if (activeRuns.has(task.id)) return;
   const controller = new AbortController();
   activeRuns.set(task.id, controller);
   task.status = "pending";
+  if (deckIntent(task.prompt) && !task.artifactRequirements?.requireFile && !task._workflow?.pending && !task.outputFiles.length) {
+    task.artifactRequirements = resolveArtifactRequirements(task.prompt);
+    task.strategy = resolveTaskStrategy(task.prompt);
+  }
   task.artifactRequirements ??= resolveArtifactRequirements(task.prompt);
   if (!task._workflow) {
     task.strategy = resolveTaskStrategy(task.prompt);
@@ -694,13 +700,50 @@ async function runTaskWithOpenAI(task: Task, model: string, provider: import("./
   const state = task._workflow ?? newWorkflow();
   task._workflow = state;
   const evidence = task.evidence ?? (task.evidence = []);
+  const presentation = deckIntent(task.prompt);
+  const deliverDeck = async (context?: string) => {
+    if (task.outputFiles.some(file=>file.endsWith('.pptx'))) return;
+    const { produce } = await import('./runtime/presentation/engine');
+    state.phase = context ? 'delivering' : 'working';
+    state.deck ??= { slides: [] };
+    const output = await produce({
+      prompt: task.prompt, model: { settings, model, thinkingLevel }, signal: taskSignal(task),
+      context, checkpoint: state.deck, save: async () => { await saveWorkflow(task,state); await waitIfPaused(task); },
+      progress: label => addStep(task, { type:'thinking', label, content: '' }),
+      web: async (name,args) => {
+        await waitIfPaused(task);
+        const receipt = await executeTaskTool(task,name,args);
+        if (receipt.status==='cancelled') throw new WorkflowBlockedError('已取消工具调用。','TOOL_CANCELLED');
+        return receipt.result;
+      },
+      deliver: async (args,signal) => {
+        state.phase = 'delivering';
+        await waitIfPaused(task);
+        await saveWorkflow(task,state);
+        const receipt = await executeTaskTool(task,'generate_pptx',args,{
+          signal, timeoutMs:300000, beforeInvoke:async()=>{
+            state.pending = { id:'deliver:pptx',name:'generate_pptx',mutating:true };
+            await saveWorkflow(task,state);
+          },
+        });
+        delete state.pending;
+        await saveWorkflow(task,state);
+        if (receipt.status === 'cancelled') throw new WorkflowBlockedError('工具调用已取消。','TOOL_CANCELLED');
+        return receipt.result;
+      },
+    });
+    task.result = state.draft = context || output.summary;
+    task.evidenceIssues = output.warnings;
+    addStep(task,{type:'output',label:'演示文稿',content:task.result});
+  };
+  if (presentation && !task.strategy?.evidenceRequired && !state.pending) return deliverDeck();
   const result = await runWorkflow(state, {
     signal: taskSignal(task),
     system: () => buildTaskSystemPrompt(task.prompt, task.strategy),
     planPrompt: buildTaskPlanPrompt(task.prompt),
     originalPrompt: task.prompt,
     needsEvidence: () => !!task.strategy?.evidenceRequired,
-    model: (messages, tools, maxTokens, signal) => invokeTaskModel(task, { signal, settings, model, messages, maxTokens, preserveMessages: true,
+    model: (messages, tools, maxTokens, signal, onActivity) => invokeTaskModel(task, { signal, onActivity, onContent: () => {}, settings, model, messages, maxTokens, preserveMessages: true,
       thinkingLevel,
       tools: tools ? getTaskToolDefinitions() : undefined,
       onRetry: notice => {
@@ -746,7 +789,11 @@ async function runTaskWithOpenAI(task: Task, model: string, provider: import("./
     canDeliver: answer => task.artifactRequirements?.requireFile && task.strategy?.evidenceRequired
       ? task.evidenceIssues?.length ? task.evidenceIssues : evaluateTaskEvidence(task.strategy, evidence, answer) : [],
     limitedResult: issues => `## 任务结果与限制\n\n自动补查与核对已结束，本次仅交付可确认的资料和缺口，不提供未经核实的结论。\n\n### 未解决事项\n${issues.map(issue => `- ${issue}`).join('\n')}\n\n### 已取得的原文资料\n${evidence.length ? evidence.map(item => `- [${item.title}](${item.url})（已抓取正文，发布日期及适用条件仍需核对）`).join('\n') : '未取得可供核对的原文资料。'}\n\n未核实草稿未纳入结论。本次结果覆盖范围有限，无需补充输入。`,
-    deliver: async answer => { task.result = answer; await ensureTaskArtifacts(task, evidence); },
+    deliver: async answer => {
+      task.result = answer;
+      if (presentation && slideCount(task.prompt)) await deliverDeck(answer);
+      else await ensureTaskArtifacts(task, evidence);
+    },
     save: state => saveWorkflow(task, state),
     event: (type, label, content) => addStep(task, { type, label, content }),
     ready: async () => { await waitIfPaused(task); taskSignal(task); },

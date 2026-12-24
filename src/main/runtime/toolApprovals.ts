@@ -34,7 +34,7 @@ export function requestApproval(request: ToolApprovalRequest, options: {
       signal.removeEventListener('abort', cancel)
       options.webContents.removeListener('destroyed', cancel)
     }
-  }, { signal: options.signal, timeoutMs: 300_000, label: '等待工具确认' })
+  }, { signal: options.signal, timeoutMs: ['generate_pptx','generate_pdf'].includes(request.toolName) ? undefined : 300_000, label: '等待工具确认' })
 }
 
 export function resolveApproval(requestId: string, approved: boolean, ownerId: number,

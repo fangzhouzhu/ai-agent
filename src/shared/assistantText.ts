@@ -36,6 +36,9 @@ export function createAssistantTextStream(onToken: (token: string) => void) {
     return answer
   }
   return {
+    visible() {
+      return stripPrivateReasoning(stripPendingTag(raw,tags)).replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi,'')
+    },
     append(chunk: string) {
       raw += chunk
       publish(false)

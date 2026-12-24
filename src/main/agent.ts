@@ -1,3 +1,5 @@
+import { deckIntent } from '../shared/artifactRequirements';
+import { resolveTaskStrategy } from './runtime/taskStrategy';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ConversationModel } from '../shared/conversationModel';
 import { orderedTools } from './runtime/parallelTools';
@@ -28,6 +30,7 @@ import {
   OPENAI_COMPATIBLE_TOOLS,
   buildCompatibleUserContent,
   invokeOpenAICompatibleChat,
+  continueVisible,
   streamOpenAICompatibleChat,
   type CompatibleMessage,
   type ImageAttachment,
@@ -1104,6 +1107,7 @@ function shouldUseLightweightChatPrompt(
 }
 
 // 带工具的流式聊天（Agent 模式）
+
 export async function chatWithAgent(
   history: ChatMessage[],
   userMessage: string,
@@ -1113,7 +1117,7 @@ export async function chatWithAgent(
   signal?: AbortSignal,
   skill?: SkillConfig | null,
   confirmTool?: (request: ToolApprovalRequest) => Promise<boolean>,
-  routeOverride?: Partial<RouteConfig> & { webOnly?: boolean },
+  routeOverride?: Partial<RouteConfig> & { webOnly?: boolean; session?: string },
   attachments: ImageAttachment[] = [],
 ): Promise<string> {
   const route: RouteConfig = {
@@ -1129,6 +1133,29 @@ export async function chatWithAgent(
       thinkingLevel: onlineThinkingLevel(route.model),
       attachments, signal, onToken, onToolCall, onToolResult, confirmTool,
     });
+  }
+
+  if (!routeOverride?.webOnly && deckIntent(userMessage)) {
+    const { produce } = await import('./runtime/presentation/engine');
+    const invoke = async (name:string,args:unknown,stop = signal) => {
+      onToolCall(name,args);
+      const receipt = await executeTool(name,args,{signal:stop,confirm:confirmTool}).catch(error=>{
+        onToolResult(name,String(error));
+        throw error;
+      });
+      onToolResult(name,receipt.result);
+      if (receipt.status==='cancelled') throw new Error('已取消工具调用。');
+      return receipt.result;
+    };
+    const output = await produce({
+      prompt:userMessage, research:resolveTaskStrategy(userMessage), model:{settings:connection(route.provider,getOnlineSettings()),model:route.model,thinkingLevel:onlineThinkingLevel(route.model)},
+      context:[buildSkillPrompt(skill),...history.slice(-4).map(m=>m.content)].join('\n'),
+      session:routeOverride?.session, signal, local:attachments.map(a=>a.dataUrl),
+      progress: text=>{onToolCall('presentation_progress',{text});onToolResult('presentation_progress',text)},
+      web:invoke, deliver:(args,stop)=>invoke('generate_pptx',args,stop),
+    });
+    onToken(output.summary);
+    return output.summary;
   }
 
   if (route.provider === "ollama" && attachments.length > 0) {
@@ -1247,6 +1274,7 @@ export async function chatWithAgent(
       });
     }
 
+    let retryTruncated = false;
     // 最多执行 8 轮工具调用，避免无限循环
     while (runtime.nextRound(limits)) {
       signal?.throwIfAborted();
@@ -1254,7 +1282,8 @@ export async function chatWithAgent(
       let streamed = false;
       const response = await chatModelRequest((signal, onActivity) => invokeOpenAICompatibleChat({
         onActivity,
-        onContent: stream ? chunk => { streamed = true; stream.append(chunk); } : undefined,
+        maxTokens: retryTruncated ? 16384 : undefined,
+        onContent: stream ? chunk => { streamed = true; stream.append(chunk); } : () => {},
         settings: getOnlineSettings(),
         model: route.model,
         messages,
@@ -1296,11 +1325,23 @@ export async function chatWithAgent(
 
       if (stream && !streamed && !response.toolCalls.length) stream.append(response.content);
       if (response.finishReason === 'length' || response.finishReason === 'max_tokens') {
+        if (!retryTruncated && !stream && (response.toolCalls.length || !response.content.trim())) {
+          retryTruncated = true;
+          onToolCall('model_retry',{attempt:1,limit:1});
+          continue;
+        }
+        if (response.content.trim() && !response.toolCalls.length) {
+          const output = stream ?? createAssistantTextStream(onToken);
+          if (!stream) output.append(response.content);
+          return continueVisible({settings:getOnlineSettings(),model:route.model,signal,messages,onToken,
+            thinkingLevel:onlineThinkingLevel(route.model)},output,output.visible());
+        }
         if (stream) return stream.finish(true);
         const partial = markTruncatedReply(response.content);
         onToken(partial);
         return partial;
       }
+      retryTruncated = false;
       if (response.toolCalls.length > 0) {
         stream?.finish();
         messages.push({

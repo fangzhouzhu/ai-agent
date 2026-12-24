@@ -7,7 +7,7 @@ const ink = '17263D';
 const muted = '526482';
 const accent = '235AA6';
 const fontFace = 'Microsoft YaHei';
-type Section = { title: string; content: string };
+type Section = { title: string; content: string; notes?: string; visual?: string; layout?: string };
 type Picture = { caption: string; asset?: ReportImageAsset; source: string };
 
 function readSection(content: string, assets: Map<string, ReportImageAsset>) {
@@ -53,6 +53,30 @@ function readSection(content: string, assets: Map<string, ReportImageAsset>) {
   return { rows, pictures };
 }
 
+// Adapt Markdown tools and research reports without adding a synthetic cover.
+// Full prose and references remain available in the editable notes.
+export async function reportDeck(title:string, sections:Section[]): Promise<import('../../shared/presentation').Deck> {
+  const { layouts } = await import('../../shared/presentation');
+  const assets = await prepareReportImages(sections.map(s=>s.content).join('\n\n'),Math.min(100,sections.length));
+  return {
+    title,ratio:'16:9',theme:{background:'F2F5FA',foreground:ink,accent,direction:'Editorial',font:fontFace},
+    slides:sections.map((section,i)=>{
+      const { rows,pictures } = readSection(section.content,assets);
+      const body = rows.map(row=>row.map(r=>r.text).join('')).join('\n');
+      const picture = pictures[0];
+      const layout = layouts.find(l=>l===section.layout) ?? (picture ? (i%2?'right':'left') : 'minimal');
+      const long = body.length>380 || body.split('\n').length>7;
+      const issue = picture && !picture.asset?.dataUrl ? '配图未嵌入' : pictures.length>1 ? '其余图片请查看备注' : undefined;
+      return {
+        title:section.title,layout,visual:section.visual || picture?.caption || '',
+        content:long ? body.split('\n').slice(0,6).join('\n').slice(0,340)+'…' : body,
+        notes:[section.notes, section.content || section.title].filter(Boolean).join('\n\n'),
+        image:picture?.asset?.dataUrl,source:picture?.source,issue,
+      };
+    }),
+  };
+}
+
 function wrapRuns(row: PptxGenJS.TextProps[], width: number): PptxGenJS.TextProps[][] {
   const lines: PptxGenJS.TextProps[][] = [[]];
   let used = 0;
@@ -74,7 +98,7 @@ function wrapRuns(row: PptxGenJS.TextProps[], width: number): PptxGenJS.TextProp
 }
 
 export async function createPptxReport(title: string, sections: Section[]): Promise<PptxGenJS> {
-  const assets = await prepareReportImages(sections.map(section => section.content).join('\n\n'));
+  const assets = await prepareReportImages(sections.map(section => section.content).join('\n\n'), Math.min(100, Math.max(8, sections.length)));
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
   pptx.author = 'Sage';

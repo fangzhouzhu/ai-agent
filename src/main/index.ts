@@ -83,6 +83,7 @@ import { ModelTransportError } from './runtime/modelTransport';
 import { writeAppLog } from "./runtime/logger";
 import { runDirectTimeQuery } from "./runtime/directTimeQuery";
 import { defaultToolPermissions, withToolPermissions } from './runtime/toolPermissions';
+import { deckIntent } from '../shared/artifactRequirements';
 import { conversationWorkspace } from './runtime/workspaces';
 import { wantsConversationCommands } from './runtime/commandRouting';
 import { fileTools } from './tools/fileTools';
@@ -944,7 +945,7 @@ ipcMain.handle(
     const projectId = conversation?.projectId;
     const selectedKnowledgeBaseId = conversation?.knowledgeBaseId;
     const checkpointStore = projectId && conversationId ? projectRunStore(conversationId) : undefined;
-    const commandWorkspace = !/^\/(mcp|plugin)\b/.test(message.trim()) && !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history);
+    const commandWorkspace = !deckIntent(message) && !/^\/(mcp|plugin)\b/.test(message.trim()) && !selectedKnowledgeBaseId && !ragOnly && !fileIds?.length && !kbIds?.length && wantsConversationCommands(message, history);
     const manageCheckpoint = checkpointStore && retryContext === undefined &&
       (/^\/(?:checkpoint|discard)$/.test(message.trim()) || replayCommand.test(message.trim()));
     const approvalProject = projectId && !manageCheckpoint ? getProject(projectId) : undefined;
@@ -1554,9 +1555,9 @@ ipcMain.handle(
           ? getAgentModel()
           : getChatModel();
 
-      if (hasInputImages) await checkVision(routeProvider, routeModel);
+      if (hasInputImages && (!deckIntent(message) || useRag || currentProjectRoot())) await checkVision(routeProvider, routeModel);
 
-      if (!hasInputImages && !currentProjectRoot() && !useRag && !useSkillAttachments && isImageGenerationRequest(message)) {
+      if (!hasInputImages && !currentProjectRoot() && !useRag && !useSkillAttachments && !deckIntent(message) && isImageGenerationRequest(message)) {
         if (routeProvider !== "openai-compatible") {
           throw new Error(
             "当前生成图仅支持在线兼容模型，请切换到支持生图的在线模型后重试。",
@@ -1822,7 +1823,7 @@ ${context}
           signal,
           matchedSkill?.skill,
           requestToolApproval,
-          undefined,
+          { session:requestConversationId ?? undefined },
           activeAttachments,
         );
       } else {

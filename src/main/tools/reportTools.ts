@@ -3,7 +3,7 @@ import { toolSchemas } from './schemas';
 import * as fs from "fs";
 import * as path from "path";
 import { renderPdfReport } from "../runtime/pdfReport";
-import { createPptxReport } from "../runtime/pptxReport";
+import { reportDeck } from "../runtime/pptxReport";
 import { ensureWritableTarget, getDefaultArtifactDir } from "./policy";
 
 // ─── 工具函数 ─────────────────────────────────────────────────────────────────
@@ -49,9 +49,11 @@ export const generatePptxTool = tool(
         filePath.endsWith(".pptx") ? filePath : `${filePath}.pptx`,
       );
 
-      const pptx = await createPptxReport(title, slides);
-      await pptx.writeFile({ fileName: outputPath });
-      return `PPT 已生成：${outputPath}`;
+      const { activeDeck, writeDeck, issues } = await import('../runtime/presentation/render');
+      const prepared = activeDeck.getStore();
+      const deck = prepared ?? await reportDeck(title, slides);
+      await writeDeck(deck, outputPath, !prepared);
+      return ['PPT 已生成：' + outputPath, ...issues(deck)].join('\n');
     } catch (e: any) {
       return `生成 PPT 失败：${e.message}`;
     }

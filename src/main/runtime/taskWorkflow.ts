@@ -1,8 +1,10 @@
+import { chatModelRequest } from './modelGateway';
 import { AgentRuntime, isMutation, newRun, validBatch, type RunState } from './agentRuntime';
 import type { CompatibleMessage, CompatibleToolCall } from '../openaiCompatible';
 import type { TaskPhase } from '../../shared/taskWorkflow';
 
 export type WorkflowState = RunState & {
+  deck?: import('./presentation/planner').Checkpoint;
   version: 2; phase: TaskPhase; messages: CompatibleMessage[]; plan: string; draft: string;
   searches: number; repairs: number;
   receipts: Record<string, string>;
@@ -16,7 +18,7 @@ export interface WorkflowHost {
   originalPrompt?: string;
   needsEvidence?(): boolean;
   signal?: AbortSignal;
-  model(messages: CompatibleMessage[], tools: boolean, maxTokens: number, signal: AbortSignal): Promise<WorkflowModelResult>;
+  model(messages: CompatibleMessage[], tools: boolean, maxTokens: number, signal: AbortSignal, activity: () => void): Promise<WorkflowModelResult>;
   execute(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<string | { result: string; status?: 'cancelled' | 'completed' }>;
   validateTool(name: string, args: Record<string, unknown>): string | null;
   recordTool(name: string, args: Record<string, unknown>, result: string): void;
@@ -46,8 +48,16 @@ function taskBody(content: string): string {
 
 export async function runWorkflow(state: WorkflowState, host: WorkflowHost): Promise<string> {
   const runtime = new AgentRuntime(state, host.signal);
-  const model = (messages: CompatibleMessage[], tools: boolean, maxTokens: number) =>
-    runtime.model(signal => host.model(messages, tools, maxTokens, signal));
+  const model = async (messages: CompatibleMessage[], tools: boolean, maxTokens: number) => {
+    const request = (budget:number) => chatModelRequest((signal, activity) =>
+      host.model(messages, tools, budget, signal, activity), host.signal);
+    let reply = await request(maxTokens);
+    if (tools && reply.toolCalls.length && ['length','max_tokens'].includes(reply.finishReason ?? '')) {
+      host.event('thinking','重新请求工具参数','上一批输出被截断，未执行任何不完整指令。');
+      reply = await request(16384);
+    }
+    return reply.finishReason === 'max_tokens' ? { ...reply, finishReason:'length' } : reply;
+  };
   // Evidence repair has its own bounded allowance, even after collection exhausted its budget.
   const limitsForRun = () => {
     const base = host.limits();

@@ -19,6 +19,7 @@ import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import ConversationActivity from './ConversationActivity'
 import { projectOutputPaths } from './ProjectCommandPanel'
+import PresentationCard from './PresentationCard'
 import ArtifactCard from './ArtifactCard'
 import { pathKey } from '../../../shared/preview'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
@@ -1040,6 +1041,10 @@ const MessageBubble: React.FC<Props> = ({
         </div>
         )}
 
+        {!isUser && !readOnly && message.toolResults?.map(({toolName,result},i)=>{
+          const path = toolName === 'generate_pptx' && /^PPT 已生成：([^\r\n]+\.pptx)/i.exec(result)?.[1]
+          return path ? <PresentationCard key={i} path={path}/> : null
+        })}
         {!message.fileChanges?.length && onPreviewFile && outputs.map(path =>
           <ArtifactCard key={path} path={path} onPreview={onPreviewFile} />)}
         {!isUser && <EvidencePanel evidence={evidence} />}

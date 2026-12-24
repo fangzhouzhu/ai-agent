@@ -7,35 +7,16 @@ import { DOMParser } from '@xmldom/xmldom';
 import pdfParse from 'pdf-parse';
 import { assertWorkspaceAccess } from './workspaces';
 
-export type ArtifactRequirements = { requireFile: boolean; formats: string[] };
+import type { ArtifactRequirements } from '../../shared/artifactRequirements';
+export type { ArtifactRequirements };
 export type TaskVerification = {
   checkedAt: number;
   passed: boolean;
   checks: Array<{ path?: string; ok: boolean; message: string }>;
 };
 
-// Only explicit output instructions create file requirements. Mentions of input
-// documents and ordinary requests to summarize must remain text-capable.
-export function resolveArtifactRequirements(prompt: string): ArtifactRequirements {
-  if (literalAnswer(prompt) !== undefined) return { requireFile: false, formats: [] };
-  const formats = new Set<string>();
-  let requireFile = false;
-  for (const clause of prompt.split(/[，,。；;！？!?\n]/)) {
-    if (/(?:不要|无需|不用|不必|不需要|禁止).*(?:生成|导出|保存|创建|新建|制作|文件|ppt|pdf)|\b(?:do not|don't|no need to)\b/i.test(clause)) continue;
-    const action = /生成|导出|保存|创建|新建|写入|制作|交付|提供|给我|整理成|转换[为成]|转为|做(?:一[个份])?|输出[为成]|\b(?:generate|export|save|create|write)\b/i.exec(clause);
-    if (!action) continue;
-    const output = clause.slice(action.index + action[0].length);
-    const patterns: Array<[string, RegExp]> = [
-      ['pdf', /\bpdf\b/i], ['pptx', /\bpptx?\b|演示文稿|幻灯片/i],
-      ['md', /\bmarkdown\b|\bmd\b/i], ['txt', /\btxt\b|文本文件/i],
-      ['json', /\bjson\b/i], ['csv', /\bcsv\b/i],
-      ['docx', /\b(?:word|docx)\b/i], ['xlsx', /\b(?:excel|xlsx)\b/i],
-    ];
-    for (const [format, pattern] of patterns) if (pattern.test(output)) formats.add(format);
-    if (/文件|附件|\bfile\b/i.test(output)) requireFile = true;
-  }
-  return { requireFile: requireFile || formats.size > 0, formats: [...formats] };
-}
+import { slideCount } from '../../shared/artifactRequirements';
+export { resolveArtifactRequirements } from '../../shared/artifactRequirements';
 
 // Use the tool's confirmed, resolved output path, including spaces. Never infer
 // artifacts from paths invented by the model in its final answer.
@@ -158,6 +139,11 @@ export async function verifyTaskArtifacts(
       signal?.throwIfAborted();
       const message = await validateFormat(safePath, data, signal);
       signal?.throwIfAborted();
+      if (/\.pptx$/i.test(safePath) && task.prompt) {
+        const expected = slideCount(task.prompt);
+        const actual = Number(message.match(/共 (\d+) 张/)?.[1]);
+        if (expected && actual !== expected) throw new Error('要求 '+expected+' 页，实际 '+actual+' 页（含封面）');
+      }
       validFormats.add(path.extname(target).slice(1).toLowerCase());
       validFiles++;
       checks.push({ path: target, ok: true, message });

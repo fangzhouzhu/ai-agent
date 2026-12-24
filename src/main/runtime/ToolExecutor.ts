@@ -21,6 +21,7 @@ export type ToolApprovalRequest = {
 export type ToolExecutionOptions = {
   signal?: AbortSignal;
   timeoutMs?: number;
+  beforeInvoke?: () => Promise<void>;
   confirm?: (request: ToolApprovalRequest) => Promise<boolean>;
 };
 
@@ -107,6 +108,11 @@ export async function executeTool(
           if (filePlan) {
             validateFileOperation(filePlan);
           }
+          if (options.beforeInvoke) {
+            await options.beforeInvoke();
+            signal.throwIfAborted();
+            if (filePlan) validateFileOperation(filePlan);
+          }
           const before = filePlan ? captureCodeBefore(filePlan) : [];
           const output = await withToolSignal(signal, () => tool.invoke(invocationArgs as Record<string, unknown>, { signal }));
           try { recordCodeChanges(before); }
@@ -115,7 +121,7 @@ export async function executeTool(
         };
         return filePlan ? withFileOperationLock(invoke, !filePlan.mutates) : invoke();
       },
-      { signal: options.signal, timeoutMs: options.timeoutMs ?? executionTimeout.tool, label: `工具 ${toolName}` },
+      { signal: options.signal, timeoutMs: options.timeoutMs ?? (toolName === 'generate_pptx' ? 300000 : executionTimeout.tool), label: `工具 ${toolName}` },
     );
     const result = String(rawResult);
     const durationMs = Date.now() - startedAt;

@@ -38,7 +38,10 @@ export function resolveTaskStrategy(prompt: string, now = new Date(), domainHint
   const suppliedMaterial = /(?:以下|这份|附件|本地|提供的|上传的).*(?:材料|文档|合同|报告|文件|内容)|(?:总结|翻译|润色|改写).*(?:材料|文档|合同|报告|文本)/i.test(prompt);
   const researchIntent = prompt.replace(/(?:不需要|无需|不要|不用|禁止|不得|不必|不允许|不)\s*(?:进行|提供|附上|标注|引用|使用)?\s*(?:联网(?:搜索|检索|查询)?|搜索|检索|查证|来源)/g, '');
   const explicitResearch = /搜索|检索|调研|研究|调查|核实|查证|联网|来源|最新|最近|近期|近[一二三四五六七八九十\d]+个?月|行情|research|latest|recent/i.test(researchIntent);
-  const creative = /(?:写|编写|创作).*(?:诗|故事|小说|文案|广告|口号)|翻译|润色|改写/.test(prompt);
+  const creativeDeck = /pptx?|演示文稿|幻灯片|powerpoint|slide deck/i.test(prompt)
+    && /故事|科幻|创意|虚构|幻想|想象|艺术|绘本|fiction|storytelling/i.test(prompt)
+    && !/诊断建议|治疗方案|用药建议|投资建议|法律意见/.test(prompt);
+  const creative = creativeDeck || /(?:写|编写|创作).*(?:诗|故事|小说|文案|广告|口号)|翻译|润色|改写/.test(prompt);
   const evidenceRequired = explicitResearch || (modeHint === 'research' && !isArithmeticRequest(researchIntent)) || (policies.length > 0 && !suppliedMaterial && !creative);
   const mode = evidenceRequired ? 'research' : modeHint === 'action' ? 'action' : /修改|写入|创建|删除|移动|运行|执行|生成|导出|保存|create|generate|execute/i.test(prompt) ? 'action' : 'response';
   const timeSensitive = /最新|最近|近期|今年|当前|明天|今天|近[一二三四五六七八九十\d]+个?月|latest|recent|current/i.test(prompt);

@@ -870,6 +870,10 @@ const api = {
 
   openPath: (filePath: string): Promise<string | null> =>
     ipcRenderer.invoke("shell:openPath", filePath),
+  pictureSettings: (): Promise<import('../shared/presentation').PictureSettings & { saved: boolean }> => ipcRenderer.invoke('deck:config'),
+  savePictures: (value: import('../shared/presentation').PictureSettings,test:boolean): Promise<void> => ipcRenderer.invoke('deck:save',value,test),
+  previewDeck: (path:string,index:number): Promise<import('../shared/presentation').Preview> => ipcRenderer.invoke('deck:preview',path,index),
+  reviseSlide: (path:string,index:number,request:string,photo:boolean): Promise<string> => ipcRenderer.invoke('deck:revise',path,index,request,photo),
   revealInFolder: (filePath: string): Promise<string | null> =>
     ipcRenderer.invoke("shell:revealInFolder", filePath),
   saveImage: (
