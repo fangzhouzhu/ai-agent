@@ -1,10 +1,10 @@
 :global(html[data-theme='dark']) .sidebar {
-  --ui-shell: color-mix(in srgb, var(--ui-bg-page) 80%, black);
   --ui-hover: color-mix(in srgb, var(--ui-color-body) 8%, var(--ui-shell));
   --ui-surface-accent: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-shell));
   --ui-color-muted: var(--dark-text-muted);
 }
 .sidebar {
+  --ui-shell: var(--title-bar-background);
   --footer-fade-height: 20px;
   position: relative;
   width: var(--panel-width, 248px);

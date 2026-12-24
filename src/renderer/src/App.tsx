@@ -73,7 +73,7 @@ const TitleBar: React.FC<{ collapsed: boolean; onToggle?: () => void }> = ({ col
       left: 0,
       right: 0,
       height: '40px',
-      background: 'var(--title-bar-background, #f7f7f8)',
+      background: 'var(--title-bar-background)',
       display: 'flex',
       alignItems: 'center',
       zIndex: 9999,

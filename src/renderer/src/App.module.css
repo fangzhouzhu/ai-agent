@@ -5,7 +5,7 @@
   overflow: hidden;
   padding-top: 40px;
   box-sizing: border-box;
-  background: var(--ui-shell);
+  background: var(--title-bar-background);
   color: var(--ui-color-body);
 }
 
@@ -20,7 +20,9 @@
 }
 
 aside + .main {
-  border-start-start-radius: var(--ui-radius-sm);
+  border-block-start: 1px solid var(--ui-border);
+  border-inline-start: 1px solid var(--ui-border);
+  border-start-start-radius: var(--ui-radius-xl);
 }
 
 .main:focus {

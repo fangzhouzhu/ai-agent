@@ -1,9 +1,9 @@
 export type ColorMode = 'light' | 'dark'
 
 export const WINDOW_PALETTES = {
-  default: { light: '#f7f7f8', dark: '#20242a' },
-  graphite: { light: '#eeeff1', dark: '#222224' },
-  linen: { light: '#f0e9df', dark: '#2c2520' },
+  default: { light: '#f7f9fb', dark: '#121518' },
+  graphite: { light: '#ebebed', dark: '#121214' },
+  linen: { light: '#f2ebe0', dark: '#1a1612' },
 } as const
 
 export type AppearancePalette = keyof typeof WINDOW_PALETTES
