@@ -255,8 +255,8 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
     win.webContents.focus();
     const checkReplyTime = async id => {
-      const [actionsRight,timeLeft,timeRight,replyRight] = await js('(()=>{const reply=document.getElementById('+JSON.stringify(id)+');const time=reply.querySelector("time").getBoundingClientRect();return [reply.querySelector("[aria-label=更多回答操作]").getBoundingClientRect().right,time.left,time.right,reply.firstElementChild.getBoundingClientRect().right]})()');
-      assert.ok(actionsRight < timeLeft && Math.abs(timeRight-replyRight)<1,'模型回复时间靠右，操作按钮在左');
+      const [actionsRight,timeLeft] = await js('(()=>{const reply=document.getElementById('+JSON.stringify(id)+');return [reply.querySelector("[aria-label=更多回答操作]").getBoundingClientRect().right,reply.querySelector("time").getBoundingClientRect().left]})()');
+      assert.equal(timeLeft-actionsRight,8,'模型回复时间紧跟在更多操作按钮右侧');
     };
     await moveMouse(1,1);
     for (const kind of ['plain','project']) {

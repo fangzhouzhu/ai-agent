@@ -804,8 +804,8 @@
 .userFooter { align-self: flex-end; justify-content: flex-end; }
 .readOnly .responseFooter { min-height: 22px; }
 .emptyReply { color: var(--ui-inactive-ink); font-size: var(--chat-font-size); }
-.assistantWrapper .responseFooter { align-self: stretch; margin-top: 3px; color: var(--ui-inactive-ink); }
-.assistantWrapper .messageTime { order: 1; margin-inline-start: auto; }
+.assistantWrapper .responseFooter { margin-top: 3px; color: var(--ui-inactive-ink); }
+.assistantWrapper .messageTime { order: 1; }
 .copyFeedback { font-size: 12px; white-space: nowrap; }
 
 @media (hover: hover) {
