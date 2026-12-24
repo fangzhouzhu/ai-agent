@@ -1,6 +1,6 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useState } from 'react'
 import type { ChatToolApprovalRequestEvent as Request } from '../../../preload'
-import { projectWriteConfirmation, showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
+import { projectWriteConfirmation, useAppDialog } from './AppDialogProvider'
 import { FormButton } from './FormField'
 import styles from './ApprovalInbox.module.css'
 
@@ -35,18 +35,23 @@ export function useApprovals(active: string | null) {
   const { confirm } = useAppDialog()
   const [requests, setRequests] = useState<Request[]>([])
   const [selected, select] = useState<string>()
-  const [error, setError] = useState('')
-  const current = requests.find(item => item.requestId === selected && (item.conversationId === active || item.conversationId.startsWith('task:'))) ??
+  const [failed, setFailed] = useState<string[]>([])
+  const current = requests.find(item => item.requestId === selected) ??
     requests.find(item => item.conversationId === active)
+
+  function removeRequest(id: string) {
+    setRequests(items => items.filter(item => item.requestId !== id))
+    select(prev => prev === id ? undefined : prev)
+    setFailed(ids => ids.filter(value => value !== id))
+  }
+
   useEffect(() => {
     const remove = window.electronAPI.onToolApprovalRequest(item => setRequests(items => [...items, item]))
-    const cancel = window.electronAPI.onToolApprovalCancelled(id => {
-      setRequests(items => items.filter(item => item.requestId !== id))
-      select(prev => prev === id ? undefined : prev)
-      setError('')
-    })
+    const cancel = window.electronAPI.onToolApprovalCancelled(removeRequest)
     return () => { remove(); cancel() }
   }, [])
+
+  const error = current && failed.includes(current.requestId)
   useLayoutEffect(() => {
     if (!current || error) return
     const controller = new AbortController()
@@ -55,43 +60,34 @@ export function useApprovals(active: string | null) {
       if (controller.signal.aborted) return
       try {
         await window.electronAPI.respondToolApproval(requestId, approved, current.conversationId, current.source?.runId ?? requestId)
-        setRequests(items => items.filter(item => item.requestId !== requestId))
+        removeRequest(requestId)
       } catch {
-        if (!controller.signal.aborted) setError('审批提交失败，请重新选择待审批项。')
+        select(prev => prev === requestId ? undefined : prev)
+        setFailed(ids => [...ids, requestId])
       }
     })
     return () => controller.abort()
   }, [current, confirm, error])
-  return { requests, error, select: (id: string) => { setError(''); select(id) } }
+
+  function review(id: string) {
+    setFailed(ids => ids.filter(value => value !== id))
+    select(id)
+  }
+  return { requests, failed, review }
 }
 
-export function ApprovalInbox({ inbox, onSelect }: {
+export function ApprovalAction({ inbox, conversationId }: {
   inbox: ReturnType<typeof useApprovals>
-  onSelect: (id: string) => void
+  conversationId: string
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [open, setOpen] = useState(false)
-  useLayoutEffect(() => {
-    if (open && dialog.current) return showModalWithFocusReturn(dialog.current)
-  }, [open])
-  useEffect(() => { if (!inbox.requests.length) setOpen(false) }, [inbox.requests.length])
-  if (!inbox.requests.length) return null
-  return <>
-    <button className={styles.trigger} aria-live="polite" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      待审批 {inbox.requests.length}{inbox.error && ' · 提交失败'}
-    </button>
-    {open && <dialog ref={dialog} className={styles.inbox} aria-label="待审批操作"
-      onCancel={event => { event.preventDefault(); setOpen(false) }}>
-      <header><strong>待审批操作</strong><FormButton onClick={() => setOpen(false)}>关闭</FormButton></header>
-      {inbox.error && <div role="alert">{inbox.error}</div>}
-      {inbox.requests.map(item => <section key={item.requestId}>
-        <div>{origin(item)}<small>{item.policy?.displayName ?? item.toolName}</small></div>
-        <FormButton onClick={() => {
-          setOpen(false)
-          if (!item.conversationId.startsWith('task:')) onSelect(item.conversationId)
-          inbox.select(item.requestId)
-        }}>{item.conversationId.startsWith('task:') ? '核对任务' : '前往会话'}</FormButton>
-      </section>)}
-    </dialog>}
-  </>
+  const request = inbox.requests.find(item => item.conversationId === conversationId)
+  if (!request) return null
+  const failed = inbox.failed.includes(request.requestId)
+  if (!failed && !conversationId.startsWith('task:')) return null
+  return <div className={styles.action}>
+    {failed && <span role="alert">审批提交失败</span>}
+    <FormButton variant="primary" aria-haspopup="dialog" onClick={() => inbox.review(request.requestId)}>
+      {failed ? '重新核对' : '核对操作'}
+    </FormButton>
+  </div>
 }

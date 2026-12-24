@@ -20,7 +20,7 @@ try {
   fs.writeFileSync(fixture, String.raw`
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ApprovalInbox, useApprovals } from '../src/renderer/src/components/ApprovalInbox'
+import { ApprovalAction, useApprovals } from '../src/renderer/src/components/ApprovalInbox'
 import AppDialogProvider, { projectWriteConfirmation, useAppDialog } from '../src/renderer/src/components/AppDialogProvider'
 import { UIHost } from '../src/renderer/src/components/OpenUISurface'
 import desk from '../src/renderer/src/components/Workbench.module.css'
@@ -115,7 +115,11 @@ window.electronAPI.diagnostics = {getTrace:async id=>{
 function ApprovalFixture() {
   const [active, setActive] = useState('B')
   const inbox = useApprovals(active)
-  return <main style={{width:310}}><span>当前会话 {active}</span><ApprovalInbox inbox={inbox} onSelect={setActive}/></main>
+  return <main style={{width:310}}>
+    <span>当前会话 {active}</span>
+    <button onClick={()=>setActive("A")}>会话 A</button>
+    <ApprovalAction inbox={inbox} conversationId={active}/>
+  </main>
 }
 window.electronAPI.onToolApprovalRequest=fn=>{window.request=fn;return ()=>{}}
 window.electronAPI.onToolApprovalCancelled=fn=>{window.cancelRequest=fn;return ()=>{}}
@@ -752,7 +756,7 @@ app.whenReady().then(async () => {
       await mode('inbox')
       await js('window.answers=[];window.ask("one","A")')
       await paint()
-      assert.ok(await visible('待审批 1'))
+      assert.equal(await visible('待审批 1'),false)
       assert.equal(await js('!!document.querySelector("dialog[open]")'),false)
       await js('window.ask("two","B")')
       await paint()
@@ -765,8 +769,6 @@ app.whenReady().then(async () => {
       await js('document.querySelector("main button").click()')
       await paint()
       assert.ok(await visible('项目A'))
-      await js('document.querySelector("dialog section button").click()')
-      await paint()
       assert.ok(await visible('当前会话 A'))
       assert.ok(await visible('D:/QA/A'))
       assert.ok(await visible('run-one'))

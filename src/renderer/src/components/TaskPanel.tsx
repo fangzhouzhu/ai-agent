@@ -15,8 +15,9 @@ import remarkGfm from 'remark-gfm';
 import type { Task, TaskStep } from '../../../preload/index';
 import { TASK_PHASES } from '../../../shared/taskWorkflow';
 import { useAppDialog } from './AppDialogProvider';
+import { ApprovalAction, type useApprovals } from './ApprovalInbox';
 import styles from './TaskPanel.module.css';
-const labels: Record<Task['status'], string> = { pending: '等待开始', running: '进行中', paused: '已暂停', waiting_for_approval: '待确认', waiting_for_input: '待补充', blocked: '需要处理', completed: '已完成', failed: '执行中断', cancelled: '已停止' };
+const labels: Record<Task['status'], string> = { pending: '等待开始', running: '进行中', paused: '已暂停', waiting_for_approval: '待审批', waiting_for_input: '待补充', blocked: '需要处理', completed: '已完成', failed: '执行中断', cancelled: '已停止' };
 const active = new Set<Task['status']>(['running', 'pending', 'paused', 'waiting_for_approval']);
 const attention = new Set<Task['status']>(['failed', 'blocked', 'waiting_for_input', 'waiting_for_approval']);
 function matchesFilter(task: Task, filter: string) {
@@ -141,10 +142,11 @@ function Activity({ task }: { task: Task }) {
 }
 
 interface Props {
+    approvals?: ReturnType<typeof useApprovals>;
     selectedTaskId?: string | null;
     onSelectedTaskIdChange?: (id: string | null) => void;
 }
-export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Props) {
+export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdChange }: Props) {
     const { confirm } = useAppDialog();
     const [tasks, setTasks] = useState<Task[]>([]);
     const [localId, setLocalId] = useState<string | null>(null);
@@ -410,6 +412,7 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
             <span className={`${styles.status} ${styles[selected.status]}`}>
               {selected.status === 'completed' && !taskOutcome(selected) && <AppIcon name="check" size={16}/>}{taskOutcome(selected) ?? labels[selected.status]}
             </span>
+            {approvals && <ApprovalAction inbox={approvals} conversationId={`task:${selected.id}`} />}
             {selected.workflow && active.has(selected.status) && <span>{phaseName(selected)}</span>}
             <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
             {selected.status === 'completed' && !!selected.evidenceIssues?.length && <span className={styles.failure}>有限交付</span>}

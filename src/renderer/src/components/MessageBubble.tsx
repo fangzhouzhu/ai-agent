@@ -45,7 +45,7 @@ const TASK_STATUS_LABELS: Record<NonNullable<Message['task']>['status'], string>
   pending: '等待中',
   running: '执行中',
   paused: '已暂停',
-  waiting_for_approval: '待确认',
+  waiting_for_approval: '待审批',
   waiting_for_input: '待输入',
   blocked: '已阻塞',
   completed: '已完成',

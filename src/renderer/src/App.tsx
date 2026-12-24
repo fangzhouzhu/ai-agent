@@ -38,7 +38,7 @@ import { loadSettingsResources, type SettingsResource } from './settingsLoader'
 import { messageDelta, trackConversationSave } from './conversationPersistence'
 import { reconcileModelSelection, defaultConversationModel, restoreConversationModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
-import { ApprovalInbox, useApprovals } from './components/ApprovalInbox'
+import { ApprovalAction, useApprovals } from './components/ApprovalInbox'
 import { useAppDialog } from './components/AppDialogProvider'
 import type { ImageAttachment, RagFileMeta, Task } from '../../preload/index'
 
@@ -2209,6 +2209,7 @@ const App: React.FC = () => {
         onPreviewFile={handlePreviewFile}
       />}
 
+      {activeId && <ApprovalAction inbox={approvals} conversationId={activeId} />}
       <ChatComposer
         welcome={showWelcome}
         inputRef={composerRef}
@@ -2276,7 +2277,6 @@ const App: React.FC = () => {
         setSearchJump(hit.messageId ? { messageId: hit.messageId, requestId: Date.now() } : null)
         setShowSearch(false)
       }} />}
-      <ApprovalInbox inbox={approvals} onSelect={handleSelect} />
       <TitleBar collapsed={collapsed} onToggle={currentView === 'settings' ? undefined : () => setCollapsed(value => !value)} />
       {currentView !== 'settings' && <Sidebar
         collapsed={collapsed}
@@ -2327,6 +2327,7 @@ const App: React.FC = () => {
           <ExtensionCenter onSkillsSaved={syncSavedSkills} />
         ) : currentView === 'task' ? (
           <TaskPanel
+            approvals={approvals}
             selectedTaskId={activeTaskId}
             onSelectedTaskIdChange={setActiveTaskId}
           />

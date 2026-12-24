@@ -19,7 +19,7 @@ export function describe(plan: Plan) {
 }
 const taskStatusLabels: Record<Task['status'], string> = {
   completed: '已完成', running: '运行中', pending: '排队中', paused: '已暂停', blocked: '需要处理',
-  cancelled: '已停止', failed: '执行中断', waiting_for_approval: '待确认', waiting_for_input: '待补充',
+  cancelled: '已停止', failed: '执行中断', waiting_for_approval: '待审批', waiting_for_input: '待补充',
 }
 function RunTime({ value }: { value: number }) {
   const date = new Date(value)
