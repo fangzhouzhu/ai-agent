@@ -483,6 +483,8 @@ const api = {
     outputs: (): Promise<import('../shared/automation').Output[]> => ipcRenderer.invoke('automation:outputs'),
   },
   extensions: {
+    chatEnabled: (): Promise<boolean> => ipcRenderer.invoke('extensions:chat-enabled'),
+    setChatEnabled: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke('extensions:set-chat-enabled', enabled),
     list: (): Promise<import('../shared/extensions').McpConnection[]> => ipcRenderer.invoke('extensions:list'),
     change: (change: import('../shared/extensions').ExtensionChange): Promise<import('../shared/extensions').McpConnection[]> => ipcRenderer.invoke('extensions:change', change),
   },

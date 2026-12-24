@@ -504,6 +504,7 @@ async function check(url, output, automationOnly) {
     const positions = await pluginHeader()
     await click('MCP 服务')
     assert.deepEqual(await pluginHeader(), positions, 'Empty MCP panel must keep the plugin heading and tabs in place')
+    assert.equal(await js('document.querySelector("[aria-label^=普通对话自主调用]").checked'), false)
     await click('连接类型')
     await click('公网 HTTPS')
     await input('服务名', 'docs')
@@ -533,7 +534,7 @@ async function check(url, output, automationOnly) {
     assert.equal(await js('document.activeElement.textContent.trim()'), '连接并读取工具')
     await js(`window.electronAPI.extensions.change = async ({name, scope, allowLan, url}) => {
       if (!allowLan || scope !== 'lan') throw Error('Missing consent')
-      return [{ name, scope, url, enabled: true, tools: ['echo'], description: '文本回显',
+      return [{ name, scope, url, generation: 'fixture', enabled: true, tools: ['echo'], description: '文本回显',
         toolDescriptions: { echo: '原样返回输入 ' + 'a'.repeat(600) } }]
     }; true`)
     await click('连接并读取工具')
@@ -542,6 +543,18 @@ async function check(url, output, automationOnly) {
     assert.ok(await js('document.body.innerText.includes("文本回显")'))
     assert.ok(await js('document.querySelector("dl dd").innerText.includes("原样返回输入")'))
     assert.ok(await js('document.querySelector("dl").scrollWidth <= document.querySelector("dl").clientWidth + 1'))
+    await js(`window.electronAPI.extensions.change = async request => {
+      if (request.action !== 'automatic' || request.generation !== 'fixture') throw Error('Wrong service')
+      return [{name:request.name, generation:'new', enabled:true, automatic:request.enabled, tools:['echo'],
+        url:'http://192.168.1.10/mcp', description:'文本回显', toolDescriptions:{echo:'原样返回输入'}}]
+    }; true`)
+    await js('document.querySelector("[aria-label^=允许在普通对话]").click()')
+    await settle()
+    assert.equal(await js('document.querySelector("[aria-label^=允许在普通对话]").checked'), true)
+    assert.ok(await js('document.body.innerText.includes("全局开关已关闭")'))
+    await js('document.querySelector("[aria-label^=普通对话自主调用]").click()')
+    await settle()
+    assert.ok(await js('document.body.innerText.includes("可自主调用")'))
     await capture('mcp-tools-' + theme)
     await click('技能')
     assert.deepEqual(await pluginHeader(), positions)
@@ -740,7 +753,8 @@ try {
         if (request !== '整理会议记录' || ++generationAttempts === 1) throw new Error('模型暂不可用')
         return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'## 工作步骤\\n\\n1. 识别会议主题。\\n2. 列出决议、负责人和截止日期。',keywords:['会议记录','行动项清单']}
       },
-      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>window.emptyServers ? [] : [
+      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{
+        chatEnabled:async()=>false,setChatEnabled:async enabled=>enabled,list:async()=>window.emptyServers ? [] : [
         {name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true},
         {name:'library',url:'https://mcp.context7.com/mcp',scope:'public',tools:['query-docs','resolve-library-id'],
           enabled:true,toolDescriptions:{'query-docs':'Search documentation'}}

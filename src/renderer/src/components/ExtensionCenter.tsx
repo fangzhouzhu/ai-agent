@@ -1,5 +1,6 @@
 import OperationError from './OperationError'
-import { mcpGuide } from './mcpGuide'
+import { mcpGuide } from '../../../shared/mcpGuide'
+import switches from './SkillsPanel.module.css'
 import { FormButton, FormInput, FormSelect } from './FormField'
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { McpConnection, ExtensionChange, McpScope, McpAuth } from '../../../shared/extensions'
@@ -106,10 +107,22 @@ const authOptions = [
   { value: 'apiKey', label: 'X-API-Key' },
 ]
 
+function McpSwitch({ label, checked, disabled, onChange }: {
+  label: string; checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void
+}) {
+  return <label className={switches.enableSwitch}>
+    <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled}
+      onChange={event => onChange(event.target.checked)} />
+    <span className={switches.enableSwitchTrack} aria-hidden="true" />
+    <span>{label}</span>
+  </label>
+}
+
 function McpPanel({ renderPanel }: PanelProps) {
   const [selected, setSelected] = useState('')
   const { confirm } = useAppDialog()
   const [servers, setServers] = useState<McpConnection[] | null>(null)
+  const [chatEnabled, setChatEnabled] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
@@ -146,12 +159,24 @@ function McpPanel({ renderPanel }: PanelProps) {
   const load = useCallback(async () => {
     setLoadError('')
     try {
-      setServers(await window.electronAPI.extensions.list())
+      const [list, enabled] = await Promise.all([window.electronAPI.extensions.list(), window.electronAPI.extensions.chatEnabled()])
+      setServers(list)
+      setChatEnabled(enabled)
     } catch (e) {
       setLoadError((e as Error).message)
     }
   }, [])
   useEffect(() => { void load() }, [load])
+
+  async function changeGlobal(enabled: boolean) {
+    if (pending) return
+    setPending('global'); setError(''); setNotice('')
+    try {
+      setChatEnabled(await window.electronAPI.extensions.setChatEnabled(enabled))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally { setPending(null) }
+  }
 
   async function change(request: ExtensionChange) {
     if (pending) return
@@ -165,7 +190,9 @@ function McpPanel({ renderPanel }: PanelProps) {
         clearAuth(); setName(''); setUrl(''); setAdding(null)
         setNotice(`已连接 ${request.name.trim()}，读取到 ${next.find(server => server.name === request.name.trim())?.tools.length ?? 0} 个工具。`)
       } else if (request.action === 'refresh') {
-        setNotice(`已刷新 ${request.name} 的工具。`)
+        const revoked = servers?.find(item => item.name === request.name)?.automatic &&
+          !next.find(item => item.name === request.name)?.automatic
+        setNotice(revoked ? '工具定义已变化，已关闭此服务的自主调用。请核对后重新授权。' : `已刷新 ${request.name} 的工具。`)
       } else if (request.action === 'remove') {
         setNotice(`已移除 ${request.name}。`)
       }
@@ -216,11 +243,19 @@ function McpPanel({ renderPanel }: PanelProps) {
           <span>
             <strong>{item.name}</strong>
             <small className={styles.purpose}>{mcpGuide(item).preview}</small>
-            <small>{item.enabled ? '已启用' : '已停用'} · {item.tools.length} 个工具</small>
+            <small>{item.enabled ? '已启用' : '已停用'} · {item.tools.length} 个工具
+              {item.enabled && item.automatic && chatEnabled && ' · 可自主调用'}</small>
           </span>
         </button>
       ))}
     </>,
+    footer: servers && <div aria-busy={pending === 'global'}>
+      <McpSwitch label="普通对话自主调用 MCP" checked={chatEnabled} disabled={!!pending}
+        onChange={enabled => void changeGlobal(enabled)} />
+      <p className={styles.autoHint} role="status">{pending === 'global' ? '保存中…' : chatEnabled
+        ? `已允许 ${servers.filter(s => s.enabled && s.automatic).length} 个服务。可在服务详情中调整授权。`
+        : '关闭时仍可用 /mcp 命令。'}</p>
+    </div>,
     detailKey: formOpen ? undefined : server?.name,
     detail: <section aria-label="MCP 服务详情">
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
@@ -269,6 +304,13 @@ function McpPanel({ renderPanel }: PanelProps) {
               移除
             </FormButton>
           </div>
+          <McpSwitch label="允许在普通对话中自主选择此服务" checked={server.automatic === true}
+            disabled={!!pending || !server.generation || (!server.enabled && !server.automatic)}
+            onChange={enabled => void change({ action: 'automatic', name: server.name, generation: server.generation!, enabled })} />
+          <p className={styles.autoHint}>
+            {!chatEnabled && '全局开关已关闭。'}
+            需要支持工具调用的在线兼容模型。选择服务会额外请求一次模型。选中后会连接服务读取工具，每次发送参数前仍需确认。
+          </p>
           <button type="button" className={styles.command} onClick={() => void copyCommand(server)} aria-label={`复制 /mcp ${server.name} 命令`}>
             <strong>/mcp {server.name}</strong>
             <span role="status">{copied === server.name ? '已复制' : '复制'}</span>

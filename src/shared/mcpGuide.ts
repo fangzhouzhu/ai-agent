@@ -1,4 +1,4 @@
-import type { McpConnection } from '../../../shared/extensions'
+import type { McpConnection } from './extensions'
 
 type Guide = {
   purpose: string

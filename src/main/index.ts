@@ -92,7 +92,7 @@ import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailab
 import { assertMainFrame } from './ipc/registerWorkspaceIpc';
 import { listSchedules, updateSchedule, startSchedules } from './runtime/automation';
 import { listOutputs, previewOutput } from './runtime/outputs';
-import { autoMcp, availableTools, changeConnection, connections, runMcp } from './runtime/mcp';
+import { autoMcp, availableTools, changeConnection, connections, runMcp, chatMcpEnabled, setChatMcpEnabled, tryChatMcp } from './runtime/mcp';
 import { loadMemory, saveMemory, memoryPrompt } from './runtime/memory';
 import { setProjectReference, withProjectRoot, currentProjectRoot, currentProjectChanges } from './runtime/projectContext';
 import { getProject } from './runtime/projects';
@@ -1602,6 +1602,29 @@ ipcMain.handle(
         return;
       }
 
+      if (routeProvider === 'openai-compatible' && !projectId && !root && !useRag && !effectiveRagOnly &&
+          !hasSelectedKbs && !kbIds?.length && !hasInputImages && !useFileRag && !skillId && !matchedSkill &&
+          !deckIntent(message) && !isCasualChat(message) && !message.trim().startsWith('/') && chatMcpEnabled()) {
+        assertMainFrame(event);
+        const settings = getModelSettingsSnapshot();
+        const online = settings.onlineProfiles?.find(item => item.id === settings.activeOnlineProfileId);
+        const output = await withToolPermissions(profile?.tools ?? permissions, () => tryChatMcp(message, {
+          signal, provider: routeProvider, model: routeModel, systemPrompt: profile?.systemPrompt,
+          confirm: requestToolApproval, call: emitToolCall, result: emitToolResult,
+          onSelect: service => emitModelInfo({ model: routeModel, scene: 'MCP 自主选择 · ' + service, routeMs: Date.now() - requestStartedAt }),
+          infer: (messages, tools, signal, maxTokens = 2048) => invokeOpenAICompatibleChat({
+            settings: settings.online ?? {}, model: routeModel, messages, tools, signal, maxTokens,
+            thinkingLevel: modelThinkingLevel(online, routeModel), onProjectProgress: () => {},
+          }),
+        }));
+        if (output !== null) {
+          emitToken(output);
+          publishDiagnostics({ toolCount, toolTotalMs, totalMs: Date.now() - requestStartedAt });
+          emitDone();
+          return;
+        }
+      }
+
       // 自动路由：文档问答 -> RAG 模型；工具/复杂任务 -> Agent 模型；其余 -> 普通对话模型
       if (useRag) {
         if (useKbRag) {
@@ -1935,6 +1958,8 @@ ipcMain.handle('automation:change', (event, change) => { assertMainFrame(event);
 ipcMain.handle('automation:preview', (event, item) => { assertMainFrame(event); return previewOutput(item); });
 ipcMain.handle('automation:outputs', event => { assertMainFrame(event); return listOutputs(); });
 ipcMain.handle('extensions:list', event => { assertMainFrame(event); return connections(); });
+ipcMain.handle('extensions:chat-enabled', event => { assertMainFrame(event); return chatMcpEnabled(); });
+ipcMain.handle('extensions:set-chat-enabled', (event, enabled) => { assertMainFrame(event); return setChatMcpEnabled(enabled); });
 ipcMain.handle('extensions:change', (event, change) => { assertMainFrame(event); return changeConnection(change); });
 ipcMain.handle('memory:get', (event, id) => { assertMainFrame(event); return loadMemory(id); });
 ipcMain.handle('memory:save', (event, id, value) => { assertMainFrame(event); return saveMemory(id, value); });

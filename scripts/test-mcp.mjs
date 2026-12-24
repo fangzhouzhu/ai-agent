@@ -183,3 +183,95 @@ test('HTTPS credentials stay sealed, bound to the endpoint and outside IPC respo
     assert.equal(disk.length, 0)
   }
 })
+
+test('ordinary chat selects locally, requires both grants and rechecks approval before dispatch', async () => {
+  const files = new Map()
+  const requests = []
+  let description = 'untrusted server data'
+  const loader = createTsLoader({
+    electron: { app: { getPath: () => '.' } },
+    './logger': { writeAppLog() {} },
+    './persistence': {
+      readActiveConfig: (file, fallback) => files.has(file) ? JSON.parse(files.get(file)) : fallback,
+      atomicWriteJsonSync: (file, value) => files.set(file, value)
+    },
+  }, { fetch: async (url, init) => {
+    const { id, method, params } = JSON.parse(init.body)
+    requests.push({ url: String(url), method })
+    if (id == null) return new Response(null, { status: 202 })
+    const result = method === 'initialize'
+      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+      : method === 'tools/list'
+        ? { tools: ['search', 'write'].map(name => ({ name, description, inputSchema: { type: 'object' } })) }
+        : { content: [{ type: 'text', text: 'matched' }] }
+    return Response.json({ jsonrpc: '2.0', id, result })
+  } })
+  const mcp = loader('src/main/runtime/mcp.ts')
+  const { withToolPermissions, defaultToolPermissions } = loader('src/main/runtime/toolPermissions.ts')
+  for (const name of ['docs', 'private']) {
+    await mcp.changeConnection({ action: 'connect', name, scope: 'public', url: 'https://' + name + '.example.org/mcp' })
+  }
+  requests.length = 0
+  const grant = enabled => mcp.changeConnection({ action: 'automatic', enabled, name: 'docs',
+    generation: mcp.connections().find(s => s.name === 'docs').generation })
+  const events = []
+  const choose = id => ({ content: '', toolCalls: [{ id: 'route', function: { name: 'select_mcp_service', arguments: JSON.stringify({ id }) } }] })
+  let selection = choose('0')
+  const host = {
+    provider: 'openai-compatible', signal: new AbortController().signal,
+    onSelect: name => events.push(name), call: label => events.push(label), result: (_, text) => events.push(text),
+    confirm: async request => { assert.match(request.preview, /自主选择.*docs[\s\S]*docs\.example\.org/); return false },
+    infer: async (messages, tools) => {
+      if (tools[0].function.name === 'select_mcp_service') {
+        events.push(messages[0].content)
+        return selection
+      }
+      assert.deepEqual(Array.from(tools, t => t.function.name), ['search'])
+      return messages.length === 2
+        ? { content: '', toolCalls: [{ id: 'one', function: { name: 'search', arguments: '{}' } }] }
+        : { content: 'done', toolCalls: [] }
+    },
+  }
+  const run = (prompt = '查询公开文档') => withToolPermissions({
+    ...defaultToolPermissions, enabledToolNames: ['mcp:docs:search', 'mcp:private:search']
+  }, () => mcp.tryChatMcp(prompt, host))
+  assert.equal(mcp.chatMcpEnabled(), false)
+  mcp.setChatMcpEnabled(true)
+  assert.equal(await run(), null)
+  mcp.setChatMcpEnabled(false)
+  await grant(true)
+  assert.equal(await run(), null)
+  mcp.setChatMcpEnabled(true)
+  assert.equal(await run('不要联网查询文档'), null)
+  assert.equal(await run('/mcp auto test'), null)
+  assert.equal(await withToolPermissions({ ...defaultToolPermissions, allowNetwork: false }, () => mcp.tryChatMcp('query', host)), null)
+  assert.equal(events.length, 0)
+  selection = choose('99')
+  assert.equal(await run(), null)
+  assert.doesNotMatch(events[0], /private|write|example\.org|untrusted server data/)
+  selection = { content: 'NONE', toolCalls: [] }
+  assert.equal(await run(), null)
+  assert.equal(requests.length, 0)
+  selection = choose('0')
+  assert.match(await run(), /取消/)
+  const calls = () => requests.filter(r => r.method === 'tools/call').length
+  assert.equal(calls(), 0)
+  host.confirm = async () => { mcp.setChatMcpEnabled(false); mcp.setChatMcpEnabled(true); return true }
+  await assert.rejects(run(), /授权已变更/)
+  host.confirm = async () => { await grant(false); return true }
+  await assert.rejects(run(), /变更/)
+  assert.equal(calls(), 0)
+  await grant(true)
+  host.confirm = async () => true
+  assert.equal(await run(), 'done')
+  assert.equal(calls(), 1)
+  assert.ok(requests.every(r => r.url === 'https://docs.example.org/mcp'))
+  assert.equal(events.at(-2), 'MCP · docs / search')
+  assert.match(events.at(-1), /matched/)
+  description = 'updated service'
+  await assert.rejects(run(), /定义变化/)
+  assert.equal(calls(), 1)
+  await mcp.changeConnection({ action: 'refresh', name: 'docs' })
+  assert.equal(await run(), null)
+  assert.equal(calls(), 1)
+})
