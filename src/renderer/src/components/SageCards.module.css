@@ -7,6 +7,8 @@
   padding: 16px 18px; border-radius: 18px; border: 1px solid var(--ui-border);
   background: linear-gradient(125deg, color-mix(in srgb, #77add9 9%, var(--ui-bg-page)), var(--ui-bg-page) 78%);
 }
+.weather[data-inline=true] { padding: 4px 0; border: 0; background: transparent; border-radius: 0; }
+.weather[data-inline=true] .today { padding-block: 8px 14px; }
 .location, .today { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 .location { justify-content: space-between; }
 .location strong { font-size: 16px; font-weight: 600; color: var(--ui-color-primary); }

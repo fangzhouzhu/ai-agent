@@ -1,4 +1,4 @@
-import { OpenUISurface } from './OpenUISurface'
+import { OpenUISurface, UIMessage } from './OpenUISurface'
 import React, { createContext, useContext, useMemo, useState } from 'react'
 import type { Components } from 'react-markdown'
 import { parseMessageBlock, type MessageBlock } from '../../../shared/messageBlocks'
@@ -44,7 +44,7 @@ function DataTable({ columns, rows }: Pick<Block<'table'>, 'columns' | 'rows'>) 
   </>
 }
 
-function Chart({ block }: { block: Block<'chart'> }) {
+export function Chart({ block, columns }: { block: Block<'chart'>; columns?: string[] }) {
   const { points, unit = '' } = block
   const [index, setIndex] = useState(points.length - 1)
   const [table, setTable] = useState(false)
@@ -62,7 +62,7 @@ function Chart({ block }: { block: Block<'chart'> }) {
       <strong>{current[0]}　{current[1]}{unit}</strong>
       <FormButton onClick={() => setTable(!table)}>{toggle}</FormButton>
     </div>
-    {table ? <DataTable columns={['项目', unit ? '数值（' + unit + '）' : '数值']} rows={points} /> : <>
+    {table ? <DataTable columns={columns ?? ['项目', unit ? '数值（' + unit + '）' : '数值']} rows={points} /> : <>
       <svg className={styles.chart} viewBox="0 -15 480 190" role="img" aria-label={block.title + (block.kind === 'bar' ? '柱状图' : '折线图')}>
         {[10, 80, 150].map(row => <path key={row} d={'M0 ' + row + 'h480'} stroke="var(--ui-border)" strokeDasharray="4 4" />)}
         <path d={'M0 ' + y(0) + 'h480'} stroke="var(--ui-color-muted)" />
@@ -153,6 +153,7 @@ function renderBlock<T extends MessageBlock['type']>(block: Block<T>) {
 
 export function withMessageBlocks(fallback: NonNullable<Components['pre']>, streaming = false): Components['pre'] {
   return function MessagePre(props) {
+    const view = useContext(UIMessage)?.answerView
     const code = props.node?.children[0]
     if (code?.type === 'element' && code.tagName === 'code' && Array.isArray(code.properties.className)
       && code.properties.className.some(name => ['language-openui', 'language-openui-lang', 'language-sage-ui'].includes(String(name).toLowerCase()))) {
@@ -160,6 +161,14 @@ export function withMessageBlocks(fallback: NonNullable<Components['pre']>, stre
       const raw = text?.type === 'text' ? text.value : ''
       if (!code.properties.className.some(name => String(name).toLowerCase() === 'language-sage-ui')) {
         return <OpenUISurface code={raw} offset={props.node?.position?.start.offset} streaming={streaming} />
+      }
+      if (view && view !== 'literal') {
+        if (streaming) return <span role="status">正在整理回答…</span>
+        return <details className={styles.pending}><summary>查看原始数据</summary><pre>{raw}</pre></details>
+      }
+      if (view) {
+        const Literal = fallback
+        return <Literal {...props} />
       }
       const block = parseMessageBlock(raw)
       if (block) return <React.Fragment key={raw}>{renderBlock(block)}</React.Fragment>

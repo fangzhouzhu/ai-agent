@@ -1,14 +1,13 @@
 import { UIMessage, OpenUISurface } from './OpenUISurface'
+import { MarkdownPre, AnswerTable } from './AnswerMarkdown'
 import { withMessageBlocks } from './MessageBlocks'
 import type { PreviewTarget } from '../../../shared/preview'
 import { taskOutcome } from '../taskOutcome'
 import { FormTextarea } from './FormField'
 import React, { useRef } from 'react'
 import StreamingMarkdown from './StreamingMarkdown'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import type { DocumentAttachment, ImageAttachment } from '../../../preload'
 import type { EvidenceSource } from '../../../shared/evidence'
 import { hasRecordedActions, shouldRetryWithoutTools, type Message } from '../types/conversation'
@@ -19,7 +18,7 @@ import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import ConversationActivity from './ConversationActivity'
 import { projectOutputPaths } from './ProjectCommandPanel'
-import PresentationCard from './PresentationCard'
+import ResultFile from './ResultFile'
 import ArtifactCard from './ArtifactCard'
 import { pathKey } from '../../../shared/preview'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
@@ -450,10 +449,9 @@ const DocumentAttachmentList: React.FC<{ documents: DocumentAttachment[] }> = ({
 const TaskMessagePanel: React.FC<{
   task: NonNullable<Message['task']>
   history?: boolean
-  onPreviewFile?: (target: PreviewTarget) => void
-}> = ({ task, history, onPreviewFile }) => {
+}> = ({ task, history }) => {
   const [expandedSteps, setExpandedSteps] = React.useState<Record<string, boolean>>({})
-  const [isStepListExpanded, setIsStepListExpanded] = React.useState(true)
+  const [isStepListExpanded, setIsStepListExpanded] = React.useState(!!history)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const toggleStep = (stepId: string) => {
     setExpandedSteps((prev) => ({
@@ -543,7 +541,7 @@ const TaskMessagePanel: React.FC<{
             onClick={() => setIsStepListExpanded((prev) => !prev)}
             aria-expanded={isStepListExpanded}
           >
-            <span>执行计划与过程</span>
+            <span>{isStepListExpanded ? '执行记录' : task.steps.at(-1)?.label || '执行记录'}</span>
             <span className={styles.taskSectionToggleIcon}>{isStepListExpanded ? '▲' : '▼'}</span>
           </button>}
           {isStepListExpanded && <div className={styles.taskStepList}>
@@ -575,20 +573,6 @@ const TaskMessagePanel: React.FC<{
         </>
       )}
 
-      {task.outputFiles.length > 0 && (
-        <div className={styles.taskFileList}>
-          {task.outputFiles.map((filePath) => (
-            <button
-              key={filePath}
-              type="button"
-              className={styles.taskFileBtn}
-              onClick={() => onPreviewFile ? onPreviewFile({ filePath }) : void handleOpenLocalPath(filePath)}
-            >
-              {onPreviewFile ? '查看文件' : '打开文件'}：{filePath}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
@@ -627,7 +611,7 @@ function SavedReply({ message, onCopy, index }: Pick<Props, 'message' | 'onCopy'
     </div>
     <ContextSummary {...version} />
     <div className={styles.versionText} tabIndex={0}><strong>原问题</strong><p>{version.prompt}</p><strong>原回复</strong>
-      {!interactive ? <p>{version.content}</p> : expanded && <UIMessage.Provider key={index} value={{ id: message.id, openUIState: message.openUIState, version: index }}>
+      {!interactive ? <p>{version.content}</p> : expanded && <UIMessage.Provider key={index} value={{ id: message.id, answerView: version.answerView, openUIState: message.openUIState, version: index }}>
         <div className="markdown-body">
           {nativeUI.test(version.content) ? <OpenUISurface code={version.content} />
             : <ReactMarkdown remarkPlugins={[remarkGfm]} components={versionComponents}>{version.content}</ReactMarkdown>}
@@ -659,71 +643,6 @@ function CopyMessage({ onCopy }: { onCopy: () => void }) {
     {feedback && <span className={styles.copyFeedback} role="status">{feedback}</span>}
   </>
 }
-
-const codeTheme = { ...oneDark, comment: { color: '#a0acbf', fontStyle: 'italic' } }
-
-const MarkdownPre = withMessageBlocks(({ node, children }) => {
-  const element = node?.children[0]
-  if (element?.type !== 'element' || element.tagName !== 'code') return <pre>{children}</pre>
-  const text = element.children[0]
-  const classes = element.properties.className
-  const language = Array.isArray(classes) ? classes.find(name => String(name).startsWith('language-')) : undefined
-  if (!language || text?.type !== 'text') return <pre>{children}</pre>
-  return <CodeBlockWithCopy language={String(language).slice(9)} code={text.value.replace(/\n$/, '')} />
-})
-
-const CodeBlockWithCopy = React.memo(function CodeBlockWithCopy({ language, code }: {
-  language: string
-  code: string
-}) {
-  const [copied, setCopied] = React.useState(false)
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch (error) {
-      console.error('复制代码失败', error)
-    }
-  }
-
-  return (
-    <div className={styles.codeBlockWithCopy}>
-      <div className={styles.codeBlockToolbar}>
-        <span className={styles.codeBlockLang}>{language}</span>
-        <button
-          type="button"
-          className={`${styles.codeCopyBtn} ${copied ? styles.codeCopyBtnSuccess : ''}`}
-          onClick={handleCopy}
-          title="复制代码"
-          aria-label="复制代码"
-        >
-          {copied ? '已复制' : '复制'}
-        </button>
-      </div>
-      <CodeBody language={language} code={code} />
-    </div>
-  )
-})
-
-const CodeBody = React.memo(function CodeBody({ language, code }: { language: string; code: string }) {
-  // Prism can create thousands of styled DOM nodes even for a 16 KiB snippet.
-  // Keep long snippets readable and copyable without tokenizing them on mount.
-  if (code.length > 6_000 || code.split('\n', 151).length > 150) {
-    return <pre><code>{code}</code></pre>
-  }
-  return (
-    <SyntaxHighlighter
-      style={codeTheme}
-      language={language}
-      customStyle={{ margin: 0, borderRadius: 0, fontSize: 'inherit', fontFamily: 'inherit', lineHeight: 'inherit', textShadow: 'none' }}
-      codeTagProps={{ style: { whiteSpace: 'var(--chat-code-white-space)' } }}
-    >
-      {code}
-    </SyntaxHighlighter>
-  )
-})
 
 function modelFailure(text: string) {
   if (/当前对话正在生成中/.test(text))
@@ -842,6 +761,16 @@ const MessageBubble: React.FC<Props> = ({
   const outputs = React.useMemo(() => isUser || message.isStreaming || readOnly ? [] : projectOutputPaths(message),
     [message, isUser, readOnly])
 
+  const resultFiles = React.useMemo(()=>{
+    const files = new Set(message.task?.outputFiles)
+    for (const {toolName,result} of message.toolResults ?? []) {
+      const path = toolName === 'generate_pptx' ? /^PPT 已生成：([^\r\n]+\.pptx)/i.exec(result)?.[1]
+        : toolName === 'generate_pdf' ? /^PDF 已生成：([^\r\n]+\.pdf)/i.exec(result)?.[1] : undefined
+      if (path && !outputs.includes(path)) files.add(path)
+    }
+    return [...files]
+  },[message.task?.outputFiles,message.toolResults,outputs])
+
   // 编辑模式：全宽 InputBar 风格
   if (!readOnly && isUser && isEditing) {
     return (
@@ -900,7 +829,7 @@ const MessageBubble: React.FC<Props> = ({
   const answer = isUser ? visibleReply : stripToolMarkup(visibleReply)
   const activity = !isUser && !taskActive ? replyActivity(message, answer) : null
   const body = answer || activity?.draft || ''
-  const displayContent = isUser || message.isStreaming ? body : presentFiles(body, outputs)
+  const displayContent = isUser || message.isStreaming ? body : presentFiles(body, [...outputs,...resultFiles])
   const diagnostic = message.replyError ? stripPrivateReasoning(message.replyError.message) : visibleReply
   const failure = !isUser && (message.isError || /^本轮未成功执行命令。模型未返回/.test(displayContent))
     ? modelFailure(diagnostic) : null
@@ -909,7 +838,7 @@ const MessageBubble: React.FC<Props> = ({
   const showReplyBody = !failure || Boolean(message.replyError && hasTextContent)
   const attachments = message.attachments ?? []
   const documentAttachments = message.documentAttachments ?? []
-  const empty = !hasTextContent && !attachments.length && !outputs.length && !message.fileChanges?.length
+  const empty = !hasTextContent && !attachments.length && !outputs.length && !resultFiles.length && !message.fileChanges?.length
   const interrupted = message.isStopped || reply.truncated || (failure && showReplyBody && hasTextContent)
   const recovery = interrupted ? '继续回答' : failure || empty ? '重试' : null
   const duration = replyDuration(message)
@@ -925,7 +854,7 @@ const MessageBubble: React.FC<Props> = ({
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper} ${readOnly ? styles.readOnly : ''}`}>
       <div className={styles.content}>
-        {message.task && taskActive && <TaskMessagePanel onPreviewFile={onPreviewFile} task={message.task} />}
+        {message.task && taskActive && <TaskMessagePanel task={message.task} />}
         {activity && <ConversationActivity
           key={message.id}
           message={message}
@@ -934,7 +863,7 @@ const MessageBubble: React.FC<Props> = ({
           projectMode={projectMode}
           onPreviewFile={onPreviewFile}
         >
-          {message.task && <TaskMessagePanel onPreviewFile={onPreviewFile} task={message.task} history />}
+          {message.task && <TaskMessagePanel task={message.task} history />}
         </ConversationActivity>}
 
         {/* 消息内容 */}
@@ -1019,6 +948,7 @@ const MessageBubble: React.FC<Props> = ({
                     )
                   },
                   pre: MarkdownPre,
+                  table: AnswerTable,
                   // 没有 citation 时不能注册 li，react-markdown 会把 undefined 当作组件渲染。
                   ...(citationSources.length ? { li: EvidenceListItem } : {}),
                 }}
@@ -1041,10 +971,8 @@ const MessageBubble: React.FC<Props> = ({
         </div>
         )}
 
-        {!isUser && !readOnly && message.toolResults?.map(({toolName,result},i)=>{
-          const path = toolName === 'generate_pptx' && /^PPT 已生成：([^\r\n]+\.pptx)/i.exec(result)?.[1]
-          return path ? <PresentationCard key={i} path={path}/> : null
-        })}
+        {!isUser && !readOnly && resultFiles.map(path =>
+          <ResultFile key={path} path={path} onPreview={onPreviewFile}/>)}
         {!message.fileChanges?.length && onPreviewFile && outputs.map(path =>
           <ArtifactCard key={path} path={path} onPreview={onPreviewFile} />)}
         {!isUser && <EvidencePanel evidence={evidence} />}
@@ -1059,7 +987,7 @@ const MessageBubble: React.FC<Props> = ({
         )}
 
         {!isUser && !message.isStreaming && !message.isStopped && !failure && !hasTextContent &&
-          !attachments.length && !outputs.length && !message.fileChanges?.length && !message.task && !reply.truncated &&
+          !attachments.length && !outputs.length && !resultFiles.length && !message.fileChanges?.length && !message.task && !reply.truncated &&
           <p className={styles.emptyReply}>{readOnly ? '未收到回复正文。' : '未收到回复正文，可以重试。'}</p>}
         {!isUser && reply.truncated && <div className={styles.stoppedNotice} role="status">{truncatedReplyNotice}</div>}
         {!isUser && message.isStopped && !message.isStreaming && (

@@ -53,6 +53,7 @@ export type ConversationSearchHit = {
 };
 
 export type StoredMessage = {
+  answerView?: import('../shared/answerView').AnswerView;
   id: string;
   createdAt?: number;
   role: "user" | "assistant";
@@ -234,6 +235,7 @@ export type TaskStep = {
 };
 
 export type Task = {
+  answerView?: import('../shared/answerView').AnswerView;
   scheduleId?: string;
   persistenceError?: string;
   id: string;

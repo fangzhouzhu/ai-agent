@@ -125,6 +125,7 @@ export interface StoredMessage {
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
   fileChanges?: CodeChange[];
+  answerView?: import('../shared/answerView').AnswerView;
   openUIState?: Record<string, Record<string, unknown>>;
   modelInfo?: { model: string; scene: string; skill?: string; skillReason?: string; evidence?: EvidenceSnapshot };
   ragContextId?: string;

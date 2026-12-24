@@ -449,8 +449,7 @@
 
 .codeBlockWithCopy {
   margin: 10px 0;
-  border: 1px solid light-dark(rgba(206, 206, 206, 0.86), color-mix(in srgb, var(--dark-border) 86%, transparent));
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
   background: light-dark(#fafafa, var(--dark-surface));
 }
@@ -506,32 +505,9 @@
 .moreToolRuns { padding: 6px 8px; align-self: flex-start; border: 0; border-radius: 5px; background: transparent; color: var(--ui-color-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .moreToolRuns:hover { background: light-dark(#edf3f8, var(--dark-surface-hover)); }
 
-.taskPanel {
-  width: min(100%, 650px);
-  border-radius: 16px;
-  border: 1px solid light-dark(rgba(203, 203, 203, 0.84), color-mix(in srgb, var(--dark-border-strong) 84%, transparent));
-  background: linear-gradient(
-    180deg,
-    light-dark(rgba(255, 255, 255, 0.96), color-mix(in srgb, var(--dark-surface) 96%, transparent)),
-    light-dark(rgba(249, 249, 249, 0.96), color-mix(in srgb, var(--dark-surface) 96%, transparent))
-  );
-  box-shadow: 0 18px 36px rgba(80, 80, 80, 0.09);
-  overflow: hidden;
-}
-
-.taskPanelHeader {
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px 15px 12px;
-  border-bottom: 1px solid light-dark(rgba(226, 226, 226, 0.92), color-mix(in srgb, var(--dark-border) 92%, transparent));
-}
-
-.taskPanelTitle {
-  font-size: 14px;
-  font-weight: 800;
-  color: var(--ui-color-body);
-}
+.taskPanel { width:min(100%,650px); min-width:0; overflow-wrap:anywhere; }
+.taskPanelHeader { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; padding-block:8px; }
+.taskPanelTitle { font-size:14px; font-weight:600; color:var(--ui-color-primary); }
 
 .taskPanelMeta {
   display: flex;
@@ -545,9 +521,9 @@
 .taskStatusBadge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: var(--ui-radius-xs);
+  font-weight: 550;
 }
 
 .taskStatus_pending,
@@ -623,44 +599,18 @@
 }
 
 .taskSectionToggle {
-  width: calc(100% - 30px);
-  margin: 12px 15px 0;
-  height: 40px;
-  border-radius: 12px;
-  border: 1px solid light-dark(rgba(228, 228, 228, 0.95), color-mix(in srgb, var(--dark-border) 95%, transparent));
-  background: light-dark(rgba(255, 255, 255, 0.9), color-mix(in srgb, var(--dark-surface) 90%, transparent));
-  color: var(--ui-color-body);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 12px;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
+  max-width:100%; display:flex; align-items:center; gap:8px; min-height:32px;
+  padding:4px 0; border:0; background:transparent; color:var(--ui-color-muted);
+  font-size:13px; text-align:left; cursor:pointer; overflow-wrap:anywhere;
 }
-
-.taskSectionToggle[aria-expanded='false'] {
-  margin-bottom: 14px;
-}
-
+.taskSectionToggle:hover { color:var(--ui-color-primary); }
 .taskSectionToggleIcon {
   color: var(--ui-color-body);
   font-size: 12px;
 }
 
-.taskStepList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 15px 22px;
-}
-
-.taskStepItem {
-  border: 1px solid light-dark(rgba(228, 228, 228, 0.95), color-mix(in srgb, var(--dark-border) 95%, transparent));
-  border-radius: 12px;
-  background: light-dark(rgba(255, 255, 255, 0.92), color-mix(in srgb, var(--dark-surface) 92%, transparent));
-}
-
+.taskStepList { display:grid; margin:8px 0 12px 6px; border-left:1px solid var(--ui-border); padding-inline-start:12px; }
+.taskStepItem { min-width:0; }
 .taskStepHeader {
   width: 100%;
   display: flex;
@@ -706,29 +656,6 @@
 
 .taskStepOutput {
   color: var(--ui-color-body);
-}
-
-.taskFileList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 15px 15px;
-}
-
-.taskFileBtn {
-  border: 1px solid light-dark(rgba(194, 194, 194, 0.82), color-mix(in srgb, var(--dark-border-strong) 82%, transparent));
-  border-radius: 12px;
-  background: light-dark(rgba(243, 243, 243, 0.92), color-mix(in srgb, var(--dark-surface-raised) 92%, transparent));
-  color: var(--ui-color-body);
-  padding: 10px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.taskFileBtn:hover {
-  background: light-dark(rgba(238, 238, 238, 0.98), color-mix(in srgb, var(--dark-surface-hover) 98%, transparent));
 }
 
 .toolCall { min-width: 0; background: transparent; border: 0; border-radius: 5px; font-size: 13px; color: var(--ui-color-body); }
@@ -971,7 +898,7 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   overflow-wrap: var(--chat-code-overflow-wrap);
   word-break: normal;
 }
-.bubble .codeBlockWithCopy > pre {
+:global(.markdown-body) .codeBlockWithCopy > pre {
   margin: 0;
   padding: 1em;
   border: 0;
@@ -979,7 +906,7 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
   background: #282c34;
   overflow: auto;
 }
-.bubble .codeBlockWithCopy > pre > code {
+:global(.markdown-body) .codeBlockWithCopy > pre > code {
   display: block;
   font: var(--code-font-size)/1.65 var(--ui-font-mono);
   color: #dce3ee;
@@ -989,25 +916,10 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
 :global(html[data-compact='true']) .wrapper { padding-block: 5px; }
 :global(html[data-compact='true']) .userBubble { padding-block: 5px; }
 :global(html[data-compact='true']) .imageOnlyBubble { padding: 0; }
-.aiBubble :global(.markdown-body) :is(h1, h2, h3, h4, h5, h6) {
-  margin: 1.25em 0 .45em;
-  font-weight: 650;
-  line-height: 1.45;
-}
-.aiBubble :global(.markdown-body) :is(p, h1, h2, h3, h4, h5, h6, ol, ul):first-child { margin-top: 0; }
-.aiBubble :global(.markdown-body) :is(p, ol, ul):last-child { margin-bottom: 0; }
-.aiBubble :global(.markdown-body) p:has(> strong:only-child) { margin-bottom: .3em; }
-.aiBubble :global(.markdown-body) :is(ul, ol) { padding-inline-start: 1.45em; margin-block: .45em .85em; }
-.aiBubble :global(.markdown-body) li { padding-inline-start: .18em; }
-.aiBubble :global(.markdown-body) li::marker { color: var(--ui-inactive-ink); font-size: .9em; }
-.aiBubble :global(.markdown-body) table { display: block; overflow-x: auto; }
-.aiBubble :global(.markdown-body) :not(pre) > code {
-  padding: .12em .36em;
-  border: 0;
-  background: var(--ui-surface-card-soft);
-  color: var(--ui-color-primary);
-}
-
+.tableScroll { max-width:100%; overflow:auto; margin-block: .9em; }
+:global(.markdown-body) .tableScroll > table { min-width:100%; width:max-content; margin:0; }
+.tableScroll :is(th,td) { max-width: min(420px,65vw); overflow-wrap:anywhere; }
+.nativeChart { width:min(100%,620px); container-type:inline-size; margin-block:1em; }
 .skillStatus { font-size: 12px; color: var(--ui-color-muted); overflow-wrap: anywhere; }
 .skillStatus summary { cursor: pointer; color: var(--ui-color-accent); }
 

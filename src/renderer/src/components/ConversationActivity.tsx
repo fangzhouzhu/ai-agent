@@ -95,7 +95,7 @@ function ToolRow({ operation: { label, target, status }, result }: { operation: 
     <span className={styles.label} title={target}>{label}{target && <> <bdi>{target}</bdi></>}</span>
     {state && <span className={status === 'failed' ? styles.failure : undefined}>{state}</span>}
   </>
-  if (!output) return <div className={styles.tool}>{heading}</div>
+  if (!output || status === 'note') return <div className={styles.tool}>{heading}</div>
   return <details className={styles.action}>
     <summary>{heading}<AppIcon name="chevronRight" size={13} /></summary>
     <pre tabIndex={0} className={styles.output} aria-label="工具结果">{output}</pre>
@@ -170,8 +170,8 @@ function runningStatus({ activity: { model }, hasText }: Props, rows: Row[]) {
   }
   if (latest && 'operation' in latest) {
     const { status, label, target } = latest.operation
+    if (status === 'note') return label
     if (status === 'pending') return '正在执行 ' + label + (target ? ' ' + target : '')
-    if (status === 'note' && !hasText) return label
   }
   if (hasText) return '正在回复'
   if (model?.phase === '正在准备操作') return model.phase

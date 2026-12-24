@@ -1,4 +1,8 @@
-import PresentationCard from './PresentationCard'
+import { MarkdownPre, AnswerTable } from './AnswerMarkdown'
+import { UIMessage, OpenUISurface, UIHost, type Surface, type Fields } from './OpenUISurface'
+import { DraftAction } from './MessageBlocks'
+import { showModalWithFocusReturn } from './AppDialogProvider'
+import ResultFile from './ResultFile'
 import { literalAnswer } from '../../../shared/literalAnswer'
 import { taskOutcome } from '../taskOutcome'
 import AppIcon, { type IconName } from './AppIcon'
@@ -27,10 +31,33 @@ const stepKinds = { plan: '计划', thinking: '进度', tool_call: '执行', too
 const stepIcons: Record<TaskStep['type'], IconName> = {
     plan: 'list', thinking: 'activity', tool_call: 'code', tool_result: 'document', output: 'check', error: 'alert',
 };
-function Markdown({ text }: {
-    text: string;
-}) {
-    return <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{text}</ReactMarkdown></div>;
+function Markdown({ text, task }: { text:string; task?:Task }) {
+    const [panel,open] = useState<Surface>()
+    const [fields,save] = useState<Record<string,Fields>>({})
+    const [draft,setDraft] = useState<string | null>(null)
+    const dialog = React.useRef<HTMLDialogElement>(null)
+    React.useLayoutEffect(()=>{
+        if (panel && dialog.current) return showModalWithFocusReturn(dialog.current)
+    },[panel])
+    const message = {id:task?.id ?? '',answerView:task?.answerView ?? 'markdown',openUIState:fields}
+    const host = {open,save:(surface:Surface,value:Fields)=>save(old=>({...old,[surface.key]:value}))}
+    return <UIHost.Provider value={host}><UIMessage.Provider value={message}>
+      <div className="markdown-body">
+        {task && /^\s*root\s*=\s*Stack\s*\(/.test(text)
+          ? <OpenUISurface code={text}/>
+          : <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+              pre:MarkdownPre, table:AnswerTable,
+              a:({children,href})=><a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+            }}>{text}</ReactMarkdown>}
+      </div>
+      {panel && <dialog className={styles.interactive} ref={dialog} aria-label="任务交互工作区" onCancel={()=>open(undefined)}>
+        <header><strong>{panel.title}</strong><FormButton onClick={()=>open(undefined)}>关闭</FormButton></header>
+        <div>
+          <DraftAction.Provider value={setDraft}><OpenUISurface code={panel.code} panel={panel}/></DraftAction.Provider>
+          {draft !== null && <label>操作草稿<FormTextarea value={draft} onChange={event=>setDraft(event.target.value)}/></label>}
+        </div>
+      </dialog>}
+    </UIMessage.Provider></UIHost.Provider>
 }
 type Attempt = NonNullable<Task['attempts']>[number];
 
@@ -434,11 +461,10 @@ export default function TaskPanel({ selectedTaskId, onSelectedTaskIdChange }: Pr
         </section>}
           {tab === 'result' && <>
             {selected.status !== 'completed' && selected.result && <p className={styles.draftNote}>草稿尚未完成验收。</p>}
-            {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => /\.pptx$/i.test(file) ? <PresentationCard key={file} path={file}/> : <button key={file} title={file} className={styles.file} onClick={() => void action(async () => { const failure = await window.electronAPI.openPath(file); if (failure)
-                throw new Error(failure); })}><AppIcon name="document" size={22} /><div><strong>{file.split(/[\\/]/).at(-1)}</strong></div><span>打开</span></button>)}</section>}
-            {selected.result.trim() && <article aria-label="任务正文" className={styles.answer} data-short={selected.result.trim().length <= 24}>{literalAnswer(selected.prompt) !== undefined
+            {selected.outputFiles.length > 0 && <section className={styles.files} aria-label="生成文件">{selected.outputFiles.map(file => <ResultFile key={file} path={file}/>)}</section>}
+            {selected.result.trim() && <article aria-label="任务正文" className={styles.answer}>{literalAnswer(selected.prompt) !== undefined
               ? <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{selected.result}</div>
-              : <Markdown text={selected.result}/>}</article>}
+              : <Markdown key={selected.id} task={selected} text={selected.result}/>}</article>}
             {!hasOutput && active.has(selected.status) && plan && <section className={styles.section}><h3>执行计划</h3><Markdown text={plan} /></section>}
             {!hasOutput && !(plan && active.has(selected.status)) && !attention.has(selected.status) && <p className={styles.muted}>
               {selected.status === 'completed' ? '这条记录没有保存成果。' : selected.status === 'cancelled' ? '任务已停止。' : selected.status === 'paused' ? '继续任务后将恢复执行。' : latest?.label || '正在准备任务…'}

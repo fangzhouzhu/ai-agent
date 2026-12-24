@@ -1,3 +1,11 @@
+.launch {
+  width: min(100%, 560px); display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px 18px; margin-block: 8px; padding: 10px 0; text-align: start;
+  color: var(--ui-color-primary); font: inherit; border: 0; background: transparent;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+.launch span { color: var(--ui-color-accent); font-size: 13px; }
+.launch:hover span { text-decoration: underline; }
 .shell {
   min-width:0; width:min(100%,680px); margin:14px 0; color:var(--ui-color-body);
   font-size:var(--chat-font-size); line-height:var(--chat-line-height); overflow-wrap:anywhere;

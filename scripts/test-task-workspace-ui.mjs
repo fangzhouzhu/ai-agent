@@ -24,6 +24,7 @@ window.showHistory=()=>updateTask({...task, title:'计算 17 + 25',prompt:'计�
     {id:'error',type:'error',timestamp:start+12000,label:'任务执行失败',content:'HTTP 429'},
     {id:'detail',type:'thinking',timestamp:start+24000,label:'核对中',content:'过程详情'},
     {id:'answer',type:'output',timestamp:start+26000,label:'任务成果',content:'42'}]});
+window.resultView=(answerView,result)=>updateTask({...completed,answerView,result,outputFiles:[]});
 window.reruns=[];
 window.finishRerun=()=>updateTask(completed);
 window.limited=()=>updateTask({...completed,evidenceIssues:['缺少资料'],verification:{passed:true,checks:[{ok:true,message:'已生成文本结果'}]}});
@@ -80,6 +81,20 @@ try {
     for(const type of ['keyDown','keyUp'])await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code,text:key==='Enter' && type==='keyDown'?'\\r':undefined});
     await settle();
   };
+  await js('window.resultView("interactive",'+JSON.stringify('root = Stack([TextContent("任务交互示例")])')+')')
+  await settle()
+  await js('document.querySelector("[aria-label=任务正文] button").focus()')
+  await press('Enter',13)
+  assert.equal(await js('document.activeElement.textContent.trim()'),'关闭')
+  await press('Escape',27)
+  assert.equal(await js('!!document.querySelector("dialog")'),false)
+  assert.equal(await js('document.activeElement.textContent.includes("在工作区打开")'),true)
+  await js('window.resultView("bar",'+JSON.stringify('|年度|数量|\\n|---|---|\\n|甲|2|\\n|乙|3|')+')')
+  await settle()
+  assert.equal(await js('document.querySelector("[aria-label=任务正文]").textContent.includes("查看数据")'),true)
+  await js('window.finishRerun()')
+  await settle()
+  await js('document.querySelector("aside button[aria-current=true]").focus()')
   await press('Tab',9);
   assert.deepEqual(await js('[document.activeElement.matches('+selector+'),document.activeElement.matches(":focus-visible"),getComputedStyle(document.activeElement).outlineStyle,getComputedStyle(document.activeElement).boxShadow]'),[true,true,'solid','none']);
   await press('Enter',13);

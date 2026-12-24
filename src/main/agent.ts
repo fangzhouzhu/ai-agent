@@ -45,7 +45,7 @@ import {
 import { createTraceId, recordTrace } from "./runtime/trace";
 import {
   BASE_CHAT_SYSTEM_PROMPT,
-  openUIPrompt,
+  answerPrompt,
   RAG_CITATION_PROMPT,
   TOOL_SYSTEM_PROMPT,
   WEB_SEARCH_PROMPT,
@@ -1076,7 +1076,7 @@ function buildSystemPrompt(
 
   return [
     BASE_CHAT_SYSTEM_PROMPT,
-    openUIPrompt(options?.request ?? '', options?.model),
+    answerPrompt(options?.request ?? '', options?.model),
     enableTools ? TOOL_SYSTEM_PROMPT : "",
     enableTools ? describeAllowedTools() : "",
     buildRuntimeContextPrompt(enableTools),
@@ -1595,7 +1595,7 @@ export async function chatStream(
     model: modelName || currentModels().chat.model,
   };
   assertModelAvailable(currentModels(), route.provider, route.model);
-  const useLightweightPrompt = !contextNotes() && !openUIPrompt(userMessage, route.model) && shouldUseLightweightChatPrompt(
+  const useLightweightPrompt = !contextNotes() && !answerPrompt(userMessage, route.model) && shouldUseLightweightChatPrompt(
     history,
     userMessage,
     skill,

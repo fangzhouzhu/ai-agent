@@ -1,3 +1,5 @@
+import { answerView } from '../shared/answerView'
+import { answerPrompt } from './prompts/agentPrompts';
 import { deckIntent, slideCount } from '../shared/artifactRequirements';
 import { literalAnswer, parsePlan } from './runtime/taskRequirements';
 import { connection } from './runtime/modelGateway';
@@ -66,6 +68,7 @@ export type TaskStep = {
 };
 
 export type Task = {
+  answerView?: import('../shared/answerView').AnswerView;
   id: string;
   scheduleId?: string;
   modelSelection?: ConversationModel;
@@ -600,6 +603,7 @@ async function runTask(task: Task): Promise<void> {
   const controller = new AbortController();
   activeRuns.set(task.id, controller);
   task.status = "pending";
+  task.answerView = answerView(task.prompt);
   if (deckIntent(task.prompt) && !task.artifactRequirements?.requireFile && !task._workflow?.pending && !task.outputFiles.length) {
     task.artifactRequirements = resolveArtifactRequirements(task.prompt);
     task.strategy = resolveTaskStrategy(task.prompt);
@@ -739,7 +743,7 @@ async function runTaskWithOpenAI(task: Task, model: string, provider: import("./
   if (presentation && !task.strategy?.evidenceRequired && !state.pending) return deliverDeck();
   const result = await runWorkflow(state, {
     signal: taskSignal(task),
-    system: () => buildTaskSystemPrompt(task.prompt, task.strategy),
+    system: () => [buildTaskSystemPrompt(task.prompt, task.strategy), answerPrompt(task.prompt, model)].filter(Boolean).join('\n'),
     planPrompt: buildTaskPlanPrompt(task.prompt),
     originalPrompt: task.prompt,
     needsEvidence: () => !!task.strategy?.evidenceRequired,

@@ -1,5 +1,6 @@
 import React, { useContext } from 'react'
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudSun, ExternalLink, Globe, Snowflake, Sun, Wind } from 'lucide-react'
+import Weather from './Weather'
+import { ExternalLink, Globe } from 'lucide-react'
 import { defineComponent, useIsStreaming } from '@openuidev/react-lang'
 import { z } from 'zod/v4'
 import { UIHost } from './OpenUISurface'
@@ -12,14 +13,6 @@ function ready(value: string[][], min: number) {
     row.every(cell => typeof cell === 'string') && row.slice(0, min).every(cell => cell.trim())) : []
 }
 
-function Sky({ condition, size }: { condition: string; size: number }) {
-  const Icon = /雷|thunder/i.test(condition) ? CloudLightning : /雪|snow/i.test(condition) ? Snowflake
-    : /雨|rain|drizzle/i.test(condition) ? CloudDrizzle : /雾|霾|fog/i.test(condition) ? CloudFog
-    : /多云|partly/i.test(condition) ? CloudSun : /阴|cloud/i.test(condition) ? Cloud
-    : /晴|sun|clear/i.test(condition) ? Sun : /风|wind/i.test(condition) ? Wind : null
-  return Icon && <Icon size={size} strokeWidth={1.55} aria-hidden className={Icon === Sun || Icon === CloudSun ? styles.sun : styles.cloud} />
-}
-const degrees = (text: string) => text.trim().replace(/\s*(?:℃|°C|°|摄氏度)$/i, '') + '°'
 const weather = defineComponent({
   name: 'SageWeather',
   description: 'A local forecast in Celsius. Rows are date, condition, high and low.',
@@ -28,19 +21,7 @@ const weather = defineComponent({
     const streaming = useIsStreaming()
     const days = ready(props.days, 4).filter(row => row.slice(2).every(cell => /^[-+−]?\d+(\.\d+)?\s*(℃|°C|°|摄氏度)?$/i.test(cell.trim()))).slice(0, 14)
     if (!days.length || days[0] !== props.days[0]) return <span role="status">{streaming ? '正在整理预报…' : '暂未获取到可靠的天气预报。'}</span>
-    const [[date, condition, high, low], ...rest] = days
-    return <section className={styles.weather} aria-label={props.city + '天气'}>
-      <div className={styles.location}><strong>{props.city}</strong><span>{date}</span></div>
-      <div className={styles.today}>
-        <Sky condition={condition} size={42} />
-        <strong aria-label={'最高 ' + degrees(high) + '，最低 ' + degrees(low)}>{degrees(high)} <span>/ {degrees(low)}</span></strong>
-        <span>{condition}</span>
-      </div>
-      {rest.length > 0 && <div className={styles.days}>{rest.map(([day, sky, max, min], index) =>
-        <div key={index}><span>{day}</span><Sky condition={sky} size={21} /><span>{sky}</span>
-          <strong>{degrees(max)} <span>{degrees(min)}</span></strong></div>)}</div>}
-      {props.advice && <div className={styles.advice}>{props.advice}</div>}
-    </section>
+    return <Weather city={props.city} days={days} advice={props.advice} />
   },
 })
 

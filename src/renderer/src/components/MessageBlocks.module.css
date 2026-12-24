@@ -2,10 +2,7 @@
   width:min(100%, 620px);
   min-width:0;
   margin:14px 0;
-  padding:16px;
-  border-radius:14px;
-  background:var(--ui-surface-card);
-  border:1px solid var(--ui-border);
+  padding:4px 0;
   color:var(--ui-color-body);
   font-size:13px;
   line-height:1.6;

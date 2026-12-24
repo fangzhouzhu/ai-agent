@@ -158,6 +158,11 @@ function OpenUIExample({mode}) {
     'products = SageCompare([["通勤版","¥ 399","轻便，适合日常通勤","续航较短"],["旅行版","¥ 699","长续航，支持快充","重量略高"]])',
     'source = SageSource("产品参数对照","https://shop.example.test/specs","两款产品均提供一年保修。")'].join('\n')
   if(mode==='openui-simple') message.content = 'root = Stack([TextContent("普通说明"),Table([Col("名称",["A"]),Col("价格",[8])])])'
+  if(mode==='openui-new') Object.assign(message,{content:body,answerView:'interactive'})
+  if(mode==='openui-unsolicited') Object.assign(message,{content:'root = Stack([TextContent("保留的正文")])',answerView:'markdown'})
+  if(mode==='openui-new-weather-narrow') Object.assign(message,{content:'|日期|天气|最高温|最低温|\n|---|---|---|---|\n|周五|晴|8|0|',answerView:'weather'})
+  if(mode==='openui-new-chart-narrow') Object.assign(message,{content:'|月份|销量|\n|---|---|\n|一月|4|\n|二月|5|',answerView:'bar'})
+  if(mode==='openui-new-table-narrow') Object.assign(message,{content:'|名称|链接|\n|---|---|\n|'+ '长文本'.repeat(60)+'|[原文](https://example.org)|',answerView:'markdown'})
   if(mode==='openui-history') Object.assign(message,{isError:true,content:'当前对话正在生成中，请先停止当前回复。',
     versions:[{prompt:'销售仪表盘',savedAt:1,content:'**模拟数据**\n\n'+fence+'openui\n'+sales.slice(0,sales.indexOf('32,32'))}]})
   const host = {open: surface=>setRequest({surface}),source:url=>window.cited=url,save:(surface,fields)=>{
@@ -528,6 +533,21 @@ app.whenReady().then(async () => {
     await mode('blocked-ui')
     assert.equal(await visible('交互内容未能显示'), true)
     assert.equal(await js('!!document.querySelector(".sage-openui")'), false)
+    await mode('openui-unsolicited')
+    assert.ok(await visible('保留的正文'))
+    assert.equal(await visible('root = Stack'),false)
+    assert.equal(await js('!!document.querySelector(".sage-openui")'),false)
+    for(const theme of ['light','dark']){
+      await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
+      await mode('openui-new-weather-narrow')
+      assert.ok(await js('!!document.querySelector("main [aria-label=天气]")'))
+      await mode('openui-new-chart-narrow')
+      assert.ok(await visible('查看数据'))
+      await mode('openui-new-table-narrow')
+      assert.equal(await js('document.querySelector("main [aria-label=表格] a")?.textContent'),'原文')
+      assert.ok(await js('document.querySelector("main").scrollWidth<=311'))
+      assert.equal(await js('!!document.querySelector(".sage-openui")'),false)
+    }
     await mode('openui-live')
     for (let i=0; i<750 && !(await visible('季度趋势')); i++) await paint()
     assert.ok(await visible('季度趋势'), JSON.stringify([await js('document.body.innerText'),errors]))
@@ -604,6 +624,12 @@ app.whenReady().then(async () => {
       }
     }
     await js('document.documentElement.dataset.theme="light"')
+    await mode('openui-new')
+    assert.equal(await js('!!document.querySelector("main .sage-openui")'),false)
+    await tap('在工作区打开')
+    await paint()
+    await paint()
+    assert.ok(await js('!!document.querySelector("aside .sage-openui")'))
     await mode('openui-sales')
     await new Promise(resolve=>setTimeout(resolve,800))
     assert.ok(await visible('销售数据仪表盘'), JSON.stringify([await js('document.body.innerText'),errors]))

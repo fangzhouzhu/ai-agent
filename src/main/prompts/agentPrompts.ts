@@ -1,30 +1,16 @@
+import { answerView, nativeAnswerPrompt } from '../../shared/answerView'
+
 declare const __OPENUI_PROMPT__: string
 export function openUIPrompt(request: string, model = ''): string {
-  if (!request || /(?:只|仅)(?:用|输出|返回)?\s*(?:纯文本|代码|JSON|Markdown)|不要(?:图表|交互|可视化)/i.test(request)) return ''
-  if (/(?:生成|创建|保存|导出|写入|下载|编写|制作|修改|输出).{0,25}(?:文件|代码|网页|HTML|PDF|PPTX?|Excel|xlsx|csv|docx|SVG|JSON|Markdown)/i.test(request)) return ''
+  if (answerView(request) !== 'interactive') return ''
   const chart = /图表|柱状|条形图|折线|饼图|雷达图|趋势|可视化|仪表[盘板]|数据分析|chart|dashboard/i.test(request)
   const table = /表格|排序|比较|对比|清单|明细|\btable\b|dashboard|仪表[盘板]/i.test(request)
   const form = /表单|收集需求|收集.{0,8}信息|填写|问卷|选项|交互|选择器|\bform\b|interactive/i.test(request)
-  const rich = /openui|交互界面|仪表[盘板]|dashboard|选项卡|折叠面板|步骤条|卡片布局/i.test(request)
-  const weather = /天气|气温|天气预报|会下雨|降雨概率|\bweather\b/i.test(request)
-  const compare = /商品对比|产品比较|哪款|买哪|选购|比价|性价比|推荐.{0,8}(?:手机|电脑|耳机|相机)|shopping/i.test(request)
-  const search = /联网搜索|搜索结果|搜一下|查一下|搜索一下|搜索网页|查找资料|web search/i.test(request)
-  const metrics = /关键指标|核心指标|经营指标|数据概览|\bkpi\b/i.test(request)
-  if (!(chart || table || form || rich || weather || compare || search || metrics)) return ''
   const small = /(?:^|[-: ])(?:[1-8](?:\.\d+)?b|mini|nano)(?:$|[-: ])/i.test(model)
   const policy = '仅对最终交互回答使用 OpenUI，直接从 root = Stack(...) 开始，不加 Markdown 围栏或前后说明。说明文字用 TextContent。优先遵守用户指定的文件、代码和输出格式，工具调用仍按原协议。示例或模拟数据须显式标明。按钮仅填入草稿，不执行工具。禁止收集密码、密钥或验证码，除 SageSource 的来源地址外禁止外链、远程图片、Query、Mutation、脚本和 HTML。'
-  const cards = [
-    '以下 Sage 组件可直接放入 Stack。只展示有依据的内容，不重复标题或表格，不使用装饰性 emoji。数组单元格均为字符串。',
-    (weather || rich) && '天气优先 SageWeather("城市",[["日期","天气","最高温","最低温"]],"简短建议")，首行为所问日期，温度填摄氏度数字字符串。先查最新预报，核对日期，缺少可靠数据时只用 TextContent 说明，禁止占位表格。',
-    (chart || metrics || rich) && '指标用 SageMetrics([["指标名","数值及单位","变化（可省略）"]])。',
-    (compare || table || rich) && '商品比较优先 SageCompare([["名称","价格或定位","优势","局限（可省略）"]])，每件商品一行。',
-    '搜索或天气引用用 SageSource("来源标题","检索返回的真实 HTTPS 地址","简短摘要（可省略）")，一个来源一个组件。没有真实链接时不要编造。后续建议用 Buttons([Button("问题")])，最多三个。',
-  ].filter(Boolean).join('\n')
-  if (!chart && !form && !rich && (weather || search || compare || metrics) && !/表格/.test(request)) {
-    return [policy, '每行一个赋值，组件参数按位置传入。以 root = Stack([main]) 开始，下一行 main = 对应组件。多个组件在数组中用逗号分隔，说明用 TextContent("文字")。', cards].join('\n')
-  }
+  const cards = '优先使用必要的交互组件，避免嵌套卡片、装饰和重复标题。仅使用有依据的数据。'
   if (!small && typeof __OPENUI_PROMPT__ !== 'undefined') return [__OPENUI_PROMPT__, policy, cards].join('\n\n')
-  const example = chart || (rich && !table && !form) ? 'BarChart(["一月","二月"],[Series("销量",[12,18])])'
+  const example = chart || (!table && !form) ? 'BarChart(["一月","二月"],[Series("销量",[12,18])])'
     : table ? 'Table([Col("方案",["甲","乙"]),Col("耗时",[2,3],"number")])'
     : 'Form("需求",Buttons([Button("填入输入框")]),[FormControl("用途",Input("用途","请输入用途"))])'
   return [
@@ -32,12 +18,16 @@ export function openUIPrompt(request: string, model = ''): string {
     '每行一个赋值，位置参数，英文双引号。示例：',
     'root = Stack([title, main])', 'title = CardHeader("标题","说明")', 'main = ' + example,
     '可组合 Stack([子组件], "column"), Card([子组件]), TextContent("正文"), Buttons([Button("选项")])。按钮仅将文字或表单内容填入草稿，不执行工具。勿请求密码、密钥、验证码，勿用链接、远程图片、Query、Mutation 或 HTML。文件卡片由应用展示。',
-    (chart || rich) && '图表用 BarChart(labels,[Series("系列",values)])、LineChart、AreaChart、RadarChart、HorizontalBarChart 或 PieChart(labels,values)。标签和数据一一对应，数值为数字。',
-    (table || rich) && '表格按列组织 Table([Col("名称",["甲","乙"]),Col("数量",[2,3],"number")])。',
-    (form || rich) && '表单 Form("名称",Buttons([Button("填入输入框")]),[FormControl("标签",Input("字段名","提示"))])。也支持 TextArea("字段名")、Select("字段名",[SelectItem("值","显示文字")])。字段名唯一。',
-    !small && (rich || form) && '可用 Tabs([TabItem("值","标题",[内容])])、Accordion([AccordionItem("值","标题",[内容])])、Steps([StepsItem("标题","详情")])、Separator()。用 SageDraft("建议内容") 添加后续问题。',
+    '图表用 BarChart(labels,[Series("系列",values)])、LineChart、AreaChart、RadarChart、HorizontalBarChart 或 PieChart(labels,values)。标签和数据一一对应，数值为数字。',
+    '表格按列组织 Table([Col("名称",["甲","乙"]),Col("数量",[2,3],"number")])。',
+    '表单 Form("名称",Buttons([Button("填入输入框")]),[FormControl("标签",Input("字段名","提示"))])。也支持 TextArea("字段名")、Select("字段名",[SelectItem("值","显示文字")])。字段名唯一。',
+    !small && '可用 Tabs([TabItem("值","标题",[内容])])、Accordion([AccordionItem("值","标题",[内容])])、Steps([StepsItem("标题","详情")])、Separator()。用 SageDraft("建议内容") 添加后续问题。',
     small && '只生成一个简单组件，不嵌套复杂布局。无法保证语法时直接用 Markdown。',
   ].filter(Boolean).join('\n')
+}
+
+export function answerPrompt(request: string, model = '') {
+  return openUIPrompt(request, model) || nativeAnswerPrompt(request)
 }
 
 export const WEB_SEARCH_PROMPT = `先判断答案是否依赖可能变化的外部事实。若需要核实，主动调用 web_search 搜索，必要时用 fetch_url 阅读原文，不必等用户要求联网。不要在尝试前声称无法实时查询。

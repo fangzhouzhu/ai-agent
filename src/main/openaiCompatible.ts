@@ -606,9 +606,14 @@ export async function continueVisible(options: ChatStreamOptions, output: Return
     messages:[...options.messages,{role:'assistant',content:prefix},{role:'user',content:'从截断处继续上文，只补充未完成的正文，不重复，不调用工具。'}],
   }),options.signal).catch(()=>{ options.signal?.throwIfAborted(); return undefined; });
   if (!tail?.content || tail.toolCalls.length) return output.finish(true);
-  let overlap = Math.min(1024, prefix.length, tail.content.length);
-  while (overlap && !prefix.endsWith(tail.content.slice(0,overlap))) overlap--;
-  const rest = tail.content.slice(overlap);
+  // Compare visible text on both sides, including when the continuation
+  // begins with private reasoning or a tool tag.
+  const continuation = createAssistantTextStream(() => {});
+  continuation.append(tail.content);
+  const visible = continuation.visible();
+  let overlap = Math.min(1024, prefix.length, visible.length);
+  while (overlap && !prefix.endsWith(visible.slice(0,overlap))) overlap--;
+  const rest = visible.slice(overlap);
   output.append(rest);
   return output.finish(!rest || ['length','max_tokens'].includes(tail.finishReason ?? ''));
 }

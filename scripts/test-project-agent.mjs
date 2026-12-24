@@ -644,7 +644,7 @@ test('declining shell approval stops the rest of a batch', async () => {
   assert.equal(fs.existsSync(path.join(env.project, 'index.html')), false)
 })
 
-test('ordinary chat streams answer-only text and stops on length without sending a second request', async () => {
+test('ordinary chat continues once on length without tools or repeating visible text', async () => {
   const requests = []
   const packets = [
     { delta: { reasoning_content: 'private provider reasoning' } },
@@ -663,8 +663,11 @@ test('ordinary chat streams answer-only text and stops on length without sending
     settings: { baseUrl: 'https://mock.invalid/v1', apiKey: 'test-key' }, model: 'mock',
     messages: [{ role: 'user', content: '写一段说明' }], onToken: chunk => emitted.push(chunk),
   })
-  assert.equal(requests.length, 1)
+  assert.equal(requests.length, 2)
   assert.deepEqual(requests[0].messages, [{ role: 'user', content: '写一段说明' }])
+  assert.equal(requests[1].tools, undefined)
+  assert.deepEqual(requests[1].messages.at(-2), {role:'assistant', content:'雪山 正文'})
+  assert.match(requests[1].messages.at(-1).content, /从截断处继续/)
   assert.equal(result, '雪山 正文\n\n输出已截断，已保留收到的正文。')
   assert.equal(emitted.join(''), result)
 })

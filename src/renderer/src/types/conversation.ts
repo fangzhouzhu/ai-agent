@@ -33,6 +33,7 @@ export interface Message {
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
   fileChanges?: CodeChange[];
+  answerView?: import('../../../shared/answerView').AnswerView;
   openUIState?: Record<string, Record<string, unknown>>;
   // Live UI only. Excluded from stored messages and retry context.
   layoutPreview?: { index: number; images: { path: string; src: string }[] };
@@ -130,6 +131,7 @@ export function toStoredMessage(m: Message) {
     toolCalls: m.toolCalls,
     toolResults: m.toolResults,
     fileChanges: m.fileChanges,
+    ...(m.answerView && { answerView: m.answerView }),
     ...(m.openUIState && { openUIState: m.openUIState }),
     modelInfo: m.modelInfo,
     ragContextId: m.ragContextId,
@@ -149,7 +151,7 @@ export function previousVersions(prompt: string, reply?: Message) {
   const content = stripPrivateReasoning(reply?.content ?? '');
   if (!content.trim() || reply?.isError) return reply?.versions;
   const info = reply?.modelInfo;
-  return [...(reply?.versions ?? []), { prompt, content, model: info?.model, savedAt: Date.now(),
+  return [...(reply?.versions ?? []), { prompt, content, ...(reply?.answerView && {answerView:reply.answerView}), model: info?.model, savedAt: Date.now(),
     context: info?.context, skill: info?.skill, toolCount: info?.diagnostics?.toolCount }];
 }
 

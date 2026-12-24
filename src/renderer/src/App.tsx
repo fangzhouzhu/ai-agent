@@ -1,4 +1,5 @@
 import type { ConversationModel } from '../../shared/conversationModel'
+import { answerView } from '../../shared/answerView'
 import { UIHost, type UIRequest, type Surface, type Fields } from './components/OpenUISurface'
 import { DraftAction } from './components/MessageBlocks'
 import type { PreviewTarget } from '../../shared/preview'
@@ -765,6 +766,7 @@ const App: React.FC = () => {
             return {
               ...message,
               task,
+              answerView: task.answerView ?? message.answerView,
               content: getTaskMessageContent(task),
               modelInfo: message.modelInfo ?? TASK_MODEL_INFO,
             }
@@ -1389,6 +1391,7 @@ const App: React.FC = () => {
         id: aiMsgId,
         createdAt: responseStartedAt,
         role: 'assistant',
+        answerView: answerView(editedUserMsg.content),
         content: '',
         isStreaming: true,
         toolCalls: [],
@@ -1597,6 +1600,7 @@ const App: React.FC = () => {
         id: aiMsgId,
         createdAt: responseStartedAt,
         role: 'assistant',
+        answerView: answerView(originalPrompt.content),
         content: '',
         isStreaming: true,
         toolCalls: [],
@@ -1832,6 +1836,7 @@ const App: React.FC = () => {
             id: uuidv4(),
             createdAt: Date.now(),
             role: 'assistant',
+            answerView: answerView(text),
             content: getTaskMessageContent(task),
             task,
             modelInfo: TASK_MODEL_INFO,
@@ -1888,6 +1893,7 @@ const App: React.FC = () => {
         id: aiMsgId,
         createdAt: responseStartedAt,
         role: 'assistant',
+        answerView: answerView(text),
         content: '',
         isStreaming: true,
         toolCalls: [],

@@ -217,19 +217,21 @@ test('OpenUI examples parse with the official library for large and compact mode
   const built = createTsLoader({}, { __OPENUI_PROMPT__: official })('src/main/prompts/agentPrompts.ts')
   assert.ok(built.openUIPrompt('帮我生成包含销售趋势的交互式仪表盘', 'gpt-5').startsWith(official))
   assert.equal(built.openUIPrompt('普通聊天', 'gpt-5'), '')
-  for (const [request, component] of [['明天北京天气怎么样','SageWeather'], ['明天上海天气怎么样','SageWeather'],
-    ['商品对比','SageCompare'], ['联网搜索最新资讯','SageSource'], ['核心指标','SageMetrics']]) {
-    const prompt = built.openUIPrompt(request, 'gpt-5')
-    assert.ok(prompt.includes(component))
-    assert.ok(prompt.length < 1600)
+  for (const request of ['明天北京天气怎么样', '商品对比', '联网搜索最新资讯','核心指标','比较表格','折线图','仪表盘',
+    '生成一个销售仪表盘','选择器和表单有什么区别','如何使用 OpenUI','OpenUI 有什么用途','OpenUI','Show me the OpenUI documentation','不要用 OpenUI 生成交互式表格',
+    '请制作一个交互式图表的 HTML 文件','请生成交互式图表，只输出 Markdown','Can you explain interactive charts?']) {
+    assert.equal(built.openUIPrompt(request, 'gpt-5'), '', request)
+    assert.doesNotMatch(built.answerPrompt(request,'gpt-5'),/OpenUI|root =|SageWeather|SageSource/)
   }
+  assert.match(built.answerPrompt('查询明天上海天气'),/最高温/)
+  assert.match(built.answerPrompt('请画一张折线图'),/两列表格/)
   assert.equal(built.openUIPrompt('只输出 JSON 格式的天气预报'), '')
   const { createParser } = await import('@openuidev/react-lang')
   const parser = createParser(openuiLibrary.toJSONSchema())
   assert.equal(built.openUIPrompt('生成一个带有图表的 HTML 文件'), '')
   assert.equal(openUIPrompt('普通聊天'), '')
   assert.equal(openUIPrompt('只输出 JSON 格式的表格'), '')
-  for (const request of ['交互表单', '比较表格', '折线图', '仪表盘']) {
+  for (const request of ['交互表单', '请用 OpenUI 展示数据', '创建可排序表格', '请画交互式折线图', '生成交互式仪表盘','Show an interactive dashboard']) {
     for (const model of ['qwen:7b', 'gpt-5']) {
       const prompt = openUIPrompt(request, model)
       const match = /^root = Stack.*\ntitle = .*\nmain = .*/m.exec(prompt)
@@ -244,11 +246,16 @@ test('OpenUI examples parse with the official library for large and compact mode
 })
 
 test('OpenUI fields survive storage and never enter model history as unsubmitted data', () => {
-  const { toStoredMessage, modelHistory } = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const { toStoredMessage, modelHistory, previousVersions } = createTsLoader()('src/renderer/src/types/conversation.ts')
   const message = { id: 'answer', role: 'assistant', content: 'root = Stack([])',
     openUIState: { 'block-0': { form: { name: { value: 'Draft only' } } } } }
   const stored = JSON.parse(JSON.stringify(toStoredMessage(message)))
   assert.deepEqual(stored.openUIState, message.openUIState)
+  assert.equal(stored.answerView, undefined)
+  const fresh = toStoredMessage({...message, answerView:'interactive'})
+  assert.equal(fresh.answerView, 'interactive')
+  assert.equal(previousVersions('prompt', fresh)[0].answerView, 'interactive')
+  assert.equal(modelHistory([fresh])[0].answerView, undefined)
   assert.doesNotMatch(JSON.stringify(modelHistory([stored])), /Draft only/)
 })
 

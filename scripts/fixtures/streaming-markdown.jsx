@@ -112,7 +112,9 @@ window.runTests = async show => {
     check(query('h2').getBoundingClientRect().top >= 0, 'keep start when the last token arrives before completion')
     renderActivity('', true, 'focus')
     const focusView = query('.' + styles.scroll)
-    const details = query('[aria-label="执行过程"] details')
+    query('[aria-label="回答过程"] > summary').click()
+    await until(() => query('[aria-label="回答过程"] details'), 'tool output opens from the collapsed reply timeline')
+    const details = query('[aria-label="回答过程"] details')
     details.open = true
     details.querySelector('summary').focus()
     const position = focusView.scrollTop

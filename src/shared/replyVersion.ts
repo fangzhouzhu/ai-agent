@@ -5,6 +5,7 @@ export type ReplyContext = {
   traceId: string
 }
 export type ReplyVersion = {
+  answerView?: import('./answerView').AnswerView;
   context?: ReplyContext
   skill?: string
   toolCount?: number
