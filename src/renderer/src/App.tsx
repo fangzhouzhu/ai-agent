@@ -1,5 +1,5 @@
 import type { ConversationModel } from '../../shared/conversationModel'
-import { UIHost, type Surface, type Fields } from './components/OpenUISurface'
+import { UIHost, type UIRequest, type Surface, type Fields } from './components/OpenUISurface'
 import { DraftAction } from './components/MessageBlocks'
 import type { PreviewTarget } from '../../shared/preview'
 import DiagnosticReport from './components/DiagnosticReport'
@@ -2121,16 +2121,18 @@ const App: React.FC = () => {
   }, [activeId])
   const [previewTarget, setPreviewTarget] = useState<{ conversationId: typeof activeId; filePath: string; source?: boolean; requestId: number } | null>(null)
   useEffect(() => setPreviewTarget(null), [activeId])
-  const [uiRequest, setUIRequest] = useState<{ conversationId: typeof activeId; surface: Surface } | null>(null)
+  const [uiRequest, setUIRequest] = useState<({ conversationId: typeof activeId } & UIRequest) | null>(null)
   useEffect(() => setUIRequest(null), [activeId])
   const previewTrigger = useRef<HTMLElement | null>(null)
+  const showUI = useCallback((request: UIRequest) => {
+    previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setPreviewTarget(null)
+    setUIRequest({ conversationId: activeId, ...request })
+    setWorkbenchOpen(true)
+  }, [activeId, setWorkbenchOpen])
   const uiHost = React.useMemo(() => ({
-    open(surface: Surface) {
-      previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      setPreviewTarget(null)
-      setUIRequest({ conversationId: activeId, surface })
-      setWorkbenchOpen(true)
-    },
+    open: (surface: Surface) => showUI({ surface }),
+    source: (url: string) => showUI({ url }),
     save(surface: Surface, fields: Fields) {
       setConversations(previous => previous.map(conv => {
         if (conv.id !== activeId) return conv
@@ -2144,7 +2146,7 @@ const App: React.FC = () => {
         return updated
       }))
     },
-  }), [activeId, persistConversation, setWorkbenchOpen])
+  }), [activeId, persistConversation, showUI])
   const handlePreviewFile = (change: PreviewTarget) => {
     setUIRequest(null)
     previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null

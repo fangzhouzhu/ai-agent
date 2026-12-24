@@ -1,4 +1,4 @@
-import { OpenUISurface, UIMessage, type Surface } from './OpenUISurface'
+import { OpenUISurface, UIMessage, type UIRequest, type Surface } from './OpenUISurface'
 import ReactMarkdown from 'react-markdown'
 import { FileArtifactView, FileMenu, previewDocument } from './ArtifactCard'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -432,7 +432,7 @@ function StartPage({ project, open }: { project: Project | null; open: (content:
 
 export default function Workbench({ project, messages, busy, onClose, preview, earlier, uiRequest }: {
   project: Project | null; messages: Message[]; busy: boolean; onClose: () => void
-  uiRequest?: { surface: Surface } | null
+  uiRequest?: UIRequest | null
   earlier?: () => Promise<CodeChange[]>
   preview?: (PreviewTarget & { requestId: number }) | null
 }) {
@@ -502,7 +502,8 @@ export default function Workbench({ project, messages, busy, onClose, preview, e
   const tabId = useId()
   const open = (content: TabContent) => dispatch({ type: 'open', content })
   useEffect(() => {
-    if (uiRequest) dispatch({ type: 'open', content: { kind: 'interactive', surface: uiRequest.surface } })
+    if (uiRequest && 'url' in uiRequest) dispatch({ type: 'open', content: { kind: 'web', url: uiRequest.url } })
+    else if (uiRequest) dispatch({ type: 'open', content: { kind: 'interactive', surface: uiRequest.surface } })
     else if (preview) dispatch({ type: 'open', content: { kind: 'preview', path: preview.filePath } })
     else return
     const frame = requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus())

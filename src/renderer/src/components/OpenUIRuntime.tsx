@@ -1,13 +1,14 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { z } from 'zod/v4'
-import { Renderer, defineComponent, useIsStreaming, type ActionEvent, type OpenUIError } from '@openuidev/react-lang'
-import { openuiLibrary, ThemeProvider } from '@openuidev/react-ui'
+import { Renderer, defineComponent, parseStructuredRules, useFormValidation, useStateField, useIsStreaming, type ActionEvent, type OpenUIError } from '@openuidev/react-lang'
+import { openuiLibrary, ThemeProvider, CHART_PALETTE_KEYS } from '@openuidev/react-ui'
 import { defineArtifactRenderer } from '@openuidev/react-headless'
 import '@openuidev/react-ui/index.css'
 import { DraftAction } from './MessageBlocks'
 import { UIHost, UIMessage, Fallback, type Fields, type Surface } from './OpenUISurface'
 import AppIcon from './AppIcon'
-import { FormButton } from './FormField'
+import { sageCards } from './SageCards'
+import { FormButton, FormInput, FormNumberInput, FormTextarea, FormSelect } from './FormField'
 import styles from './OpenUISurface.module.css'
 
 const SageDraft = defineComponent({
@@ -17,10 +18,61 @@ const SageDraft = defineComponent({
   component: ({ props }) => {
     const draft = useContext(DraftAction)
     const streaming = useIsStreaming()
-    return <FormButton disabled={!draft || streaming} onClick={() => draft?.(props.text)}>{props.text}</FormButton>
+    return <FormButton className={styles.chip} disabled={!draft || streaming} onClick={() => draft?.(props.text)}>{props.text}</FormButton>
   },
 })
-const library = openuiLibrary.extend({ components: { add: [SageDraft] } })
+// Preserve the official schema, reactive fields and validation, with Sage's shared keyboard and focus behavior.
+const inputs = ['Input', 'TextArea', 'Select'].map(name => {
+  const definition = openuiLibrary.components[name]
+  return defineComponent({
+    name, props: definition.props, description: definition.description,
+    component: ({ props }) => {
+      const streaming = useIsStreaming()
+      const disabled = !useContext(DraftAction) || streaming
+      const field = useStateField<string>(props.name, props.value)
+      const validation = useFormValidation()
+      const rules = React.useMemo(() => parseStructuredRules(props.rules), [props.rules])
+      const id = React.useId()
+      useEffect(() => {
+        if (!validation || !rules.length || streaming) return
+        validation.registerField(field.name, rules, () => field.value)
+        return () => validation.unregisterField(field.name)
+      }, [validation, field.name, field.value, rules, streaming])
+      const update = (next: string) => {
+        field.setValue(next)
+        validation?.clearFieldError(field.name)
+      }
+      const value = String(field.value ?? '')
+      const placeholder = props.placeholder
+      if (name === 'Select') {
+        const items: { props?: { value?: string; label?: string } }[] = props.items ?? []
+        return <FormSelect id={id} ariaLabel={field.name} disabled={disabled} value={value} onChange={update}
+          options={[{ label: placeholder || '请选择', value: '', disabled: !!props.rules?.required },
+            ...items.flatMap(item => item?.props?.value ? [{ value: item.props.value, label: item.props.label || item.props.value }] : [])]} />
+      }
+      const shared = { id, value, disabled, placeholder, 'aria-label': field.name, autoComplete: 'off',
+        onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update(e.target.value) }
+      if (name === 'TextArea') return <FormTextarea {...shared} rows={Math.min(10, Math.max(2, props.rows || 3))} maxLength={4000} />
+      if (props.type === 'number') return <FormNumberInput {...shared} step="any" />
+      return <FormInput {...shared} type={['url', 'email'].includes(props.type) ? props.type : 'text'} maxLength={1000} />
+    },
+  })
+})
+const library = openuiLibrary.extend({ components: { add: [SageDraft, ...sageCards], override: inputs } })
+
+// OpenUI uses the middle stop for one series and its two neighbors for two.
+const palette = (colors: string[]) => Object.fromEntries(CHART_PALETTE_KEYS.map(key => [key, colors]))
+const lightTheme = palette(['#769160', '#b25f63', '#617fa3', '#247b70', '#a87842', '#8972a1'])
+const darkTheme = palette(['#acce95', '#e58e92', '#91b2da', '#69c5ae', '#e2b47e', '#b5a2d1'])
+
+// Match calls, ignoring words in captions and source excerpts.
+function needsWorkspace(code: string) {
+  const calls = code.replace(/"(?:\\.|[^"\\])*"/g, '""')
+  return /\b(?:\w*Chart|Form|Tabs|EditableTable|SageCompare|CodeBlock|CalendarHeatmap)\s*\(/.test(calls)
+    || (calls.match(/\bCol\s*\(/g)?.length ?? 0) >= 4
+    || (calls.match(/\bTable\s*\(/g)?.length ?? 0) > 1
+}
+
 const theme = (): 'light' | 'dark' => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 
 function draftText(event: ActionEvent) {
@@ -42,6 +94,7 @@ function Program({ surface, streaming }: { surface: Surface; streaming: boolean 
   const [mode, setMode] = useState(theme)
   const [failure, setFailure] = useState<'partial' | 'invalid'>()
   const [notice, setNotice] = useState('')
+  useEffect(() => { setNotice('') }, [surface.code])
   const saved = message?.openUIState?.[surface.key]
   const local = useRef(saved)
   const hydration = useRef(saved)
@@ -79,7 +132,7 @@ function Program({ surface, streaming }: { surface: Surface; streaming: boolean 
     setNotice('已填入输入框，确认后发送。')
   }
   if (failure === 'invalid' && !streaming) return <Fallback code={surface.code} />
-  return <ThemeProvider mode={mode} cssSelector=".sage-openui">
+  return <ThemeProvider lightTheme={lightTheme} darkTheme={darkTheme} mode={mode} cssSelector=".sage-openui">
     <div className={'sage-openui ' + styles.content} onClickCapture={e => {
       if ((e.target as Element).closest('a')) { e.preventDefault(); e.stopPropagation(); setNotice('请通过对话正文中的链接访问网页。') }
     }}>
@@ -101,7 +154,7 @@ const interactive = defineArtifactRenderer<Surface>({
   },
   preview: (surface, controls) => <>
     <Program surface={surface} streaming={controls.isStreaming} />
-    {!controls.isStreaming && <button className={styles.open} type="button" onClick={controls.open}>
+    {!controls.isStreaming && needsWorkspace(surface.code) && <button className={styles.open} type="button" onClick={controls.open}>
       <AppIcon name="sidebar" size={15} />在工作区打开
     </button>}
   </>,

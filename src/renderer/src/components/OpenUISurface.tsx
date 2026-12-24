@@ -3,10 +3,12 @@ import type { Message } from '../types/conversation'
 import styles from './OpenUISurface.module.css'
 
 export type Surface = { messageId: string; key: string; title: string; code: string }
+export type UIRequest = { surface: Surface } | { url: string }
 export type Fields = Record<string, unknown>
 export const UIMessage = createContext<Pick<Message, 'id' | 'openUIState' | 'isStreaming'> & { version?: number } | null>(null)
 export const UIHost = createContext<{
   open: (surface: Surface) => void
+  source?: (url: string) => void
   save: (surface: Surface, state: Fields) => void
 } | null>(null)
 

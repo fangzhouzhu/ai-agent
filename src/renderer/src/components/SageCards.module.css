@@ -1,0 +1,41 @@
+/* Keep the forecast and its typography independent of the enclosing Markdown styles. */
+.weather, .metrics, .compare, .source {
+  width: 100%; min-width: 0; color: var(--ui-color-body); overflow-wrap: anywhere;
+  font-size: var(--chat-font-size); line-height: 1.55; font-variant-numeric: tabular-nums;
+}
+.weather {
+  padding: 16px 18px; border-radius: 18px; border: 1px solid var(--ui-border);
+  background: linear-gradient(125deg, color-mix(in srgb, #77add9 9%, var(--ui-bg-page)), var(--ui-bg-page) 78%);
+}
+.location, .today { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.location { justify-content: space-between; }
+.location strong { font-size: 16px; font-weight: 600; color: var(--ui-color-primary); }
+.location span, .days > div > span:first-child, .days strong span, .today strong span,
+.metrics dt, .metrics .delta, .compare .limit, .source span { color: var(--ui-color-muted); font-size: 13px; font-weight: 400; }
+.today { padding-block: 16px; }
+.today strong { color: var(--ui-color-primary); font-size: 36px; font-weight: 550; line-height: 1.2; letter-spacing: -.04em; }
+.today strong span { font-size: 23px; letter-spacing: -.025em; }
+.sun { color: light-dark(#b67a16, #f2c36e); }
+.cloud { color: light-dark(#517ca2, #94bfe5); }
+.days, .metrics, .compare { display: grid; gap: 10px; }
+.days { border-top: 1px solid var(--ui-border); padding-block: 14px; grid-template-columns: repeat(auto-fit,minmax(min(100%,80px),1fr)); }
+.days > div { display: grid; justify-items: center; align-content: start; gap: 5px; text-align: center; font-size: 13px; }
+.days strong { font-weight: 550; }
+.days strong span { margin-left: 4px; }
+.advice { border-top: 1px solid var(--ui-border); padding-top: 12px; }
+.metrics { margin: 0; grid-template-columns: repeat(auto-fit,minmax(min(100%,128px),1fr)); gap: 16px; }
+.metrics > div { min-width: 0; padding: 4px 0; }
+.metrics dd { margin: 2px 0; font-size: 24px; font-weight: 580; color: var(--ui-color-primary); letter-spacing: -.025em; }
+.metrics .delta { letter-spacing: normal; }
+.compare { grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+.compare article { padding: 14px; border: 1px solid var(--ui-border); border-radius: 14px; }
+.compare article > div:first-of-type { margin: 4px 0 10px; font-size: 18px; color: var(--ui-color-primary); }
+.compare .limit { margin-top: 8px; }
+.source button {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%;
+  padding: 3px 0; background: transparent; border: 0; color: var(--ui-color-primary);
+  font: inherit; font-weight: 550; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.source button:hover { color: var(--ui-color-accent); text-decoration: underline; }
+.source button svg { color: var(--ui-color-muted); }
+.source > div { margin-top: 3px; line-height: var(--chat-line-height); }

@@ -217,6 +217,13 @@ test('OpenUI examples parse with the official library for large and compact mode
   const built = createTsLoader({}, { __OPENUI_PROMPT__: official })('src/main/prompts/agentPrompts.ts')
   assert.ok(built.openUIPrompt('帮我生成包含销售趋势的交互式仪表盘', 'gpt-5').startsWith(official))
   assert.equal(built.openUIPrompt('普通聊天', 'gpt-5'), '')
+  for (const [request, component] of [['明天北京天气怎么样','SageWeather'], ['明天上海天气怎么样','SageWeather'],
+    ['商品对比','SageCompare'], ['联网搜索最新资讯','SageSource'], ['核心指标','SageMetrics']]) {
+    const prompt = built.openUIPrompt(request, 'gpt-5')
+    assert.ok(prompt.includes(component))
+    assert.ok(prompt.length < 1600)
+  }
+  assert.equal(built.openUIPrompt('只输出 JSON 格式的天气预报'), '')
   const { createParser } = await import('@openuidev/react-lang')
   const parser = createParser(openuiLibrary.toJSONSchema())
   assert.equal(built.openUIPrompt('生成一个带有图表的 HTML 文件'), '')

@@ -146,16 +146,28 @@ function OpenUIExample({mode}) {
     'comparison = BarChart(["1月","2月"],[Series("销售额",[30,34])])',
     'details = Table([Col("月份",["一月","二月"]),Col("金额",[30,34],"number")])'].join('\n')
   const message = {id:'oui',role:'assistant',content:mode==='openui-sales'?sales:content,isStreaming:live,openUIState:state}
+  if(mode.startsWith('openui-weather')) message.content = [
+    'root = Stack([weather,source,actions])',
+    'weather = SageWeather("上海",[["12月25日 · 周五","多云","8","0"],["周六","晴","6","-1"],["周日","小雨","8","2"],["周一","阴","9","3"],["周二","晴","11","4"]],"早晚偏冷，建议穿厚外套。")',
+    'source = SageSource("预报来源","https://weather.example.test/forecast")',
+    'actions = Buttons([Button("未来七天"),Button("穿衣建议")])'].join('\n')
+  if(mode==='openui-missing') message.content = 'root = Stack([SageWeather("北京",[["今天","未知","待确认","待确认"]]),SageSource("无效来源","javascript:alert(1)")])'
+  if(mode.startsWith('openui-products')) message.content = [
+    'root = Stack([summary,products,source])',
+    'summary = SageMetrics([["本月销量","2,380","环比 +12%"],["订单金额","¥ 32,500","同比 +6%"]])',
+    'products = SageCompare([["通勤版","¥ 399","轻便，适合日常通勤","续航较短"],["旅行版","¥ 699","长续航，支持快充","重量略高"]])',
+    'source = SageSource("产品参数对照","https://shop.example.test/specs","两款产品均提供一年保修。")'].join('\n')
+  if(mode==='openui-simple') message.content = 'root = Stack([TextContent("普通说明"),Table([Col("名称",["A"]),Col("价格",[8])])])'
   if(mode==='openui-history') Object.assign(message,{isError:true,content:'当前对话正在生成中，请先停止当前回复。',
     versions:[{prompt:'销售仪表盘',savedAt:1,content:'**模拟数据**\n\n'+fence+'openui\n'+sales.slice(0,sales.indexOf('32,32'))}]})
-  const host = {open: surface=>setRequest({surface}),save:(surface,fields)=>{
+  const host = {open: surface=>setRequest({surface}),source:url=>window.cited=url,save:(surface,fields)=>{
     window.fields=toStoredMessage({...message,openUIState:{...state,[surface.key]:fields}}).openUIState
     setState(window.fields)
   }}
   return <UIHost.Provider value={host}><DraftAction.Provider value={value=>window.filled=value}>
     <div className={desk.split} style={{height:'100vh'}}>
       <div className={desk.chat} style={{overflow:'auto'}}>
-        <main style={{width:mode==='openui-narrow'?310:'min(100%,680px)',margin:'auto'}}><MessageBubble message={message} isLast /></main>
+        <main style={{width:mode.endsWith('-narrow')?310:'min(100%,680px)',margin:'auto'}}><MessageBubble message={message} isLast /></main>
       </div>
       {request && <Workbench messages={[message]} uiRequest={request} onClose={()=>setRequest(null)} />}
     </div>
@@ -261,7 +273,7 @@ function Fixture() {
 }
 createRoot(document.getElementById('root')).render(<Fixture />)
 `)
-  server = await createServer({ configFile: false, root, cacheDir: 'node_modules/.vite-sage-activity', optimizeDeps: { include: ['@openuidev/react-lang','@openuidev/react-ui','@openuidev/react-headless','zod/v4'] }, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+  server = await createServer({ configFile: false, root, cacheDir: 'node_modules/.vite-sage-activity', optimizeDeps: { include: ['@openuidev/react-lang','@openuidev/react-ui','@openuidev/react-headless','zod/v4', 'lucide-react'] }, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
   await server.listen()
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)
   fs.writeFileSync(harness, 'const url = ' + JSON.stringify(url) + '\n' + String.raw`
@@ -559,6 +571,39 @@ app.whenReady().then(async () => {
     assert.equal(await js('!!document.querySelector("[data-openui-devtools-auto-mount]")'), false)
     assert.ok(await js('performance.getEntriesByType("resource").every(item => !item.name.includes("cdn.jsdelivr.net"))'))
     await capture('openui-narrow')
+    await mode('openui-simple')
+    assert.ok(await visible('普通说明'))
+    assert.equal(await visible('在工作区打开'), false)
+    await mode('openui-missing')
+    assert.ok(await visible('暂未获取到可靠'), JSON.stringify([await js('document.body.innerText'),errors]))
+    assert.equal(await visible('待确认'), false)
+    assert.equal(await js('!!document.querySelector("main article button")'),false)
+    for (const tone of ['light','dark']) {
+      await js('document.documentElement.dataset.theme='+JSON.stringify(tone))
+      for (const suffix of ['', '-narrow']) {
+        await mode('openui-weather'+suffix)
+        await paint()
+        assert.ok(await visible('早晚偏冷'),JSON.stringify([await js('document.body.innerText'),errors]))
+        assert.equal(await visible('在工作区打开'),false)
+        assert.ok(await js('document.querySelector("main").scrollWidth<=document.querySelector("main").clientWidth'))
+        assert.ok(await js('document.querySelector("[aria-label=上海天气]").scrollWidth<=document.querySelector("main").clientWidth'))
+        win.webContents.invalidate()
+        await new Promise(resolve=>setTimeout(resolve,250))
+        await capture('weather-'+tone+suffix)
+        await tap('预报来源')
+        assert.equal(await js('window.cited'),'https://weather.example.test/forecast')
+        await tap('未来七天')
+        assert.equal(await js('window.filled'),'未来七天')
+        await mode('openui-products'+suffix)
+        await paint()
+        for (const text of ['2,380','通勤版','旅行版','一年保修','在工作区打开']) assert.ok(await visible(text),text)
+        assert.ok(await js('document.querySelector("[aria-label=商品对比]").scrollWidth<=document.querySelector("main").clientWidth'))
+        win.webContents.invalidate()
+        await new Promise(resolve=>setTimeout(resolve,250))
+        await capture('products-'+tone+suffix)
+      }
+    }
+    await js('document.documentElement.dataset.theme="light"')
     await mode('openui-sales')
     await new Promise(resolve=>setTimeout(resolve,800))
     assert.ok(await visible('销售数据仪表盘'), JSON.stringify([await js('document.body.innerText'),errors]))
