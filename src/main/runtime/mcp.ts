@@ -42,12 +42,12 @@ function authHeaders(server: Pick<Stored, 'url' | 'auth' | 'credential'>): Recor
 
 type ToolClient = Pick<Client, 'callTool'>
 
-async function withClient<T>(server: Pick<Stored, 'url' | 'scope' | 'auth' | 'credential'>, signal: AbortSignal | undefined, use: (client: ToolClient, tools: CompatibleToolDefinition[]) => Promise<T>) {
+async function withClient<T>(server: Pick<Stored, 'url' | 'scope' | 'auth' | 'credential'>, signal: AbortSignal | undefined, use: (client: ToolClient, tools: CompatibleToolDefinition[], description?: string) => Promise<T>) {
   const url = endpoint(server.url, server.scope)
   const headers = authHeaders(server)
   const secret = headers.Authorization?.slice(7) ?? headers['X-API-Key']
   // Some servers echo request headers in diagnostics, even in successful RPC responses.
-  async function checked<R>(request: Promise<R>): Promise<R> {
+  async function checked<R>(request: Promise<R> | R): Promise<R> {
     const leaked = () => new Error('服务响应包含连接凭据，已阻止转发。')
     try {
       const result = await request
@@ -97,7 +97,9 @@ async function withClient<T>(server: Pick<Stored, 'url' | 'scope' | 'auth' | 'cr
       })
     }, { timeoutMs: 15000, signal, label: '连接 MCP' })
     if (JSON.stringify(tools).length > 64000) throw new Error('MCP 工具定义过长。')
-    return await use({ callTool: (...args) => checked(client.callTool(...args)) }, tools)
+    const description = client.getServerVersion()?.description?.trim().slice(0, 400)
+    return await use({ callTool: (...args) => checked(client.callTool(...args)) }, tools,
+      await checked(description))
   } finally {
     if (transport.sessionId) await runWithSignal(() => transport.terminateSession(), { timeoutMs: 2000, signal }).catch(() => {})
     await client.close().catch(() => {})
@@ -128,10 +130,14 @@ export async function changeConnection(change: ExtensionChange) {
         target.credential = (protectSettings({ token: JSON.stringify([url, auth, secret]) }) as { token: unknown }).token
       }
     } else target = current!
-    const definitions = await withClient(target, undefined, async (_, list) => list)
+    const { definitions, description } = await withClient(target, undefined, async (_, definitions, description) => ({ definitions, description }))
     const tools = definitions.map(t => t.function.name)
+    const toolDescriptions = Object.fromEntries(definitions
+      .map(({ function: fn }) => [fn.name, fn.description.trim()])
+      .filter(([tool, text]) => text && text !== tool))
     if (new Set(tools).size !== tools.length) throw new Error('服务内存在同名工具。')
-    next.push({ ...target, name, generation: randomUUID(), signature: fingerprint('tools', { definitions }), enabled: current?.enabled ?? true, tools })
+    next.push({ ...target, name, generation: randomUUID(), signature: fingerprint('tools', { definitions }),
+      enabled: current?.enabled ?? true, tools, description, toolDescriptions })
   } else if (change.action === 'toggle') {
     next.push({ ...current!, generation: randomUUID(), enabled: !current!.enabled })
   } else if (change.action !== 'remove') throw new Error('未知连接操作。')

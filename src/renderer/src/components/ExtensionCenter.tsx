@@ -1,4 +1,5 @@
 import OperationError from './OperationError'
+import { mcpGuide } from './mcpGuide'
 import { FormButton, FormInput, FormSelect } from './FormField'
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { McpConnection, ExtensionChange, McpScope, McpAuth } from '../../../shared/extensions'
@@ -195,6 +196,7 @@ function McpPanel({ renderPanel }: PanelProps) {
 
   const formOpen = adding ?? servers?.length === 0
   const server = servers?.find(item => item.name === selected) ?? servers?.[0]
+  const guide = server && mcpGuide(server)
   return renderPanel({
     action: server && (
       <FormButton variant="primary" disabled={!!pending} onClick={() => { clearAuth(); setAdding(!formOpen); setError('') }} aria-expanded={formOpen}>
@@ -211,7 +213,11 @@ function McpPanel({ renderPanel }: PanelProps) {
           aria-current={!formOpen && item === server}
           onClick={() => { clearAuth(); setSelected(item.name); setAdding(false); setNotice(''); setError('') }}>
           <AppIcon name="server" size={24} />
-          <span><strong>{item.name}</strong><small>{item.enabled ? '已启用' : '已停用'} · {item.tools.length} 个工具</small></span>
+          <span>
+            <strong>{item.name}</strong>
+            <small className={styles.purpose}>{mcpGuide(item).preview}</small>
+            <small>{item.enabled ? '已启用' : '已停用'} · {item.tools.length} 个工具</small>
+          </span>
         </button>
       ))}
     </>,
@@ -245,9 +251,10 @@ function McpPanel({ renderPanel }: PanelProps) {
         </form>
       )}
 
-      {!formOpen && server && (
-        <div>
+      {!formOpen && server && guide && (
+        <div key={server.name}>
           <h2 className={styles.detailTitle}>{server.name}</h2>
+          {guide.purpose && <p className={styles.overview}>{guide.purpose}</p>}
           <p className={styles.status}>{server.enabled ? '已启用' : '已停用'} · {scopes.find(s => s.value === (server.scope ?? 'local'))?.label} · {server.url}
             {server.auth && ' · ' + authOptions.find(a => a.value === server.auth)?.label}</p>
           {pending && <p role="status">处理中…</p>}
@@ -266,11 +273,25 @@ function McpPanel({ renderPanel }: PanelProps) {
             <strong>/mcp {server.name}</strong>
             <span role="status">{copied === server.name ? '已复制' : '复制'}</span>
           </button>
-          <p>在对话中输入命令和请求，每次调用前需确认参数。所用模型需支持工具调用。</p>
-          <h3>可用工具（{server.tools.length}）</h3>
+          {guide.example && <p className={styles.example}>示例　/mcp {server.name} {guide.example}</p>}
+          <p className={styles.status}>在对话中输入命令和请求。模型需支持工具调用，每次调用前请核对参数。</p>
+          <h3>工具功能（{server.tools.length}）</h3>
           {server.tools.length === 0
             ? <p>{server.enabled ? '尚未读取到工具，可点击“刷新工具”重试。' : '启用后可读取工具。'}</p>
-            : <div className={styles.tags}>{server.tools.map(tool => <span key={tool}>{tool}</span>)}</div>}
+            : <dl className={styles.tools}>
+              {guide.tools.map(({ name, summary, original }) => (
+                <div key={name}>
+                  <dt><code>{name}</code></dt>
+                  <dd>
+                    {summary || original || (server.toolDescriptions ? '服务未提供此工具的说明。' : '点击“刷新工具”获取服务提供的说明。')}
+                    {summary && original && <details>
+                      <summary>服务原文</summary>
+                      {original}
+                    </details>}
+                  </dd>
+                </div>
+              ))}
+            </dl>}
         </div>
       )}
     </section>,

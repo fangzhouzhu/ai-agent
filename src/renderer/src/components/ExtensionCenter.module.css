@@ -167,6 +167,42 @@ button.row, .row > button { padding: 12px 12px 12px 16px; }
   font-weight: 650;
 }
 
+.row small.purpose {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.overview { margin: 6px 0; }
+.example { margin: 10px 0 0; font-size: 13px; user-select: text; }
+.tools { margin: 0; user-select: text; }
+.tools > div { padding: 12px 0; }
+.tools > div:first-child { padding-top: 0; }
+.tools > div + div { border-top: 1px solid var(--ui-border); }
+.tools dt {
+  color: var(--ui-color-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tools dd {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.tools details {
+  margin-top: 6px;
+  color: var(--ui-color-secondary);
+}
+.tools summary {
+  width: fit-content;
+  color: var(--ui-color-accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;

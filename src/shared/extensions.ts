@@ -9,6 +9,8 @@ export type McpConnection = {
   auth?: McpAuth
   enabled: boolean
   tools: string[]
+  description?: string
+  toolDescriptions?: Record<string, string>
 }
 export type ExtensionChange =
   | { action: 'connect'; url: string; name: string; scope?: McpScope; allowLan?: boolean; auth?: McpAuth; secret?: string }

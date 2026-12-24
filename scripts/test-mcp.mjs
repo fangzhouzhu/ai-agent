@@ -26,9 +26,9 @@ test('SDK negotiates with a local server, discovers tools and honours cancellati
     const { id, method, params } = JSON.parse(body)
     if (id == null) { res.writeHead(202).end(); return }
     const result = method === 'initialize'
-      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1', description: 'Echo service' } }
       : method === 'tools/list'
-        ? { tools: [{ name: 'echo', description: 'echo', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] }
+        ? { tools: [{ name: 'echo', description: 'Repeat text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] }
         : { content: [{ type: 'text', text: params.arguments.text }] }
     if (method === 'tools/call') calls++
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }))
@@ -38,6 +38,8 @@ test('SDK negotiates with a local server, discovers tools and honours cancellati
   const url = 'http://127.0.0.1:' + server.address().port + '/mcp'
   const [service] = await api.changeConnection({ action: 'connect', name: 'test', url })
   assert.deepEqual(service.tools, ['echo'])
+  assert.equal(service.description, 'Echo service')
+  assert.equal(service.toolDescriptions.echo, 'Repeat text')
   const host = {
     signal: new AbortController().signal, call() {}, result() {},
     confirm: async () => false,
@@ -164,6 +166,7 @@ test('HTTPS credentials stay sealed, bound to the endpoint and outside IPC respo
     expected = auth === 'bearer' ? 'authorization' : 'x-api-key'
     const change = { action: 'connect', name: auth, scope: 'public', url: 'https://example.com/mcp', auth, secret }
     const [view] = await remote.changeConnection(change)
+    assert.equal(view.toolDescriptions.search, 'lookup')
     assert.ok(disk[0].credential.encryptedData)
     assert.ok(!JSON.stringify(disk).includes(secret))
     assert.ok(!('credential' in view) && !('credential' in remote.connections()[0]))

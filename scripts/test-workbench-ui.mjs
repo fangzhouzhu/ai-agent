@@ -533,11 +533,16 @@ async function check(url, output, automationOnly) {
     assert.equal(await js('document.activeElement.textContent.trim()'), '连接并读取工具')
     await js(`window.electronAPI.extensions.change = async ({name, scope, allowLan, url}) => {
       if (!allowLan || scope !== 'lan') throw Error('Missing consent')
-      return [{ name, scope, url, enabled: true, tools: ['echo'] }]
+      return [{ name, scope, url, enabled: true, tools: ['echo'], description: '文本回显',
+        toolDescriptions: { echo: '原样返回输入 ' + 'a'.repeat(600) } }]
     }; true`)
     await click('连接并读取工具')
     await click('允许并连接')
     assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
+    assert.ok(await js('document.body.innerText.includes("文本回显")'))
+    assert.ok(await js('document.querySelector("dl dd").innerText.includes("原样返回输入")'))
+    assert.ok(await js('document.querySelector("dl").scrollWidth <= document.querySelector("dl").clientWidth + 1'))
+    await capture('mcp-tools-' + theme)
     await click('技能')
     assert.deepEqual(await pluginHeader(), positions)
   }
@@ -548,6 +553,20 @@ async function check(url, output, automationOnly) {
   await settle()
   assert.equal(await js('document.activeElement.textContent'), 'MCP 服务')
   assert.ok(await js('document.body.innerText.includes("/mcp docs")'))
+  assert.ok(await js('document.body.innerText.includes("刷新工具”获取")'))
+  await js(`[...document.querySelectorAll('button')].find(b=>b.querySelector('strong')?.textContent==='library').click()`)
+  await settle()
+  assert.ok(await js('document.body.innerText.includes("查询依赖库的 API 和用法")'))
+  assert.ok(await js('document.body.innerText.includes("/mcp library 查一下 Electron")'))
+  assert.ok(await js('document.querySelector("dl dd").innerText.includes("按库 ID")'))
+  await js('document.querySelector("[aria-label*=library][aria-label^=复制]").focus()')
+  for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:'Tab'})
+  await settle()
+  assert.equal(await js('document.activeElement.tagName'), 'SUMMARY')
+  for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:'Space'})
+  await settle()
+  assert.ok(await js('document.querySelector("details[open]").innerText.includes("Search documentation")'))
+  await capture('mcp-guide')
   await click('添加服务')
   await input('服务名', 'local')
   await click('取消')
@@ -721,7 +740,11 @@ try {
         if (request !== '整理会议记录' || ++generationAttempts === 1) throw new Error('模型暂不可用')
         return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'## 工作步骤\\n\\n1. 识别会议主题。\\n2. 列出决议、负责人和截止日期。',keywords:['会议记录','行动项清单']}
       },
-      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>window.emptyServers ? [] : [{name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true}]},
+      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{list:async()=>window.emptyServers ? [] : [
+        {name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true},
+        {name:'library',url:'https://mcp.context7.com/mcp',scope:'public',tools:['query-docs','resolve-library-id'],
+          enabled:true,toolDescriptions:{'query-docs':'Search documentation'}}
+      ]},
       task:{list:async()=>{
         if(window.failHistoryOnce){window.failHistoryOnce=false;throw Error('history unavailable')}
         return [
