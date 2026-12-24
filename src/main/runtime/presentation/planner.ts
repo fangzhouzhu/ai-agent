@@ -17,7 +17,7 @@ const page = z.object({
 export type Model = Pick<Parameters<typeof invokeOpenAICompatibleChat>[0], 'model' | 'settings' | 'thinkingLevel'>
 export type Checkpoint = { sources?: string; outline?: z.infer<typeof outline>; slides: Page[] }
 export type Progress = (text: string) => void
-const format = '每页为 {"title":"短标题","content":"精简可见正文，分项用换行","notes":"完整口语演讲备注","search":"适合公开搜索的具体主体关键词，不要包含私人信息、文件名或内部数据","visual":"具体的图片场景、构图和留白要求","layout":"'+layouts.join('|')+' 任选其一"}。cover 封面主体靠右并在左边留白。left 左文右图、right 右文左图、cinema 全幅下方留白。section 过渡、quote 引言、minimal 留白。metric 数据、comparison 比较和 timeline 时间轴用换行分成2到4项，每项“关键词：说明”。内容页优先给出2到4行有意义的“关键词：说明”，只用原文有依据的数字与时序。全稿版式有节奏，避免堆砌，正文简短，长解释和来源放入 notes。'
+const format = '每页为 {"title":"短标题","content":"精简可见正文，分项用换行","notes":"完整口语演讲备注","search":"适合公开搜图的1至2个具体主体词组，用空格分隔，最重要的主体在前，光影风格和构图只写入visual，不要包含私人信息、文件名或内部数据","visual":"具体的图片场景、构图和留白要求","layout":"'+layouts.join('|')+' 任选其一"}。cover 封面主体靠右并在左边留白。left 左文右图、right 右文左图、cinema 全幅下方留白。section 过渡、quote 引言、minimal 留白。metric 数据、comparison 比较和 timeline 时间轴用换行分成2到4项，每项“关键词：说明”。内容页优先给出2到4行有意义的“关键词：说明”，只用原文有依据的数字与时序。全稿版式有节奏，避免堆砌，正文简短，长解释和来源放入 notes。'
 export async function requestJson<T>(model: Model, signal: AbortSignal, prompt: string, parse: (obj: unknown) => T, progress: Progress): Promise<T> {
   let repair = ''
   for (let attempt = 0; attempt < 2; attempt++) {

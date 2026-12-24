@@ -92,6 +92,7 @@ try {
   assert.notEqual(await badgeColor(rowBadge),completedColor);
   assert.equal(await badgeColor(rowBadge),await badgeColor('main header [data-state=partial]'));
   assert.ok(await js('document.querySelector("main header").innerText.includes("部分完成")'));
+  assert.equal(await js('document.querySelector("main header").innerText.includes("有限交付")'),false);
   assert.equal(await js('document.querySelector("main header").innerText.includes("已完成")'),false);
   assert.ok(await js('document.querySelector("main").innerText.includes("尚未通过")'));
   await js('window.showSlides()'); await settle();

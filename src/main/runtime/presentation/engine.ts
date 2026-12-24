@@ -48,12 +48,14 @@ export async function produce(input:{
   }
   const noImages = /(?:不要|不需要|无需|不用|禁止|不加)(?:任何|使用|生成)?(?:配图|插图|图片)|纯文字|no images/i.test(prompt)
   const requested = !noImages && /配图|图片|插图|大图|illustration|images/i.test(prompt)
+  const webOnly = /仅用网络|只用网络/i.test(prompt)
+  const noAi = /不要\s*AI|不用\s*AI|不使用\s*AI|no ai/i.test(prompt)
   if (!noImages) {
     const urls = prompt.match(/https?:\/\/[^\s)]+?\.(?:jpe?g|png|webp)(?:\?[^\s)]*)?/gi) || []
     if (offline || /不(?:要|用|使用)网络(?:图|配图)/.test(prompt)) cfg.mode = 'local'
     if (/禁止生成|(?:仅|只)(?:使用|用)?(?:附件|本地|指定素材)/.test(prompt)) cfg.mode = 'local'
-    if (/仅用网络|只用网络/i.test(prompt) && cfg.mode !== 'local' && cfg.mode !== 'off') cfg.mode = 'web'
-    if (/不要\s*AI|不用\s*AI|不使用\s*AI|no ai/i.test(prompt)) {
+    if (webOnly && cfg.mode !== 'local' && cfg.mode !== 'off') cfg.mode = 'web'
+    if (noAi) {
       if (cfg.mode==='mixed') cfg.mode='web'
       if (cfg.mode==='ai') cfg.mode='off'
     }
@@ -76,6 +78,9 @@ export async function produce(input:{
   const layout = fallback ? ` · ${fallback} 页图形排版` : ''
   // A graphical layout is a complete result unless pictures were explicitly requested.
   const unmet = requested ? warnings : warnings.filter(w=>!w.endsWith('：未找到匹配素材'))
+  const retry = cfg.mode === 'web' && !webOnly && !noAi
+    && unmet.some(w=>w.endsWith('：未找到匹配素材'))
+    ? '\n\n缺图页已使用图形排版。可提供图片链接，或配置“先搜索，缺图时使用 AI”后重新执行（生成图片可能收费）。' : ''
   return { warnings:unmet, summary: `《${deck.title}》\n\n${summary}${layout}` +
-    (warnings.length ? '\n\n配图说明：'+warnings.join('；')+'。' : '') }
+    (warnings.length ? '\n\n配图说明：'+warnings.join('；')+'。' : '') + retry }
 }

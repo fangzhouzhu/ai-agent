@@ -32,12 +32,26 @@ export function extractReportImages(html: string, sourceUrl: string): ReportImag
   const candidates: ReportImageCandidate[] = [];
   const add = (raw: string, alt: string) => {
     const url = httpImageUrl(raw, sourceUrl);
-    if (!raw || !url || /(?:logo|favicon|avatar|placeholder|loading|tracking|spacer)(?:[\W_]|$)/i.test(url) || candidates.some(item => item.url === url)) return;
+    if (!raw || !url || /(?:logo|favicon|avatar|placeholder|loading|tracking|spacer)(?:[\W_]|$)/i.test(url)) return;
+    const existing = candidates.find(item => item.url === url);
+    if (existing) {
+      // The same image often appears first as og:image without a description.
+      if (existing.alt.includes('需核对') && !alt.includes('需核对')) existing.alt = alt.slice(0, 240);
+      return;
+    }
     if (candidates.length < MAX_IMAGES) candidates.push({ url, alt: alt.slice(0, 240), sourceUrl });
   };
+  const lastImage = new Map<string, string>();
   for (const [tag] of clean.matchAll(/<meta\b[^>]*>/gi)) {
-    if (/^(og:image(?::url|:secure_url)?|twitter:image(?::src)?)$/i.test(attribute(tag, 'property') || attribute(tag, 'name'))) {
-      add(attribute(tag, 'content'), '网页分享配图（需核对与正文的对应关系）');
+    const key = (attribute(tag, 'property') || attribute(tag, 'name')).toLowerCase();
+    const provider = key.split(':')[0];
+    if (/^(og:image(?::url|:secure_url)?|twitter:image(?::src)?)$/.test(key)) {
+      const raw = attribute(tag, 'content');
+      lastImage.set(provider, raw);
+      add(raw, '网页分享配图（需核对与正文的对应关系）');
+    } else if (/^(og|twitter):image:alt$/.test(key)) {
+      const alt = attribute(tag, 'content');
+      if (alt) add(lastImage.get(provider) || '', alt);
     }
   }
   for (const [tag] of article.matchAll(/<img\b[^>]*>/gi)) {

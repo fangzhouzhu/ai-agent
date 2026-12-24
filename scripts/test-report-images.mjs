@@ -19,6 +19,17 @@ test('web extraction preserves source, metadata, lazy image URLs and relevant ar
   assert.equal(extractReportImages(Array.from({ length: 50 }, (_, i) => `<img src="/${i}.jpg">`).join(''), 'https://example.org').length, 8);
 });
 
+test('image-only pages retain real captions for duplicate cover images and social metadata', async () => {
+  const html = `<meta property="og:image" content="/city.jpg">
+    <meta name="twitter:image" content="/moon.jpg"><meta name="twitter:image:alt" content="月球基地">
+    <main><img src="/city.jpg" alt="未来城市"></main>`;
+  const { fetchUrlTool } = createTsLoader({ '../runtime/toolContext': { fetchWithToolSignal: async () => new Response(html) } })('src/main/tools/webTools.ts');
+  const result = await fetchUrlTool.invoke({ url: 'https://example.org/gallery' });
+  const images = JSON.parse(result.match(/^图片候选: (.+)$/m)[1]);
+  assert.deepEqual(images.map(item => item.alt), ['未来城市', '月球基地']);
+  assert.match(result, /未提取到正文内容/);
+});
+
 test('research accepts selected source images, rejects invented URLs and incorrect source labels', () => {
   const { collectTaskEvidence, evaluateTaskEvidence, resolveTaskStrategy } = createTsLoader()('src/main/runtime/taskStrategy.ts');
   const strategy = { ...resolveTaskStrategy('研究公开数据'), minSources: 1, minHosts: 1 };

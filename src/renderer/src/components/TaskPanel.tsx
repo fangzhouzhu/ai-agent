@@ -435,7 +435,6 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
             {approvals && <ApprovalAction waiting={selected.status === 'waiting_for_approval'} inbox={approvals} conversationId={`task:${selected.id}`} />}
             {selected.workflow && active.has(selected.status) && <span>{phaseName(selected)}</span>}
             <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
-            {selected.status === 'completed' && !!selected.evidenceIssues?.length && <span className={styles.status} data-state="limited">有限交付</span>}
           </div>
           <div className={styles.actions} role="group" aria-label="任务操作">
             {selected.status === 'completed' && <FormButton variant="outline" aria-label="重新执行" disabled={busy} onClick={() => void rerun(selected.id)}><AppIcon name="restart" size={16}/>重新执行</FormButton>}

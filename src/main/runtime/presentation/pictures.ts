@@ -90,17 +90,43 @@ function normalize(bytes: Buffer) {
   return (width>1920 ? photo.resize({width:1920}) : photo).toJPEG(88)
 }
 export type Web = (name: string, args: Record<string, unknown>) => Promise<string>
+async function* imagePages(queries: Set<string>, web: Web, signal: AbortSignal) {
+  const visited = new Set<string>()
+  const hosts = new Set<string>()
+  for (const query of queries) {
+    signal.throwIfAborted()
+    const results = await web('web_search',{ query: query + ' 图片' })
+    if (results.startsWith('联网搜索失败')) continue
+    // A gallery may return the same verification page for every result.
+    const fresh: string[] = [], repeated: string[] = []
+    for (const url of new Set(results.match(/https?:\/\/[^\s)<>"]+/g))) {
+      if (visited.has(url)) continue
+      let host: string
+      try { host = new URL(url).hostname } catch { continue }
+      if (hosts.has(host)) repeated.push(url)
+      else { hosts.add(host); fresh.push(url) }
+    }
+    for (const url of [...fresh,...repeated].slice(0,queries.size === 1 ? 5 : 3)) {
+      visited.add(url)
+      yield url
+      if (visited.size >= 5) return
+    }
+  }
+}
 async function findImage(subject: string, web: Web, used: Set<string>, signal: AbortSignal) {
   if (/@|(?:https?:\/\/|www\.)|[a-z]:[\\/]|(?:\d[\s-]*){7,}/i.test(subject)) return
-  const keywords = subject.toLowerCase().match(/[a-z]{3,}|[\u4e00-\u9fa5]{2,}/g) || []
+  // Prefer the subject over scene and styling instructions. Broaden only after a miss.
+  const words = subject.trim().split(/[\s,，、;；]+/).filter(Boolean)
+  const limit = /[\u4e00-\u9fff]/.test(subject) ? 2 : 5
+  const primary = words.slice(0,limit).join(' ')
+  const queries = new Set([primary, words.slice(0,Math.floor(limit/2)).join(' ')])
+  const keywords = primary.toLowerCase().match(/[a-z]{3,}|[\u4e00-\u9fa5]{2,}/g) || []
   const terms = keywords.flatMap(word => /^[a-z]/.test(word) ? [word] :
     Array.from({length:word.length-1},(_,i)=>word.slice(i,i+2)))
     .filter(word=>!['未来','图片','配图','高清','世界','the','and','for'].includes(word))
   if (!terms.length) return
-  const results = await web('web_search',{ query: subject + ' 图片' })
-  const pages = new Set(results.match(/https?:\/\/[^\s)<>"]+/g))
   let attempts = 0
-  for (const url of [...pages].slice(0,3)) {
+  for await (const url of imagePages(queries,web,signal)) {
     signal.throwIfAborted()
     try {
       const text = await web('fetch_url',{ url, publicOnly:true, maxLength:1000 })

@@ -283,7 +283,7 @@
   background:linear-gradient(to right,currentColor 50%,transparent 50%);
 }
 .status[data-state=running] { color:light-dark(#164c9f,#a7ceff); background:light-dark(#dcecff,#17385d); }
-.status:is([data-state=failed],[data-state=limited]) {
+.status[data-state=failed] {
   color:light-dark(#982531,var(--ui-color-danger)); background:var(--ui-surface-danger);
 }
 .completed { color:var(--ui-color-success); }

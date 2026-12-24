@@ -69,6 +69,7 @@ test('structured planner resumes after failure, bounded retry never delivers par
   assert.equal(requests[2].maxTokens,16384)
   assert.equal(deliveries,1)
   assert.deepEqual([...result.warnings],['全部 4 页：未找到匹配素材'])
+  assert.match(result.summary,/先搜索，缺图时使用 AI/)
   const view=await preview(output,3)
   assert.equal(view.ratio,'4:3')
   assert.equal(view.page.notes,'Explain Snow')
@@ -212,6 +213,21 @@ test('default web illustrations filter unrelated, small, broken and duplicate pi
   assert.equal(deck.slides[0].source,'https://example.org/b')
   assert.ok(deck.slides[0].image)
   assert.equal(deck.slides[1].issue,'未找到匹配素材')
+  const queries=[]
+  const pages=[]
+  const scene={...slides[0],search:'未来城市 少年背影 摩天大楼屋顶 飞行汽车 悬浮建筑 霓虹夜景 科幻电影 写实3D渲染'}
+  await illustrate({theme,slides:[scene]},initialPictures,new AbortController().signal,()=>{},[],[],async(name,args)=>{
+    if(name==='web_search'){
+      queries.push(args.query)
+      return queries.length===1?'https://example.org/a':'https://example.org/a https://example.org/b https://gallery.example.org/city'
+    }
+    pages.push(args.url)
+    return '图片候选: '+JSON.stringify([{alt:pages.length===1?'科幻电影':'未来城市',url:args.url+'.jpg',sourceUrl:args.url}])
+  })
+  assert.deepEqual(queries,['未来城市 少年背影 图片','未来城市 图片'])
+  assert.deepEqual(pages,['https://example.org/a','https://gallery.example.org/city'])
+  assert.ok(scene.image)
+  assert.equal(scene.issue,undefined)
   let calls=0
   const privateDeck={theme,slides:['Contact me@example.com','Visit https://example.org','Account 123456789'].map(title=>({...slides[0],title}))}
   await illustrate(privateDeck,initialPictures,new AbortController().signal,()=>{},[],[],async()=>{calls++;return ''})

@@ -241,16 +241,13 @@ export const fetchUrlTool = tool(
       const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
       const bodyText = normalizeText(decodeHtmlEntities(stripHtml(articleMatch?.[2] || bodyMatch?.[1] || html)));
 
-      if (!bodyText) {
-        return `网页标题: ${title}\n链接: ${sourceUrl}\n\n未提取到正文内容`;
-      }
-
       const excerpt = bodyText.slice(0, limit);
       const truncated =
         bodyText.length > excerpt.length ? "\n\n[内容已截断]" : "";
 
       const images = extractReportImages(html, sourceUrl);
       const imageInfo = images.length ? `\n图片候选: ${JSON.stringify(images)}\n图片候选仅供核对图意，不能仅凭所在页面认定其与某个对象对应。` : '';
+      if (!bodyText) return `网页标题: ${title}\n链接: ${sourceUrl}${imageInfo}\n\n未提取到正文内容`;
       return `网页标题: ${title}\n链接: ${sourceUrl}${imageInfo}\n\n正文:\n${excerpt}${truncated}`;
     } catch (e: any) {
       return `网页抓取失败: ${e.message}`;
