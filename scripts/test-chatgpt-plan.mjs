@@ -40,6 +40,8 @@ test('OAuth loopback validates state, signed ID, scoped grant; refresh runs once
     const callback=new URL(redirect);callback.searchParams.set('state',u.searchParams.get('state'));callback.searchParams.set('code','fixture-code');callback.searchParams.set('client_id',clientId);assert.equal((await fetch(callback)).status,200)
   }}}}
   const fakeFetch=async (url,init)=>{
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.redirect, 'error')
     const u=String(url)
     if(u.endsWith('/.well-known/openid-configuration'))return Response.json({issuer:'https://auth.openai.com',jwks_uri:'https://auth.openai.com/keys',revocation_endpoint:'https://auth.openai.com/revoke'})
     if(u.endsWith('/keys'))return Response.json({keys:[{...publicKey.export({format:'jwk'}),kid:'fixture',alg:'RS256'}]})
@@ -52,7 +54,8 @@ test('OAuth loopback validates state, signed ID, scoped grant; refresh runs once
     }throw new Error('Unknown test URL')
   }
   try{
-    const auth=createTsLoader(mocks,{fetch:fakeFetch,URLSearchParams})('src/main/runtime/chatgptPlanAuth.ts')
+    mocks.electron.net={fetch:fakeFetch}
+    const auth=createTsLoader(mocks,{URLSearchParams})('src/main/runtime/chatgptPlanAuth.ts')
     const info=await auth.signInChatGPT()
     assert.equal(authRequests,1);assert.match(info.ref,/^siwc:/);assert.equal(info.email,'fixture@example.com');assert.ok(!JSON.stringify(info).includes('fixture-access'))
     const [a,b]=await Promise.all([auth.planAccessToken(info.ref),auth.planAccessToken(info.ref)])

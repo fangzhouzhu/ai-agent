@@ -21,9 +21,9 @@ export function parsePlanCatalog(payload:unknown) {
   if(!Array.isArray(rows))throw new Error('ChatGPT 未返回有效模型目录。');
   return [...new Map(rows.filter((row):row is {slug:string;display_name?:string;visibility:string}=>!!row&&typeof row==='object'&&(row as any).visibility==='list'&&typeof (row as any).slug==='string'&&!!(row as any).slug.trim()).map(row=>[row.slug,{slug:row.slug,label:row.display_name||row.slug}])).values()];
 }
-async function token(ref:string){return (await import('./chatgptPlanAuth')).planAccessToken(ref);}
 export async function planModels(ref:string){
-  const response=await fetch(BASE+'/models',{headers:{Authorization:'Bearer '+await token(ref)},redirect:'error',signal:AbortSignal.timeout(30000)});
+  const { planAccessToken, planFetch } = await import('./chatgptPlanAuth');
+  const response=await planFetch(BASE+'/models',{headers:{Authorization:'Bearer '+await planAccessToken(ref)},redirect:'error',signal:AbortSignal.timeout(30000)});
   if(!response.ok)throw new Error('读取 ChatGPT 模型列表失败 (HTTP '+response.status+')，请检查授权和使用权限。');
   return parsePlanCatalog(await response.json());
 }
@@ -63,8 +63,9 @@ export async function readPlanStream(response:Response,options:StreamOptions={})
   }finally{await reader.cancel().catch(()=>undefined);}
 }
 export async function invokeChatGPTPlan(ref:string,model:string,messages:CompatibleMessage[],tools:CompatibleToolDefinition[]|undefined,options:StreamOptions){
-  const accessToken=await token(ref);
-  const response=await fetchModelResponse(BASE+'/responses',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify(buildPlanBody(model,messages,tools)),signal:options.signal},options.onRetry,true);
+  const { planAccessToken, planFetch } = await import('./chatgptPlanAuth');
+  const accessToken=await planAccessToken(ref);
+  const response=await fetchModelResponse(BASE+'/responses',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify(buildPlanBody(model,messages,tools)),signal:options.signal},options.onRetry,true,planFetch);
   if(!response.ok){const e=await response.json().catch(()=>({})) as {error?:{code?:string}};throw new Error('ChatGPT 订阅请求失败 (HTTP '+response.status+')'+(e.error?.code?' · '+e.error.code:'')+'。请检查 ChatGPT 授权和使用额度。');}
   return readPlanStream(response,options);
 }

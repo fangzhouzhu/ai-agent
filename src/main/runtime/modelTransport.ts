@@ -24,7 +24,9 @@ export async function abortableDelay(ms: number, signal?: AbortSignal): Promise<
   });
 }
 
-async function requestModel(url: string, init: RequestInit): Promise<Response> {
+type ModelFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+async function requestModel(url: string, init: RequestInit, fetcher: ModelFetch): Promise<Response> {
   const controller = new AbortController();
   const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
   // The runtime's connector has its own shorter timeout. This deadline covers
@@ -33,7 +35,7 @@ async function requestModel(url: string, init: RequestInit): Promise<Response> {
     `等待模型首包超时（${FIRST_PACKET_TIMEOUT_MS / 1000} 秒内未收到响应数据）。`, true, 'FIRST_PACKET_TIMEOUT',
   )), FIRST_PACKET_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { ...init, signal });
+    const response = await fetcher(url, { ...init, signal });
     if (!response.body) return response;
 
     const reader = response.body.getReader();
@@ -74,13 +76,13 @@ async function requestModel(url: string, init: RequestInit): Promise<Response> {
 }
 
 /** Retry only model inference, never tool side effects or a partially consumed stream. */
-export async function fetchModelResponse(url: string, init: RequestInit, onRetry?: (notice: ModelRetryNotice) => void, streaming = false): Promise<Response> {
+export async function fetchModelResponse(url: string, init: RequestInit, onRetry?: (notice: ModelRetryNotice) => void, streaming = false, fetcher: ModelFetch = fetch): Promise<Response> {
   const endpoint = endpointLabel(url);
   for (let attempt = 1; attempt <= 3; attempt++) {
     init.signal?.throwIfAborted();
     let reason = '', retryable = true, code = '', retryDelay = attempt * 750;
     try {
-      const response = await requestModel(url, init);
+      const response = await requestModel(url, init, fetcher);
       if (![408, 429, 500, 502, 503, 504].includes(response.status)) {
         if (response.ok && !streaming) await response.clone().text(); // Streaming callers consume the body once.
         return response;

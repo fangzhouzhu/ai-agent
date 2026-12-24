@@ -1,9 +1,14 @@
-import { app, safeStorage, shell } from 'electron';
+import { app, net, safeStorage, shell } from 'electron';
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
+
+// Use Chromium's network stack for both authentication and model requests.
+export function planFetch(url: string | URL, init: RequestInit) {
+  return net.fetch(String(url), { ...init, credentials: 'omit', redirect: 'error' });
+}
 
 const AUTH = 'https://auth.openai.com';
 export const PLAN_API = 'https://api.openai.com/v1';
@@ -47,7 +52,7 @@ async function save(ref: string, value: Registration) {
   await atomic(join(root(), validRef(ref) + '.bin'), safeStorage.encryptString(JSON.stringify(value)));
 }
 async function oauth(params: Record<string, string>): Promise<TokenSet> {
-  const res = await fetch(AUTH + '/api/accounts/oauth/token', { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params), signal: AbortSignal.timeout(25000) });
+  const res = await planFetch(AUTH + '/api/accounts/oauth/token', { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params), signal: AbortSignal.timeout(25000) });
   if (!res.ok) {
     const data = await res.json().catch(() => ({})) as { error?: string };
     const code = typeof data.error === 'string' && /^[a-z_]+$/.test(data.error) ? data.error : '';
@@ -61,13 +66,13 @@ async function validateIdentity(token: string, clientId: string, nonce: string) 
   const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'));
   const claims = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
   if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw new Error('身份令牌签名算法不受支持。');
-  const discovery = await fetch(AUTH + '/.well-known/openid-configuration', {redirect:'error',signal:AbortSignal.timeout(15000)});
-  if (!discovery.ok) throw new Error('无法读取 OpenAI 身份配置。');
+  const discovery = await planFetch(AUTH + '/.well-known/openid-configuration', {redirect:'error',signal:AbortSignal.timeout(15000)});
+  if (!discovery.ok) throw new Error('无法读取 OpenAI 身份配置 (HTTP ' + discovery.status + ')，请检查网络后重新授权。');
   const metadata = await discovery.json() as {issuer: string; jwks_uri: string};
   const keyUrl = new URL(metadata.jwks_uri);
   if (metadata.issuer !== AUTH || keyUrl.origin !== AUTH || keyUrl.username || keyUrl.password) throw new Error('身份配置不受信任。');
-  const keysResponse = await fetch(keyUrl, {redirect:'error',signal:AbortSignal.timeout(15000)});
-  if (!keysResponse.ok) throw new Error('无法读取 OpenAI 公钥。');
+  const keysResponse = await planFetch(keyUrl, {redirect:'error',signal:AbortSignal.timeout(15000)});
+  if (!keysResponse.ok) throw new Error('无法读取 OpenAI 公钥 (HTTP ' + keysResponse.status + ')，请检查网络后重新授权。');
   const keys = await keysResponse.json() as {keys: Array<import("node:crypto").JsonWebKey & {kid?: string; alg?: string}>};
   const key = keys.keys.find(k => k.kid === header.kid && k.kty === 'RSA' && (!k.alg || k.alg === 'RS256'));
   if (!key || !verify('RSA-SHA256', Buffer.from(h + '.' + p), createPublicKey({key, format:'jwk'}), Buffer.from(s, 'base64url'))) throw new Error('身份令牌签名验证失败。');
@@ -105,7 +110,7 @@ export async function signInChatGPT(ref?: string) {
           clearTimeout(timer);
           const code=callback.searchParams.get('code'), id=callback.searchParams.get('client_id') ?? previous?.clientId;
           if (callback.searchParams.has('error') || !code || !id || id==='dynamic_agent_client' || (previous && id!==previous.clientId)) {res.writeHead(400).end('Authorization not completed. Return to Sage.');reject(new Error('ChatGPT 授权未完成。'));return;}
-          res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('已收到授权结果，请回到 Sage 完成连接。');
+          res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('已收到网页回调。请返回 Sage 查看连接结果，显示“ChatGPT 已授权”后再保存配置。');
           resolve({code,clientId:id});
         });
         shell.openExternal(url.toString()).catch(()=>{clearTimeout(timer);reject(new Error('无法打开 ChatGPT 授权页面。'));});
@@ -144,12 +149,12 @@ export async function signOutChatGPT(ref:string) {
   let revoked=!current.refreshToken;
   if(current.refreshToken){
     try{
-      const config=await fetch(AUTH+'/.well-known/openid-configuration',{redirect:'error',signal:AbortSignal.timeout(10000)});
+      const config=await planFetch(AUTH+'/.well-known/openid-configuration',{redirect:'error',signal:AbortSignal.timeout(10000)});
       if(!config.ok)throw new Error('discovery');
       const {revocation_endpoint}=await config.json() as {revocation_endpoint:string};
       const url=new URL(revocation_endpoint);
       if(url.origin!==AUTH || url.username || url.password)throw new Error('endpoint');
-      const response=await fetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:current.refreshToken,token_type_hint:'refresh_token',client_id:current.clientId}),signal:AbortSignal.timeout(10000)});
+      const response=await planFetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:current.refreshToken,token_type_hint:'refresh_token',client_id:current.clientId}),signal:AbortSignal.timeout(10000)});
       revoked=response.status===200;
     }catch{/* locally disconnect even if remote is unavailable */}
   }
