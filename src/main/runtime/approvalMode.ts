@@ -19,16 +19,20 @@ export function getApprovalSettings(): ApprovalSettings {
     if (saved && validMode(saved.mode)) return { regular: saved.mode, task: saved.mode };
     throw new Error('审批模式配置无效。');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { regular: 'auto', task: 'ask' };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { regular: 'auto', task: 'auto' };
     throw error;
   }
 }
 
-export function getApprovalMode(scope: ApprovalScope = scopeContext.getStore() ?? 'regular'): ApprovalMode {
+export function currentApprovalScope(): ApprovalScope {
+  return scopeContext.getStore() ?? 'regular';
+}
+
+export function getApprovalMode(scope: ApprovalScope = currentApprovalScope()): ApprovalMode {
   return projectApprovalMode(scope) ?? getApprovalSettings()[scope];
 }
 
-export function projectApprovalMode(scope: ApprovalScope = scopeContext.getStore() ?? 'regular'): ApprovalMode | undefined {
+export function projectApprovalMode(scope: ApprovalScope = currentApprovalScope()): ApprovalMode | undefined {
   const root = currentProjectRoot();
   if (!root || scope !== 'regular') return;
   // A chat has a private artifact directory, not a user-granted project.

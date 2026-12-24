@@ -42,6 +42,24 @@ function environment(extra = {}) {
 
 const approve = { confirm: async () => true }
 
+test('default task approvals allow new outputs but protect existing files and explicit ask mode', async () => {
+  const { workspace, outside, authorize, load, executor } = environment()
+  authorize()
+  const modes = load('src/main/runtime/approvalMode.ts')
+  const target = path.join(workspace, 'result.txt')
+  const write = filePath => executor.executeTool('write_file', { filePath, content: 'result' })
+  await modes.withApprovalScope('task', async () => {
+    await write(target)
+    assert.equal(fs.readFileSync(target, 'utf8'), 'result')
+    await assert.rejects(write(target), /需要用户确认/)
+    await assert.rejects(executor.executeTool('delete_file', { filePath: target }), /需要用户确认/)
+    await assert.rejects(write(path.join(outside, 'outside.txt')))
+    modes.setApprovalMode('ask', 'task')
+    await assert.rejects(write(path.join(workspace, 'another.txt')), /需要用户确认/)
+  })
+  assert.equal(fs.readFileSync(target, 'utf8'), 'result')
+})
+
 test('automatic approval still requires consent for a trusted project deletion', async () => {
   const { workspace, authorize, load, executor } = environment()
   authorize('auto')

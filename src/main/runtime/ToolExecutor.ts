@@ -9,7 +9,7 @@ import { assertToolAllowed, requiresToolConfirmation } from './toolPermissions';
 import { prepareFileOperation, validateFileOperation, withFileOperationLock } from './fileOperations';
 import { captureCodeBefore, recordCodeChanges } from './codeChanges';
 import { hasTrustedProjectAccess } from './workspaces';
-import { resolveApprovalRequirement } from './approvalMode';
+import { currentApprovalScope, resolveApprovalRequirement } from './approvalMode';
 
 export type ToolApprovalRequest = {
   toolName: string;
@@ -75,8 +75,13 @@ export async function executeTool(
     let confirmed = false;
 
     const deletes = filePlan?.accesses.some(item => item.access === 'delete');
+    // Only skip the generic write prompt for validated new task outputs.
+    // The outer policy still enforces ask mode and the file plan is rechecked under lock.
+    const createsTaskOutput = filePlan?.mutates && !changesExisting && !deletes &&
+      policy?.requiresConfirmation === false && policy.risk.every(risk => risk === 'read' || risk === 'write') &&
+      currentApprovalScope() === 'task';
     const needsApproval = () => resolveApprovalRequirement(policy?.risk ?? [], Boolean(deletes ||
-      ((requiresToolConfirmation(toolName) || changesExisting) && !(filePlan && hasTrustedProjectAccess()))));
+      (!createsTaskOutput && (requiresToolConfirmation(toolName) || changesExisting) && !(filePlan && hasTrustedProjectAccess()))));
     if (needsApproval()) {
       if (!options.confirm) throw new Error(`工具 ${policy.displayName || toolName} 需要用户确认，当前执行入口不支持确认。`);
       const approved = await runWithSignal(() => options.confirm!({ toolName, args: JSON.parse(JSON.stringify(invocationArgs)), preview: filePlan?.preview, policy: policy && { ...policy, requiresConfirmation: true } }), { signal: options.signal });

@@ -3,10 +3,24 @@ import type { WebContents } from 'electron'
 import type { ToolApprovalRequest } from './ToolExecutor'
 import { runWithSignal } from './async'
 
-type Pending = { ownerId: number; runId: string; conversationId: string; resolve: (approved: boolean) => void }
+type Pending = {
+  ownerId: number
+  event: import('../../preload').ChatToolApprovalRequestEvent
+  resolve: (approved: boolean) => void
+}
 const pending = new Map<string, Pending>()
 
-// Send independent requests immediately. The renderer presents only the active conversation.
+// Replay on the same event channel so cancellations stay ordered with requests.
+export function replayApprovals(owner: WebContents, conversationId?: string): boolean {
+  let found = false
+  for (const item of pending.values()) {
+    if (item.ownerId !== owner.id || (conversationId && item.event.conversationId !== conversationId)) continue
+    owner.send('chat:tool-approval-request', item.event)
+    found = true
+  }
+  return found
+}
+
 export function requestApproval(request: ToolApprovalRequest, options: {
   webContents: WebContents
   conversationId: string
@@ -20,13 +34,15 @@ export function requestApproval(request: ToolApprovalRequest, options: {
     let finish: (approved: boolean) => void = () => {}
     const result = new Promise<boolean>(resolve => { finish = resolve })
     const cancel = () => finish(false)
-    pending.set(requestId, { runId: options.source?.runId ?? requestId, ownerId: options.webContents.id, conversationId: options.conversationId, resolve: finish })
+    const event = {
+      requestId, source: options.source, conversationId: options.conversationId,
+      toolName: request.toolName, input: request.args, policy: request.policy, preview: request.preview,
+    }
+    pending.set(requestId, { event, ownerId: options.webContents.id, resolve: finish })
     signal.addEventListener('abort', cancel, { once: true })
     options.webContents.once('destroyed', cancel)
     try {
-      options.webContents.send('chat:tool-approval-request', {
-        requestId, source: options.source, conversationId: options.conversationId, toolName: request.toolName, input: request.args, policy: request.policy, preview: request.preview,
-      })
+      options.webContents.send('chat:tool-approval-request', event)
       return await result
     } finally {
       pending.delete(requestId)
@@ -41,7 +57,7 @@ export function resolveApproval(requestId: string, approved: boolean, ownerId: n
   source?: { conversationId: string; runId: string }): boolean {
   const item = pending.get(requestId)
   if (!item || item.ownerId !== ownerId) return false
-  if (source && (item.conversationId !== source.conversationId || item.runId !== source.runId)) return false
+  if (source && (item.event.conversationId !== source.conversationId || (item.event.source?.runId ?? requestId) !== source.runId)) return false
   pending.delete(requestId)
   item.resolve(approved)
   return true
@@ -49,7 +65,7 @@ export function resolveApproval(requestId: string, approved: boolean, ownerId: n
 
 export function resolveConversationApprovals(conversationId: string, approved: boolean): void {
   for (const [id, item] of pending) {
-    if (item.conversationId !== conversationId) continue
+    if (item.event.conversationId !== conversationId) continue
     pending.delete(id)
     item.resolve(approved)
   }

@@ -19,6 +19,8 @@ function environment() {
 
 test('regular and task defaults are separate and updates preserve the other choice', () => {
   const { modes } = environment()
+  assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'auto', task: 'auto' })
+  modes.setApprovalMode('ask', 'task')
   assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'auto', task: 'ask' })
   modes.setApprovalMode('ask', 'regular')
   assert.deepEqual({ ...modes.getApprovalSettings() }, { regular: 'ask', task: 'ask' })

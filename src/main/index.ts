@@ -100,7 +100,7 @@ import { checkpointAction, checkpointNotice, emptyCheckpoint, recoveryCommand } 
 import { replayCommand, replayNotice, saveReplay } from './runtime/projectReplay';
 import { projectRunStore, getConversationMeta, persistAttachmentToDisk, resolveAttachmentDataUrl } from './storage';
 import { getEffectiveAgentProfile } from './runtime/agentAccess';
-import { requestApproval, resolveApproval, resolveConversationApprovals } from "./runtime/toolApprovals";
+import { replayApprovals, requestApproval, resolveApproval, resolveConversationApprovals } from "./runtime/toolApprovals";
 import { resolveRouteDecision as evaluateRouteDecision, type RouteDecision } from "./routing";
 import type { ToolApprovalRequest } from "./runtime/ToolExecutor";
 import {
@@ -1903,7 +1903,11 @@ ipcMain.on("chat:abort", (_event, conversationId?: string | null) => {
   chatRequests.delete(conversationId);
 });
 
-// IPC: 获取模型列表
+ipcMain.handle('chat:replay-approvals', (event, conversationId?: string) => {
+  assertMainFrame(event);
+  return replayApprovals(event.sender, conversationId);
+});
+
 ipcMain.handle(
   "chat:tool-approval-response",
   (event, payload: { requestId: string; approved: boolean; conversationId: string; runId: string }) => {

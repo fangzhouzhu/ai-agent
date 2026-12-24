@@ -37,6 +37,12 @@ window.electronAPI={automation:{list:async()=>[]},task:{list:async()=>[task,comp
 },delete:async()=>true,submitInput:async()=>true},openPath:async file=>{window.openedFile=file}};
 window.electronAPI.onToolApprovalRequest=fn=>{window.ask=fn;return ()=>{}};
 window.electronAPI.onToolApprovalCancelled=fn=>{window.cancelApproval=fn;return ()=>{}};
+window.electronAPI.replayApprovals=async id=>{
+  if(id!=='task:done' || !window.pending)return false;
+  window.ask(window.pending);
+  window.ask(window.pending);
+  return true
+};
 window.answers=[];
 window.electronAPI.respondToolApproval=async(...args)=>{
   if(window.fail){window.fail=false;throw Error('offline')}
@@ -96,7 +102,9 @@ try {
   for(const theme of ['light','dark']){
     win.setContentSize(theme==='light'?1000:500,600);
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
-    await js('window.waitForApproval();window.fail=true;window.ask({conversationId:"task:done",requestId:"review",toolName:"write",preview:"检查任务文件",source:{title:"生成演示文稿",runId:"run"}})');
+    await js('window.waitForApproval();window.fail=true;window.pending={conversationId:"task:done",requestId:"review",toolName:"write",preview:"检查任务文件",source:{title:"生成演示文稿",runId:"run"}}');
+    await settle();
+    await click('重新获取审批');
     await settle();
     assert.ok(await js('document.querySelector("main header").innerText.includes("待审批")'));
     assert.equal(await js('!!document.querySelector("dialog[open]")'),false);

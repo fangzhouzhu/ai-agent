@@ -46,8 +46,10 @@ export function useApprovals(active: string | null) {
   }
 
   useEffect(() => {
-    const remove = window.electronAPI.onToolApprovalRequest(item => setRequests(items => [...items, item]))
+    const remove = window.electronAPI.onToolApprovalRequest(item => setRequests(items =>
+      items.some(existing => existing.requestId === item.requestId) ? items : [...items, item]))
     const cancel = window.electronAPI.onToolApprovalCancelled(removeRequest)
+    void window.electronAPI.replayApprovals?.().catch(() => {})
     return () => { remove(); cancel() }
   }, [])
 
@@ -59,7 +61,8 @@ export function useApprovals(active: string | null) {
     void confirm({ ...confirmation(current), signal: controller.signal }).then(async approved => {
       if (controller.signal.aborted) return
       try {
-        await window.electronAPI.respondToolApproval(requestId, approved, current.conversationId, current.source?.runId ?? requestId)
+        const accepted = await window.electronAPI.respondToolApproval(requestId, approved, current.conversationId, current.source?.runId ?? requestId)
+        if (accepted === false) throw new Error('审批请求已失效')
         removeRequest(requestId)
       } catch {
         select(prev => prev === requestId ? undefined : prev)
@@ -76,12 +79,29 @@ export function useApprovals(active: string | null) {
   return { requests, failed, review }
 }
 
-export function ApprovalAction({ inbox, conversationId }: {
+export function ApprovalAction({ inbox, conversationId, waiting }: {
   inbox: ReturnType<typeof useApprovals>
   conversationId: string
+  waiting?: boolean
 }) {
   const request = inbox.requests.find(item => item.conversationId === conversationId)
-  if (!request) return null
+  const [sync, setSync] = useState<'idle' | 'loading' | 'missing' | 'error'>('idle')
+  async function refresh() {
+    setSync('loading')
+    try {
+      const found = await window.electronAPI.replayApprovals(conversationId)
+      setSync(found ? 'idle' : 'missing')
+    } catch {
+      setSync('error')
+    }
+  }
+  if (!request) return waiting ? <div className={styles.action}>
+    {sync === 'missing' && <span role="status">未找到有效请求，请检查任务状态。</span>}
+    {sync === 'error' && <span role="alert">获取审批失败，请重试。</span>}
+    <FormButton variant="outline" disabled={sync === 'loading'} onClick={() => void refresh()}>
+      {sync === 'loading' ? '获取中…' : '重新获取审批'}
+    </FormButton>
+  </div> : null
   const failed = inbox.failed.includes(request.requestId)
   if (!failed && !conversationId.startsWith('task:')) return null
   return <div className={styles.action}>

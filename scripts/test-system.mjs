@@ -878,7 +878,12 @@ test('concurrent approval requests are independent and cancellation invalidates 
   assert.ok(events.some(e => e.channel === 'chat:tool-approval-cancelled'))
   assert.equal(requests[0].data.source.root, 'C:/a')
   assert.equal(approval.resolveApproval(requests[0].data.requestId, true, webContents.id), false)
+  assert.equal(approval.replayApprovals({ ...webContents, id: webContents.id + 1 }), false)
+  assert.equal(approval.replayApprovals(webContents, 'one'), false)
+  assert.equal(approval.replayApprovals(webContents, 'two'), true)
+  assert.deepEqual(events.at(-1).data, requests[1].data)
   assert.equal(approval.resolveApproval(requests[1].data.requestId, false, webContents.id), true)
+  assert.equal(approval.replayApprovals(webContents), false)
   assert.equal(await second, false)
 })
 

@@ -412,7 +412,7 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
             <span className={`${styles.status} ${styles[selected.status]}`}>
               {selected.status === 'completed' && !taskOutcome(selected) && <AppIcon name="check" size={16}/>}{taskOutcome(selected) ?? labels[selected.status]}
             </span>
-            {approvals && <ApprovalAction inbox={approvals} conversationId={`task:${selected.id}`} />}
+            {approvals && <ApprovalAction waiting={selected.status === 'waiting_for_approval'} inbox={approvals} conversationId={`task:${selected.id}`} />}
             {selected.workflow && active.has(selected.status) && <span>{phaseName(selected)}</span>}
             <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
             {selected.status === 'completed' && !!selected.evidenceIssues?.length && <span className={styles.failure}>有限交付</span>}

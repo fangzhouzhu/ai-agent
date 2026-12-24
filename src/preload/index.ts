@@ -590,6 +590,9 @@ const api = {
     };
   },
 
+  replayApprovals: (conversationId?: string): Promise<boolean> =>
+    ipcRenderer.invoke('chat:replay-approvals', conversationId),
+
   onToolApprovalRequest: (
     callback: (data: ChatToolApprovalRequestEvent) => void,
   ) => {
