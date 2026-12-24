@@ -802,6 +802,7 @@ const MessageBubble: React.FC<Props> = ({
   onPreviewFile,
 }) => {
   const taskActive = message.task && !['completed', 'failed', 'cancelled'].includes(message.task.status)
+  const created = message.createdAt == null ? null : new Date(message.createdAt)
   const isUser = message.role === 'user'
   const editInputRef = useRef<HTMLTextAreaElement>(null)
   const [anchor, setAnchor] = React.useState<HTMLButtonElement | null>(null)
@@ -1070,6 +1071,11 @@ const MessageBubble: React.FC<Props> = ({
             <AppIcon name={interrupted ? 'play' : 'refresh'} size={14} />{recovery}
           </button>}
         <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
+          {created && Number.isFinite(created.getTime()) && !message.isStreaming && !isEditing && (
+            <time className={styles.messageTime} dateTime={created.toISOString()} title={created.toLocaleString('zh-CN')}>
+              {created.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}
+            </time>
+          )}
           {!isEditing && !readOnly && !message.isStreaming && (
             <div className={styles.actions}>
               {(isUser || answer || diagnostic) && <CopyMessage

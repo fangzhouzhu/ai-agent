@@ -271,3 +271,11 @@ test('stopped and truncated replies continue with visible text and tools disable
     assert.deepEqual(JSON.parse(interruptedReplyContext(partial)), { reply: '开头', toolResults: [] })
   }
 })
+
+test('message creation time survives storage and legacy messages stay undated', () => {
+  const { createMessage, toStoredMessage } = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const message = createMessage('user', 'hello')
+  assert.ok(Number.isFinite(message.createdAt))
+  assert.equal(JSON.parse(JSON.stringify(toStoredMessage(message))).createdAt, message.createdAt)
+  assert.equal(toStoredMessage({ id: 'old', role: 'assistant', content: 'hello' }).createdAt, undefined)
+})

@@ -51,9 +51,9 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
 {(activity==='plain'||activity==='project') && <div id="reply-result"><MessageBubble message={{id:'result',role:'assistant',content:'已完成',durationMs:55000,firstTokenMs:1200,
   toolCalls:activity==='project'?[{toolName:'run_project_command',input:{command:'git status'}}]:[]}}
   isLoading={false} isLast={false} onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
-{activity==='done' && <div id="user-actions"><MessageBubble message={{id:'prompt',role:'user',content:'12+34'}}
+{activity==='done' && <div id="user-actions"><MessageBubble message={{id:'prompt',role:'user',createdAt:new Date(2026,0,1,12,19).getTime(),content:'12+34'}}
   isLoading={false} isLast onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
-{activity && activity!=='plain' && activity!=='project' && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',
+{activity && activity!=='plain' && activity!=='project' && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',createdAt:new Date(2026,0,1,12,20).getTime(),
   content:activity==='done'?'结果是 46。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
   modelInfo:{model:'custom/'+ 'very-long-model-name'.repeat(30),scene:'Agent/工具',diagnostics:{toolTotalMs:6500}},
   toolCalls:activity==='waiting'?[]:[{toolName:'calculator',input:{expression:'12+34'}}],
@@ -282,6 +282,14 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.doesNotMatch(await js(footer+'.innerText'),/custom|用时/);
     await moveMouse(1,await js('innerHeight-2'));await wait();
     assert.equal(await js(footerOpacity),'0','鼠标移出时隐藏回复操作');
+    assert.equal(await js('document.querySelector("#reply-activity time").textContent'),'12:20');
+    const userTime='document.querySelector("#user-actions time")';
+    assert.equal(await js(userTime+'.textContent'),'12:19');
+    const userOpacity='getComputedStyle('+userTime+'.parentElement).opacity';
+    assert.equal(await js(userOpacity),'0');
+    const userPoint=await js('(()=>{const r='+userTime+'.getBoundingClientRect();return [Math.round(r.left+2),Math.round(r.top+2)]})()');
+    await moveMouse(...userPoint);await wait();
+    assert.equal(await js(userOpacity),'1','鼠标移入时显示用户消息时间');
     const replyHeight=await js('document.querySelector("#reply-activity").offsetHeight');
     const replyPoint=await js('(()=>{const r=document.querySelector("#reply-activity .markdown-body").getBoundingClientRect();return {x:Math.round(r.left+8),y:Math.round(r.top+8)}})()');
     await moveMouse(replyPoint.x,replyPoint.y);await wait();

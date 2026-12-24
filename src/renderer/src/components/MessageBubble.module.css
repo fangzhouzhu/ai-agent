@@ -794,6 +794,12 @@
 }
 
 .responseFooter { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 26px; }
+.messageTime {
+  color: var(--ui-inactive-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .responseFooter:empty { display: none; }
 .userFooter { align-self: flex-end; justify-content: flex-end; }
 .readOnly .responseFooter { min-height: 22px; }

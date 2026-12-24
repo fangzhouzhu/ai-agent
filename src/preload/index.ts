@@ -54,6 +54,7 @@ export type ConversationSearchHit = {
 
 export type StoredMessage = {
   id: string;
+  createdAt?: number;
   role: "user" | "assistant";
   content: string;
   attachments?: ImageAttachment[];

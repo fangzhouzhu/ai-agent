@@ -101,6 +101,7 @@ export interface ConvMeta {
 
 export interface StoredMessage {
   id: string;
+  createdAt?: number;
   role: "user" | "assistant";
   content: string;
   attachments?: Array<{

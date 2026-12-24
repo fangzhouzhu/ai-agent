@@ -1382,10 +1382,12 @@ const App: React.FC = () => {
       // 创建新的流式 AI 回复
       const aiMsgId = uuidv4()
       const responseStartedAt = Date.now()
+      editedUserMsg.createdAt = responseStartedAt
       const targetRagContextId = editedUserMsg.ragContextId
       const nextAiMsg: Message = {
         versions: previousVersions(targetConv.messages[userIndex].content, previousReply),
         id: aiMsgId,
+        createdAt: responseStartedAt,
         role: 'assistant',
         content: '',
         isStreaming: true,
@@ -1593,6 +1595,7 @@ const App: React.FC = () => {
       const nextAiMsg: Message = {
         versions: replaceLast ? previousVersions(originalPrompt.content, targetReply) : undefined,
         id: aiMsgId,
+        createdAt: responseStartedAt,
         role: 'assistant',
         content: '',
         isStreaming: true,
@@ -1827,6 +1830,7 @@ const App: React.FC = () => {
           setActiveTaskId(taskId)
           const taskMessage: Message = {
             id: uuidv4(),
+            createdAt: Date.now(),
             role: 'assistant',
             content: getTaskMessageContent(task),
             task,
@@ -1847,6 +1851,7 @@ const App: React.FC = () => {
           const errorText = error instanceof Error ? error.message : '任务创建失败'
           const errorMessage: Message = {
             id: uuidv4(),
+            createdAt: Date.now(),
             role: 'assistant',
             content: `错误：${errorText}`,
             isError: true,
@@ -1881,6 +1886,7 @@ const App: React.FC = () => {
       const responseStartedAt = Date.now()
       const aiMsg: Message = {
         id: aiMsgId,
+        createdAt: responseStartedAt,
         role: 'assistant',
         content: '',
         isStreaming: true,

@@ -24,6 +24,7 @@ export interface MessageModelInfo {
 
 export interface Message {
   id: string;
+  createdAt?: number;
   role: "user" | "assistant";
   content: string;
   attachments?: ImageAttachment[];
@@ -87,6 +88,7 @@ export function createMessage(
 ): Message {
   return {
     id: uuidv4(),
+    createdAt: Date.now(),
     role,
     content,
     attachments,
@@ -119,6 +121,7 @@ export function recordToolCall(message: Message, toolName: string, input: unknow
 export function toStoredMessage(m: Message) {
   return {
     id: m.id,
+    createdAt: m.createdAt,
     role: m.role,
     content: m.content,
     attachments: m.attachments,
