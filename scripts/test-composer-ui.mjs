@@ -265,6 +265,13 @@ for (const [width, height] of [[1000,600],[560,600]]) {
       assert.ok(await js('!!document.querySelector("#reply-result [aria-label=更多回答操作]")'));
       assert.equal(await js('getComputedStyle(document.querySelector("#reply-result time").parentElement).opacity'),'1','最后一条回复无需悬停即可操作');
       await checkReplyTime('reply-result');
+      const timeOpacity='getComputedStyle(document.querySelector("#reply-result time")).opacity';
+      assert.equal(await js(timeOpacity),'0','最新回复默认隐藏时间');
+      const point=await js('(()=>{const el=document.querySelector("#reply-result [aria-label=更多回答操作]");el.scrollIntoView({block:"center"});const r=el.getBoundingClientRect();return [Math.round(r.left+8),Math.round(r.top+8)]})()');
+      await moveMouse(...point);await wait();
+      assert.equal(await js(timeOpacity),'1','移入最新回复显示时间');
+      await moveMouse(1,1);await wait();
+      assert.equal(await js(timeOpacity),'0','移出最新回复隐藏时间');
     }
     await js('window.setActivity("waiting")');await wait();
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时/);

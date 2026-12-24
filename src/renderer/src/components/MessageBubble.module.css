@@ -809,6 +809,7 @@
 .copyFeedback { font-size: 12px; white-space: nowrap; }
 
 @media (hover: hover) {
+  .wrapper:not(:hover, :has(:focus-visible)) .latestReplyFooter .messageTime,
   .wrapper:not(:hover, :has(:focus-visible)) .responseFooter:not(.latestReplyFooter, :has(.copyFeedback, [aria-expanded=true])) {
     opacity: 0;
     pointer-events: none;
