@@ -105,6 +105,17 @@ async function check(url, output) {
     assert.equal(await js('document.querySelector("button[title=整理文档] [data-state=done]") !== null'), true)
     await key('End', 35)
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '380')
+    const dragSidebar = (type, x, buttons) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type, x, y: 300, button: 'left', buttons, clickCount: 1,
+    })
+    await dragSidebar('mousePressed', 377, 1)
+    await dragSidebar('mouseMoved', 260, 1)
+    await settle()
+    assert.deepEqual(await js(`(() => {
+      const handle = document.querySelector('#app-sidebar [role=separator]')
+      return [handle.getAttribute('aria-valuenow'), getComputedStyle(handle).backgroundColor]
+    })()`), ['260', 'rgba(0, 0, 0, 0)'])
+    await dragSidebar('mouseReleased', 260, 0)
     await js('document.activeElement.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))')
     await settle()
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '248')

@@ -4,7 +4,9 @@
 .resize { position:absolute; top:0; bottom:0; width:6px; touch-action:none; cursor:col-resize; z-index:5; }
 .resize[data-side=left] { right:0; }
 .resize[data-side=right] { left:0; }
-.resize:is(:hover,:focus-visible,:active) { background:color-mix(in srgb,var(--ui-color-accent) 30%,transparent); }
+.resize[data-side=left]:active { outline:none; }
+.resize:focus-visible:not(:active),
+.resize[data-side=right]:is(:hover,:active) { background:color-mix(in srgb,var(--ui-color-accent) 30%,transparent); }
 .panel { display:flex; flex-direction:column; container-type:inline-size; position:relative; overflow:hidden; width:min(var(--panel-width,380px), 100% - 500px); border-left:1px solid var(--ui-border); z-index:3; }
 .page { flex:1; padding:24px clamp(18px,4vw,56px); }
 .page > * { max-width:1000px; margin-inline:auto; }
