@@ -43,6 +43,11 @@
   background:color-mix(in srgb, var(--ui-surface-card-soft) 23%, var(--ui-surface-card));
 }
 
+:global(html[data-theme='dark']) .sidebar {
+  background:color-mix(in srgb, var(--ui-surface-card) 70%, var(--ui-bg-page));
+  --ui-color-secondary:var(--dark-text-muted);
+}
+
 .sidebarHeading {
   padding:20px 14px 14px;
   display:flex;
@@ -116,6 +121,14 @@
 }
 .taskCard:hover { background:var(--ui-list-row-hover); }
 .taskCard[aria-current] { background:color-mix(in srgb,var(--ui-color-primary) 8%,var(--ui-surface-card)); }
+:global(html[data-theme='dark']) .taskCard[aria-current] {
+  --ui-color-secondary:color-mix(in srgb,var(--ui-color-body) 50%,var(--dark-text-muted));
+  background:color-mix(in srgb,var(--ui-color-accent) 16%,var(--ui-surface-card));
+}
+:global(html[data-theme='dark']) .taskCard[aria-current]::before {
+  content:''; position:absolute; inset:12px auto 12px 0;
+  width:3px; border-radius:2px; background:var(--ui-color-accent);
+}
 .taskCard:not([aria-current])::after {
   content:''; position:absolute; bottom:0; left:8px; right:8px; border-bottom:1px solid var(--ui-border);
 }

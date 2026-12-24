@@ -75,6 +75,14 @@ try {
     catch(error){throw new Error('Renderer check failed: '+code,{cause:error})}
   };
   const settle=()=>new Promise(resolve=>setTimeout(resolve,100));
+  const resize = async (width, height) => {
+    win.setContentSize(width, height);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await settle();
+      if (await js('innerWidth === '+width+' && innerHeight === '+height)) return;
+    }
+    throw new Error('Task viewport did not resize to '+width+'x'+height);
+  };
   const rowBadge = 'button[aria-current] > [data-state]';
   const badgeColor = selector => js('getComputedStyle(document.querySelector('+JSON.stringify(selector)+')).backgroundColor');
   const completedColor = await badgeColor(rowBadge);
@@ -102,8 +110,14 @@ try {
   for(const theme of ['light','dark']){
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
     for(const width of [1000,500]){
-      win.setContentSize(width,600);
-      await settle();
+      await resize(width,600);
+      if (theme === 'dark') {
+        await win.webContents.capturePage();
+        await js('Promise.all(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished.catch(()=>{}))).then(()=>true)');
+        const surfaces = await js('(()=>{const list=document.querySelector("aside");return [list.parentElement,list,document.querySelector('+JSON.stringify(rowBadge)+').parentElement].map(el=>getComputedStyle(el).backgroundColor)})()');
+        assert.equal(new Set(surfaces).size, 3, 'Distinct detail, list and current task backgrounds');
+        fs.writeFileSync(path.join(${JSON.stringify(output)},'tasks-dark-'+width+'.png'),(await win.webContents.capturePage()).toPNG());
+      }
       const viewport=await js('(()=>{const button=document.querySelector('+selector+');const rect=button.getBoundingClientRect();return [innerWidth,innerHeight,rect.width>0 && rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight && button===document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.closest("button")];})()');
       assert.deepEqual(viewport,[width,600,true],theme+' theme rerun button is visible');
       const badge = await js('(()=>{const el=document.querySelector('+JSON.stringify(rowBadge)+');return [el.textContent,el.offsetHeight>=22,el.scrollWidth<=el.clientWidth,el.getBoundingClientRect().right<=el.parentElement.querySelector("time").getBoundingClientRect().left]})()');

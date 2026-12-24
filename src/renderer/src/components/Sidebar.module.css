@@ -1,3 +1,9 @@
+:global(html[data-theme='dark']) .sidebar {
+  --ui-shell: color-mix(in srgb, var(--ui-bg-page) 80%, black);
+  --ui-hover: color-mix(in srgb, var(--ui-color-body) 8%, var(--ui-shell));
+  --ui-surface-accent: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-shell));
+  --ui-color-muted: var(--dark-text-muted);
+}
 .sidebar {
   --footer-fade-height: 20px;
   position: relative;
@@ -40,7 +46,7 @@
 
 .countBadge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; background: light-dark(#e5e5e5, var(--dark-surface-raised)); color: var(--ui-color-body); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
-.sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin-bottom: 2px; color: var(--ui-color-body); font-size: var(--ui-font-size); font-weight: 600; }
+.sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin: 4px 0 2px; color: var(--ui-color-muted); font-size: var(--ui-font-size); font-weight: 600; }
 .projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; color: var(--ui-color-body); background: transparent; cursor: pointer; }
 .projectAdd:hover { background: var(--ui-icon-hover); color: var(--ui-color-body); }
 .sectionBody { min-height: 0; }
@@ -62,7 +68,6 @@
   cursor: pointer;
   font-size: var(--ui-control-font-size);
 }
-.sectionTitle { margin-top: 4px; }
 :global(html[data-compact='true']) .openChat { padding-block: 2px; }
 :global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 0; }
 .itemTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
