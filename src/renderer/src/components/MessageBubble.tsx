@@ -14,6 +14,7 @@ import type { EvidenceSource } from '../../../shared/evidence'
 import { hasRecordedActions, shouldRetryWithoutTools, type Message } from '../types/conversation'
 import type { ReactNode } from 'react'
 import styles from './MessageBubble.module.css'
+import AppMenu, { type AppMenuItem } from './AppMenu'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import ConversationActivity from './ConversationActivity'
@@ -23,7 +24,7 @@ import { pathKey } from '../../../shared/preview'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
-import { replyActivity, stripToolMarkup } from '../messagePresentation'
+import { elapsedLabel, replyDuration, replyActivity, stripToolMarkup } from '../messagePresentation'
 
 interface Props {
   message: Message
@@ -591,13 +592,13 @@ const TaskMessagePanel: React.FC<{
   )
 }
 
-function ContextSummary({ context, model, skill, toolCount, number }: {
+function ContextSummary({ context, model, skill, toolCount }: {
   context?: import('../../../shared/replyVersion').ReplyContext
-  model?: string; skill?: string; toolCount?: number; number: number
+  model?: string; skill?: string; toolCount?: number
 }) {
   if (!context) return null
   return <details className={styles.skillStatus}>
-    <summary>回答上下文 · 第 {number} 版</summary>
+    <summary>回答上下文</summary>
     <div>模型 · {model}　历史消息 · {context.historyCount} 条</div>
     <div>附件 · {context.attachments.join('、') || '无'}</div>
     <div>知识库 · {context.knowledge.join('、') || '无'}</div>
@@ -613,23 +614,17 @@ const versionComponents = {
   img: () => null,
 }
 
-function ReplyVersions({ message, onCopy }: Pick<Props, 'message' | 'onCopy'>) {
-  const versions = message.versions ?? []
-  const [offset, setOffset] = React.useState(0)
+function SavedReply({ message, onCopy, index }: Pick<Props, 'message' | 'onCopy'> & { index: number }) {
+  const version = message.versions![index]
   const [expanded, setExpanded] = React.useState(false)
-  const index = versions.length - 1 - offset
-  const version = versions[index]
-  if (!version) return null
   const interactive = nativeUI.test(version.content) || /^ {0,3}(?:\x60{3,}|~{3,})\s*(?:openui(?:-lang)?|sage-ui)\s*$/im.test(version.content)
   return <details className={styles.versions} onToggle={e => setExpanded(e.currentTarget.open)}>
-    <summary>历史版本（{versions.length}）</summary>
+    <summary>{new Date(version.savedAt).toLocaleString('zh-CN')} · {version.prompt.slice(0, 40)}</summary>
     <div className={styles.checkpointActions}>
-      <button type="button" className={styles.taskActionBtn} disabled={!index} onClick={() => setOffset(offset + 1)}>上一版</button>
-      <span role="status">{index + 1} / {versions.length} · {version.model} · {new Date(version.savedAt).toLocaleString('zh-CN')}</span>
-      <button type="button" className={styles.taskActionBtn} disabled={!offset} onClick={() => setOffset(offset - 1)}>下一版</button>
-      <CopyMessage key={index} onCopy={() => onCopy({ ...message, content: version.content })} />
+      <span>{version.model}</span>
+      <CopyMessage onCopy={() => onCopy({ ...message, content: version.content })} />
     </div>
-    <ContextSummary {...version} number={index + 1} />
+    <ContextSummary {...version} />
     <div className={styles.versionText} tabIndex={0}><strong>原问题</strong><p>{version.prompt}</p><strong>原回复</strong>
       {!interactive ? <p>{version.content}</p> : expanded && <UIMessage.Provider key={index} value={{ id: message.id, openUIState: message.openUIState, version: index }}>
         <div className="markdown-body">
@@ -809,6 +804,9 @@ const MessageBubble: React.FC<Props> = ({
   const taskActive = message.task && !['completed', 'failed', 'cancelled'].includes(message.task.status)
   const isUser = message.role === 'user'
   const editInputRef = useRef<HTMLTextAreaElement>(null)
+  const [anchor, setAnchor] = React.useState<HTMLButtonElement | null>(null)
+  const [panel, setPanel] = React.useState<'回答详情' | '历史回答' | '错误详情' | null>(null)
+  const more = React.useRef<HTMLButtonElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState('')
   const [activeMarkdownImage, setActiveMarkdownImage] = React.useState<{ src: string; alt: string } | null>(null)
@@ -905,6 +903,16 @@ const MessageBubble: React.FC<Props> = ({
   const showReplyBody = !failure || Boolean(message.replyError && hasTextContent)
   const attachments = message.attachments ?? []
   const documentAttachments = message.documentAttachments ?? []
+  const empty = !hasTextContent && !attachments.length && !outputs.length && !message.fileChanges?.length
+  const interrupted = message.isStopped || reply.truncated || (failure && showReplyBody && hasTextContent)
+  const recovery = interrupted ? '继续回答' : failure || empty ? '重试' : null
+  const duration = replyDuration(message)
+  const items: AppMenuItem[] = []
+  if (message.modelInfo || duration !== undefined) items.push({ label: '回答详情', icon: 'info', onSelect: () => setPanel('回答详情') })
+  if (message.versions?.length) items.push({ label: '历史回答', icon: 'history', onSelect: () => setPanel('历史回答') })
+  if (failure) items.push({ label: '错误详情', icon: 'alert', onSelect: () => setPanel('错误详情') })
+  const rect = anchor?.getBoundingClientRect()
+  const closePanel = () => { setPanel(null); more.current?.focus() }
   const isImageOnlyBubble =
     attachments.length > 0 && documentAttachments.length === 0 && !hasTextContent
 
@@ -1020,9 +1028,8 @@ const MessageBubble: React.FC<Props> = ({
               <div role="alert" className={styles.errorText}>
                 <AppIcon name="activity" size={16} />
                 <strong>{failure[0]}</strong>
-                <p>{failure[1]}{showReplyBody && ' 已保留收到的正文。'}{retryWithoutTools && !readOnly && ' 仅重试回答时，工具调用会保持关闭。'}</p>
               </div>
-              <ErrorDetails diagnostic={diagnostic} />
+              {readOnly && <ErrorDetails diagnostic={diagnostic} />}
             </div>
           )}
         </div>
@@ -1056,18 +1063,13 @@ const MessageBubble: React.FC<Props> = ({
           </div>
         )}
 
-        {!isUser && !message.isStreaming && message.modelInfo?.context &&
-          <ContextSummary {...message.modelInfo} toolCount={message.modelInfo.diagnostics?.toolCount} number={(message.versions?.length ?? 0) + 1} />}
-        {!isUser && !readOnly && !!message.versions?.length && <ReplyVersions message={message} onCopy={onCopy} />}
-        {!isUser && message.modelInfo?.skill && <details className={styles.skillStatus}>
-          <summary>已使用技能 · {message.modelInfo.skill}</summary>
-          {message.modelInfo.skillReason || '根据本轮消息匹配'}
-        </details>}
+        {!isUser && !readOnly && !message.isStreaming && !message.task && !message.checkpoint && recovery &&
+          <button type="button" className={styles.recover} disabled={isLoading} aria-label={recovery}
+            title={retryWithoutTools || interrupted ? '仅补充回答，不重新执行工具' : '使用当前模型重试'}
+            onClick={() => onRegenerate(message.id)}>
+            <AppIcon name={interrupted ? 'play' : 'refresh'} size={14} />{recovery}
+          </button>}
         <div className={`${styles.responseFooter} ${isUser ? styles.userFooter : ''}`}>
-          {!isUser && !message.isStreaming && message.modelInfo?.model && (
-            <span className={styles.replyModel} title={message.modelInfo.model}>{message.modelInfo.model}</span>
-          )}
-
           {!isEditing && !readOnly && !message.isStreaming && (
             <div className={styles.actions}>
               {(isUser || answer || diagnostic) && <CopyMessage
@@ -1078,16 +1080,37 @@ const MessageBubble: React.FC<Props> = ({
                   <AppIcon name="editMessage" size={16} />
                 </button>
               )}
-              {!isUser && !message.task && (
-                <button type="button" className={styles.actionBtn} onClick={() => onRegenerate(message.id)} disabled={isLoading}
-                  aria-label={retryWithoutTools ? '仅重试回答' : '重试'}
-                  title={retryWithoutTools ? '重新生成回答，工具保持关闭' : '使用当前模型重试'}>
-                  <AppIcon name="refresh" size={16} />
-                </button>
-              )}
+              {!isUser && items.length > 0 && <button ref={more} type="button" className={styles.actionBtn}
+                aria-label="更多回答操作" title="更多回答操作" aria-haspopup="menu" aria-expanded={!!anchor}
+                onClick={event => setAnchor(anchor ? null : event.currentTarget)}>
+                <AppIcon name="more" size={16} />
+              </button>}
+              {rect && <AppMenu label="回答操作" position={{ top: rect.bottom + 4, left: rect.left }}
+                returnFocusTo={anchor} onClose={() => setAnchor(null)} items={items} />}
             </div>
           )}
         </div>
+        {panel && <section className={styles.infoPanel} aria-label={panel} onKeyDown={event => {
+          if (event.key === 'Escape' && !event.defaultPrevented) { event.stopPropagation(); closePanel() }
+        }}>
+          <header><strong>{panel}</strong>
+            <button key={panel} autoFocus type="button" aria-label="关闭回答信息" className={styles.actionBtn} onClick={closePanel}>
+              <AppIcon name="close" size={14} />
+            </button>
+          </header>
+          {panel === '回答详情' && <>
+            {message.modelInfo?.model && <div>{message.modelInfo.model}</div>}
+            {duration !== undefined && <div>用时 {elapsedLabel(duration)}</div>}
+            {message.modelInfo?.context && <ContextSummary {...message.modelInfo} toolCount={message.modelInfo.diagnostics?.toolCount} />}
+            {message.modelInfo?.skill && <details className={styles.skillStatus}>
+              <summary>已使用技能 · {message.modelInfo.skill}</summary>
+              {message.modelInfo.skillReason || '根据本轮消息匹配'}
+            </details>}
+          </>}
+          {panel === '历史回答' && message.versions?.map((_, index) =>
+            <SavedReply key={index} message={message} onCopy={onCopy} index={index} />).reverse()}
+          {panel === '错误详情' && failure && <><p>{failure[1]}</p><pre>{diagnostic}</pre></>}
+        </section>}
 
         {false && activeMarkdownImage && (
           <div

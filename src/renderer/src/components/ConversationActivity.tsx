@@ -3,7 +3,7 @@ import type { CodeChange } from '../../../preload'
 import { stripPrivateReasoning } from '../../../shared/assistantText'
 import type { Message } from '../types/conversation'
 import {
-  elapsedLabel, replyDuration, stripToolMarkup, toolRunState, toolTarget,
+  stripToolMarkup, toolRunState, toolTarget,
   type ActivityItem, type replyActivity,
 } from '../messagePresentation'
 import AppIcon from './AppIcon'
@@ -159,15 +159,6 @@ function LayoutPreview({ message, onPreviewFile }: Pick<Props, 'message' | 'onPr
   </details>
 }
 
-function ElapsedTime({ startedAt }: { startedAt: number }) {
-  const [now, setNow] = useState(Date.now)
-  React.useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-  return <span aria-hidden="true">{now - startedAt < 1000 ? '0秒' : elapsedLabel(now - startedAt)}</span>
-}
-
 function runningStatus({ activity: { model }, hasText }: Props, rows: Row[]) {
   if (model?.phase?.startsWith('连接重试')) return model.phase
   if (model?.finalizing) return '正在整理结果'
@@ -192,31 +183,27 @@ export default function ConversationActivity(props: Props) {
   const { model, modelResult, items } = activity
   const streaming = Boolean(message.isStreaming)
   const panel = React.useRef<HTMLDetailsElement>(null)
-  const [open, setOpen] = useState(streaming)
+  const [open, setOpen] = useState(false)
   React.useLayoutEffect(() => {
     // Move focus out of the timeline before the finished reply unmounts it.
     if (!streaming && panel.current?.contains(document.activeElement)) {
       panel.current.querySelector('summary')?.focus({ preventScroll: true })
     }
-    setOpen(streaming)
+    setOpen(false)
   }, [streaming])
   const hasDetails = Boolean(children || items.length)
   const expanded = hasDetails && open
   const { rows, runs } = groupSteps(streaming || expanded ? items : [], streaming)
-  const startedAt = (message.toolCalls?.[0]?.input as { startedAt?: number })?.startedAt
   const outcome = !streaming && !message.isError && !message.isStopped && modelResult
     ? readCommandResult(modelResult).taskStatus : undefined
-  const total = replyDuration(message)
   const heading = <>
     {streaming && <span className={styles.status} role="status">{runningStatus(props, rows)}</span>}
-    {streaming && startedAt && Number.isFinite(startedAt) ? <ElapsedTime startedAt={startedAt} /> : null}
-    {outcome === 'partial' && (expanded || !hasDetails || total === undefined) && <span className={styles.partial}>部分完成</span>}
-    {!streaming && total !== undefined && <span>用时 {elapsedLabel(total)}</span>}
-    {children && (streaming || total === undefined) && <span>任务记录</span>}
-    {!children && hasDetails && !streaming && total === undefined && outcome !== 'partial' && <span>过程记录</span>}
+    {outcome === 'partial' && (expanded || !hasDetails) && <span className={styles.partial}>部分完成</span>}
+    {children && <span>任务记录</span>}
+    {!children && hasDetails && !streaming && <span>过程记录</span>}
   </>
   if (!hasDetails) {
-    if (!streaming && total === undefined && outcome !== 'partial') return null
+    if (!streaming && outcome !== 'partial') return null
     return <div className={styles.heading}>{heading}</div>
   }
   return <details ref={panel} className={styles.activity} open={expanded} aria-label="回答过程" onKeyDown={event => {

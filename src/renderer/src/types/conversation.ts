@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import type { ChatErrorEvent, DocumentAttachment, ImageAttachment, Task, CodeChange } from "../../../preload/index";
-import { stripPrivateReasoning, type ReplyError } from "../../../shared/assistantText";
+import { splitTruncatedReply, stripPrivateReasoning, type ReplyError } from "../../../shared/assistantText";
 
 export interface MessageModelInfo {
   context?: import('../../../shared/replyVersion').ReplyContext;
@@ -177,8 +177,10 @@ export function shouldRetryWithoutTools(message: Message): boolean {
 }
 
 export function interruptedReplyContext(message: Message, answerOnly = false): string | undefined {
-  if (!answerOnly && !shouldRetryWithoutTools(message)) return undefined;
-  const reply = message.replyError ? stripPrivateReasoning(message.content).slice(-4000) : '';
+  const partial = splitTruncatedReply(message.content ?? '');
+  const resume = message.isStopped || partial.truncated;
+  if (!resume && !answerOnly && !shouldRetryWithoutTools(message)) return undefined;
+  const reply = resume || message.replyError ? stripPrivateReasoning(partial.text).slice(-4000) : '';
   const toolResults = (message.toolResults ?? [])
     .filter(({ toolName }) => toolName !== 'project_model_round')
     .slice(-8)

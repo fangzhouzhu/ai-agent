@@ -263,3 +263,11 @@ test('renderer reload releases only its own chat streams and keeps the workspace
   runs.set('chat', { ...chat, controller: new AbortController() })
   send('chat:token', {})
 })
+
+test('stopped and truncated replies continue with visible text and tools disabled', () => {
+  const { interruptedReplyContext } = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const { markTruncatedReply } = createTsLoader()('src/shared/assistantText.ts')
+  for (const partial of [{ isStopped: true, content: '<think>secret</think>开头' }, { content: markTruncatedReply('开头') }]) {
+    assert.deepEqual(JSON.parse(interruptedReplyContext(partial)), { reply: '开头', toolResults: [] })
+  }
+})

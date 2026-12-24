@@ -797,14 +797,12 @@
 .responseFooter:empty { display: none; }
 .userFooter { align-self: flex-end; justify-content: flex-end; }
 .readOnly .responseFooter { min-height: 22px; }
-.replyModel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-color-muted); font-size: 12px; }
 .emptyReply { color: var(--ui-inactive-ink); font-size: var(--chat-font-size); }
 .assistantWrapper .responseFooter { margin-top: 3px; color: var(--ui-inactive-ink); }
-.assistantWrapper .replyModel { color: inherit; order: 1; }
 .copyFeedback { font-size: 12px; white-space: nowrap; }
 
 @media (hover: hover) {
-  .wrapper:not(:hover, :has(:focus-visible)) .responseFooter:not(:has(.copyFeedback)) {
+  .wrapper:not(:hover, :has(:focus-visible)) .responseFooter:not(:has(.copyFeedback, [aria-expanded=true])) {
     opacity: 0;
     pointer-events: none;
   }
@@ -1011,3 +1009,17 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
 .versionText { padding: 12px; max-height: 42vh; overflow: auto; background: var(--ui-surface-card-soft); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 .versionText :global(.markdown-body) { white-space: normal; }
+.recover {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  font-size: 13px; color: var(--ui-color-body); background: transparent;
+  border: 1px solid var(--ui-border); border-radius: 14px; cursor: pointer;
+}
+.recover:hover:not(:disabled) { background: var(--ui-hover); }
+.recover:disabled { opacity: .55; cursor: default; }
+.infoPanel {
+  box-sizing: border-box; width: 100%; padding: 10px 14px; border-radius: 12px;
+  background: var(--ui-surface-card-soft); color: var(--ui-color-body);
+  line-height: 1.7; font-size: 13px; overflow-wrap: anywhere; user-select: text;
+}
+.infoPanel header { display: flex; align-items: center; justify-content: space-between; }
+.infoPanel pre { white-space: pre-wrap; max-height: 35vh; overflow: auto; }

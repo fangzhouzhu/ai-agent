@@ -574,7 +574,9 @@ async function check(url, output, automationOnly) {
   await click('项目执行测试')
   const history = 'details[aria-label="回答过程"]'
   const projectPanel = 'details[aria-label="项目执行过程"]'
-  assert.equal(await js(`document.querySelector('${history}').open`), true)
+  assert.equal(await js(`document.querySelector('${history}').open`), false)
+  await js('document.querySelector("details[aria-label=回答过程] > summary").click()')
+  await settle()
   assert.ok(await js('!document.body.innerText.includes("用时 2秒")'))
   assert.ok(await js('document.body.innerText.includes("正在读取") && document.body.innerText.includes("我先检查页面的光照配置。")'))
   assert.ok(await js('!document.querySelector("[aria-label=文件改动], button[aria-label^=预览]")'))
@@ -614,7 +616,7 @@ async function check(url, output, automationOnly) {
     })()`)
     assert.deepEqual(state, { open: true, steps: ['读取', '修改', '运行', '验证', '回读变更文件'], hidden: true })
     assert.ok(await js('document.body.innerText.includes("我先看一下现有页面。") && document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
-    assert.ok(await js('!document.body.innerText.includes("模型响应") && document.body.innerText.split("用时 2秒").length === 2'))
+    assert.ok(await js('!document.body.innerText.includes("模型响应") && !document.body.innerText.includes("用时 2秒")'))
     await capture('project-execution-' + theme)
     await js(`document.querySelector('${history} > summary').click()`)
     await settle()
@@ -633,18 +635,20 @@ async function check(url, output, automationOnly) {
     await js("document.documentElement.dataset.theme = '" + theme + "'")
     await settle()
     assert.ok(await js('document.body.innerText.includes("当前模型不支持") && !document.body.innerText.includes("does not support tools")'))
-    await js('document.querySelector("[role=alert]").nextElementSibling.querySelector("summary").focus()')
-    for (const label of ['复制消息', '重试']) {
+    await js('document.querySelector("[aria-label=重试]").focus()')
+    for (const label of ['复制消息', '更多回答操作']) {
       win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'})
       win.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'})
       await settle()
       assert.equal(await js('document.activeElement.getAttribute("aria-label")'), label)
       assert.equal(await js('document.activeElement.textContent'), '')
     }
-    await js('document.querySelector("[role=alert]").nextElementSibling.querySelector("summary").click()')
+    await js('document.activeElement.click()')
+    await settle()
+    await click('错误详情')
     assert.ok(await js('document.body.innerText.includes("does not support tools") && document.body.scrollWidth <= innerWidth'))
     await capture('model-error-' + theme)
-    await js('document.querySelector("[role=alert]").nextElementSibling.querySelector("summary").click()')
+    await js('document.querySelector("[aria-label=关闭回答信息]").click()')
   }
   await click('重试')
   assert.equal(await js('window.retried'), 'failed')

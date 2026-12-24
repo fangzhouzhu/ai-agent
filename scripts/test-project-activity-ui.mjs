@@ -261,7 +261,7 @@ function Fixture() {
 }
 createRoot(document.getElementById('root')).render(<Fixture />)
 `)
-  server = await createServer({ configFile: false, root, optimizeDeps: { include: ['@openuidev/react-lang','@openuidev/react-ui','@openuidev/react-headless','zod/v4'] }, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+  server = await createServer({ configFile: false, root, cacheDir: 'node_modules/.vite-sage-activity', optimizeDeps: { include: ['@openuidev/react-lang','@openuidev/react-ui','@openuidev/react-headless','zod/v4'] }, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
   await server.listen()
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)
   fs.writeFileSync(harness, 'const url = ' + JSON.stringify(url) + '\n' + String.raw`
@@ -276,7 +276,13 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { sandbox: true, backgroundThrottling: false } })
   const errors = []
   win.webContents.on('console-message', (_event, level, message) => { if (level >= 3) errors.push(message) })
-  const js = async code => win.webContents.executeJavaScript(code)
+  const js = async code => {
+    try { return await win.webContents.executeJavaScript(code) }
+    catch (error) {
+      console.error(code, errors.slice(-3), await win.webContents.executeJavaScript('document.body.innerText.slice(0,400)'))
+      throw error
+    }
+  }
   const panel = 'document.querySelector("details[aria-label]")'
   const findSummary = text => 'Array.from(document.querySelectorAll("summary")).find(node => node.textContent.includes(' + JSON.stringify(text) + '))'
   const click = text => js(findSummary(text) + '.click()')
@@ -296,7 +302,13 @@ app.whenReady().then(async () => {
     }
 
     assert.equal(await js(panel + '.open'), false)
-    assert.equal(await js('document.body.innerText.split("用时 55秒").length'), 2)
+    assert.equal(await visible('用时'),false)
+    const replyMenu = async label => {
+      await js('document.querySelector("[aria-label=更多回答操作]").click()')
+      await paint()
+      await js('Array.from(document.querySelectorAll("[role=menuitem]")).find(el=>el.textContent.includes('+JSON.stringify(label)+')).click()')
+      await paint()
+    }
     assert.equal(await visible('部分完成'), false)
     assert.equal(await visible('项目概况'), false)
     await js('document.getElementById("before").focus()')
@@ -357,26 +369,28 @@ app.whenReady().then(async () => {
     }
 
     await mode('live')
-    assert.equal(await js(panel + '.open'), true)
+    assert.equal(await js(panel + '.open'), false)
     assert.equal(await visible('正在整理结果'), true)
     assert.equal(await visible('正在汇总证据'), true)
     await click('正在整理结果')
     assert.equal(await visible('正在汇总证据'), true)
+    await click('正在整理结果')
     await js('window.tick()')
     await paint()
     assert.equal(await js(panel + '.open'), false)
     await mode('new-live')
-    assert.equal(await js(panel + '.open'), true)
+    assert.equal(await js(panel + '.open'), false)
     await mode('new-done')
     assert.equal(await js(panel + '.open'), false)
     await mode('covered')
-    assert.equal(await js(panel + '.firstElementChild.textContent'), '用时 55秒')
+    assert.equal(await js(panel + '.firstElementChild.textContent'), '过程记录')
     assert.equal(await visible('部分完成'), false)
-    await click('用时')
+    await click('过程记录')
     assert.equal(await visible('已读 9 个文件'), true)
     assert.equal(await visible('复用 16 次'), true)
     await mode('command-live')
-    assert.equal(await js(panel + '.open'), true)
+    assert.equal(await js(panel + '.open'), false)
+    await click('正在验证')
     assert.match(await js(panel + '.firstElementChild.textContent'), /正在验证/)
     assert.equal(await visible('运行 node --check'), true)
     await click('按阶段查看')
@@ -401,6 +415,8 @@ app.whenReady().then(async () => {
     let draftLeft
     for (const step of ['chat-draft', 'chat-received', 'chat-writing']) {
       await mode(step)
+      await js('document.querySelector("details[aria-label=回答过程]:not([open]) > summary")?.click()')
+      await paint()
       assert.equal(await js('document.body.innerText.split("我将按照要求绘制动画。").length'), 2, step)
       const left = await js('document.querySelector("main p").getBoundingClientRect().left')
       draftLeft ??= left
@@ -411,6 +427,8 @@ app.whenReady().then(async () => {
     assert.equal(await visible('已创建'), false)
     assert.equal(await visible('用时'), false)
     await mode('chat-live')
+    await js('document.querySelector("details[aria-label=回答过程]:not([open]) > summary")?.click()')
+    await paint()
     assert.equal(await js('window.stored.includes("data:image")'), false)
     assert.equal(await visible('私有内容'), false)
     assert.equal(await visible('受限验证'), false)
@@ -548,7 +566,8 @@ app.whenReady().then(async () => {
     assert.equal(await js('document.querySelectorAll("main table").length'),2)
     await capture('openui-sales')
     await mode('openui-history')
-    await click('历史版本')
+    await replyMenu('历史回答')
+    await click('销售仪表盘')
     await paint()
     assert.ok(await visible('销售数据仪表盘'),JSON.stringify([await js('document.body.innerText'),errors]))
     assert.equal(await visible('root = Stack'),false)
@@ -593,7 +612,7 @@ app.whenReady().then(async () => {
     await mode('chat-history')
     assert.equal(await js('document.querySelector("main img:not([aria-hidden])")'), null)
     assert.equal(await visible('已创建 demo.html'), false)
-    await click('用时')
+    await click('过程记录')
     assert.equal(await visible('已创建 demo.html'), true)
     await mode('chat-files')
     assert.equal(await visible('old.html'), false)
@@ -626,9 +645,11 @@ app.whenReady().then(async () => {
         await mode('empty')
         await mode('example-live')
         assert.equal(await visible('正在验证'), true)
+        assert.equal(await js(panel + '.open'),false)
+        await click('正在验证')
         for (const state of ['live','collapsed','finished']) {
           if (state === 'collapsed') await mode('example-done')
-          if (state === 'finished') await click('用时')
+          if (state === 'finished') await click('过程记录')
           await paint()
           assert.equal(await js('document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth'), false)
           assert.equal(await js(panel + '.open'), state !== 'collapsed')
@@ -708,23 +729,30 @@ app.whenReady().then(async () => {
         assert.ok(readerLoaded(), 'Electron PDF reader did not load')
       }
       await mode('versions')
+      assert.equal(await visible('回答上下文'),false)
+      assert.equal(await js('!!document.querySelector("[aria-label=重试],[aria-label=继续回答]")'), false)
+      await replyMenu('回答详情')
       await click('回答上下文')
-      for(const text of ['第 3 版','QA-KB','note.txt','工具调用 · 2 次','历史消息 · 4 条','samples/sync.txt','other/sync.txt']) assert.ok(await visible(text),text)
+      for(const text of ['QA-KB','note.txt','工具调用 · 2 次','历史消息 · 4 条','samples/sync.txt','other/sync.txt']) assert.ok(await visible(text),text)
+      await click('review')
+      assert.ok(await visible('显式指定'))
+      await press('Escape',27)
+      assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'更多回答操作')
+      assert.equal(await visible('回答上下文'),false)
       await js('document.querySelector("[data-citation-mark]").click()')
       await paint()
       assert.ok(await visible('更新于'))
       await js('document.querySelector("button[title*=samples]").click()')
       assert.equal(await js('window.revealed'),'C:/samples/sync.txt')
       await press('Escape',27)
-      await click('历史版本')
+      await replyMenu('历史回答')
+      await click('原始问题')
       assert.ok(await visible('第二版'))
       const button = label => js('Array.from(document.querySelectorAll("button")).find(b=>b.innerText.includes('+JSON.stringify(label)+')).click()')
-      await button('上一版')
+      await js('document.querySelectorAll("section[aria-label=历史回答] > details > summary")[1].click()')
       await paint()
       assert.ok(await visible('第一版'))
       assert.ok(await visible('当前答案'))
-      await click('review')
-      assert.ok(await visible('显式指定'))
       await js('window.electronAPI.diagnostics.exportReport = async id => { window.reportId=id; if (!window.retryReport) throw Error(); return true }; window.retryReport=false')
       await mode('diagnostics')
       assert.ok(await visible('abc123'))

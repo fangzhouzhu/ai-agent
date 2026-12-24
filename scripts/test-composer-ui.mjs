@@ -256,8 +256,8 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     win.webContents.focus();
     for (const kind of ['plain','project']) {
       await js('window.setActivity('+JSON.stringify(kind)+')');await wait();
-      assert.equal(await js('document.querySelector("#reply-result").innerText.split("用时 55秒").length'),2);
-      assert.ok(await js('document.querySelector("#reply-result").innerText.indexOf("用时") < document.querySelector("#reply-result").innerText.indexOf("已完成")'));
+      assert.doesNotMatch(await js('document.querySelector("#reply-result").innerText'),/用时|重试|重新生成/);
+      assert.ok(await js('!!document.querySelector("#reply-result [aria-label=更多回答操作]")'));
     }
     await js('window.setActivity("waiting")');await wait();
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/用时/);
@@ -268,7 +268,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").innerText'),/计算器|工具执行|首字响应/);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/12\\+34|处理方式/);
-    assert.match(await js('document.querySelector("#reply-activity summary").textContent'),/^用时 7秒$/);
+    assert.match(await js('document.querySelector("#reply-activity summary").textContent'),/^过程记录$/);
     await js('document.querySelector("#reply-activity summary").click()');
     await wait();
     assert.match(await js('document.querySelector("#reply-activity").innerText'),/计算器.*12\\+34.*已完成/s);
@@ -279,24 +279,28 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await js('document.querySelector("textarea").focus();'+copyReply+'.scrollIntoView({block:"center"})');await wait();
     const footer=copyReply+'.parentElement.parentElement';
     const footerOpacity='getComputedStyle('+footer+').opacity';
-    assert.ok(await js(footer+'.querySelector("span[title]").textContent.startsWith("custom/")'));
+    assert.doesNotMatch(await js(footer+'.innerText'),/custom|用时/);
     await moveMouse(1,await js('innerHeight-2'));await wait();
-    assert.equal(await js(footerOpacity),'0','鼠标移出时隐藏模型名称和回复操作');
+    assert.equal(await js(footerOpacity),'0','鼠标移出时隐藏回复操作');
     const replyHeight=await js('document.querySelector("#reply-activity").offsetHeight');
     const replyPoint=await js('(()=>{const r=document.querySelector("#reply-activity .markdown-body").getBoundingClientRect();return {x:Math.round(r.left+8),y:Math.round(r.top+8)}})()');
     await moveMouse(replyPoint.x,replyPoint.y);await wait();
-    assert.equal(await js(footerOpacity),'1','悬停回复正文时显示模型名称和操作');
+    assert.equal(await js(footerOpacity),'1','悬停回复正文时显示回复操作');
     assert.equal(await js('document.querySelector("#reply-activity").offsetHeight'),replyHeight);
     const buttonPoint=await js('(()=>{const r='+copyReply+'.getBoundingClientRect();return [Math.round(r.x+4),Math.round(r.y+r.height/2)]})()');
     await moveMouse(...buttonPoint);await wait();
     assert.notEqual(await js('getComputedStyle('+copyReply+').backgroundColor'),'rgba(0, 0, 0, 0)');
     assert.equal(await js('getComputedStyle('+copyReply+').borderRadius'),'50%');
-    const icons=await js('Array.from(document.querySelectorAll("#user-actions button svg, #reply-activity [aria-label=复制消息] svg, #reply-activity [aria-label=仅重试回答] svg"),svg=>{const s=getComputedStyle(svg);return [s.stroke,s.strokeWidth,svg.getBoundingClientRect().width]})');
+    const icons=await js('Array.from(document.querySelectorAll("#user-actions button svg, #reply-activity [aria-label=复制消息] svg, #reply-activity [aria-label=更多回答操作] svg"),svg=>{const s=getComputedStyle(svg);return [s.stroke,s.strokeWidth,svg.getBoundingClientRect().width]})');
     assert.equal(icons.length,4);
     for(const icon of icons) assert.deepEqual(icon,[icons[0][0],"1.875px",16]);
     // Keep the pointer off the model menu during the keyboard checks below.
     await moveMouse(1,1);
-    assert.equal(await js('document.querySelector("#reply-activity [aria-label=仅重试回答]").textContent'),'');
+    assert.equal(await js('document.querySelector("#reply-activity [aria-label=重试]")'),null);
+    await js('document.querySelector("#reply-activity [aria-label=更多回答操作]").click()');await wait();
+    await js('document.querySelector("[role=menuitem]").click()');await wait();
+    assert.match(await js('document.querySelector("#reply-activity").innerText'), /custom.*用时 7秒/s);
+    await js('document.querySelector("#reply-activity [aria-label=关闭回答信息]").click()');await wait();
     assert.ok(await js('document.querySelector("#reply-activity").scrollWidth <= document.querySelector("#reply-activity").clientWidth'));
     await js('window.setActivity(null)');await wait();
     await js('window.thinking=null;document.querySelector("[aria-label=聊天模型]").click()');await wait();
@@ -436,14 +440,14 @@ for (const theme of ['light','dark']) {
 }
 win.setContentSize(1000,600);
 for (const theme of ['light','dark']) {
-  await js('(()=>{document.documentElement.dataset.theme="'+theme+'";const section=document.querySelector("#interrupted-reply");section.hidden=false;section.querySelector("[role=alert] + details summary").focus();window.copiedReply=null;window.retriedReply=null})()');
+  await js('(()=>{document.documentElement.dataset.theme="'+theme+'";const section=document.querySelector("#interrupted-reply");section.hidden=false;section.querySelector("[aria-label=继续回答]").focus();window.copiedReply=null;window.retriedReply=null})()');
   assert.equal(await js('document.querySelector("#interrupted-reply .markdown-body").textContent.trim()'),'已收到的正文。');
-  assert.match(await js('document.querySelector("#interrupted-reply [role=alert]").textContent'),/流式读取空闲超时.*已保留收到的正文.*工具调用会保持关闭/);
+  assert.match(await js('document.querySelector("#interrupted-reply [role=alert]").textContent'),/流式读取空闲超时/);
   for (const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});
   await wait();
-  assert.equal(await js('document.querySelector("#interrupted-reply [role=alert] + details").open'),true);
+  assert.equal(await js('window.retriedReply'),'interrupted');
   assert.equal(await js('document.querySelector("#interrupted-reply").scrollWidth'),280);
-  for (const [label, result, value] of [['复制消息','copiedReply','已收到的正文。'], ['仅重试回答','retriedReply','interrupted']]) {
+  for (const [label, result, value] of [['复制消息','copiedReply','已收到的正文。']]) {
     for (const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
     await wait();
     assert.equal(await js('document.activeElement.getAttribute("aria-label")||document.activeElement.textContent.trim()'),label);
@@ -454,7 +458,7 @@ for (const theme of ['light','dark']) {
     await wait();
     assert.equal(await js('window.'+result),value);
   }
-  await js('document.querySelector("#interrupted-reply [role=alert] + details").open=false');
+
 }
 const motion = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
   features: [{name:'prefers-reduced-motion', value}]
