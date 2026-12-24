@@ -184,6 +184,7 @@ interface Props {
   keepDocuments?: boolean
   onKeepDocuments?: (keep: boolean) => void
   onRemoveFile: (id: string) => void | Promise<void>
+  modelSelectionDisabled?: boolean
   modelConfig: ModelRouteConfig
   localModels: string[]
   onlineModelCandidates: string[]
@@ -335,6 +336,7 @@ const InputBar: React.FC<Props> = ({
   keepDocuments = false,
   onKeepDocuments,
   onRemoveFile,
+  modelSelectionDisabled,
   modelConfig,
   localModels,
   onlineModelCandidates,
@@ -1037,7 +1039,7 @@ const InputBar: React.FC<Props> = ({
                 }}
                 value={currentValue}
                 onChange={handleModelChange}
-                disabled={!normalizedOptions.some(option => !option.disabled)}
+                disabled={modelSelectionDisabled || !normalizedOptions.some(option => !option.disabled)}
                 title={normalizedOptions.find((option) => option.value === currentValue)?.label}
                 options={
                   normalizedOptions.length === 0

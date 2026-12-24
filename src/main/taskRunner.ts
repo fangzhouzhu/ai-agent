@@ -33,7 +33,8 @@ import {
   type CompatibleToolCall,
   OPENAI_COMPATIBLE_TOOLS,
 } from "./openaiCompatible";
-import { getAgentProvider, getAgentModel } from "./agent";
+import type { ConversationModel } from '../shared/conversationModel';
+import { withConversationModel, getAgentProvider, getAgentModel } from "./agent";
 import { isRestorePending } from './storage';
 import { isShutdownPending } from './runtime/shutdown';
 import { getAgentProfile } from './storage';
@@ -66,6 +67,7 @@ export type TaskStep = {
 export type Task = {
   id: string;
   scheduleId?: string;
+  modelSelection?: ConversationModel;
   approvalScope?: ApprovalScope;
   agentProfileId?: string | null;
   title: string;
@@ -396,7 +398,7 @@ export function deleteTask(id: string): boolean {
  * 创建并立即异步执行一个任务，立即返回任务 ID。
  * 执行进度通过 IPC 事件 `task:update` 实时推送。
  */
-export function createAndRunTask(prompt: string, agentProfileId?: string | null, scheduleId?: string, approvalScope: ApprovalScope = 'task'): string {
+export function createAndRunTask(prompt: string, agentProfileId?: string | null, scheduleId?: string, approvalScope: ApprovalScope = 'task', modelSelection?: ConversationModel): string {
   if (isShutdownPending()) throw new Error('应用正在保存并退出。');
   if (isRestorePending()) throw new Error('备份已恢复，请重启应用后创建任务。');
   if (agentProfileId && !getAgentProfile(agentProfileId)) throw new Error('智能体不存在，请重新选择。');
@@ -404,7 +406,7 @@ export function createAndRunTask(prompt: string, agentProfileId?: string | null,
   const now = Date.now();
 
   const task: Task = {
-    id, scheduleId, approvalScope,
+    id, scheduleId, approvalScope, modelSelection,
     agentProfileId: agentProfileId ?? null,
     title: prompt.slice(0, 60) + (prompt.length > 60 ? "…" : ""),
     prompt,
@@ -615,7 +617,7 @@ async function runTask(task: Task): Promise<void> {
     await acquireSlot(task);
     const agent = task.agentProfileId ? getAgentProfile(task.agentProfileId) : null;
     if (task.agentProfileId && !agent) throw new Error('任务智能体已被删除，请重新创建任务。');
-    await withApprovalScope(task.approvalScope ?? 'task', () => withToolPermissions(undefined, async () => {
+    await withConversationModel(task.modelSelection, () => withApprovalScope(task.approvalScope ?? 'task', () => withToolPermissions(undefined, async () => {
       const provider = getAgentProvider();
       const model = getAgentModel();
 
@@ -624,7 +626,7 @@ async function runTask(task: Task): Promise<void> {
         task.result = literal;
         addStep(task, { type: 'output', label: '按原文输出', content: literal });
       } else await runTaskWithOpenAI(task, model, provider);
-    }));
+    })));
 
     taskSignal(task);
     updateCheckpoint(task, { node: 'verifying', canResume: true });

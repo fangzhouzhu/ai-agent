@@ -49,6 +49,7 @@ import {
   chatStream,
   chatWithRag,
   fetchOllamaModels,
+  withConversationModel,
   getChatModel,
   getRagProvider,
   getAgentModel,
@@ -957,7 +958,7 @@ ipcMain.handle(
       ...defaultToolPermissions,
       enabledToolNames: Object.keys(toolPolicies).filter(name => !fileToolNames.has(name) || ['open_url', 'open_path', 'reveal_in_folder'].includes(name)),
     };
-    return trackShutdownWork(() => withProjectRoot(root, () => withToolPermissions(projectId && profile ? profile.tools : permissions, async () => {
+    return trackShutdownWork(() => withConversationModel(conversation?.modelSelection, () => withProjectRoot(root, () => withToolPermissions(projectId && profile ? profile.tools : permissions, async () => {
     const webContents = event.sender;
     const requestStartedAt = Date.now();
     const routeTraceId = randomUUID();
@@ -1349,7 +1350,7 @@ ipcMain.handle(
         if (fileIds?.length || requestAttachments.length || kbIds?.length || selectedKnowledgeBaseId) throw new Error('请在无附件、无知识库的对话中调用 MCP。');
         if (getAgentProvider() !== 'openai-compatible') throw new Error('MCP 需要支持工具调用的 OpenAI 兼容 Agent 模型。');
         const model = getAgentModel();
-        const settings = getModelSettings();
+        const settings = getModelSettingsSnapshot();
         assertModelAvailable(settings, 'openai-compatible', model);
         const mcpProfile = settings.onlineProfiles?.find(item => item.id === settings.activeOnlineProfileId);
         const mcpThinkingLevel = modelThinkingLevel(mcpProfile, model);
@@ -1563,7 +1564,7 @@ ipcMain.handle(
         }
 
         const generated = await generateOpenAICompatibleImage({
-          settings: getModelSettings().online ?? {},
+          settings: getModelSettingsSnapshot().online ?? {},
           model: routeModel,
           prompt: message,
         });
@@ -1875,7 +1876,7 @@ ${context}
         chatRequests.delete(requestConversationId);
       }
     }
-    }), memoryPrompt(memory), checkpointStore));
+    }), memoryPrompt(memory), checkpointStore)));
   },
 );
 

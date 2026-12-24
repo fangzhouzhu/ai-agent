@@ -34,6 +34,7 @@ export type DocumentAttachment = {
 export type ConvMeta = {
   id: string;
   title: string;
+  modelSelection?: import('../shared/conversationModel').ConversationModel;
   agentProfileId: string | null;
   projectId?: string | null;
   knowledgeBaseId?: string | null;
@@ -841,8 +842,8 @@ const api = {
   task: {
     submitInput: (id: string, input: string): Promise<boolean> => ipcRenderer.invoke("task:submit-input", id, input),
     retrySave: (): Promise<void> => ipcRenderer.invoke('task:retry-save'),
-    create: (prompt: string, agentProfileId?: string | null, source?: 'chat'): Promise<string> =>
-      ipcRenderer.invoke("task:create", prompt, agentProfileId, source),
+    create: (prompt: string, agentProfileId?: string | null, source?: 'chat', conversationId?: string): Promise<string> =>
+      ipcRenderer.invoke("task:create", prompt, agentProfileId, source, conversationId),
     list: (): Promise<Task[]> => ipcRenderer.invoke("task:list"),
     get: (id: string): Promise<Task | null> =>
       ipcRenderer.invoke("task:get", id),

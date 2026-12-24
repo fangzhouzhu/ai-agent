@@ -51,6 +51,7 @@ export interface Message {
 export interface ConvMeta {
   id: string;
   title: string;
+  modelSelection?: import('../../../shared/conversationModel').ConversationModel;
   agentProfileId: string | null;
   knowledgeBaseId?: string | null;
   projectId?: string | null;

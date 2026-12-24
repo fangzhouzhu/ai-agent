@@ -57,7 +57,7 @@ async function runScenario(t, prompt, respond, execute, verify = async () => ({ 
   const createLoader = () => createTsLoader({
     electron: { app: { getPath: () => root }, BrowserWindow: { getAllWindows: () => [] } },
     './runtime/logger': { writeAppLog: () => {} },
-    './agent': { getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getModelSettingsSnapshot: () => ({}), getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'test' }) },
+    './agent': { withConversationModel: (_, run) => run(), getAgentProvider: () => 'openai-compatible', getAgentModel: () => 'mock', getModelSettingsSnapshot: () => ({}), getOnlineSettings: () => ({ baseUrl: 'https://mock.invalid', apiKey: 'test' }) },
     './storage': { isRestorePending: () => false, getAgentProfile: () => null },
     './tools/policy': { getDefaultArtifactDir: () => root },
     './runtime/toolPermissions': { withToolPermissions: (_permissions, work) => work(), filterAllowedTools: tools => tools, describeAllowedTools: () => 'fetch_url, web_search, write_file, generate_pdf' },

@@ -9,7 +9,7 @@ const availabilityCode = ts.transpileModule(availabilitySource, { compilerOption
 const availabilityUrl = `data:text/javascript;base64,${Buffer.from(availabilityCode).toString('base64')}`
 outputText = outputText.replace('../../shared/modelAvailability', availabilityUrl)
 const { isModelAvailable, enabledProfileModels } = await import(availabilityUrl)
-const { prepareModelSettings, validateOnlineConnection, reconcileModelSelection, selectProfileModel } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
+const { defaultConversationModel, restoreConversationModel, prepareModelSettings, validateOnlineConnection, reconcileModelSelection, selectProfileModel } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 const route = { provider: 'openai-compatible', model: ' deepseek-chat ' }
 const config = {
   chat: route, agent: { provider: 'ollama', model: 'old-local' }, rag: { ...route, model: 'old-online' },
@@ -69,3 +69,12 @@ assert.equal(isModelAvailable(allOff, allOff.chat.provider, allOff.chat.model), 
 assert.equal(isModelAvailable(allOff, 'openai-compatible', 'shared'), false, 'Clearing active selection must not re-enable disabled cached API credentials')
 assert.deepEqual(allOff.agent, allOff.chat)
 console.log('Managed model checks passed: per-API toggles, same-API fallback, credentials switch, model isolation and no-model state.')
+
+const other = { ...saved.onlineProfiles[0], id: 'second', name: 'Second', apiKey: 'different' }
+const multiple = { ...saved, onlineProfiles: [...saved.onlineProfiles, other] }
+const first = { provider: 'openai-compatible', profileId: 'new-profile', model: 'deepseek-chat' }
+assert.deepEqual(defaultConversationModel(multiple), first)
+assert.deepEqual(restoreConversationModel(multiple, [], 'Second · deepseek-chat'), { ...first, profileId: 'second' })
+assert.deepEqual(restoreConversationModel(multiple, ['local'], 'local · Ollama'), { provider: 'ollama', model: 'local' })
+assert.deepEqual(restoreConversationModel(multiple, [], 'deepseek-reasoner'), first, 'ambiguous historical model uses default')
+assert.deepEqual(restoreConversationModel(multiple, [], 'deleted'), first)

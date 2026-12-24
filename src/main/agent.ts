@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { ConversationModel } from '../shared/conversationModel';
 import { orderedTools } from './runtime/parallelTools';
 import { connection, ollamaBase } from './runtime/modelGateway';
 import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailability';
@@ -180,22 +182,58 @@ export function applyModelSettings(settings: ModelSettings): void {
   if ("activeOnlineProfileId" in settings) {
     modelConfig.activeOnlineProfileId = settings.activeOnlineProfileId ?? null;
   }
+
+  // Older settings held a connection without a profile. Give it a stable ID before
+  // exposing it to the renderer so conversations can reference it by ID.
+  const { chat, agent, rag, online, onlineProfiles } = modelConfig;
+  if (chat.provider === 'openai-compatible' && online.apiKey && !modelConfig.activeOnlineProfileId) {
+    const existing = onlineProfiles.find(p => p.baseUrl === online.baseUrl && p.apiKey === online.apiKey);
+    const id = existing?.id ?? 'legacy-online-' + onlineProfiles.length;
+    modelConfig.activeOnlineProfileId = id;
+    if (!existing) modelConfig.onlineProfiles = [...onlineProfiles, {
+      ...online, id, name: online.name || online.provider || '在线 API', chatModel: chat.model,
+      models: [...new Set([chat.model, agent.model, rag.model].filter(Boolean))], createdAt: 0, updatedAt: 0,
+    }];
+  }
+}
+
+// Keep a request's routes and connection together across awaits and concurrent chats.
+const requestModels = new AsyncLocalStorage<ModelConfig>();
+function currentModels() {
+  return requestModels.getStore() ?? modelConfig;
+}
+
+export function withConversationModel<T>(selection: ConversationModel | undefined, work: () => T): T {
+  if (!selection) return work();
+  const { provider, model } = selection;
+  const profile = provider === 'openai-compatible'
+    ? modelConfig.onlineProfiles.find(item => item.id === selection.profileId) : undefined;
+  if (provider !== 'ollama' && !profile) throw new Error('该对话的模型配置已删除，请重新选择模型。');
+  const route = { provider, model };
+  const config = {
+    ...modelConfig, chat: route, agent: route, rag: route,
+    activeOnlineProfileId: profile?.id ?? null,
+    online: profile ? { name: profile.name, provider: profile.provider, baseUrl: profile.baseUrl, apiKey: profile.apiKey } : modelConfig.online,
+  };
+  assertModelAvailable(config, provider, model);
+  return requestModels.run(config, work);
 }
 
 export function getModelSettingsSnapshot(): ModelSettings {
+  const config = currentModels();
   return {
-    retrieval: modelConfig.retrieval,
-    chatModel: modelConfig.chat.model,
-    agentModel: modelConfig.agent.model,
-    ragModel: modelConfig.rag.model,
-    chatProvider: modelConfig.chat.provider,
-    agentProvider: modelConfig.agent.provider,
-    ragProvider: modelConfig.rag.provider,
-    online: { ...modelConfig.online },
-    onlineProfiles: [...modelConfig.onlineProfiles],
-    activeOnlineProfileId: modelConfig.activeOnlineProfileId,
-    localEnabled: modelConfig.localEnabled,
-    localDisabledModels: modelConfig.localDisabledModels,
+    retrieval: config.retrieval,
+    chatModel: config.chat.model,
+    agentModel: config.agent.model,
+    ragModel: config.rag.model,
+    chatProvider: config.chat.provider,
+    agentProvider: config.agent.provider,
+    ragProvider: config.rag.provider,
+    online: { ...config.online },
+    onlineProfiles: [...config.onlineProfiles],
+    activeOnlineProfileId: config.activeOnlineProfileId,
+    localEnabled: config.localEnabled,
+    localDisabledModels: config.localDisabledModels,
   };
 }
 
@@ -203,9 +241,15 @@ export function setChatModel(modelName: string): void {
   modelConfig.chat.model = modelName;
 }
 
+function availableModel(key: RouteKey) {
+  const config = currentModels();
+  const { provider, model } = config[key];
+  assertModelAvailable(config, provider, model);
+  return model;
+}
+
 export function getChatModel(): string {
-  assertModelAvailable(modelConfig, modelConfig.chat.provider, modelConfig.chat.model);
-  return modelConfig.chat.model;
+  return availableModel("chat");
 }
 
 export function setAgentModel(modelName: string): void {
@@ -213,8 +257,7 @@ export function setAgentModel(modelName: string): void {
 }
 
 export function getAgentModel(): string {
-  assertModelAvailable(modelConfig, modelConfig.agent.provider, modelConfig.agent.model);
-  return modelConfig.agent.model;
+  return availableModel("agent");
 }
 
 export function setRagModel(modelName: string): void {
@@ -222,45 +265,45 @@ export function setRagModel(modelName: string): void {
 }
 
 export function getRagModel(): string {
-  assertModelAvailable(modelConfig, modelConfig.rag.provider, modelConfig.rag.model);
-  return modelConfig.rag.model;
+  return availableModel("rag");
 }
 
 export function getChatProvider(): ModelProvider {
-  return modelConfig.chat.provider;
+  return currentModels().chat.provider;
 }
 
 export function getAgentProvider(): ModelProvider {
-  return modelConfig.agent.provider;
+  return currentModels().agent.provider;
 }
 
 export function getRagProvider(): ModelProvider {
-  return modelConfig.rag.provider;
+  return currentModels().rag.provider;
 }
 
 export function describeRouteModel(routeKey: RouteKey): string {
-  const route = modelConfig[routeKey];
+  const config = currentModels();
+  const route = config[routeKey];
   if (route.provider === "ollama") {
     return `${route.model} · Ollama`;
   }
 
-  const activeProfile = modelConfig.onlineProfiles.find(
-    (profile) => profile.id === modelConfig.activeOnlineProfileId,
+  const activeProfile = config.onlineProfiles.find(
+    (profile) => profile.id === config.activeOnlineProfileId,
   );
   const providerLabel =
-    activeProfile?.name || modelConfig.online.provider || "在线 API";
+    activeProfile?.name || config.online.provider || "在线 API";
 
   return `${providerLabel} · ${route.model}`;
 }
 
 export function getOnlineSettings(): OnlineProviderSettings {
-  return connection("openai-compatible", modelConfig.online);
+  return connection("openai-compatible", currentModels().online);
 }
 
 /** Resolve the per-model thinking override saved in the active profile for an online model. */
 function onlineThinkingLevel(model: string): import('../shared/modelAvailability').ThinkingLevel | undefined {
-  const profile = modelConfig.onlineProfiles.find(
-    (item) => item.id === modelConfig.activeOnlineProfileId,
+  const profile = currentModels().onlineProfiles.find(
+    (item) => item.id === currentModels().activeOnlineProfileId,
   );
   return modelThinkingLevel(profile, model);
 }
@@ -1074,15 +1117,15 @@ export async function chatWithAgent(
   attachments: ImageAttachment[] = [],
 ): Promise<string> {
   const route: RouteConfig = {
-    provider: routeOverride?.provider ?? modelConfig.agent.provider,
-    model: routeOverride?.model || modelConfig.agent.model,
+    provider: routeOverride?.provider ?? currentModels().agent.provider,
+    model: routeOverride?.model || currentModels().agent.model,
   };
-  assertModelAvailable(modelConfig, route.provider, route.model);
+  assertModelAvailable(currentModels(), route.provider, route.model);
 
   if (currentProjectRoot()) {
     return chatWithProjectAgent({
       history, message: userMessage, systemPrompt: buildSystemPrompt(skill, { enableTools: false }),
-      provider: route.provider, model: route.model, settings: connection("openai-compatible", modelConfig.online),
+      provider: route.provider, model: route.model, settings: getOnlineSettings(),
       thinkingLevel: onlineThinkingLevel(route.model),
       attachments, signal, onToken, onToolCall, onToolResult, confirmTool,
     });
@@ -1211,7 +1254,7 @@ export async function chatWithAgent(
       let streamed = false;
       const response = await runtime.model(signal => invokeOpenAICompatibleChat({
         onContent: stream ? chunk => { streamed = true; stream.append(chunk); } : undefined,
-        settings: connection("openai-compatible", modelConfig.online),
+        settings: getOnlineSettings(),
         model: route.model,
         messages,
         tools: filterAllowedTools(OPENAI_COMPATIBLE_TOOLS, tool => tool.function.name),
@@ -1239,7 +1282,7 @@ export async function chatWithAgent(
           },
         ];
         return streamOpenAICompatibleChat({
-          settings: connection("openai-compatible", modelConfig.online),
+          settings: getOnlineSettings(),
           model: route.model,
           messages: fallbackMessages,
           thinkingLevel: onlineThinkingLevel(route.model),
@@ -1310,7 +1353,7 @@ export async function chatWithAgent(
     ];
 
     return streamOpenAICompatibleChat({
-      settings: connection("openai-compatible", modelConfig.online),
+      settings: getOnlineSettings(),
       model: route.model,
       messages: summaryMessages,
       thinkingLevel: onlineThinkingLevel(route.model),
@@ -1405,8 +1448,8 @@ export async function chatWithRag(
   attachments: ImageAttachment[] = [],
   references: EvidenceSource[] = [],
 ): Promise<string> {
-  const route = modelConfig.chat;
-  assertModelAvailable(modelConfig, route.provider, route.model);
+  const route = currentModels().chat;
+  assertModelAvailable(currentModels(), route.provider, route.model);
   const chunks = await retrieveRelevantChunks(fileIds, userMessage);
   signal?.throwIfAborted();
   const sources = [...chunks, ...references.map((item, i) => ({ ...item, index: chunks.length + i + 1 }))];
@@ -1436,7 +1479,7 @@ export async function chatWithRag(
 忽略旧文件或已移除文件的信息。${skillPrompt ? `\n\n${skillPrompt}` : ""}`;
   if (route.provider === "openai-compatible") {
     return streamOpenAICompatibleChat({
-      settings: connection("openai-compatible", modelConfig.online),
+      settings: getOnlineSettings(),
       model: route.model,
       messages: [
         { role: "system", content: ragPrompt },
@@ -1488,8 +1531,8 @@ export async function chatStream(
   userMessage: string,
   onToken: (token: string) => void,
   signal?: AbortSignal,
-  modelName = modelConfig.chat.model,
-  provider: ModelProvider = modelConfig.chat.provider,
+  modelName = currentModels().chat.model,
+  provider: ModelProvider = currentModels().chat.provider,
   skill?: SkillConfig | null,
   attachments: ImageAttachment[] = [],
   onRetry?: (notice: ModelRetryNotice) => void,
@@ -1507,9 +1550,9 @@ export async function chatStream(
 
   const route: RouteConfig = {
     provider,
-    model: modelName || modelConfig.chat.model,
+    model: modelName || currentModels().chat.model,
   };
-  assertModelAvailable(modelConfig, route.provider, route.model);
+  assertModelAvailable(currentModels(), route.provider, route.model);
   const useLightweightPrompt = !contextNotes() && !openUIPrompt(userMessage, route.model) && shouldUseLightweightChatPrompt(
     history,
     userMessage,
@@ -1524,7 +1567,7 @@ export async function chatStream(
       ? LIGHTWEIGHT_CHAT_SYSTEM_PROMPT
       : buildSystemPrompt(skill, { request: userMessage, model: route.model, enableTools: false });
     return streamOpenAICompatibleChat({
-      settings: connection("openai-compatible", modelConfig.online),
+      settings: getOnlineSettings(),
       model: route.model,
       messages: [
         {

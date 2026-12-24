@@ -1,3 +1,4 @@
+import type { ConversationModel } from '../../shared/conversationModel'
 import { UIHost, type Surface, type Fields } from './components/OpenUISurface'
 import { DraftAction } from './components/MessageBlocks'
 import type { PreviewTarget } from '../../shared/preview'
@@ -34,7 +35,7 @@ import RetrievalSettings from './components/RetrievalSettings'
 import ModelSettings from './components/ModelSettings'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
 import { messageDelta, trackConversationSave } from './conversationPersistence'
-import { reconcileModelSelection, selectProfileModel } from './modelSettings'
+import { reconcileModelSelection, defaultConversationModel, restoreConversationModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
 import { ApprovalInbox, useApprovals } from './components/ApprovalInbox'
 import { useAppDialog } from './components/AppDialogProvider'
@@ -287,17 +288,6 @@ function normalizeModelConfig(config?: {
   localEnabled?: boolean
   localDisabledModels?: string[]
 } | null): ModelRouteConfig {
-  let profiles = config?.onlineProfiles ?? []
-  let activeId = config?.activeOnlineProfileId ?? null
-  if (config?.chatProvider === 'openai-compatible' && config.online?.apiKey && !activeId) {
-    const existing = profiles.find(p => p.baseUrl === config.online?.baseUrl && p.apiKey === config.online?.apiKey)
-    activeId = existing?.id ?? `legacy-online-${profiles.length}`
-    if (!existing) profiles = [...profiles, {
-      id: activeId, name: config.online.name || config.online.provider || '在线 API', provider: config.online.provider || 'Custom',
-      baseUrl: config.online.baseUrl || '', apiKey: config.online.apiKey, chatModel: config.chatModel,
-      models: [...new Set([config.chatModel, config.agentModel, config.ragModel].filter((m): m is string => Boolean(m)))], createdAt: 0, updatedAt: 0,
-    }]
-  }
   return {
     chat: {
       provider: config?.chatProvider ?? defaultModelConfig.chat.provider,
@@ -318,8 +308,8 @@ function normalizeModelConfig(config?: {
       apiKey: config?.online?.apiKey ?? defaultModelConfig.online.apiKey,
     },
     retrieval: config?.retrieval,
-    onlineProfiles: profiles,
-    activeOnlineProfileId: activeId,
+    onlineProfiles: config?.onlineProfiles ?? [],
+    activeOnlineProfileId: config?.activeOnlineProfileId ?? null,
     localEnabled: config?.localEnabled ?? true,
     localDisabledModels: config?.localDisabledModels ?? [],
   }
@@ -430,6 +420,7 @@ const App: React.FC = () => {
   const [isRagProcessing, setIsRagProcessing] = useState(false)
   const [ragStatusText, setRagStatusText] = useState('')
   const [models, setModels] = useState<string[]>([])
+  const [pendingModel, setPendingModel] = useState<ConversationModel>()
   const [modelConfig, setModelConfig] = useState<ModelRouteConfig>(defaultModelConfig)
   const [draftModelConfig, setDraftModelConfig] = useState<ModelRouteConfig>(defaultModelConfig)
   const [agents, setAgents] = useState<AgentProfile[]>([])
@@ -717,26 +708,30 @@ const App: React.FC = () => {
   const approvals = useApprovals(currentView === 'chat' ? activeId : null)
 
   const savedSnapshots = useRef(new Map<string, Conversation>())
-  const persistConversation = useCallback((conv: Conversation) => {
+  const persistConversation = useCallback((conv: Conversation, metadataOnly = false) => {
     const meta: ConvMeta = {
       id: conv.id,
       title: conv.title,
+      modelSelection: conv.modelSelection,
       agentProfileId: conv.agentProfileId,
       knowledgeBaseId: conv.knowledgeBaseId,
       projectId: conv.projectId,
       createdAt: conv.createdAt,
       updatedAt: conv.updatedAt,
     }
-    const previous = pendingConversationSaves.current.has(conv.id) ? undefined : savedSnapshots.current.get(conv.id)
-    const { changes, patch } = messageDelta(conv.messages,
+    const pending = pendingConversationSaves.current.has(conv.id)
+    const previous = pending ? undefined : savedSnapshots.current.get(conv.id)
+    const updateOnly = metadataOnly && !pending
+    const { changes, patch } = messageDelta(updateOnly ? [] : conv.messages,
       previous?.historyBefore === conv.historyBefore ? previous?.messages : undefined)
     // A checkpoint is a stopped answer on disk. Only the live renderer keeps streaming.
     const messages = changes.map(m => toStoredMessage(m.isStreaming ? { ...m, isStopped: true } : m))
-    const save = window.electronAPI.storage.save(meta, messages, conv.historyBefore, patch)
+    const save = updateOnly ? window.electronAPI.storage.updateMeta(meta)
+      : window.electronAPI.storage.save(meta, messages, conv.historyBefore, patch)
     // Attach a rejection handler even for completion callbacks that cannot await.
     // Keep returning the original promise so awaited callers still see failure.
     return trackConversationSave(pendingConversationSaves.current, conv, save, () => {
-      savedSnapshots.current.set(conv.id, conv)
+      if (!updateOnly) savedSnapshots.current.set(conv.id, conv)
       setConversationSaveErrors(prev => { const next = { ...prev }; delete next[conv.id]; return next })
     }, (_id, error) => {
       setConversationSaveErrors(prev => ({ ...prev, [conv.id]: error instanceof Error ? error.message : '磁盘写入失败' }))
@@ -895,6 +890,7 @@ const App: React.FC = () => {
     requestAnimationFrame(() => composerRef.current?.focus())
     setPendingProjectId(null)
     setPendingKnowledgeBaseId(null)
+    setPendingModel(undefined)
     setActiveId(null)
     setCurrentView('chat')
     resetAttachments()
@@ -962,6 +958,7 @@ const App: React.FC = () => {
     await window.electronAPI.storage.updateMeta({
       id: updatedConversation.id,
       title: updatedConversation.title,
+      modelSelection: updatedConversation.modelSelection,
       agentProfileId: updatedConversation.agentProfileId,
       knowledgeBaseId: updatedConversation.knowledgeBaseId,
       projectId: updatedConversation.projectId,
@@ -1105,55 +1102,42 @@ const App: React.FC = () => {
     }
   }, [draftSkills, readSkillEditorDraft, skillEditorMode])
 
-  const handleInlineRouteUpdate = useCallback(
-    async (_key: 'chat' | 'agent' | 'rag', patch: Partial<RouteModelConfig>) => {
-      const nextConfig: ModelRouteConfig = {
-        ...modelConfig,
-        activeOnlineProfileId: patch.provider === 'ollama' ? null : modelConfig.activeOnlineProfileId,
-        chat: {
-          ...modelConfig.chat,
-          ...patch,
-        },
-        agent: {
-          ...modelConfig.agent,
-          ...patch,
-        },
-        rag: {
-          ...modelConfig.rag,
-          ...patch,
-        },
-      }
+  const selectedModel = activeConversation ? activeConversation.modelSelection : pendingModel
+  const composerConfig = useMemo(() => {
+    if (!selectedModel) return modelConfig
+    const { provider, model } = selectedModel
+    return { ...modelConfig, chat: { provider, model },
+      activeOnlineProfileId: selectedModel.provider === 'ollama' ? null : selectedModel.profileId }
+  }, [modelConfig, selectedModel])
 
-      try {
-        const saved = normalizeModelConfig(await window.electronAPI.saveModelConfig(toSettingsPayload(nextConfig)))
-        setModelConfig(saved)
-        setDraftModelConfig(saved)
-      } catch (error) {
-        window.alert(`模型切换失败：${error instanceof Error ? error.message : '请重试'}`)
-      }
-    },
-    [modelConfig]
-  )
+  const chooseConversationModel = useCallback((modelSelection: ConversationModel) => {
+    if (!activeConversation) {
+      setPendingModel(modelSelection)
+      return
+    }
+    if (!activeConversation.loaded) return
+    const updated = { ...activeConversation, modelSelection }
+    setConversations(prev => prev.map(c => c.id === updated.id ? { ...c, modelSelection } : c))
+    void persistConversation(updated, true).catch(() => {})
+  }, [activeConversation, persistConversation])
 
-  const handleInlineApplyOnlineProfile = useCallback(
-    async (profileId: string, requestedModel?: string) => {
-      const profile = modelConfig.onlineProfiles.find((item) => item.id === profileId)
-      if (!profile) return
+  useEffect(() => {
+    if (!activeConversation?.loaded || selectedModel || modelConfig === defaultModelConfig ||
+        settingsLoading.models || settingsLoading.config || settingsLoadErrors.config) return
+    const lastReply = [...activeConversation.messages].reverse().find(m => m.role === 'assistant' && m.modelInfo?.model && !m.task)
+    const selection = restoreConversationModel(modelConfig, models, lastReply?.modelInfo?.model)
+    if (selection) chooseConversationModel(selection)
+  }, [activeConversation, selectedModel, modelConfig, models, settingsLoading, settingsLoadErrors, chooseConversationModel])
 
-      const available = enabledProfileModels(profile)
-      if (!available.length) return
-      const nextConfig = selectProfileModel(modelConfig, profile, requestedModel && available.includes(requestedModel) ? requestedModel : available[0])
+  const handleInlineRouteUpdate = (_key: 'chat' | 'agent' | 'rag', patch: Partial<RouteModelConfig>) => {
+    if (patch.provider === 'ollama' && patch.model) chooseConversationModel({ provider: 'ollama', model: patch.model })
+  }
 
-      try {
-        const saved = normalizeModelConfig(await window.electronAPI.saveModelConfig(toSettingsPayload(nextConfig)))
-        setModelConfig(saved)
-        setDraftModelConfig(saved)
-      } catch (error) {
-        window.alert(`模型切换失败：${error instanceof Error ? error.message : '请重试'}`)
-      }
-    },
-    [modelConfig]
-  )
+  const handleInlineApplyOnlineProfile = (profileId: string, model?: string) => {
+    const profile = modelConfig.onlineProfiles.find(item => item.id === profileId)
+    if (profile && model && enabledProfileModels(profile).includes(model))
+      chooseConversationModel({ provider: 'openai-compatible', profileId, model })
+  }
 
   const handleInlineUpdateModelThinking = useCallback(
     async (profileId: string, model: string, level: ThinkingLevel) => {
@@ -1813,9 +1797,10 @@ const App: React.FC = () => {
       if (convId && isConversationLoading(convId)) return
       let targetConv = conversations.find((c) => c.id === convId)
       if (!convId) {
-        const conv = { ...createConversation(null), projectId: pendingProjectId, knowledgeBaseId: pendingKnowledgeBaseId }
+        const conv = { ...createConversation(null), modelSelection: pendingModel ?? defaultConversationModel(modelConfig), projectId: pendingProjectId, knowledgeBaseId: pendingKnowledgeBaseId }
         targetConv = conv
         setConversations((prev) => [conv, ...prev])
+        setPendingModel(undefined)
         setActiveId(conv.id)
         setPendingKnowledgeBaseId(null)
         convId = conv.id
@@ -1836,7 +1821,8 @@ const App: React.FC = () => {
 
         const taskStartedAt = Date.now()
         try {
-          const taskId = await window.electronAPI.task.create(text, targetConv.agentProfileId, 'chat')
+          await persistConversation({ ...targetConv, title: newTitle, messages: [...targetConv.messages, userMsg] })
+          const taskId = await window.electronAPI.task.create(text, targetConv.agentProfileId, 'chat', convId)
           const task = (await window.electronAPI.task.get(taskId)) ?? createPendingTaskSnapshot(taskId, text)
           setActiveTaskId(taskId)
           const taskMessage: Message = {
@@ -2097,10 +2083,11 @@ const App: React.FC = () => {
         })
       }
     },
-    [keepDocuments, resetAttachments, agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingProjectId, pendingKnowledgeBaseId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
+    [pendingModel, modelConfig, keepDocuments, resetAttachments, agents, buildKnowledgeOptions, isRagProcessing, activeId, conversations, ragContextId, pendingProjectId, pendingKnowledgeBaseId, persistConversation, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, isConversationLoading, markConversationLoading, clearConversationLoading]
   )
 
   const selectProject = async (id: string | null) => {
+    setPendingModel(undefined)
     setPendingProjectId(id); setActiveId(null); setCurrentView('chat')
     resetAttachments(); await window.electronAPI.storage.setActive(null)
   }
@@ -2232,7 +2219,8 @@ const App: React.FC = () => {
         keepDocuments={keepDocuments}
         onKeepDocuments={setKeepDocuments}
         onRemoveFile={handleRemoveRagFile}
-        modelConfig={modelConfig}
+        modelSelectionDisabled={chatLoading}
+        modelConfig={composerConfig}
         localModels={selectableModels}
         onlineModelCandidates={onlineModelCandidates}
         skills={draftSkills}

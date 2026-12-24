@@ -100,3 +100,17 @@ test('renderer sends only changed message bodies and includes reordered tails', 
   assert.deepEqual({ ...delta.patch }, { retained: 2, anchor: 'a', editCount: 1 })
   assert.equal(messageDelta(messages.slice().reverse(), messages).changes.length, 2)
 })
+
+test('model selection survives switching, renaming and reopening two conversations', async t => {
+  const { store } = fixture(t)
+  const a = { provider: 'ollama', model: 'A' }
+  const b = { provider: 'openai-compatible', model: 'B', profileId: 'api' }
+  await store.saveConversation({ ...meta, modelSelection: a }, messages)
+  await store.saveConversation({ ...meta, id: 'second', modelSelection: b }, [])
+  await store.updateConversationMeta({ ...store.getConversationMeta(meta.id), title: 'new' })
+  store.closeConversationStore()
+  const chats = structuredClone(store.listConversations())
+  assert.deepEqual(chats.find(c => c.id === meta.id).modelSelection, a)
+  assert.deepEqual(chats.find(c => c.id === 'second').modelSelection, b)
+  assert.deepEqual(structuredClone(store.loadConversation(meta.id)), messages)
+})

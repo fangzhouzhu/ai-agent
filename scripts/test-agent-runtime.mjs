@@ -196,3 +196,41 @@ for (const scenario of ['completed', 'failed', 'cancelled']) {
     }
   })
 }
+
+test('simultaneous conversations isolate routes, credentials and thinking across awaits', async () => {
+  const requests = []
+  const local = createTsLoader({
+    electron: { app: { getPath: () => os.tmpdir(), isPackaged: true } },
+    './tools': { allTools: [] }, './rag': {}, './runtime/ToolExecutor': {},
+    './openaiCompatible': {
+      buildCompatibleUserContent: text => text,
+      streamOpenAICompatibleChat: async ({ settings, model, thinkingLevel }) => {
+        requests.push([settings.apiKey, model, thinkingLevel])
+        return 'done'
+      },
+    },
+  })
+  const agent = local('src/main/agent.ts')
+  const onlineProfiles = ['one', 'two'].map((id, i) => ({
+    id, name: id, provider: 'Custom', apiKey: id, baseUrl: 'https://example.invalid/' + id,
+    models: ['same'], modelConfigs: { same: { thinking: i ? 'low' : 'high' } },
+  }))
+  agent.applyModelSettings({ chatModel: 'default', onlineProfiles })
+  const run = profileId => agent.withConversationModel({ provider: 'openai-compatible', model: 'same', profileId }, async () => {
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(agent.getChatModel(), 'same')
+    assert.equal(agent.getAgentModel(), 'same')
+    assert.equal(agent.getRagModel(), 'same')
+    assert.equal(agent.describeRouteModel('chat'), profileId + ' · same')
+    assert.equal(agent.getModelSettingsSnapshot().activeOnlineProfileId, profileId)
+    await agent.chatStream([], '你好', () => {})
+  })
+  await Promise.all([run('one'), run('two'), agent.withConversationModel({ provider: 'ollama', model: 'A' }, async () => {
+    await Promise.resolve()
+    assert.equal(agent.getAgentModel(), 'A')
+    assert.equal(agent.getAgentProvider(), 'ollama')
+  })])
+  assert.deepEqual(requests.sort(), [['one', 'same', 'high'], ['two', 'same', 'low']])
+  assert.throws(() => run('removed'), /重新选择/)
+  assert.equal(agent.getChatModel(), 'default')
+})

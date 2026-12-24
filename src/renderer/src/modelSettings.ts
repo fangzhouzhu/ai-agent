@@ -1,3 +1,4 @@
+import type { ConversationModel } from '../../shared/conversationModel'
 import { enabledProfileModels, isModelAvailable } from '../../shared/modelAvailability'
 export type ModelProvider = 'ollama' | 'openai-compatible'
 export type RouteModelConfig = { provider: ModelProvider; model: string }
@@ -102,4 +103,31 @@ export function reconcileModelSelection(config: ModelRouteConfig, localModels: s
   const model = config.localEnabled === false ? '' : localModels.find(m => !/embed/i.test(m) && !config.localDisabledModels?.includes(m)) ?? ''
   const route: RouteModelConfig = { provider: 'ollama', model }
   return { ...config, activeOnlineProfileId: null, chat: route, agent: { ...route }, rag: { ...route } }
+}
+
+export function defaultConversationModel(config: ModelRouteConfig): ConversationModel | undefined {
+  const { provider, model } = config.chat
+  if (!model) return undefined
+  if (provider === 'ollama') return { provider, model }
+  const profileId = config.activeOnlineProfileId
+  return profileId ? { provider, model, profileId } : undefined
+}
+
+// Older replies stored display labels, sometimes only a model name. Never guess between profiles.
+export function restoreConversationModel(config: ModelRouteConfig, localModels: string[], label?: string) {
+  if (label) {
+    const matches: ConversationModel[] = []
+    for (const model of localModels) {
+      if ((label === model || label === model + ' · Ollama') && isModelAvailable(config, 'ollama', model))
+        matches.push({ provider: 'ollama', model })
+    }
+    for (const profile of config.onlineProfiles) {
+      for (const model of enabledProfileModels(profile)) {
+        if (label === model || label === (profile.name || profile.provider) + ' · ' + model)
+          matches.push({ provider: 'openai-compatible', model, profileId: profile.id })
+      }
+    }
+    if (matches.length === 1) return matches[0]
+  }
+  return defaultConversationModel(config)
 }
