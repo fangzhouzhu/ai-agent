@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ConversationModel } from '../shared/conversationModel';
 import { orderedTools } from './runtime/parallelTools';
-import { connection, ollamaBase } from './runtime/modelGateway';
+import { chatModelRequest, connection, ollamaBase } from './runtime/modelGateway';
 import { assertModelAvailable, modelThinkingLevel } from '../shared/modelAvailability';
 import { extractMathExpression } from './queryRouting';
 import type { EvidenceSource } from '../shared/evidence';
@@ -1252,7 +1252,8 @@ export async function chatWithAgent(
       signal?.throwIfAborted();
       const stream = webOnly ? createAssistantTextStream(onToken) : undefined;
       let streamed = false;
-      const response = await runtime.model(signal => invokeOpenAICompatibleChat({
+      const response = await chatModelRequest((signal, onActivity) => invokeOpenAICompatibleChat({
+        onActivity,
         onContent: stream ? chunk => { streamed = true; stream.append(chunk); } : undefined,
         settings: getOnlineSettings(),
         model: route.model,
@@ -1261,7 +1262,7 @@ export async function chatWithAgent(
         thinkingLevel: onlineThinkingLevel(route.model),
         onRetry: notice => onToolCall('model_retry', { attempt: notice.attempt + 1, limit: notice.limit }),
         signal,
-      })).catch((error: unknown) => {
+      }), signal).catch((error: unknown) => {
         if (!(error instanceof ModelTransportError) ||
           !/^HTTP_(400|422)$/.test(error.code) ||
           !/(?:function|tool)[ _-]*call(?:ing)?s? (?:is |are )?not supported|does not support (?:function|tool)[ _-]*call/i.test(error.message)) throw error;

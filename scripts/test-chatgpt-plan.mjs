@@ -5,6 +5,18 @@ const load = createTsLoader({}, {TextDecoder})
 const { buildPlanBody, parsePlanCatalog, readPlanStream } = load('src/main/runtime/chatgptPlanResponses.ts')
 const json = x=>JSON.parse(JSON.stringify(x))
 const SSE = events=>new Response(events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'Content-Type':'text/event-stream'}})
+test('only nonempty model deltas renew the ChatGPT stream deadline', async () => {
+  let activity = 0
+  await readPlanStream(SSE([
+    {type:'response.created'}, {type:'ping',delta:'keepalive'},
+    {type:'response.output_text.delta',delta:''},
+    {type:'response.reasoning_summary_text.delta',delta:'thinking'},
+    {type:'response.function_call_arguments.delta',delta:'{}'},
+    {type:'response.output_text.delta',delta:'answer'},
+    {type:'response.completed',response:{output:[]}},
+  ]), {onActivity: () => activity++})
+  assert.equal(activity, 3)
+})
 test('ChatGPT Plan uses public Responses input and stateless streaming, retains tool history, omits unsupported parameters',()=>{
   const body=json(buildPlanBody('gpt-test',[{role:'system',content:'rules'},{role:'user',content:'hello'},{role:'assistant',tool_calls:[{id:'call1',type:'function',function:{name:'probe',arguments:'{}'}}]},{role:'tool',tool_call_id:'call1',content:'OK'}],[{type:'function',function:{name:'probe',description:'probe',parameters:{type:'object',properties:{}}}}]))
   assert.equal(body.store,false);assert.equal(body.stream,true);assert.equal(body.instructions,'rules')

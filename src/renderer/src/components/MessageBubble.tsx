@@ -733,11 +733,13 @@ function modelFailure(text: string) {
     return ['附件无法读取', '请移除失效附件，重新选择文件后再发送。']
   if (/连接模型服务超时/.test(text))
     return ['连接模型服务超时', '请检查网络、代理和模型服务地址。']
-  if (/等待模型首包超时/.test(text))
-    return ['等待模型首包超时', '服务未及时返回响应数据。可以稍后重试。']
+  if (/等待模型首包超时|等待模型首个响应超时/.test(text))
+    return ['等待模型响应超时', '模型未及时开始输出，请稍后重试或切换模型。']
+  if (/单次模型请求 超时/.test(text))
+    return ['模型回复已达 30 分钟上限', '可以继续回答，或将问题拆分后重试。']
   if (/模型流式读取空闲超时/.test(text))
-    return ['模型流式读取空闲超时', '生成期间长时间未收到数据。']
-  if (/模型连接在输出完成前中断/.test(text))
+    return ['模型输出超时', '生成期间长时间没有新输出，可以继续回答或重试。']
+  if (/模型连接在输出完成前中断|ChatGPT 流未完成/.test(text))
     return ['模型回复中断', '生成期间与模型服务的连接断开。']
   if (/无法连接模型服务/.test(text))
     return ['无法连接模型服务', '请检查网络、代理和模型服务地址。']
@@ -761,8 +763,10 @@ function modelFailure(text: string) {
     return ['模型身份验证失败', '在模型设置中检查 API 密钥和服务地址。']
   if (/rate.limit|too many requests|HTTP[_ ]429|限流|请求过于频繁/i.test(text))
     return ['请求过于频繁', '请稍后重试，或切换到其他可用模型。']
-  if (/fetch failed|econnrefused|连接失败|超时|timed? ?out/i.test(text))
-    return ['模型服务连接失败或超时', '请检查本地服务是否已启动，或确认网络和服务地址。']
+  if (/超时|timed? ?out/i.test(text))
+    return ['请求超时', '请稍后重试，或缩短输入后再试。']
+  if (/fetch failed|econnrefused|连接失败/i.test(text))
+    return ['模型服务连接失败', '请检查本地服务是否已启动，或确认网络和服务地址。']
   return ['本次请求未完成', '若已有文件变更，请先核对再重试。']
 }
 

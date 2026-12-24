@@ -5,8 +5,7 @@ export type ModelRetryNotice = { attempt: number; limit: number; delayMs: number
 export class ModelTransportError extends Error {
   constructor(message: string, public retryable: boolean, public code: string) { super(message); }
 }
-const FIRST_PACKET_TIMEOUT_MS = 60_000;
-const STREAM_IDLE_TIMEOUT_MS = 45_000;
+export const MODEL_INACTIVITY_MS = 120_000;
 
 function endpointLabel(url: string): string {
   try { const parsed = new URL(url); return `${parsed.protocol}//${parsed.host}${parsed.pathname}`; } catch { return '模型服务'; }
@@ -32,8 +31,8 @@ async function requestModel(url: string, init: RequestInit, fetcher: ModelFetch)
   // The runtime's connector has its own shorter timeout. This deadline covers
   // receiving headers and the first body packet, including headers-only replies.
   const firstPacketTimer = setTimeout(() => controller.abort(new ModelTransportError(
-    `等待模型首包超时（${FIRST_PACKET_TIMEOUT_MS / 1000} 秒内未收到响应数据）。`, true, 'FIRST_PACKET_TIMEOUT',
-  )), FIRST_PACKET_TIMEOUT_MS);
+    `等待模型首包超时（${MODEL_INACTIVITY_MS / 1000} 秒内未收到响应数据）。`, true, 'FIRST_PACKET_TIMEOUT',
+  )), MODEL_INACTIVITY_MS);
   try {
     const response = await fetcher(url, { ...init, signal });
     if (!response.body) return response;
@@ -47,8 +46,8 @@ async function requestModel(url: string, init: RequestInit, fetcher: ModelFetch)
       },
       async pull(stream) {
         const idleTimer = setTimeout(() => controller.abort(new ModelTransportError(
-          `模型流式读取空闲超时（连续 ${STREAM_IDLE_TIMEOUT_MS / 1000} 秒未收到数据）。`, false, 'STREAM_IDLE_TIMEOUT',
-        )), STREAM_IDLE_TIMEOUT_MS);
+          `模型流式读取空闲超时（连续 ${MODEL_INACTIVITY_MS / 1000} 秒未收到数据）。`, false, 'STREAM_IDLE_TIMEOUT',
+        )), MODEL_INACTIVITY_MS);
         try {
           const { done, value } = await reader.read();
           if (done) stream.close();

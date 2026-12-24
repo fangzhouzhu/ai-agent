@@ -450,7 +450,7 @@ win.setContentSize(1000,600);
 for (const theme of ['light','dark']) {
   await js('(()=>{document.documentElement.dataset.theme="'+theme+'";const section=document.querySelector("#interrupted-reply");section.hidden=false;section.querySelector("[aria-label=继续回答]").focus();window.copiedReply=null;window.retriedReply=null})()');
   assert.equal(await js('document.querySelector("#interrupted-reply .markdown-body").textContent.trim()'),'已收到的正文。');
-  assert.match(await js('document.querySelector("#interrupted-reply [role=alert]").textContent'),/流式读取空闲超时/);
+  assert.match(await js('document.querySelector("#interrupted-reply [role=alert]").textContent'),/模型输出超时/);
   for (const type of ['keyDown','char','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});
   await wait();
   assert.equal(await js('window.retriedReply'),'interrupted');

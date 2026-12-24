@@ -27,7 +27,7 @@ export async function planModels(ref:string){
   if(!response.ok)throw new Error('读取 ChatGPT 模型列表失败 (HTTP '+response.status+')，请检查授权和使用权限。');
   return parsePlanCatalog(await response.json());
 }
-type StreamOptions={onContent?:(text:string)=>void;onProjectProgress?:(characters:number,publicContent?:string)=>void;signal?:AbortSignal;onRetry?:(notice:ModelRetryNotice)=>void};
+type StreamOptions={onActivity?:()=>void;onContent?:(text:string)=>void;onProjectProgress?:(characters:number,publicContent?:string)=>void;signal?:AbortSignal;onRetry?:(notice:ModelRetryNotice)=>void};
 export async function readPlanStream(response:Response,options:StreamOptions={}){
   if(!response.body)throw new Error('ChatGPT 未返回流式响应。');
   const reader=response.body.getReader(), decoder=new TextDecoder();
@@ -37,6 +37,10 @@ export async function readPlanStream(response:Response,options:StreamOptions={})
     if(!line.startsWith('data:'))return;
     const raw=line.slice(5).trim();if(!raw||raw==='[DONE]')return;
     const event=JSON.parse(raw);
+    if (typeof event.delta === 'string' && event.delta.length &&
+        /^response\.(output_text|refusal|reasoning_text|reasoning_summary_text|function_call_arguments)\.delta$/.test(event.type)) {
+      options.onActivity?.();
+    }
     if((event.type==='response.output_text.delta'||event.type==='response.refusal.delta')&&typeof event.delta==='string'){content+=event.delta; options.onContent?.(event.delta);options.onProjectProgress?.(content.length,content);}
     if(event.type==='response.failed'||event.type==='response.incomplete'||event.type==='error')throw new Error('ChatGPT 生成未完成：'+String(event.response?.error?.code??event.code??event.type));
     if(event.type==='response.completed'){

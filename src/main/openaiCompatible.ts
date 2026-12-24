@@ -1,3 +1,4 @@
+import { chatModelRequest } from './runtime/modelGateway';
 import { defineTool, toolSchemas } from './tools/schemas';
 import { createAssistantTextStream, stripPrivateReasoning } from "../shared/assistantText";
 import { fetchModelResponse, ModelTransportError, type ModelRetryNotice } from './runtime/modelTransport';
@@ -432,6 +433,7 @@ async function readProjectStream(
           continue;
         }
         const delta = choice?.delta;
+        let toolProgress = false;
         for (const fragment of delta?.tool_calls ?? []) {
           const index = fragment.index ?? 0;
           if (!Number.isInteger(index) || index < 0 || index >= 32) throw new Error('模型返回的工具序号无效。');
@@ -439,6 +441,7 @@ async function readProjectStream(
           if (fragment.id) call.id = fragment.id;
           call.function.name += fragment.function?.name ?? '';
           const args = fragment.function?.arguments ?? '';
+          if (fragment.id || fragment.function?.name || args) toolProgress = true;
           call.function.arguments += args;
           argumentLength += args.length;
           calls.set(index, call);
@@ -448,7 +451,7 @@ async function readProjectStream(
           onContent?.(delta.content);
         }
         reasoningContent += delta?.reasoning_content || delta?.reasoning || '';
-        if (delta?.content || delta?.reasoning_content || delta?.reasoning || delta?.tool_calls?.length) progress(content.length + argumentLength, content);
+        if (delta?.content || delta?.reasoning_content || delta?.reasoning || toolProgress) progress(content.length + argumentLength, content);
         if (choice?.finish_reason) {
           finishReason = choice.finish_reason;
           if (!collectMetadata || event.usage) return complete();
@@ -469,6 +472,7 @@ async function readProjectStream(
 
 export async function invokeOpenAICompatibleChat(options: {
   onContent?: (text: string) => void;
+  onActivity?: () => void;
   settings: OnlineProviderSettings;
   model: string;
   messages: CompatibleMessage[];
@@ -547,7 +551,7 @@ export async function invokeOpenAICompatibleChat(options: {
   }
 
   if (options.onContent && response.body && response.headers.get('content-type')?.includes('text/event-stream')) {
-    return readProjectStream(response, () => {}, options.onContent);
+    return readProjectStream(response, options.onActivity ?? (() => {}), options.onContent);
   }
   if (options.onProjectProgress && response.body && response.headers.get('content-type')?.includes('text/event-stream')) {
     return readProjectStream(response, options.onProjectProgress, undefined, true);
@@ -581,7 +585,7 @@ export async function invokeOpenAICompatibleChat(options: {
   };
 }
 
-export async function streamOpenAICompatibleChat(options: {
+type ChatStreamOptions = {
   settings: OnlineProviderSettings;
   model: string;
   messages: CompatibleMessage[];
@@ -589,7 +593,13 @@ export async function streamOpenAICompatibleChat(options: {
   thinkingLevel?: ThinkingLevel;
   signal?: AbortSignal;
   onRetry?: (notice: ModelRetryNotice) => void;
-}): Promise<string> {
+};
+
+export function streamOpenAICompatibleChat(options: ChatStreamOptions): Promise<string> {
+  return chatModelRequest((signal, onActivity) => streamChat({ ...options, signal, onActivity }), options.signal);
+}
+
+async function streamChat(options: ChatStreamOptions & { onActivity: () => void }): Promise<string> {
   const { settings, model, messages, onToken, signal } = options;
   if (settings.provider === CHATGPT_PLAN_PROVIDER) {
     const text = createAssistantTextStream(onToken);
@@ -637,7 +647,7 @@ export async function streamOpenAICompatibleChat(options: {
     text.append(getCompatibleTextContent(choice?.message?.content));
     finishReason = choice?.finish_reason;
   } else {
-    ({ finishReason } = await readProjectStream(response, () => {}, text.append));
+    ({ finishReason } = await readProjectStream(response, options.onActivity, text.append));
   }
   return text.finish(finishReason === 'length' || finishReason === 'max_tokens');
 }

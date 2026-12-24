@@ -1,10 +1,11 @@
 import type { ModelProvider, OnlineProviderSettings } from '../storage';
 import type { invokeOpenAICompatibleChat } from '../openaiCompatible';
 import { lacksToolSupport } from '../../shared/modelErrors';
+import { MODEL_INACTIVITY_MS, ModelTransportError } from './modelTransport';
 import { runWithSignal } from './async';
 
 export const ollamaBase = (process.env.SAGE_OLLAMA_URL || 'http://localhost:11434').replace(/\/(?:v1\/?)?$/, '');
-export const modelTimeout = { normal: 120_000, project: 300_000, probe: 20_000 };
+export const modelTimeout = { normal: MODEL_INACTIVITY_MS, stream: 30 * 60_000, project: 300_000, probe: 20_000 };
 export function connection(provider: ModelProvider, settings: OnlineProviderSettings) {
   return provider === 'ollama'
     ? { baseUrl: ollamaBase + '/v1', apiKey: 'ollama', provider: 'ollama' }
@@ -21,6 +22,29 @@ export function modelRequest<T>(work: (signal: AbortSignal) => Promise<T>, signa
     }
     throw error;
   });
+}
+
+// Only parsed model output counts as activity. SSE keepalives can arrive indefinitely.
+export async function chatModelRequest<T>(
+  work: (signal: AbortSignal, onActivity: () => void) => Promise<T>, signal?: AbortSignal,
+) {
+  const idle = new AbortController();
+  const stop = signal ? AbortSignal.any([signal, idle.signal]) : idle.signal;
+  const seconds = MODEL_INACTIVITY_MS / 1000;
+  const deadline = (started: boolean) => setTimeout(() => idle.abort(started
+    ? new ModelTransportError(`模型流式读取空闲超时（连续 ${seconds} 秒未收到有效输出）。`, false, 'STREAM_IDLE_TIMEOUT')
+    : new ModelTransportError(`等待模型首个响应超时（${seconds} 秒内未收到有效输出）。`, false, 'FIRST_PACKET_TIMEOUT')
+  ), MODEL_INACTIVITY_MS);
+  let timer = deadline(false);
+  try {
+    return await modelRequest(abort => work(abort, () => {
+      if (abort.aborted) return;
+      clearTimeout(timer);
+      timer = deadline(true);
+    }), stop, modelTimeout.stream, '单次模型请求');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // The probe never hands a returned call to a tool executor.
