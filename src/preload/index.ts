@@ -498,6 +498,7 @@ const api = {
   },
   changes: {
     status: (ids: string[]): Promise<CodeChange[]> => ipcRenderer.invoke('changes:status', ids),
+    preview: (id: string): Promise<import('../shared/preview').FilePreview> => ipcRenderer.invoke('changes:preview', id),
     diff: (id: string): Promise<CodeDiff> => ipcRenderer.invoke('changes:diff', id),
     undo: (ids: string[]): Promise<CodeChange[] | null> => ipcRenderer.invoke('changes:undo', ids),
   },

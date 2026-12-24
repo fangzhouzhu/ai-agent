@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { addWorkspace, listWorkspaces, updateWorkspace } from '../runtime/workspaces';
 import { listProjects, openProject, editProject, updateProject, listProjectDirectory, projectPath, readProjectFile, saveProjectFile } from '../runtime/projects';
-import { getCodeChanges, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
+import { getCodeChanges, previewChange, readCodeDiff, undoCodeChanges } from '../runtime/codeChanges';
 import { readFilePreview } from '../runtime/filePreview';
 import { getApprovalMode, getApprovalSettings, setApprovalMode } from '../runtime/approvalMode';
 import type { ApprovalMode, ApprovalScope } from '../../shared/approvalMode';
@@ -54,6 +54,7 @@ export function registerWorkspaceIpcHandlers(): void {
   ipcMain.handle('approval-mode:set', (event, mode: ApprovalMode, scope: ApprovalScope = 'regular') => { assertMainFrame(event); return setApprovalMode(mode, scope); });
   ipcMain.handle('changes:status', (event, ids: string[]) => { assertMainFrame(event); return getCodeChanges(ids); });
   ipcMain.handle('files:preview', (event, filePath: string) => { assertMainFrame(event); return readFilePreview(filePath); });
+  ipcMain.handle('changes:preview', (event, id: string) => { assertMainFrame(event); return previewChange(id); });
   ipcMain.handle('changes:diff', (event, id: string) => { assertMainFrame(event); return readCodeDiff(id); });
   ipcMain.handle('changes:undo', async (event, ids: string[]) => {
     assertMainFrame(event);

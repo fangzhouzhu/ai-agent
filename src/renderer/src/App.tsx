@@ -1,3 +1,4 @@
+import { DraftAction } from './components/MessageBlocks'
 import type { PreviewTarget } from '../../shared/preview'
 import DiagnosticReport from './components/DiagnosticReport'
 import TracePanel, { type TraceSummary } from './components/TracePanel'
@@ -494,6 +495,14 @@ const App: React.FC = () => {
   const [showCreateProject, setShowCreateProject] = useState(false)
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const [composerDraft] = useState(createComposerDraft)
+  const appendBlockDraft = useCallback((text: string) => {
+    composerDraft.update(draft => ({ ...draft, input: draft.input ? draft.input + '\n' + text : text }))
+    requestAnimationFrame(() => {
+      const input = composerRef.current
+      input?.focus()
+      if (input) input.setSelectionRange(input.value.length, input.value.length)
+    })
+  }, [composerDraft])
   const reuseAttachments = useCallback((attachments: ImageAttachment[]) => {
     const copies = attachments.map(a => ({ ...a, id: uuidv4() }))
     composerDraft.update(draft => ({ ...draft, imageAttachments: [...draft.imageAttachments, ...copies] }))
@@ -2147,7 +2156,7 @@ const App: React.FC = () => {
         {workspaceToggle}
       </div>}
 
-      {!showWelcome && <ChatArea
+      {!showWelcome && <DraftAction.Provider value={chatLoading ? null : appendBlockDraft}><ChatArea
         key={activeId}
         conversationId={activeId}
         projectMode={Boolean(activeConversation?.projectId)}
@@ -2171,7 +2180,7 @@ const App: React.FC = () => {
         }}
         onAttachmentsReuse={reuseAttachments}
         onPreviewFile={handlePreviewFile}
-      />}
+      /></DraftAction.Provider>}
 
       <ChatComposer
         welcome={showWelcome}
@@ -2575,6 +2584,8 @@ const App: React.FC = () => {
               key={JSON.stringify([activeId, activeProject?.root])}
               project={activeProject}
               messages={activeConversation?.messages ?? []}
+              earlier={activeConversation?.historyBefore ? async () =>
+                (await readEarlierMessages(activeConversation)).flatMap(message => message.fileChanges ?? []) : undefined}
               busy={activeIsLoading}
               onClose={() => {
                 setPreviewTarget(null)

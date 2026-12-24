@@ -323,6 +323,18 @@ async function check(url, output, automationOnly) {
     assert.ok(await js('document.querySelector("iframe").srcdoc.includes(' + JSON.stringify(edit) + ')'))
     assert.equal(await js('document.querySelectorAll("aside [role=tab]").length'), 1)
   }
+  await js('window.saveVersions()')
+  await settle()
+  await click('成果版本')
+  await js('Array.from(document.querySelectorAll("[role=option]")).find(el=>el.textContent.includes("第 1 版")).click()')
+  await settle()
+  assert.ok(await js('document.querySelector("iframe").srcdoc.includes("快照-one")'))
+  assert.ok(await js('document.body.innerText.includes("只读快照")'))
+  await click('查看源码')
+  assert.equal(await js('document.querySelector("aside pre").textContent'), '快照-one')
+  await click('返回当前文件')
+  await click('查看预览')
+  assert.ok(await js('document.querySelector("iframe").srcdoc.includes("第二轮")'))
   await js('window.previewError=true')
   await click('重新加载')
   assert.ok(await js('document.body.innerText.includes("找不到文件")'))
@@ -665,7 +677,7 @@ try {
         if(window.previewError) throw new Error('ENOENT')
         return {name:'underwater.html',kind:'html',content:window.pageContent || '<h2>示例</h2>'}
       } },
-      changes: {status:async()=>[projectChange]},
+      changes: {status:async()=>[projectChange],preview:async id=>({kind:'html',name:'underwater.html',content:'快照-'+id})},
       importAgentSkill:async()=>({name:'ui-review',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
       generateSkillDraft:async request=>{
         if (request !== '整理会议记录' || ++generationAttempts === 1) throw new Error('模型暂不可用')
@@ -739,6 +751,7 @@ try {
       const [tab,set]=React.useState('工作区')
       const [view,setView]=React.useState('chat')
       const [edits,setEdits]=React.useState([])
+      window.saveVersions=()=>setEdits(['one','two'].map(id=>({id,fileChanges:[{id,filePath:${JSON.stringify(previewFile)}}]})))
       window.modifyPage=()=>setEdits([{fileChanges:[{id:'same', filePath:${JSON.stringify(previewFile)}}], isStreaming:true}])
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
         <div>{['工作区','无项目工作区','文件预览测试','插件','成果','侧栏测试',...chatTabs,'项目执行测试','模型错误测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>

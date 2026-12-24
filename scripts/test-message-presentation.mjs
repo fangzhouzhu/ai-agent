@@ -194,3 +194,26 @@ test('version snapshots retain their own public context without tool inputs or e
   assert.equal(version.skill, 'review')
   assert.doesNotMatch(JSON.stringify(version), /secret/)
 })
+
+test('structured replies only accept bounded data for known display components', () => {
+  const { parseMessageBlock } = createTsLoader()('src/shared/messageBlocks.ts')
+  const chart = { type:'chart', kind:'line', title:'变化', points:[['一期',-2],['二期',0]] }
+  const parse = value => parseMessageBlock(JSON.stringify(value))
+  assert.equal(parse(chart).points[0][1], -2)
+  assert.equal(parse({ ...chart, script:'run()' }), null)
+  assert.equal(parse({ ...chart, points:Array(61).fill(['a',1]) }), null)
+  assert.equal(parse({ ...chart, type:'iframe' }), null)
+  assert.equal(parse({ type:'table', title:'比较', columns:['名称'], rows:[[1,2]] }), null)
+  assert.equal(parse({ type:'form', title:'输入', fields:[{ type:'password', label:'密码' }] }), null)
+  assert.equal(parse({ type:'choices', title:'选择', options:['A','A'] }), null)
+  assert.equal(parseMessageBlock('{"type":"chart"'), null)
+  assert.equal(parseMessageBlock(' '.repeat(64001)), null)
+})
+
+test('the model prompt includes a renderable fenced example', () => {
+  const load = createTsLoader()
+  const { MESSAGE_BLOCK_PROMPT } = load('src/main/prompts/agentPrompts.ts')
+  const { parseMessageBlock } = load('src/shared/messageBlocks.ts')
+  const match = /```sage-ui\n(.+)\n```/.exec(MESSAGE_BLOCK_PROMPT)
+  assert.equal(parseMessageBlock(match[1]).type, 'chart')
+})

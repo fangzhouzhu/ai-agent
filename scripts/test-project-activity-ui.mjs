@@ -25,6 +25,7 @@ import AppDialogProvider, { projectWriteConfirmation, useAppDialog } from '../sr
 import { DocumentBody, FilePreview } from '../src/renderer/src/components/Workbench'
 import DiagnosticReport from '../src/renderer/src/components/DiagnosticReport'
 import TracePanel from '../src/renderer/src/components/TracePanel'
+import { DraftAction } from '../src/renderer/src/components/MessageBlocks'
 import MessageBubble from '../src/renderer/src/components/MessageBubble'
 import { recordToolCall, toStoredMessage } from '../src/renderer/src/types/conversation'
 import '../src/renderer/src/styles/global.css'
@@ -126,6 +127,21 @@ function Fixture() {
   const [, setRevision] = useState(0)
   window.setMode = setMode
   window.tick = () => setRevision(value => value + 1)
+  if (mode.startsWith('blocks')) {
+    const fence = String.fromCharCode(96).repeat(3)
+    const embed = data => fence + 'sage-ui\n' + JSON.stringify(data) + '\n' + fence
+    const chart = embed({type:'chart',title:'访客变化',kind:'bar',unit:'人',points:[['周一',-4],['周二',0],['周三',12]]})
+    const table = embed({type:'table',title:'活动汇总',columns:['城市','参加人数'],rows:[['上海',11],['杭州',2]]})
+    const form = embed({type:'form',title:'补充需求',fields:[{type:'text',label:'用途',required:true},{type:'select',label:'尺寸',options:['小','大'],required:true}]})
+    const choices = embed({type:'choices',title:'下一步',options:['继续调整','查看细节']})
+    const live = mode === 'blocks-live'
+    const content = ['以下是汇总。',chart,live ? table.slice(0,32) : [table,form,choices,embed({type:'unknown'})].join('\n\n')].join('\n\n')
+    return <main style={{width:mode==='blocks-wide'?680:310,margin:'auto'}}>
+      <DraftAction.Provider value={live ? null : text=>window.filled=text}>
+        <MessageBubble key={mode} isLast message={{id:'blocks',role:'assistant',content,isStreaming:live}}/>
+      </DraftAction.Provider>
+    </main>
+  }
   if (mode === 'png') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="test.png"/></main>
   if (mode === 'pdf') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="sample.pdf"/></main>
   if (mode === 'diagnostics') return <main style={{width:310}}>
@@ -437,6 +453,39 @@ app.whenReady().then(async () => {
     assert.equal(await visible('已复制'), true)
     await new Promise(resolve => setTimeout(resolve, 300))
     await capture('done')
+    await mode('blocks-live')
+    assert.equal(await visible('正在生成交互内容'), true)
+    assert.equal(await js('document.querySelectorAll("svg[role=img]").length'), 1)
+    assert.equal(await visible('sage-ui'), false)
+    for (const state of ['blocks-wide','blocks-narrow']) {
+      await js('document.documentElement.dataset.theme=' + JSON.stringify(state === 'blocks-wide' ? 'light' : 'dark'))
+      await mode(state)
+      await paint()
+      assert.equal(await visible('无法显示交互内容'), true)
+      assert.ok(await js('document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth'))
+      await js('document.querySelector("input[type=range]").focus()')
+      await press('ArrowLeft', 37)
+      assert.ok(await visible('周二'))
+      await js('document.querySelectorAll("th button")[1].click()')
+      await paint()
+      assert.equal(await js('document.querySelector("tbody td").textContent'), '杭州')
+      await js('document.querySelector("form input").focus()')
+      await win.webContents.insertText('设计演示')
+      await press('Tab', 9)
+      assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '尺寸')
+      await press('Enter', 13)
+      await paint()
+      await press('ArrowDown', 40)
+      await press('Enter', 13)
+      await js('document.querySelector("form button[type=submit]").click()')
+      assert.match(await js('window.filled'), /用途：设计演示.*尺寸：大/s)
+      await js('Array.from(document.querySelectorAll("button")).find(button=>button.textContent==="继续调整").click()')
+      assert.equal(await js('window.filled'), '继续调整')
+      await js('window.scrollTo(0,0)')
+      win.webContents.invalidate()
+      await new Promise(resolve=>setTimeout(resolve,200))
+      await capture(state)
+    }
     await mode('chat-history')
     assert.equal(await js('document.querySelector("main img:not([aria-hidden])")'), null)
     assert.equal(await visible('已创建 demo.html'), false)

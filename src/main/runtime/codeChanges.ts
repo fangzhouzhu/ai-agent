@@ -1,3 +1,4 @@
+import { previewKindOf, type FilePreview } from '../../shared/preview';
 import { dataRoot } from './dataLocation'
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -57,6 +58,14 @@ function readSnapshot(id: string): Snapshot {
 export function getCodeChanges(ids: string[]): CodeChange[] {
   if (!Array.isArray(ids) || ids.length > 100) throw new Error('改动记录参数无效。');
   return ids.map(id => readSnapshot(id).change);
+}
+export function previewChange(id: string): FilePreview {
+  // Revalidate the current workspace grant even when a snapshot predates revocation.
+  const { change, after } = readSnapshot(id);
+  const kind = previewKindOf(change.filePath);
+  if (after === null || (kind !== 'html' && kind !== 'text')) throw new Error('此版本没有可预览的文本。');
+  if (Buffer.byteLength(after) > 8 * 1024 * 1024) throw new Error('历史版本超过 8MB，无法预览。');
+  return { name: path.basename(change.filePath), content: after, kind };
 }
 export function readCodeDiff(id: string): CodeDiff {
   const snapshot = readSnapshot(id);

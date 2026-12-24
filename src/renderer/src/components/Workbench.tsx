@@ -4,7 +4,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import { fileExtension, pathKey, previewKindOf, type PreviewTarget } from '../../../shared/preview'
 import OperationError from './OperationError'
-import { FormInput } from './FormField'
+import { FormInput, FormSelect } from './FormField'
 import React, { useReducer, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CodeChange, FilePreview as FilePreviewData, Project, ProjectEntry } from '../../../preload'
 import type { Message } from '../types/conversation'
@@ -240,16 +240,22 @@ function SourceView({ content, ext }: { content: string; ext: string }) {
     customStyle={{ margin: 0, flex: 1, fontSize: 13, userSelect: 'text' }}>{content}</SyntaxHighlighter>
 }
 
-export function FilePreview({ path, project, back, request, version, maximized, onMaximize }: {
+export function FilePreview({ path, project, back, request, version: liveVersion, history, loadEarlier, maximized, onMaximize }: {
   path: string; project?: Project; back?: () => void
   request?: PreviewTarget & { requestId: number }; version?: CodeChange
+  history?: CodeChange[]; loadEarlier?: () => void
   maximized?: boolean; onMaximize?: () => void
 }) {
   const fullPath = project ? project.root + '/' + path : path
   const unsupported = !project && !previewKindOf(path)
+  const [snapshot, setSnapshot] = useState('')
+  const historical = history?.find(change => change.id === snapshot)
+  const version = historical ? undefined : liveVersion
   const [source, setSource] = useState(!!request?.source)
   useEffect(() => {
-    if (request) setSource(!!request.source)
+    if (!request) return
+    setSnapshot('')
+    setSource(!!request.source)
   }, [request?.requestId])
   useEffect(() => {
     const changed = (event: Event) => {
@@ -267,6 +273,7 @@ export function FilePreview({ path, project, back, request, version, maximized, 
     setData(null); setError(''); setActionError('')
     if (unsupported) return
     const load = async (): Promise<FilePreviewData> => {
+      if (historical) return window.electronAPI.changes.preview(historical.id)
       if (!project) return window.electronAPI.files.preview(path)
       const kind = previewKindOf(path)
       if (kind === 'image' || kind === 'pdf') return window.electronAPI.projects.preview(project.id, path)
@@ -279,7 +286,7 @@ export function FilePreview({ path, project, back, request, version, maximized, 
       else setData(value)
     }).catch(e => { if (live) setError(e.message) })
     return () => { live = false }
-  }, [path, project?.id, revision, version])
+  }, [path, project?.id, revision, version, historical?.id])
   const ext = fileExtension(path)
   const toggle = previewKindOf(path) === 'html' || ['.md', '.json', '.csv'].includes(ext)
   const open = async (reveal: boolean) => {
@@ -294,10 +301,17 @@ export function FilePreview({ path, project, back, request, version, maximized, 
         <Action label="查看预览" aria-pressed={!source} onClick={() => setSource(false)}>预览</Action>
         <Action label="查看源码" aria-pressed={source} onClick={() => setSource(true)}>源码</Action>
       </>}
+      {(!!history?.length || loadEarlier) && <FormSelect className={styles.version} ariaLabel="成果版本" size="compact"
+        value={historical?.id ?? 'live'} onChange={id => id === 'older' ? loadEarlier?.() : setSnapshot(id)}
+        options={[
+          { value: 'live', label: '当前文件' },
+          ...(history ?? []).map((item, index) => ({ value: item.id, label: '第 ' + (index + 1) + ' 版' })).reverse(),
+          ...(loadEarlier ? [{ value: 'older', label: '加载更早版本' }] : []),
+        ]} />}
       <span />
       <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
       {onMaximize && <Action icon="scan" label={maximized ? '退出最大化' : '最大化预览'} aria-pressed={maximized} onClick={onMaximize} />}
-      <FileMenu path={fullPath} onError={setActionError} />
+      {!historical && <FileMenu path={fullPath} onError={setActionError} />}
     </div> : <div className={styles.row}>
       {back && <Action icon="arrowLeft" label="返回上级" onClick={back} />}
       <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
@@ -305,6 +319,9 @@ export function FilePreview({ path, project, back, request, version, maximized, 
       {data && toggle && <Action label={source ? '查看预览' : '查看源码'} onClick={() => setSource(!source)} />}
       {data && (data.kind === 'pdf' || data.kind === 'image') && <Action label="系统打开" onClick={() => void open(false)} />}
       <span className={styles.muted} title={path}>{data?.name ?? path}</span>
+    </div>}
+    {historical && <div className={styles.historyNotice} role="status">正在查看只读快照
+      <button type="button" onClick={() => setSnapshot('')}>返回当前文件</button>
     </div>}
     {error && <OperationError error={error} retry={() => refresh(n => n + 1)} />}
     {actionError && <OperationError error={actionError} />}
@@ -408,11 +425,35 @@ function StartPage({ project, open }: { project: Project | null; open: (content:
   </div>
 }
 
-export default function Workbench({ project, messages, busy, onClose, preview }: {
+export default function Workbench({ project, messages, busy, onClose, preview, earlier }: {
   project: Project | null; messages: Message[]; busy: boolean; onClose: () => void
+  earlier?: () => Promise<CodeChange[]>
   preview?: (PreviewTarget & { requestId: number }) | null
 }) {
   const changes = useMemo(() => messages.filter(m => !m.isStreaming && m.fileChanges?.length).reverse(), [messages])
+  const [past, setPast] = useState<CodeChange[]>()
+  const [loadingPast, setLoadingPast] = useState(false)
+  const [pastError, setPastError] = useState('')
+  const loadEarlier = async () => {
+    if (!earlier || loadingPast) return
+    setLoadingPast(true)
+    setPastError('')
+    try { setPast(await earlier()) }
+    catch { setPastError('无法加载更早的成果版本。') }
+    finally { setLoadingPast(false) }
+  }
+  const history = useMemo(() => {
+    const byPath = new Map<string, CodeChange[]>()
+    const seen = new Set<string>()
+    for (const change of [...(past ?? []), ...changes.slice().reverse().flatMap(m => m.fileChanges!)]) {
+      const key = pathKey(change.filePath)
+      if (seen.has(change.id) || change.operation === 'deleted' || !['html', 'text'].includes(previewKindOf(key) ?? '')) continue
+      seen.add(change.id)
+      if (!byPath.has(key)) byPath.set(key, [])
+      byPath.get(key)!.push(change)
+    }
+    return byPath
+  }, [past, changes])
   // A turn may update the same change ID multiple times before the response finishes.
   const versions = useMemo(() => {
     const latest = new Map<string, CodeChange>()
@@ -429,7 +470,7 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
   useEffect(() => {
     if (current?.kind !== 'preview') { setMaximized(false); return }
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], [role=menu]')) return
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], [role=menu], [role=listbox]')) return
       if (!maximized && (event.target as HTMLElement)?.closest?.('textarea, input, [contenteditable=true]')) return
       if (maximized) setMaximized(false)
       else if (tabs.length === 1) onClose()
@@ -504,12 +545,15 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
       <Action icon="plus" label="新建标签页" className={styles.browserNewTab} onClick={() => open({ kind: 'home' })} />
       <Action icon="sidebar" label="收起工作区" className={styles.workspaceToggle} aria-expanded={true} data-close-workbench onClick={onClose} />
     </header>
+    {loadingPast && <span role="status" className={styles.muted}>正在加载更早版本…</span>}
+    {pastError && <OperationError error={pastError} retry={loadEarlier} />}
     {tabs.map(tab => <div key={tab.id} role="tabpanel" id={tabId + '-panel-' + tab.id} aria-labelledby={tabId + '-tab-' + tab.id} hidden={tab.id !== active} className={styles.body}>
       {tab.kind === 'home' && <StartPage project={project} open={open} />}
       {tab.kind === 'files' && project && <ProjectFiles project={project} initial={tab.path} />}
       {tab.kind === 'preview' && <FilePreview path={tab.path}
         request={preview && pathKey(preview.filePath) === pathKey(tab.path) ? preview : undefined}
-        version={versions.get(pathKey(tab.path))}
+        version={versions.get(pathKey(tab.path))} history={history.get(pathKey(tab.path))}
+        loadEarlier={!past && earlier && ['html', 'text'].includes(previewKindOf(tab.path) ?? '') ? loadEarlier : undefined}
         maximized={maximized} onMaximize={() => setMaximized(value => !value)} />}
       {tab.kind === 'web' && <PreviewBrowser initialUrl={tab.url} name="网页"
         onTitle={title => dispatch({ type: 'title', id: tab.id, title })} />}

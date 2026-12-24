@@ -94,8 +94,13 @@
 .panel[data-maximized=true] { width:100%; border-left:0; }
 .body:has(> .previewTools) { padding:0; gap:0; }
 .previewTools { display:flex; align-items:center; gap:4px; flex:none; padding:5px 10px; border-bottom:1px solid var(--ui-border); }
-.previewTools span { flex:1; }
+.previewTools > span { flex:1; }
 .previewTools .action { min-height:30px; padding:3px 10px; }
 .previewTools .action[aria-pressed=true] { color:var(--ui-color-accent); background:var(--ui-surface-accent); }
 .previewTools ~ :is(.markdown,.muted,.sheet,[role=alert]) { margin:12px; overflow-wrap:anywhere; }
 .artifact { flex:1; min-height:0; width:100%; border:0; background:white; }
+
+.previewTools { flex-wrap:wrap; }
+.version { width:110px; }
+.historyNotice { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 12px; color:var(--ui-color-muted); font-size:12px; background:var(--ui-surface-card-soft); }
+.historyNotice button { background:none; border:0; color:var(--ui-color-accent); cursor:pointer; }

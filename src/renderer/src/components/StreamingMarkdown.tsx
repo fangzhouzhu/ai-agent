@@ -1,3 +1,4 @@
+import { withMessageBlocks } from './MessageBlocks'
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -7,6 +8,7 @@ import styles from './MessageBubble.module.css'
 // Keep links inert and avoid fetching images from a still-changing response.
 // Plain pre/code also avoids running Prism on every update of an open fence.
 const components: Components = {
+  pre: withMessageBlocks(({ children }) => <pre>{children}</pre>, true),
   a: ({ children }) => <>{children}</>,
   img: ({ alt }) => <>{alt}</>,
 }

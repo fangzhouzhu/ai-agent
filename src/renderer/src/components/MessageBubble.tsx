@@ -1,3 +1,4 @@
+import { withMessageBlocks } from './MessageBlocks'
 import type { PreviewTarget } from '../../../shared/preview'
 import { taskOutcome } from '../taskOutcome'
 import { FormTextarea } from './FormField'
@@ -648,7 +649,7 @@ function CopyMessage({ onCopy }: { onCopy: () => void }) {
 
 const codeTheme = { ...oneDark, comment: { color: '#a0acbf', fontStyle: 'italic' } }
 
-const MarkdownPre: Components['pre'] = ({ node, children }) => {
+const MarkdownPre = withMessageBlocks(({ node, children }) => {
   const element = node?.children[0]
   if (element?.type !== 'element' || element.tagName !== 'code') return <pre>{children}</pre>
   const text = element.children[0]
@@ -656,7 +657,7 @@ const MarkdownPre: Components['pre'] = ({ node, children }) => {
   const language = Array.isArray(classes) ? classes.find(name => String(name).startsWith('language-')) : undefined
   if (!language || text?.type !== 'text') return <pre>{children}</pre>
   return <CodeBlockWithCopy language={String(language).slice(9)} code={text.value.replace(/\n$/, '')} />
-}
+})
 
 const CodeBlockWithCopy = React.memo(function CodeBlockWithCopy({ language, code }: {
   language: string

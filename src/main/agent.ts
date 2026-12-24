@@ -40,6 +40,7 @@ import {
 import { createTraceId, recordTrace } from "./runtime/trace";
 import {
   BASE_CHAT_SYSTEM_PROMPT,
+  MESSAGE_BLOCK_PROMPT,
   RAG_CITATION_PROMPT,
   TOOL_SYSTEM_PROMPT,
   WEB_SEARCH_PROMPT,
@@ -1029,6 +1030,7 @@ function buildSystemPrompt(
 
   return [
     BASE_CHAT_SYSTEM_PROMPT,
+    MESSAGE_BLOCK_PROMPT,
     enableTools ? TOOL_SYSTEM_PROMPT : "",
     enableTools ? describeAllowedTools() : "",
     buildRuntimeContextPrompt(enableTools),

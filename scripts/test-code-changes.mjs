@@ -89,6 +89,7 @@ test('records real edits, merges repeat edits per file and computes net line cou
     assert.equal(summary.length, 1); assert.equal(summary[0].id, id)
     assert.equal(summary[0].added, 1); assert.equal(summary[0].removed, 1)
   })
+  assert.match(env.changes.previewChange(summary[0].id).content, /400/)
   const diff = env.changes.readCodeDiff(summary[0].id)
   assert.ok(diff.lines.some(line => line.kind === 'removed' && line.text.includes('800')))
   assert.ok(diff.lines.some(line => line.kind === 'added' && line.text.includes('400')))
@@ -98,6 +99,8 @@ test('records real edits, merges repeat edits per file and computes net line cou
   assert.equal(undone[0].reverted, true)
   assert.match(fs.readFileSync(target, 'utf8'), /800/)
   assert.equal(env.changes.readCodeDiff(summary[0].id).change.reverted, true)
+  assert.match(env.changes.previewChange(summary[0].id).content, /400/)
+  assert.match(fs.readFileSync(target, 'utf8'), /800/)
 })
 
 test('undo refuses subsequent manual edits and revoked workspace access', async () => {
@@ -110,6 +113,7 @@ test('undo refuses subsequent manual edits and revoked workspace access', async 
   assert.match(fs.readFileSync(target, 'utf8'), /500/)
   env.access.updateWorkspace(env.grant.id, null)
   assert.throws(() => env.changes.readCodeDiff(id), /未授权/)
+  assert.throws(() => env.changes.previewChange(id), /未授权/)
 })
 
 test('edits reverted by the same run no longer appear as net file changes', async () => {
