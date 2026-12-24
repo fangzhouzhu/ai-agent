@@ -304,11 +304,34 @@ async function check(url, output, automationOnly) {
   await click('收起工作区')
   assert.ok(await js('!document.querySelector("aside")'))
   await click('文件预览测试')
-  for (let i = 0; i < 80 && !await js(`document.querySelector("webview")?.getURL() === ${JSON.stringify(localUrl)} && !document.querySelector("webview").isLoading()`); i++) await wait(50)
-  assert.equal(await js('document.querySelector("[aria-label=\\"预览地址\\"]").value'), localPath)
-  assert.ok(await js('document.querySelector("webview").getBoundingClientRect().height > document.querySelector("aside").clientHeight * .55'))
+  await settle()
+  assert.equal(await js('document.querySelector("iframe").getAttribute("sandbox")'), 'allow-scripts')
+  assert.ok(await js('document.querySelector("iframe").srcdoc.includes("default-src")'))
+  assert.ok(await js('document.querySelector("iframe").getBoundingClientRect().height > document.querySelector("aside").clientHeight * .55'))
+  await click('查看源码')
+  assert.ok(await js('document.querySelector("aside pre").textContent.includes("<h2>示例</h2>")'))
+  await click('查看预览')
+  await click('最大化预览')
+  assert.ok(await js('document.querySelector("aside").dataset.maximized === "true"'))
+  await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))')
+  await settle()
+  assert.ok(await js('document.querySelector("aside").dataset.maximized === "false"'))
   await capture('file-preview')
-  await click('收起工作区')
+  for (const edit of ['第一轮', '第二轮']) {
+    await js('window.pageContent=' + JSON.stringify(edit) + ';window.modifyPage()')
+    await settle()
+    assert.ok(await js('document.querySelector("iframe").srcdoc.includes(' + JSON.stringify(edit) + ')'))
+    assert.equal(await js('document.querySelectorAll("aside [role=tab]").length'), 1)
+  }
+  await js('window.previewError=true')
+  await click('重新加载')
+  assert.ok(await js('document.body.innerText.includes("找不到文件")'))
+  await js('window.previewError=false')
+  await click('重试')
+  assert.ok(await js('document.querySelector("iframe").srcdoc.includes("第二轮")'))
+  await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))')
+  await settle()
+  assert.ok(await js('!document.querySelector("aside")'))
   await click('无项目工作区')
   assert.ok(await js('document.querySelector("aside [aria-selected=true]").textContent === "新标签页"'))
   assert.ok(await js('!document.querySelector("aside").innerText.includes("项目文件")'))
@@ -551,8 +574,12 @@ async function check(url, output, automationOnly) {
     const link = document.querySelector('button[aria-label="预览 underwater.html"]')
     const card = document.querySelector('[aria-label=文件改动]')
     link.click()
-    return card.contains(link) && card.textContent.includes('查看变更') && card.textContent.includes('撤销') && window.previewed === 'underwater.html'
+    card.querySelector('[aria-haspopup=menu]').click()
+    return card.contains(link) && window.previewed === 'underwater.html'
   })()`))
+  await settle()
+  assert.ok(await js('["查看变更","撤销本次修改","查看源码"].every(label=>document.querySelector("[role=menu]").textContent.includes(label))'))
+  await js('document.querySelector("[role=menu]").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))')
   assert.equal(await js(`document.querySelector('${history}').open`), false, '保持用户主动收起的状态')
   assert.ok(await js(`!document.querySelector('${projectPanel}') && !document.body.innerText.includes('git status -sb')`))
   assert.ok(await js('document.body.innerText.includes("已更新海底页面") && !document.body.innerText.includes("DSML")'))
@@ -634,7 +661,10 @@ try {
     window.savedSkills = []
     window.electronAPI = {
       projects: { directory:async()=>[{name:'underwater.html',path:'underwater.html'}],read:async()=>({content:'<h2>示例</h2>'}) },
-      files: { preview:async()=>({name:'underwater.html',kind:'html',content:'<h2>示例</h2>'}) },
+      files: { preview:async()=>{
+        if(window.previewError) throw new Error('ENOENT')
+        return {name:'underwater.html',kind:'html',content:window.pageContent || '<h2>示例</h2>'}
+      } },
       changes: {status:async()=>[projectChange]},
       importAgentSkill:async()=>({name:'ui-review',description:'测试技能说明',systemPrompt:'检查界面一致性'}),
       generateSkillDraft:async request=>{
@@ -708,12 +738,14 @@ try {
     function Demo(){
       const [tab,set]=React.useState('工作区')
       const [view,setView]=React.useState('chat')
+      const [edits,setEdits]=React.useState([])
+      window.modifyPage=()=>setEdits([{fileChanges:[{id:'same', filePath:${JSON.stringify(previewFile)}}], isStreaming:true}])
       return <Dialog><div style={{height:'100vh',display:'flex',flexDirection:'column'}}>
         <div>{['工作区','无项目工作区','文件预览测试','插件','成果','侧栏测试',...chatTabs,'项目执行测试','模型错误测试'].map(t=><button key={t} onClick={()=>set(t)}>{t}</button>)}</div>
         {chatTabs.includes(tab) && <Conversation key={tab} tab={tab}/>}
         {tab==='项目执行测试' && <ProjectRun/>}
         {tab==='模型错误测试' && <ChatArea messages={[{id:'failed',role:'assistant',isError:true,content:'错误：'+'model'.repeat(80)+' does not support tools'}]} isLoading={false} onRegenerateMessage={id=>window.retried=id}/>}
-        {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={[]} busy={false} onClose={()=>set('已收起')} /></div>}
+        {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={edits} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter onSkillsSaved={skills=>window.composerSkills=skills}/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />

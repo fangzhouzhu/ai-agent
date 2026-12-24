@@ -167,6 +167,7 @@ function buildSnapshots(edits: (Edit & { mode?: number })[]): Snapshot[] {
     const lines = diffText(before, after);
     const change: CodeChange = {
       id: existing?.id ?? randomUUID(), filePath, relativePath: path.relative(root, filePath).split(path.sep).join('/'),
+      operation: after === null ? 'deleted' : before === null ? 'created' : 'edited',
       added: lines.filter(line => line.kind === 'added').length,
       removed: lines.filter(line => line.kind === 'removed').length, reverted: before === after,
     };

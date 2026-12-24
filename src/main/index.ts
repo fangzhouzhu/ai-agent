@@ -851,6 +851,10 @@ function createWindow(): void {
 
   mainWindow.once("ready-to-show", showMainWindow);
   mainWindow.webContents.once("did-finish-load", showMainWindow);
+  // Local artifact frames may run inline scripts, but cannot navigate away from srcdoc.
+  mainWindow.webContents.on("will-frame-navigate", event => {
+    if (!event.isMainFrame && event.frame?.url === "about:srcdoc") event.preventDefault();
+  });
   mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
     if (params.src && params.src !== "about:blank" && !isSafePreviewUrl(params.src)) event.preventDefault();
     delete webPreferences.preload;

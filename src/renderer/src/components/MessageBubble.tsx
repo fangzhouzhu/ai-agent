@@ -1,3 +1,4 @@
+import type { PreviewTarget } from '../../../shared/preview'
 import { taskOutcome } from '../taskOutcome'
 import { FormTextarea } from './FormField'
 import React, { useRef } from 'react'
@@ -6,7 +7,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
-import type { CodeChange, DocumentAttachment, ImageAttachment } from '../../../preload'
+import type { DocumentAttachment, ImageAttachment } from '../../../preload'
 import type { EvidenceSource } from '../../../shared/evidence'
 import { hasRecordedActions, shouldRetryWithoutTools, type Message } from '../types/conversation'
 import type { ReactNode } from 'react'
@@ -14,8 +15,9 @@ import styles from './MessageBubble.module.css'
 import AppIcon from './AppIcon'
 import CodeChangesCard from './CodeChangesCard'
 import ConversationActivity from './ConversationActivity'
-import { ProjectFiles, projectOutputPaths } from './ProjectCommandPanel'
-import { previewKindOf } from '../../../shared/preview'
+import { projectOutputPaths } from './ProjectCommandPanel'
+import ArtifactCard from './ArtifactCard'
+import { pathKey } from '../../../shared/preview'
 import { splitTruncatedReply, stripPrivateReasoning, truncatedReplyNotice } from '../../../shared/assistantText'
 import { lacksToolSupport, lacksModelCredit } from '../../../shared/modelErrors'
 import EvidencePanel, { CitationContext, CitationPopover, EvidenceListItem, sourceKey, type CitationAnchor } from './EvidencePanel'
@@ -33,7 +35,7 @@ interface Props {
   onRegenerate: (messageId: string) => void
   onCheckpoint?: (command: '/resume' | '/checkpoint' | '/discard') => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
-  onPreviewFile?: (change: CodeChange) => void
+  onPreviewFile?: (change: PreviewTarget) => void
 }
 
 const TASK_STATUS_LABELS: Record<NonNullable<Message['task']>['status'], string> = {
@@ -56,22 +58,46 @@ const TASK_STEP_ICONS: Record<NonNullable<Message['task']>['steps'][number]['typ
   output: <AppIcon name="check" size={16} />,
   error: '❌',
 }
-function isLocalFileHref(value: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('localfile://')
+function localPath(href: string) {
+  try {
+    if (href.startsWith('localfile://')) return decodeURIComponent(href.slice(12))
+    if (href.startsWith('file:///')) return decodeURIComponent(href.slice(7)).replace(/^\/([A-Za-z]:)/, '$1')
+    if (/^(?:[a-z]:[\\/]|\/(?!\/))/i.test(href)) return decodeURIComponent(href)
+  } catch { /* A malformed path must not be opened. */ }
 }
 
-function decodeLocalFileHref(value: string): string {
-  if (value.startsWith('localfile://')) {
-    return decodeURIComponent(value.slice('localfile://'.length))
-  }
-  return value
+function matchingOutput(reference: string, outputs: string[]) {
+  const key = pathKey(localPath(reference) || reference)
+  const matches = outputs.filter(path => {
+    const full = pathKey(path)
+    return full === key || full.endsWith('/' + (/^[a-z]:\//.test(full) ? key.toLowerCase() : key))
+  })
+  return matches.length === 1 ? matches[0] : undefined
 }
 
-function linkifyLocalFilePaths(text: string): string {
-  return text.replace(
-    /([A-Za-z]:[\\/][^\s，,。\n\r]+\.(?:pdf|pptx|txt|md))/g,
-    (match) => `[${match}](localfile://${encodeURIComponent(match)})`,
-  )
+// Only remove standalone delivery instructions for known files. Preserve fenced examples and prose.
+function presentFiles(text: string, outputs: string[]) {
+  let fence = ''
+  return text.split('\n').map(line => {
+    const marker = /^\s*(```+|~~~+)/.exec(line)?.[1]
+    if (marker || fence) {
+      if (!fence) fence = marker!
+      else if (marker?.startsWith(fence)) fence = ''
+      return line
+    }
+    if (outputs.length && !/^ {4}/.test(line)) {
+      const plain = line.replace(/\[([^\]]*)\]\(([^)]+)\)/g, (match, _label, url) => matchingOutput(url, outputs) || match)
+        .replace(/[`*]/g, '').trim()
+      const ref = plain.replace(/^(?:[-+]\s+)?(?:📄\s*)?(?:(?:新文件|文件|生成文件|文件路径|已生成)\s*[：:]?\s*|(?:请)?(?:直接)?(?:双击|点击|单击)\s*)?/, '')
+        .replace(/\s*(?:[，,]?可直接双击打开|即可(?:查看|打开|预览)(?:新作品|作品|效果)?|查看作品)?[。！!]?$/, '').trim()
+      if (ref && matchingOutput(ref, outputs)) return ''
+      if (/双击/.test(line) && outputs.some(path => line.includes(path.split(/[\\/]/).pop()!))) {
+        return line.replace(/[，,]\s*(?:可|可以)?(?:直接)?双击(?:打开|查看|预览)(?:文件|新作品|作品)?(?=[。！!]|$)/g, '')
+      }
+    }
+    return line.replace(/(^|[\s：:])([A-Za-z]:[\\/][^\s，,。\n\r]+\.(?:pdf|pptx|txt|md|html?|svg|png|jpe?g))(?=$|[\s，,。])/gi,
+      (match, prefix, path) => matchingOutput(path, outputs) ? match : prefix + '[' + path + '](localfile://' + encodeURIComponent(path) + ')')
+  }).join('\n')
 }
 
 function preserveMarkdownHref(href: string): string {
@@ -420,7 +446,8 @@ const DocumentAttachmentList: React.FC<{ documents: DocumentAttachment[] }> = ({
 const TaskMessagePanel: React.FC<{
   task: NonNullable<Message['task']>
   history?: boolean
-}> = ({ task, history }) => {
+  onPreviewFile?: (target: PreviewTarget) => void
+}> = ({ task, history, onPreviewFile }) => {
   const [expandedSteps, setExpandedSteps] = React.useState<Record<string, boolean>>({})
   const [isStepListExpanded, setIsStepListExpanded] = React.useState(true)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
@@ -551,9 +578,9 @@ const TaskMessagePanel: React.FC<{
               key={filePath}
               type="button"
               className={styles.taskFileBtn}
-              onClick={() => void handleOpenLocalPath(filePath)}
+              onClick={() => onPreviewFile ? onPreviewFile({ filePath }) : void handleOpenLocalPath(filePath)}
             >
-              打开文件：{filePath}
+              {onPreviewFile ? '查看文件' : '打开文件'}：{filePath}
             </button>
           ))}
         </div>
@@ -617,42 +644,6 @@ function CopyMessage({ onCopy }: { onCopy: () => void }) {
     </button>
     {feedback && <span className={styles.copyFeedback} role="status">{feedback}</span>}
   </>
-}
-
-function AnswerFile({ change, thumbnail, onPreview }: {
-  change: CodeChange
-  thumbnail?: string
-  onPreview: (change: CodeChange) => void
-}) {
-  const [error, setError] = React.useState('')
-  const path = change.relativePath
-  const preview = previewKindOf(path)
-  const action = preview ? '预览' : '在文件夹中查看'
-  const name = path.split(/[\\/]/).at(-1) || path
-  const folder = path.slice(0, -name.length)
-  const open = async () => {
-    setError('')
-    try {
-      if (preview) return onPreview(change)
-      const reason = await window.electronAPI.revealInFolder(change.filePath)
-      if (reason) setError(reason)
-    } catch (cause) {
-      setError(String(cause))
-    }
-  }
-  return <div className={styles.answerFile}>
-    <button type="button" className={styles.answerPreview} onClick={open} title={path} aria-label={action + ' ' + path}>
-      {thumbnail ? <img alt="" src={thumbnail} /> : <span className={styles.fileIcon}>
-        <AppIcon name={preview === 'html' ? 'code' : preview === 'image' ? 'image' : 'document'} size={20} />
-      </span>}
-      <span className={styles.fileName}>
-        <bdi>{name}</bdi>
-        {folder && <small>{folder}</small>}
-      </span>
-      <span className={styles.fileAction}>{action}<AppIcon name={preview ? 'chevronRight' : 'folder'} size={15} /></span>
-    </button>
-    {error && <p role="alert">{error}</p>}
-  </div>
 }
 
 const codeTheme = { ...oneDark, comment: { color: '#a0acbf', fontStyle: 'italic' } }
@@ -884,7 +875,8 @@ const MessageBubble: React.FC<Props> = ({
   const visibleReply = isUser ? message.content : stripPrivateReasoning(reply.text)
   const answer = isUser ? visibleReply : stripToolMarkup(visibleReply)
   const activity = !isUser && !taskActive ? replyActivity(message, answer) : null
-  const displayContent = isUser ? answer : linkifyLocalFilePaths(answer || activity?.draft || '')
+  const body = answer || activity?.draft || ''
+  const displayContent = isUser || message.isStreaming ? body : presentFiles(body, outputs)
   const diagnostic = message.replyError ? stripPrivateReasoning(message.replyError.message) : visibleReply
   const failure = !isUser && (message.isError || /^本轮未成功执行命令。模型未返回/.test(displayContent))
     ? modelFailure(diagnostic) : null
@@ -899,7 +891,7 @@ const MessageBubble: React.FC<Props> = ({
   return (
     <div className={`${styles.wrapper} ${isUser ? styles.userWrapper : styles.assistantWrapper} ${readOnly ? styles.readOnly : ''}`}>
       <div className={styles.content}>
-        {message.task && taskActive && <TaskMessagePanel task={message.task} />}
+        {message.task && taskActive && <TaskMessagePanel onPreviewFile={onPreviewFile} task={message.task} />}
         {activity && <ConversationActivity
           key={message.id}
           message={message}
@@ -908,7 +900,7 @@ const MessageBubble: React.FC<Props> = ({
           projectMode={projectMode}
           onPreviewFile={onPreviewFile}
         >
-          {message.task && <TaskMessagePanel task={message.task} history />}
+          {message.task && <TaskMessagePanel onPreviewFile={onPreviewFile} task={message.task} history />}
         </ConversationActivity>}
 
         {/* 消息内容 */}
@@ -946,22 +938,6 @@ const MessageBubble: React.FC<Props> = ({
                 remarkPlugins={[remarkGfm]}
                 urlTransform={(href) => preserveMarkdownHref(href)}
                 components={{
-                  code({ node, children, ...props }) {
-                    if (typeof children === 'string' && /\.html?$/i.test(children) && !children.includes('\n')) {
-                      const name = children.replaceAll('\\', '/').replace(/^\.\//, '')
-                      const matches = outputs.filter(path => {
-                        const normalized = path.replaceAll('\\', '/')
-                        return normalized === name || normalized.endsWith('/' + name)
-                      })
-                      if (matches.length === 1) return (
-                        <button type="button" className={styles.outputLink} title={matches[0]}
-                          aria-label={'打开 ' + children} onClick={() => void handleOpenLocalPath(matches[0])}>
-                          {children}<AppIcon name="openExternal" size={13} />
-                        </button>
-                      )
-                    }
-                    return <code {...props}>{children}</code>
-                  },
                   img({ src = '', alt = '', ...props }) {
                     return (
                       <button
@@ -979,6 +955,12 @@ const MessageBubble: React.FC<Props> = ({
                     )
                   },
                   a({ href, children, ...props }) {
+                    if (href && matchingOutput(href, outputs)) return <>{children}</>
+                    const path = href && localPath(href)
+                    if (path) return onPreviewFile
+                      ? <button type="button" className={styles.outputLink} onClick={() => onPreviewFile({ filePath: path })}>{children}</button>
+                      : <>{children}</>
+                    if (!href || !/^(https?:|mailto:)/i.test(href)) return <>{children}</>
                     return (
                       <a
                         href={href}
@@ -987,10 +969,6 @@ const MessageBubble: React.FC<Props> = ({
                         onClick={(event) => {
                           event.preventDefault()
                           if (href) {
-                            if (isLocalFileHref(href)) {
-                              void handleOpenLocalPath(decodeLocalFileHref(href))
-                              return
-                            }
                             window.open(href, '_blank', 'noopener,noreferrer')
                           }
                         }}
@@ -1023,7 +1001,8 @@ const MessageBubble: React.FC<Props> = ({
         </div>
         )}
 
-        {!message.fileChanges?.length && outputs.length > 0 && <ProjectFiles files={outputs} />}
+        {!message.fileChanges?.length && onPreviewFile && outputs.map(path =>
+          <ArtifactCard key={path} path={path} onPreview={onPreviewFile} />)}
         {!isUser && <EvidencePanel evidence={evidence} />}
         {!isUser && citationAnchor && evidence && (
           <CitationPopover anchor={citationAnchor} evidence={evidence} onClose={() => setCitationAnchor(null)} />
@@ -1031,15 +1010,12 @@ const MessageBubble: React.FC<Props> = ({
         {!isUser && !message.isStreaming && !!message.fileChanges?.length && (
           <CodeChangesCard changes={message.fileChanges} disabled={readOnly}
             onPreviewFile={onPreviewFile}
-            renderFiles={projectMode ? undefined : active => onPreviewFile && active.map(change => (
-              <AnswerFile key={change.id} change={change} onPreview={onPreviewFile}
-                thumbnail={message.layoutPreview?.images.find(image => image.path === change.relativePath)?.src} />
-            ))}
+            thumbnails={message.layoutPreview?.images}
           />
         )}
 
         {!isUser && !message.isStreaming && !message.isStopped && !failure && !hasTextContent &&
-          !attachments.length && !message.fileChanges?.length && !message.task && !reply.truncated &&
+          !attachments.length && !outputs.length && !message.fileChanges?.length && !message.task && !reply.truncated &&
           <p className={styles.emptyReply}>{readOnly ? '未收到回复正文。' : '未收到回复正文，可以重试。'}</p>}
         {!isUser && reply.truncated && <div className={styles.stoppedNotice} role="status">{truncatedReplyNotice}</div>}
         {!isUser && message.isStopped && !message.isStreaming && (

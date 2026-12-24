@@ -89,3 +89,13 @@
 .sheet table { border-collapse: collapse; font-size: 13px; }
 .sheet td { padding: 6px 10px; border: 1px solid var(--ui-border); white-space: pre; }
 .sheet tr:first-child { background: var(--ui-surface-card-soft); }
+
+.chat:has(+ .panel[data-maximized=true]), .panel[data-maximized=true] .resize { display:none; }
+.panel[data-maximized=true] { width:100%; border-left:0; }
+.body:has(> .previewTools) { padding:0; gap:0; }
+.previewTools { display:flex; align-items:center; gap:4px; flex:none; padding:5px 10px; border-bottom:1px solid var(--ui-border); }
+.previewTools span { flex:1; }
+.previewTools .action { min-height:30px; padding:3px 10px; }
+.previewTools .action[aria-pressed=true] { color:var(--ui-color-accent); background:var(--ui-surface-accent); }
+.previewTools ~ :is(.markdown,.muted,.sheet,[role=alert]) { margin:12px; overflow-wrap:anywhere; }
+.artifact { flex:1; min-height:0; width:100%; border:0; background:white; }

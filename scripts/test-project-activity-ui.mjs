@@ -178,8 +178,8 @@ function Fixture() {
     toolResults: [result('run_project_script', { ...completed, output: '文件读取成功（第 2–4 行）\n旧记录' }), result('run_project_command', '旧版错误详情')] }
   if (mode === 'verified-page') return <main style={{width:310}}>
     <button id="before">前置按钮</button>
-    <MessageBubble projectMode isLast message={{id:'verified',role:'assistant',durationMs:4000,
-      content:'已生成 \x60pelican-bike.html\x60，可直接双击打开。\n\n\x60missing.html\x60',
+    <MessageBubble projectMode isLast onPreviewFile={file=>window.previewed=file.filePath} message={{id:'verified',role:'assistant',durationMs:4000,
+      content:'📄 **新文件：\x60pelican-bike.html\x60**\n\n直接双击 [作品](./pelican-bike.html) 即可查看新作品。\n\n\x60missing.html\x60',
       toolCalls:[command({operation:'verify_command',command:'verify_html pelican-bike.html'})],
       toolResults:[result('run_project_command',{...completed,verification:{
         phase:'check',status:'passed',cwd:'D:\\demo',command:'verify_html pelican-bike.html'}})]}} />
@@ -409,7 +409,7 @@ app.whenReady().then(async () => {
     assert.equal(await visible('正在思考'), false)
     assert.equal(await visible('画面已生成'), true)
     assert.equal(await visible('已创建 demo.html'), true)
-    assert.equal(await js('Boolean(document.querySelector("[aria-label=文件改动]"))'), false)
+    assert.equal(await js('document.querySelectorAll("[aria-label=文件改动]").length'), 1)
     assert.equal(await js(panel + '.open'), true)
     await press('Escape', 27)
     assert.equal(await js(panel + '.open'), false)
@@ -420,8 +420,20 @@ app.whenReady().then(async () => {
     await press('Enter', 13)
     assert.equal(await js('window.previewed'), 'output/demo.html')
     await press('Tab', 9)
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '更多操作 demo.html')
+    await press('Enter', 13)
+    await paint()
+    for (let i=0; i<40 && !await js('document.activeElement.matches("[role=menuitem]")'); i++) await paint()
+    assert.equal(await js('document.activeElement.textContent'), '复制文件路径')
+    await press('ArrowDown', 40)
+    assert.equal(await js('document.activeElement.textContent'), '在文件夹中显示')
+    await press('Escape', 27)
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '更多操作 demo.html')
+    await press('Tab', 9)
     await press('Enter', 13)
     assert.match(await js('window.copied'), /^画面已生成。/)
+    assert.ok(await js('!document.querySelector("[role=menu]")'))
+    assert.ok(await js('document.querySelector("[aria-label=文件改动]").offsetWidth > 300'))
     assert.equal(await visible('已复制'), true)
     await new Promise(resolve => setTimeout(resolve, 300))
     await capture('done')
@@ -432,26 +444,28 @@ app.whenReady().then(async () => {
     assert.equal(await visible('已创建 demo.html'), true)
     await mode('chat-files')
     assert.equal(await visible('old.html'), false)
-    assert.equal(await visible('在文件夹中查看'), true)
-    await js('document.querySelector("button[aria-label^=在文件夹中查看]").click()')
-    assert.equal(await js('window.revealed'), 'output/demo.js')
+    await js('document.querySelector("button[aria-label=\\"预览 demo.js\\"]").click()')
+    assert.equal(await js('window.previewed'), 'output/demo.js')
     await mode('chat-empty')
     assert.equal(await visible('未收到回复正文'), true)
     assert.ok(await js('!!document.querySelector("button[aria-label=重试]")'))
     await mode('verified-page')
     assert.equal(await js(panel + '.open'), false)
-    assert.equal(await js('document.querySelectorAll(".markdown-body button").length'), 1)
+    assert.equal(await js('document.querySelectorAll(".markdown-body button, .markdown-body a").length'), 0)
+    assert.equal(await visible('双击'), false)
+    assert.equal(await visible('missing.html'), true)
     await js('document.getElementById("before").focus()')
     await press('Tab', 9)
     await press('Tab', 9)
-    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '打开 pelican-bike.html')
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '预览 pelican-bike.html')
     await press('Enter', 13)
-    assert.equal(await js('window.opened'), 'D:\\demo\\pelican-bike.html')
-    assert.equal(await visible('打开所在目录'), true)
-    await js('window.openError="打开失败"; document.querySelector(".markdown-body button").click()')
+    assert.equal(await js('window.previewed'), 'D:\\demo\\pelican-bike.html')
+    assert.notEqual(await js('window.opened'), 'D:\\demo\\pelican-bike.html')
+    await press('Tab', 9)
+    await press('Enter', 13)
     await paint()
-    assert.equal(await js('window.revealed'), 'D:\\demo\\pelican-bike.html')
-    await js('window.openError=null')
+    await js('Array.from(document.querySelectorAll("[role=menuitem]")).find(item => item.textContent === "在外部打开").click()')
+    assert.equal(await js('window.opened'), 'D:\\demo\\pelican-bike.html')
     for (const theme of ['light', 'dark']) {
       await js('document.documentElement.dataset.theme = ' + JSON.stringify(theme))
       for (const width of [310, 720]) {
@@ -468,8 +482,10 @@ app.whenReady().then(async () => {
           const arrow = panel + '.firstElementChild.querySelector("svg")'
           assert.equal(await js('getComputedStyle(' + arrow + ').transform === "none"'), state === 'collapsed')
           if (state !== 'live') {
-            await js('window.opened=null; document.querySelector(".markdown-body button").click()')
-            assert.equal(await js('window.opened'), 'output/demo.html')
+            assert.equal(await js('document.querySelectorAll(".markdown-body button").length'), 0)
+            await js('window.opened=null; window.previewed=null; document.querySelector("[aria-label=文件改动] button").click()')
+            assert.equal(await js('window.previewed'), 'output/demo.html')
+            assert.equal(await js('window.opened'), null)
             const answer = 'Array.from(document.querySelectorAll("main p")).find(p => p.textContent.startsWith("海边骑行"))'
             assert.equal(await js('getComputedStyle(' + panel + '.firstElementChild.querySelector("span")).fontSize'),
               await js('getComputedStyle(' + answer + ').fontSize'))

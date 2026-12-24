@@ -1,3 +1,4 @@
+import type { PreviewTarget } from '../../shared/preview'
 import DiagnosticReport from './components/DiagnosticReport'
 import TracePanel, { type TraceSummary } from './components/TracePanel'
 import StorageSettings from './components/StorageSettings'
@@ -35,7 +36,7 @@ import { reconcileModelSelection, selectProfileModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
 import { ApprovalInbox, useApprovals } from './components/ApprovalInbox'
 import { useAppDialog } from './components/AppDialogProvider'
-import type { ImageAttachment, RagFileMeta, Task, CodeChange } from '../../preload/index'
+import type { ImageAttachment, RagFileMeta, Task } from '../../preload/index'
 
 import {
   type Conversation,
@@ -2114,11 +2115,13 @@ const App: React.FC = () => {
     setWorkbenchOpenState(open)
     if (activeId) workbenchOpenByConv.current[activeId] = open
   }, [activeId])
-  const [previewTarget, setPreviewTarget] = useState<{ conversationId: typeof activeId; filePath: string; requestId: number } | null>(null)
+  const [previewTarget, setPreviewTarget] = useState<{ conversationId: typeof activeId; filePath: string; source?: boolean; requestId: number } | null>(null)
   useEffect(() => setPreviewTarget(null), [activeId])
-  const handlePreviewFile = (change: CodeChange) => {
+  const previewTrigger = useRef<HTMLElement | null>(null)
+  const handlePreviewFile = (change: PreviewTarget) => {
+    previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setWorkbenchOpen(true)
-    setPreviewTarget({ conversationId: activeId, filePath: change.filePath, requestId: Date.now() })
+    setPreviewTarget({ conversationId: activeId, filePath: change.filePath, source: change.source, requestId: Date.now() })
   }
   const workspaceToggle = !workbenchOpen && (
     <Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench
@@ -2576,7 +2579,12 @@ const App: React.FC = () => {
               onClose={() => {
                 setPreviewTarget(null)
                 setWorkbenchOpen(false)
-                requestAnimationFrame(() => workspace.current?.querySelector<HTMLButtonElement>('[data-open-workbench]')?.focus())
+                requestAnimationFrame(() => {
+                  const trigger = previewTrigger.current
+                  previewTrigger.current = null
+                  if (trigger?.isConnected && trigger.offsetWidth) trigger.focus()
+                  else workspace.current?.querySelector<HTMLButtonElement>('[data-open-workbench]')?.focus()
+                })
               }}
               preview={previewTarget?.conversationId === activeId ? previewTarget : null}
             />}

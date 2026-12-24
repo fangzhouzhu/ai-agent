@@ -42,11 +42,6 @@ export function readCommandResult(raw: string): ProjectCommandResult {
   return { status: 'failed', error: raw, output: '', durationMs: NaN }
 }
 
-async function openResult(filePath: string, reveal = false) {
-  const error = await (reveal ? window.electronAPI.revealInFolder(filePath) : window.electronAPI.openPath(filePath))
-  if (error) window.alert(error)
-}
-
 export function CommandOutput({ command, result }: { command?: string; result?: ProjectCommandResult }) {
   return <>
     {command && <pre className={styles.preview} aria-label="命令">{command}</pre>}
@@ -124,16 +119,6 @@ export function projectOutputPaths(message: Message) {
   return [...files.values()]
 }
 
-export function ProjectFiles({ files }: { files: string[] }) {
-  return <>{files.map(filePath => (
-    <div key={filePath} className={styles.fileActions}>
-      <button type="button" onClick={() => void openResult(filePath)}>打开 {filePath.split(/[\\/]/).at(-1)}</button>
-      <button type="button" onClick={() => void openResult(filePath, true)}>打开所在目录</button>
-    </div>
-  ))}</>
-}
-
-// Projects also offer the phase index for navigating longer command histories.
 export default function ProjectCommandPanel({ message, runs }: { message: Message; runs: ProjectRun[] }) {
   const groups = new Map<keyof typeof phases, ProjectRun[]>()
   for (const run of runs) {

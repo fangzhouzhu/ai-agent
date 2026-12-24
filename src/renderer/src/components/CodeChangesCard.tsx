@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { CodeChange, CodeDiff } from '../../../preload'
-import { previewKindOf } from '../../../shared/preview'
+import ArtifactCard from './ArtifactCard'
+import { pathKey, type PreviewTarget } from '../../../shared/preview'
 import AppIcon from './AppIcon'
 import styles from './CodeChangesCard.module.css'
 
@@ -9,11 +10,11 @@ const Counts: React.FC<{ change: CodeChange }> = ({ change }) => <span className
 type Props = {
   changes: CodeChange[]
   disabled?: boolean
-  renderFiles?: (active: CodeChange[]) => React.ReactNode
-  onPreviewFile?: (change: CodeChange) => void
+  thumbnails?: { path: string; src: string }[]
+  onPreviewFile?: (target: PreviewTarget) => void
 }
 
-const CodeChangesCard: React.FC<Props> = ({ changes: initial, disabled, renderFiles, onPreviewFile }) => {
+const CodeChangesCard: React.FC<Props> = ({ changes: initial, disabled, thumbnails, onPreviewFile }) => {
   const [changes, setChanges] = useState(initial)
   const [expanded, setExpanded] = useState(false)
   const [viewing, setViewing] = useState(false)
@@ -48,6 +49,7 @@ const CodeChangesCard: React.FC<Props> = ({ changes: initial, disabled, renderFi
       const updated = await window.electronAPI.changes.undo(ids)
       if (!updated) return
       setChanges(previous => previous.map(change => updated.find(item => item.id === change.id) ?? change))
+      window.dispatchEvent(new CustomEvent('sage-files-changed', { detail: updated.map(item => item.filePath) }))
       if (selected && updated.some(change => change.id === selected)) setDiff(await window.electronAPI.changes.diff(selected))
     } catch (cause) {
       setError((cause as Error).message)
@@ -64,13 +66,18 @@ const CodeChangesCard: React.FC<Props> = ({ changes: initial, disabled, renderFi
     if (!visible.size) for (let i = 0; i < Math.min(diff.lines.length, 10); i++) visible.add(i)
   }
   if (!first) return null
-  if (renderFiles) return <>{renderFiles(active)}</>
-  const preview = (change: CodeChange) => onPreviewFile && !change.reverted && previewKindOf(change.relativePath) && (
-    <button type="button" className={styles.preview} onClick={() => onPreviewFile(change)}
-      aria-label={'预览 ' + change.relativePath}>预览<AppIcon name="chevronRight" size={14} /></button>
-  )
-
-  return <section className={styles.card} aria-label="文件改动">
+  const unique = new Map<string, CodeChange>()
+  for (const change of changes) {
+    const key = pathKey(change.filePath)
+    if (!unique.has(key) || !change.reverted) unique.set(key, change)
+  }
+  return <section className={onPreviewFile ? styles.artifacts : styles.card} aria-label="文件改动">
+    {onPreviewFile ? [...unique.values()].map(change => (
+      <ArtifactCard key={change.id} path={change.filePath} change={change} onPreview={onPreviewFile}
+        thumbnail={thumbnails?.find(image => pathKey(image.path) === pathKey(change.relativePath))?.src}
+        onDiff={() => void open(change.id)}
+        onUndo={disabled || busy ? undefined : () => void undo([change.id])} />
+    )) : <>
     <header className={styles.header}>
       <span className={styles.icon}><AppIcon name="code" size={18} /></span>
       <div className={styles.heading}>
@@ -79,15 +86,14 @@ const CodeChangesCard: React.FC<Props> = ({ changes: initial, disabled, renderFi
         </span>
         {changes.length === 1 && !first.reverted && <Counts change={first} />}
       </div>
-      {changes.length === 1 && preview(first)}
       <button type="button" className={styles.undo} disabled={disabled || busy || !active.length} onClick={() => void undo(active.map(change => change.id))}>{busy ? '处理中…' : '撤销 ↶'}</button>
       <button type="button" className={styles.view} onClick={() => void open(first.id)}>查看变更</button>
     </header>
     {changes.length > 1 && <div className={styles.files}>{shown.map(change => <div key={change.id} className={styles.fileRow}>
       <button type="button" className={styles.file} title={change.filePath} onClick={() => void open(change.id)}><span className={styles.path}>{change.relativePath}</span>{change.reverted ? <span className={styles.reverted}>已撤销</span> : <Counts change={change} />}</button>
-      {preview(change)}
     </div>)}</div>}
     {changes.length > 3 && <button type="button" className={styles.more} onClick={() => setExpanded(value => !value)}>{expanded ? '收起文件列表' : `再显示 ${changes.length - 3} 个文件`}<span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button>}
+    </>}
     {error && !viewing && <p className={styles.error} role="alert">{error}</p>}
     <dialog ref={dialog} className={styles.dialog} aria-label="代码改动详情" onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }}>
       <div className={styles.dialogHeader}><span>代码改动</span><button type="button" onClick={close} aria-label="关闭代码改动"><AppIcon name="close" size={18} /></button></div>

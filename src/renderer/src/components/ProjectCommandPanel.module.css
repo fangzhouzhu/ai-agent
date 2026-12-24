@@ -71,17 +71,3 @@ details[open] > .summary .arrow { transform: rotate(45deg); }
 .preview + .preview { border-top: 1px solid var(--ui-border); }
 .preview:focus-visible { outline: 2px solid var(--ui-color-accent); outline-offset: -2px; }
 .exitCode { margin: 0; padding-inline: 10px; color: var(--ui-color-muted); }
-
-.fileActions { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0; }
-.fileActions button {
-  max-width: 100%;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ui-color-accent);
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.fileActions button:hover { background: var(--ui-hover); }
-.fileActions button:focus-visible { outline: 2px solid var(--ui-color-accent); outline-offset: 2px; }

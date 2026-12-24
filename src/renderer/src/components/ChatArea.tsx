@@ -1,6 +1,7 @@
+import type { PreviewTarget } from '../../../shared/preview'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Message } from '../types/conversation'
-import type { CodeChange, ImageAttachment } from '../../../preload'
+import type { ImageAttachment } from '../../../preload'
 import { prefersReducedMotion } from '../appearance'
 import { PAGE_SIZE, useMessagePages } from './useMessagePages'
 import ConversationTimeline from './ConversationTimeline'
@@ -24,7 +25,7 @@ interface Props {
   onRegenerateMessage: (messageId: string) => void
   onCheckpoint?: (command: '/resume' | '/checkpoint' | '/discard') => void
   onAttachmentsReuse?: (attachments: ImageAttachment[]) => void
-  onPreviewFile?: (change: CodeChange) => void
+  onPreviewFile?: (change: PreviewTarget) => void
 }
 
 const ChatArea: React.FC<Props> = ({
@@ -64,7 +65,7 @@ const ChatArea: React.FC<Props> = ({
   const edit = useCallback((id: string, text: string) => actions.current.onEditUserMessage(id, text), [])
   const regenerate = useCallback((id: string) => actions.current.onRegenerateMessage(id), [])
   const copy = useCallback((message: Message) => actions.current.onCopyMessage(message), [])
-  const preview = useCallback((change: CodeChange) => actions.current.onPreviewFile?.(change), [])
+  const preview = useCallback((change: PreviewTarget) => actions.current.onPreviewFile?.(change), [])
   const reuse = useCallback((images: ImageAttachment[]) => actions.current.onAttachmentsReuse?.(images), [])
   const [hiddenCount, setHiddenCount] = useState(() => Math.max(0, history.length - PAGE_SIZE))
   const searchIndex = jumpTarget ? history.findIndex(message => message.id === jumpTarget.messageId) : -1

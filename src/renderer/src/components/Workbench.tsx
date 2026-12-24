@@ -1,9 +1,12 @@
 import ReactMarkdown from 'react-markdown'
-import { fileExtension, previewKindOf } from '../../../shared/preview'
+import { FileMenu, previewDocument } from './ArtifactCard'
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
+import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
+import { fileExtension, pathKey, previewKindOf, type PreviewTarget } from '../../../shared/preview'
 import OperationError from './OperationError'
 import { FormInput } from './FormField'
 import React, { useReducer, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { FilePreview as FilePreviewData, Project, ProjectEntry } from '../../../preload'
+import type { CodeChange, FilePreview as FilePreviewData, Project, ProjectEntry } from '../../../preload'
 import type { Message } from '../types/conversation'
 import AppIcon, { type IconName } from './AppIcon'
 import PanelResize from './PanelResize'
@@ -219,28 +222,66 @@ function ProjectFiles({ project, initial }: { project: Project; initial: string 
   </>
 }
 
-export function FilePreview({ path, project, back }: { path: string; project?: Project; back?: () => void }) {
+function SourceView({ content, ext }: { content: string; ext: string }) {
+  const languages: Record<string, string> = {
+    '.html': 'markup', '.htm': 'markup', '.svg': 'markup', '.xml': 'markup', '.md': 'markdown',
+    '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.ts': 'typescript', '.py': 'python',
+    '.sh': 'bash', '.rs': 'rust', '.vue': 'markup',
+  }
+  const theme = () => document.documentElement.dataset.theme === 'dark'
+  const [dark, setDark] = useState(theme)
+  useEffect(() => {
+    const observer = new MutationObserver(() => setDark(theme()))
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => observer.disconnect()
+  }, [])
+  if (content.length > 100000) return <pre className={styles.code}>{content}</pre>
+  return <SyntaxHighlighter language={languages[ext] || ext.slice(1)} style={dark ? oneDark : oneLight}
+    customStyle={{ margin: 0, flex: 1, fontSize: 13, userSelect: 'text' }}>{content}</SyntaxHighlighter>
+}
+
+export function FilePreview({ path, project, back, request, version, maximized, onMaximize }: {
+  path: string; project?: Project; back?: () => void
+  request?: PreviewTarget & { requestId: number }; version?: CodeChange
+  maximized?: boolean; onMaximize?: () => void
+}) {
   const fullPath = project ? project.root + '/' + path : path
-  const [source, setSource] = useState(false)
+  const unsupported = !project && !previewKindOf(path)
+  const [source, setSource] = useState(!!request?.source)
+  useEffect(() => {
+    if (request) setSource(!!request.source)
+  }, [request?.requestId])
+  useEffect(() => {
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<string[]>).detail.some(file => pathKey(file) === pathKey(fullPath))) refresh(n => n + 1)
+    }
+    window.addEventListener('sage-files-changed', changed)
+    return () => window.removeEventListener('sage-files-changed', changed)
+  }, [fullPath])
   const [actionError, setActionError] = useState('')
   const [data, setData] = useState<FilePreviewData | null>(null)
   const [error, setError] = useState('')
   const [revision, refresh] = useState(0)
   useEffect(() => {
     let live = true
-    setData(null); setError(''); setActionError(''); setSource(false)
+    setData(null); setError(''); setActionError('')
+    if (unsupported) return
     const load = async (): Promise<FilePreviewData> => {
       if (!project) return window.electronAPI.files.preview(path)
       const kind = previewKindOf(path)
       if (kind === 'image' || kind === 'pdf') return window.electronAPI.projects.preview(project.id, path)
       const { content } = await window.electronAPI.projects.read(project.id, path)
-      return { name: path, kind: /\.html?$/i.test(path) ? 'html' : 'text', content }
+      return { name: path, kind: kind === 'html' ? 'html' : 'text', content }
     }
-    void load().then(value => { if (live) setData(value) }).catch(e => { if (live) setError(e.message) })
+    void load().then(value => {
+      if (!live) return
+      if (value.kind === 'html' && !value.content?.trim()) setError('页面内容为空，请在文件写入后重试。')
+      else setData(value)
+    }).catch(e => { if (live) setError(e.message) })
     return () => { live = false }
-  }, [path, project?.id, revision])
+  }, [path, project?.id, revision, version])
   const ext = fileExtension(path)
-  const toggle = data?.kind === 'html' || ['.md', '.json', '.csv'].includes(ext)
+  const toggle = previewKindOf(path) === 'html' || ['.md', '.json', '.csv'].includes(ext)
   const open = async (reveal: boolean) => {
     try {
       const api = window.electronAPI
@@ -248,7 +289,16 @@ export function FilePreview({ path, project, back }: { path: string; project?: P
     } catch (e) { setActionError((e as Error).message) }
   }
   return <>
-    {(project || data?.kind !== 'html') && <div className={styles.row}>
+    {!project ? <div className={styles.previewTools}>
+      {toggle && <>
+        <Action label="查看预览" aria-pressed={!source} onClick={() => setSource(false)}>预览</Action>
+        <Action label="查看源码" aria-pressed={source} onClick={() => setSource(true)}>源码</Action>
+      </>}
+      <span />
+      <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
+      {onMaximize && <Action icon="scan" label={maximized ? '退出最大化' : '最大化预览'} aria-pressed={maximized} onClick={onMaximize} />}
+      <FileMenu path={fullPath} onError={setActionError} />
+    </div> : <div className={styles.row}>
       {back && <Action icon="arrowLeft" label="返回上级" onClick={back} />}
       <Action icon="refresh" label="重新加载" onClick={() => refresh(n => n + 1)} />
       <Action icon="folder" label="在资源管理器中显示" onClick={() => void open(true)} />
@@ -258,14 +308,21 @@ export function FilePreview({ path, project, back }: { path: string; project?: P
     </div>}
     {error && <OperationError error={error} retry={() => refresh(n => n + 1)} />}
     {actionError && <OperationError error={actionError} />}
-    {!error && !data && <p className={styles.muted} role="status">正在加载预览…</p>}
-    {data?.kind === 'html' && !source && <PreviewBrowser
-      initialUrl={fileUrl(fullPath)}
-      name={data.name}
-    />}
+    {unsupported && <div className={styles.muted}>
+      <strong>{path.split(/[\\/]/).pop()}</strong>
+      <p>{path}</p>
+      <p>此格式暂不支持预览。可通过更多操作在文件夹中显示或在外部打开。</p>
+    </div>}
+    {!unsupported && !error && !data && <p className={styles.muted} role="status">正在加载预览…</p>}
+    {data?.kind === 'html' && !source && (project && ext !== '.svg'
+      ? <PreviewBrowser initialUrl={fileUrl(fullPath)} name={data.name} />
+      : <iframe className={styles.artifact} sandbox="allow-scripts" referrerPolicy="no-referrer"
+          title={data.name} srcDoc={previewDocument(data.content ?? '', true)} />)}
     {data?.kind === 'image' && <img className={styles.image} src={data.dataUrl} alt={data.name} onError={() => setActionError('图片解码失败，请检查文件或使用系统打开。')} />}
     {data?.kind === 'pdf' && <iframe className={styles.pdf} title={data.name} src={data.dataUrl} />}
-    {data && (data.kind === 'text' || source) && <DocumentBody content={data.content ?? ''} ext={source ? '' : ext} />}
+    {data && (data.kind === 'text' || source) && (source || !toggle
+      ? <SourceView content={data.content ?? ''} ext={ext} />
+      : <DocumentBody content={data.content ?? ''} ext={ext} />)}
   </>
 }
 
@@ -305,7 +362,7 @@ function updateTabs(state: WorkspaceState, action: TabAction): WorkspaceState {
   const content = action.content
   const existing = tabs.find(tab =>
     (content.kind === 'changes' && tab.kind === 'changes') ||
-    ('path' in content && tab.kind === content.kind && tab.path === content.path))
+    ('path' in content && tab.kind === content.kind && pathKey(tab.path) === pathKey(content.path)))
   if (existing) return { ...state, active: existing.id }
   const replace = content.kind !== 'home' && tabs.some(tab => tab.id === active && tab.kind === 'home')
   const item = { ...content, id: next }
@@ -353,23 +410,61 @@ function StartPage({ project, open }: { project: Project | null; open: (content:
 
 export default function Workbench({ project, messages, busy, onClose, preview }: {
   project: Project | null; messages: Message[]; busy: boolean; onClose: () => void
-  preview?: { filePath: string; requestId: number } | null
+  preview?: (PreviewTarget & { requestId: number }) | null
 }) {
   const changes = useMemo(() => messages.filter(m => !m.isStreaming && m.fileChanges?.length).reverse(), [messages])
+  // A turn may update the same change ID multiple times before the response finishes.
+  const versions = useMemo(() => {
+    const latest = new Map<string, CodeChange>()
+    for (const message of messages) {
+      for (const change of message.fileChanges ?? []) latest.set(pathKey(change.filePath), change)
+    }
+    return latest
+  }, [messages])
   const [{ tabs, active }, dispatch] = useReducer(updateTabs, {
     tabs: [{ kind: 'home', id: 0 }], active: 0, next: 1,
   })
+  const [maximized, setMaximized] = useState(false)
+  const current = tabs.find(tab => tab.id === active)
+  useEffect(() => {
+    if (current?.kind !== 'preview') { setMaximized(false); return }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], [role=menu]')) return
+      if (!maximized && (event.target as HTMLElement)?.closest?.('textarea, input, [contenteditable=true]')) return
+      if (maximized) setMaximized(false)
+      else if (tabs.length === 1) onClose()
+      else {
+        dispatch({ type: 'close', id: active })
+        requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus())
+      }
+    }
+    const frameEscape = (event: MessageEvent) => {
+      const frame = strip.current?.closest('aside')?.querySelector<HTMLIFrameElement>('[role=tabpanel]:not([hidden]) iframe[sandbox]')
+      if (event.data === 'sage-preview-escape' && frame && event.source === frame.contentWindow && document.activeElement === frame) {
+        escape(new KeyboardEvent('keydown', { key: 'Escape' }))
+      }
+    }
+    window.addEventListener('message', frameEscape)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('message', frameEscape)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [current, active, maximized, tabs.length, onClose])
   const strip = useRef<HTMLDivElement>(null)
   const tabId = useId()
   const open = (content: TabContent) => dispatch({ type: 'open', content })
   useEffect(() => {
-    if (preview) dispatch({ type: 'open', content: { kind: 'preview', path: preview.filePath } })
+    if (!preview) return
+    dispatch({ type: 'open', content: { kind: 'preview', path: preview.filePath } })
+    const frame = requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus())
+    return () => cancelAnimationFrame(frame)
   }, [preview?.requestId, preview?.filePath])
   useEffect(() => {
     strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [active])
 
-  return <aside className={styles.panel} aria-label="对话工作区">
+  return <aside className={styles.panel} data-maximized={maximized} aria-label="对话工作区">
     <PanelResize side="right" label="调整工作区宽度" min={320} max={1000} initial={720} />
     <header className={styles.browserTabs}>
       <div ref={strip} className={styles.strip} role="tablist" aria-label="工作区标签页"
@@ -399,6 +494,7 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
             </button>
             <button className={styles.browserTabClose} aria-label={'关闭标签页 ' + title}
               onClick={() => {
+                if (tabs.length === 1 && tab.kind === 'preview') return onClose()
                 dispatch({ type: 'close', id: tab.id })
                 requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus())
               }}><AppIcon name="close" size={13} /></button>
@@ -411,7 +507,10 @@ export default function Workbench({ project, messages, busy, onClose, preview }:
     {tabs.map(tab => <div key={tab.id} role="tabpanel" id={tabId + '-panel-' + tab.id} aria-labelledby={tabId + '-tab-' + tab.id} hidden={tab.id !== active} className={styles.body}>
       {tab.kind === 'home' && <StartPage project={project} open={open} />}
       {tab.kind === 'files' && project && <ProjectFiles project={project} initial={tab.path} />}
-      {tab.kind === 'preview' && <FilePreview path={tab.path} />}
+      {tab.kind === 'preview' && <FilePreview path={tab.path}
+        request={preview && pathKey(preview.filePath) === pathKey(tab.path) ? preview : undefined}
+        version={versions.get(pathKey(tab.path))}
+        maximized={maximized} onMaximize={() => setMaximized(value => !value)} />}
       {tab.kind === 'web' && <PreviewBrowser initialUrl={tab.url} name="网页"
         onTitle={title => dispatch({ type: 'title', id: tab.id, title })} />}
       {tab.kind === 'changes' && <div>
