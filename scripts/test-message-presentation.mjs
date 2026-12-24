@@ -212,16 +212,21 @@ test('structured replies only accept bounded data for known display components',
 
 test('OpenUI examples parse with the official library for large and compact models', async () => {
   const { openUIPrompt } = createTsLoader()('src/main/prompts/agentPrompts.ts')
-  const { openuiLibrary } = await import('@openuidev/react-ui')
+  const { openuiLibrary, openuiPromptOptions } = await import('@openuidev/react-ui')
+  const official = openuiLibrary.prompt(openuiPromptOptions)
+  const built = createTsLoader({}, { __OPENUI_PROMPT__: official })('src/main/prompts/agentPrompts.ts')
+  assert.ok(built.openUIPrompt('帮我生成包含销售趋势的交互式仪表盘', 'gpt-5').startsWith(official))
+  assert.equal(built.openUIPrompt('普通聊天', 'gpt-5'), '')
   const { createParser } = await import('@openuidev/react-lang')
   const parser = createParser(openuiLibrary.toJSONSchema())
+  assert.equal(built.openUIPrompt('生成一个带有图表的 HTML 文件'), '')
   assert.equal(openUIPrompt('普通聊天'), '')
   assert.equal(openUIPrompt('只输出 JSON 格式的表格'), '')
   for (const request of ['交互表单', '比较表格', '折线图', '仪表盘']) {
     for (const model of ['qwen:7b', 'gpt-5']) {
       const prompt = openUIPrompt(request, model)
-      const match = /```openui\n([\s\S]+?)\n```/.exec(prompt)
-      const parsed = parser.parse(match[1])
+      const match = /^root = Stack.*\ntitle = .*\nmain = .*/m.exec(prompt)
+      const parsed = parser.parse(match[0])
       assert.ok(parsed.root)
       assert.deepEqual(parsed.meta.errors, [])
       assert.deepEqual(parsed.meta.unresolved, [])
@@ -238,4 +243,23 @@ test('OpenUI fields survive storage and never enter model history as unsubmitted
   const stored = JSON.parse(JSON.stringify(toStoredMessage(message)))
   assert.deepEqual(stored.openUIState, message.openUIState)
   assert.doesNotMatch(JSON.stringify(modelHistory([stored])), /Draft only/)
+})
+
+test('renderer reload releases only its own chat streams and keeps the workspace locked until file cleanup', () => {
+  const { detachChatRuns, bindChatEvents } = createTsLoader()('src/main/runtime/chatEvents.ts')
+  const owner = { isDestroyed: () => false, send: () => assert.fail('late token') }
+  const chat = { controller: new AbortController(), webContents: owner, project: false }
+  const project = { controller: new AbortController(), webContents: owner, project: true }
+  const other = { controller: new AbortController(), webContents: {}, project: false }
+  const runs = new Map([['chat', chat], ['project', project], ['other', other]])
+  const send = bindChatEvents(runs, 'chat', chat.controller, owner)
+  const dismissed = []
+  detachChatRuns(runs, owner, id => dismissed.push(id))
+  assert.deepEqual(dismissed, ['chat', 'project'])
+  assert.equal(chat.controller.signal.aborted, true)
+  assert.equal(project.controller.signal.aborted, true)
+  assert.equal(other.controller.signal.aborted, false)
+  assert.deepEqual([...runs.keys()], ['project', 'other'])
+  runs.set('chat', { ...chat, controller: new AbortController() })
+  send('chat:token', {})
 })

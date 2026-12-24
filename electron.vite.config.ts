@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
+import { openuiLibrary, openuiPromptOptions } from '@openuidev/react-ui/genui-lib'
 import { resolve } from "path";
 
 export default defineConfig(({ mode }) => {
@@ -11,7 +12,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     main: {
-      define: { __SAGE_BUILD__: JSON.stringify({ commit, builtAt: new Date().toISOString() }) },
+      define: {
+        // Generate at build time so Electron main never imports the browser component library.
+        __OPENUI_PROMPT__: JSON.stringify(openuiLibrary.prompt(openuiPromptOptions)),
+        __SAGE_BUILD__: JSON.stringify({ commit, builtAt: new Date().toISOString() }),
+      },
       plugins: [externalizeDepsPlugin()],
       build: {
         sourcemap: !isProd,

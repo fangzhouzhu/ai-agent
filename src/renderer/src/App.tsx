@@ -1354,7 +1354,7 @@ const App: React.FC = () => {
 
   const handleEditUserMessage = useCallback(
     async (messageId: string, content: string) => {
-      if (!activeId) return
+      if (!activeId || isConversationLoading(activeId)) return false
       const convId = activeId
       const targetConv = conversations.find((c) => c.id === convId)
       if (!targetConv) return
@@ -1394,6 +1394,7 @@ const App: React.FC = () => {
         title: '重新提交修改后的请求？', message: '原回复包含工具操作，编辑不会撤销这些操作。新请求可能再次执行工具。',
         confirmText: '重新提交', cancelText: '取消',
       })) return false
+      if (isConversationLoading(convId)) return false
       // 创建新的流式 AI 回复
       const aiMsgId = uuidv4()
       const responseStartedAt = Date.now()
@@ -1552,7 +1553,7 @@ const App: React.FC = () => {
         finalize({ content: `错误：${error instanceof Error ? error.message : '发送失败'}`, isError: true })
       }
     },
-    [confirm, activeId, conversations, agents, persistConversation, markConversationLoading, clearConversationLoading, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, readEarlierMessages, buildKnowledgeOptions]
+    [confirm, activeId, conversations, agents, persistConversation, isConversationLoading, markConversationLoading, clearConversationLoading, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, readEarlierMessages, buildKnowledgeOptions]
   )
 
   const handleRegenerateMessage = useCallback(

@@ -4,30 +4,9 @@
 }
 .shell[data-panel=true] { width:100%; margin:0; }
 .content { max-width:100%; min-width:0; overflow-x:auto; padding:3px; }
-:global(.sage-openui).content {
-  --openui-font-body:var(--ui-font-family);
-  --openui-font-heading:var(--ui-font-family);
-  --openui-font-code:var(--ui-font-mono);
-  --openui-foreground:var(--ui-surface-card);
-  --openui-background:var(--ui-bg-page);
-  --openui-sunk:var(--ui-surface-card-soft);
-  --openui-border-default:var(--ui-border);
-  --openui-border-interactive:var(--ui-control-border);
-  --openui-border-interactive-selected:var(--ui-color-accent);
-  --openui-text-neutral-primary:var(--ui-color-primary);
-  --openui-text-neutral-secondary:var(--ui-color-body);
-  --openui-text-neutral-tertiary:var(--ui-color-muted);
-  --openui-text-accent-primary:var(--ui-accent-on);
-  --openui-interactive-accent-default:var(--ui-color-accent);
-  --openui-interactive-accent-hover:var(--ui-action-hover);
-  --openui-text-brand:var(--ui-color-accent);
-}
 .shell .content :is(table,th,td) { margin:0; border-radius:0; }
 .shell .content table:global(.openui-table) { display:table; width:100%; }
 .shell .content table:global(.openui-table) :is(th,td) { border:0; padding:10px 12px; }
-.shell .content :global(.openui-button-base-primary) { color:var(--ui-accent-on); }
-.shell .content :global(.openui-button-base-primary) * { color:inherit; }
-.shell .content :global(.ui-field) { width:100%; }
 .shell .content :is(input, textarea) { min-width:0; max-width:100%; }
 .open {
   display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--ui-color-accent);

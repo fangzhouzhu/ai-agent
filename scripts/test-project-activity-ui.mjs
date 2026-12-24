@@ -135,7 +135,19 @@ function OpenUIExample({mode}) {
     'form = Form("需求",Buttons([Button("填入输入框")]),[FormControl("用途",Input("用途","请输入用途"))])',
     'draft = SageDraft("继续对比")'].join('\n')
   const content = '分析结果\n\n' + fence+'openui\n'+(live ? body.slice(0,body.indexOf('data =')+8) : body+'\n'+fence)
-  const message = {id:'oui',role:'assistant',content,isStreaming:live,openUIState:state}
+  const sales = ['root = Stack([header,overview,trend,comparison,details],"column")',
+    'header = CardHeader("销售数据仪表盘","2026 年上半年 · 模拟数据")',
+    'overview = Table([Col("核心指标",["销售总额","订单总量"]),Col("当前数值",["240 万","12,000 单"])])',
+    'trend = Card([trendTitle,trendTabs])',
+    'trendTitle = CardHeader("销售趋势分析","按渠道查看月度走势")',
+    'trendTabs = Tabs([TabItem("all","全部渠道",[allTrend]),TabItem("online","线上销售",[onlineTrend])])',
+    'allTrend = LineChart(["1月","2月","3月","4月","5月","6月"],[Series("销售额",[30,34,40,36,45,55]),Series("目标",[32,32,36,40,48,52])])',
+    'onlineTrend = LineChart(["1月","2月"],[Series("线上",[10,20])])',
+    'comparison = BarChart(["1月","2月"],[Series("销售额",[30,34])])',
+    'details = Table([Col("月份",["一月","二月"]),Col("金额",[30,34],"number")])'].join('\n')
+  const message = {id:'oui',role:'assistant',content:mode==='openui-sales'?sales:content,isStreaming:live,openUIState:state}
+  if(mode==='openui-history') Object.assign(message,{isError:true,content:'当前对话正在生成中，请先停止当前回复。',
+    versions:[{prompt:'销售仪表盘',savedAt:1,content:'**模拟数据**\n\n'+fence+'openui\n'+sales.slice(0,sales.indexOf('32,32'))}]})
   const host = {open: surface=>setRequest({surface}),save:(surface,fields)=>{
     window.fields=toStoredMessage({...message,openUIState:{...state,[surface.key]:fields}}).openUIState
     setState(window.fields)
@@ -529,6 +541,22 @@ app.whenReady().then(async () => {
     assert.equal(await js('!!document.querySelector("[data-openui-devtools-auto-mount]")'), false)
     assert.ok(await js('performance.getEntriesByType("resource").every(item => !item.name.includes("cdn.jsdelivr.net"))'))
     await capture('openui-narrow')
+    await mode('openui-sales')
+    await new Promise(resolve=>setTimeout(resolve,800))
+    assert.ok(await visible('销售数据仪表盘'), JSON.stringify([await js('document.body.innerText'),errors]))
+    assert.equal(await visible('root = Stack'),false)
+    assert.equal(await js('document.querySelectorAll("main table").length'),2)
+    await capture('openui-sales')
+    await mode('openui-history')
+    await click('历史版本')
+    await paint()
+    assert.ok(await visible('销售数据仪表盘'),JSON.stringify([await js('document.body.innerText'),errors]))
+    assert.equal(await visible('root = Stack'),false)
+    assert.ok(await visible('上一轮回复仍在生成'))
+    assert.ok(await js('!!document.querySelector("main table")'))
+    await tap('在工作区打开')
+    await paint()
+    assert.ok(await js('!!document.querySelector("aside table")'))
     await mode('blocks-live')
     assert.equal(await visible('正在生成交互内容'), true)
     assert.equal(await js('document.querySelectorAll("svg[role=img]").length'), 1)

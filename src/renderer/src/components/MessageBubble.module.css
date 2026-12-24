@@ -1009,3 +1009,5 @@ textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; fon
 .versions summary { cursor: pointer; color: var(--ui-color-muted); }
 .versions .checkpointActions { align-items: center; }
 .versionText { padding: 12px; max-height: 42vh; overflow: auto; background: var(--ui-surface-card-soft); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.versionText :global(.markdown-body) { white-space: normal; }

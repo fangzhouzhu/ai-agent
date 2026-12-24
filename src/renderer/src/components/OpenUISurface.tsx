@@ -4,7 +4,7 @@ import styles from './OpenUISurface.module.css'
 
 export type Surface = { messageId: string; key: string; title: string; code: string }
 export type Fields = Record<string, unknown>
-export const UIMessage = createContext<Pick<Message, 'id' | 'openUIState' | 'isStreaming'> | null>(null)
+export const UIMessage = createContext<Pick<Message, 'id' | 'openUIState' | 'isStreaming'> & { version?: number } | null>(null)
 export const UIHost = createContext<{
   open: (surface: Surface) => void
   save: (surface: Surface, state: Fields) => void
@@ -39,7 +39,7 @@ export function OpenUISurface({ code, offset = 0, panel, streaming = false }: {
   const message = useContext(UIMessage)
   const [source, setSource] = useState(false)
   const title = code.match(/CardHeader\(\s*"([^"\n]{1,64})"/)?.[1] || '交互视图'
-  const surface = panel ?? { code, key: 'block-' + offset, title, messageId: message?.id ?? '' }
+  const surface = panel ?? { code, key: (message?.version == null ? '' : 'version-' + message.version + '-') + 'block-' + offset, title, messageId: message?.id ?? '' }
   const pending = <div className={styles.pending} role="status">{streaming ? '正在生成交互内容…' : '正在加载交互组件…'}</div>
   if (code.length > 64000 || code.includes(']]>openui:') || /\b(?:Query|Mutation)\s*\(|@(?:OpenUrl|Run)\s*\(|\b(?:password|__proto__|prototype|constructor)\b/i.test(code)) {
     return <Fallback code={code} />

@@ -1510,7 +1510,7 @@ export async function chatStream(
     model: modelName || modelConfig.chat.model,
   };
   assertModelAvailable(modelConfig, route.provider, route.model);
-  const useLightweightPrompt = !contextNotes() && shouldUseLightweightChatPrompt(
+  const useLightweightPrompt = !contextNotes() && !openUIPrompt(userMessage, route.model) && shouldUseLightweightChatPrompt(
     history,
     userMessage,
     skill,

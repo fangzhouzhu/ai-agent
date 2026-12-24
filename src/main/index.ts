@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { attachmentHistory } from './agent';
 import { prepareHistory } from '../shared/chatContext';
 import { getKnowledgeBase } from './ragRepository';
-import { bindChatEvents } from './runtime/chatEvents';
+import { bindChatEvents, detachChatRuns } from './runtime/chatEvents';
 import { assertVisionInput, loadOnlineModelMetadata, readOllamaMetadata } from './modelMetadata';
 import { verifyLocal } from './runtime/localRoute';
 import { delegate, type Inference } from './runtime/delegation';
@@ -851,6 +851,11 @@ function createWindow(): void {
 
   mainWindow.once("ready-to-show", showMainWindow);
   mainWindow.webContents.once("did-finish-load", showMainWindow);
+  const owner = mainWindow.webContents;
+  const detach = () => detachChatRuns(chatRequests, owner, id => resolvePendingApprovalsForConversation(id, false));
+  owner.on('did-navigate', detach);
+  owner.on('render-process-gone', detach);
+  owner.once('destroyed', detach);
   // Local artifact frames may run inline scripts, but cannot navigate away from srcdoc.
   mainWindow.webContents.on("will-frame-navigate", event => {
     if (!event.isMainFrame && event.frame?.url === "about:srcdoc") event.preventDefault();
@@ -965,18 +970,20 @@ ipcMain.handle(
       recordTrace({ type: 'request_end', traceId: routeTraceId, outcome, at: Date.now() });
     };
 
-    // 中止上一次未完成的请求
+    // 同一会话只允许一个活动请求。
     const requestConversationId = conversationId ?? randomUUID();
     if (chatRequests.has(requestConversationId)) {
       throw new Error("当前对话正在生成中，请先停止当前回复。");
     }
     // 发送前把图片 attachment 落盘到 userData/ai-agent/images/{convId}/
+    const senderFrame = event.senderFrame;
     const requestAttachments = attachments && attachments.length > 0
       ? await Promise.all(attachments.map(async (att) => {
           const result = await persistAttachmentToDisk(att, requestConversationId);
           return { ...att, filePath: result.filePath };
         }))
       : [];
+    if (webContents.isDestroyed() || !senderFrame || senderFrame.detached || senderFrame !== webContents.mainFrame) return;
     // Attachment persistence may have yielded to another request in the same chat.
     if (chatRequests.has(requestConversationId)) throw new Error('当前对话正在生成中，请先停止当前回复。');
     const controller = new AbortController();

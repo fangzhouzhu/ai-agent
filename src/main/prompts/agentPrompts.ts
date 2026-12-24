@@ -1,18 +1,22 @@
-// Keep the Electron main process React-free. These examples are verified against the installed library.
+declare const __OPENUI_PROMPT__: string
 export function openUIPrompt(request: string, model = ''): string {
   if (!request || /(?:只|仅)(?:用|输出|返回)?\s*(?:纯文本|代码|JSON|Markdown)|不要(?:图表|交互|可视化)/i.test(request)) return ''
+  if (/(?:生成|创建|保存|导出|写入|下载|编写|制作|修改|输出).{0,25}(?:文件|代码|网页|HTML|PDF|PPTX?|Excel|xlsx|csv|docx|SVG|JSON|Markdown)/i.test(request)) return ''
   const chart = /图表|柱状|条形图|折线|饼图|雷达图|趋势|可视化|仪表[盘板]|数据分析|chart|dashboard/i.test(request)
   const table = /表格|排序|比较|对比|清单|明细|\btable\b|dashboard|仪表[盘板]/i.test(request)
   const form = /表单|收集需求|收集.{0,8}信息|填写|问卷|选项|交互|选择器|\bform\b|interactive/i.test(request)
   const rich = /openui|交互界面|仪表[盘板]|dashboard|选项卡|折叠面板|步骤条|卡片布局/i.test(request)
   if (!(chart || table || form || rich)) return ''
   const small = /(?:^|[-: ])(?:[1-8](?:\.\d+)?b|mini|nano)(?:$|[-: ])/i.test(model)
+  const policy = '仅对最终交互回答使用 OpenUI，直接从 root = Stack(...) 开始，不加 Markdown 围栏或前后说明。说明文字用 TextContent。优先遵守用户指定的文件、代码和输出格式，工具调用仍按原协议。示例或模拟数据须显式标明。按钮仅填入草稿，不执行工具。禁止收集密码、密钥或验证码，禁止外链、远程图片、Query、Mutation、脚本和 HTML。'
+  if (!small && typeof __OPENUI_PROMPT__ !== 'undefined') return __OPENUI_PROMPT__ + '\n\n' + policy
   const example = chart || (rich && !table && !form) ? 'BarChart(["一月","二月"],[Series("销量",[12,18])])'
     : table ? 'Table([Col("方案",["甲","乙"]),Col("耗时",[2,3],"number")])'
     : 'Form("需求",Buttons([Button("填入输入框")]),[FormControl("用途",Input("用途","请输入用途"))])'
   return [
-    '用户需要可视化或交互时，在 Markdown 正文中使用 openui 围栏，优先完成用户明确要求的文件、代码和格式。示意数据不得当作事实。每块一个 OpenUI Lang 程序，每行一个赋值，root 在首行，位置参数，英文双引号，不写 JSX、脚本或 JSON 外壳。例如：',
-    '```openui', 'root = Stack([title, main])', 'title = CardHeader("标题","说明")', 'main = ' + example, '```',
+    policy,
+    '每行一个赋值，位置参数，英文双引号。示例：',
+    'root = Stack([title, main])', 'title = CardHeader("标题","说明")', 'main = ' + example,
     '可组合 Stack([子组件], "column"), Card([子组件]), TextContent("正文"), Buttons([Button("选项")])。按钮仅将文字或表单内容填入草稿，不执行工具。勿请求密码、密钥、验证码，勿用链接、远程图片、Query、Mutation 或 HTML。文件卡片由应用展示。',
     (chart || rich) && '图表用 BarChart(labels,[Series("系列",values)])、LineChart、AreaChart、RadarChart、HorizontalBarChart 或 PieChart(labels,values)。标签和数据一一对应，数值为数字。',
     (table || rich) && '表格按列组织 Table([Col("名称",["甲","乙"]),Col("数量",[2,3],"number")])。',

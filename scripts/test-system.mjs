@@ -450,7 +450,11 @@ test('ordinary chat lets the selected model decide when to search within network
     './openaiCompatible': {
       OPENAI_COMPATIBLE_TOOLS: Object.keys(policies).map(name => ({ type: 'function', function: { name } })),
       buildCompatibleUserContent: text => text,
-      streamOpenAICompatibleChat: async () => '无工具回答',
+      streamOpenAICompatibleChat: async ({messages}) => {
+        if (messages.at(-1).content === '生成交互式销售仪表盘') assert.match(messages[0].content, /root = Stack/)
+        else assert.doesNotMatch(messages[0].content, /root = Stack/)
+        return '无工具回答'
+      },
       invokeOpenAICompatibleChat: async ({ model, messages, tools, onContent }) => {
         assert.equal(model, 'deepseek-flash')
         assert.deepEqual(tools.map(t => t.function.name), ['web_search', 'fetch_url'])
@@ -481,6 +485,8 @@ test('ordinary chat lets the selected model decide when to search within network
   const { withToolPermissions, defaultToolPermissions } = load('src/main/runtime/toolPermissions.ts')
   assert.equal(await withToolPermissions({ ...defaultToolPermissions, allowNetwork: false },
     () => chat('明天北京限号吗')), '无工具回答')
+  assert.equal(await withToolPermissions({ ...defaultToolPermissions, allowNetwork: false },
+    () => chat('生成交互式销售仪表盘')), '无工具回答')
   assert.equal(searches.length, 1)
 })
 

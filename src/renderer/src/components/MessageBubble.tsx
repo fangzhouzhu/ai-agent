@@ -606,13 +606,22 @@ function ContextSummary({ context, model, skill, toolCount, number }: {
   </details>
 }
 
+const nativeUI = /^\s*root\s*=\s*Stack\s*\(/
+const versionComponents = {
+  pre: withMessageBlocks(({ children }) => <pre>{children}</pre>),
+  a: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  img: () => null,
+}
+
 function ReplyVersions({ message, onCopy }: Pick<Props, 'message' | 'onCopy'>) {
   const versions = message.versions ?? []
   const [offset, setOffset] = React.useState(0)
+  const [expanded, setExpanded] = React.useState(false)
   const index = versions.length - 1 - offset
   const version = versions[index]
   if (!version) return null
-  return <details className={styles.versions}>
+  const interactive = nativeUI.test(version.content) || /^ {0,3}(?:\x60{3,}|~{3,})\s*(?:openui(?:-lang)?|sage-ui)\s*$/im.test(version.content)
+  return <details className={styles.versions} onToggle={e => setExpanded(e.currentTarget.open)}>
     <summary>历史版本（{versions.length}）</summary>
     <div className={styles.checkpointActions}>
       <button type="button" className={styles.taskActionBtn} disabled={!index} onClick={() => setOffset(offset + 1)}>上一版</button>
@@ -621,7 +630,14 @@ function ReplyVersions({ message, onCopy }: Pick<Props, 'message' | 'onCopy'>) {
       <CopyMessage key={index} onCopy={() => onCopy({ ...message, content: version.content })} />
     </div>
     <ContextSummary {...version} number={index + 1} />
-    <div className={styles.versionText} tabIndex={0}><strong>原问题</strong><p>{version.prompt}</p><strong>原回复</strong><p>{version.content}</p></div>
+    <div className={styles.versionText} tabIndex={0}><strong>原问题</strong><p>{version.prompt}</p><strong>原回复</strong>
+      {!interactive ? <p>{version.content}</p> : expanded && <UIMessage.Provider key={index} value={{ id: message.id, openUIState: message.openUIState, version: index }}>
+        <div className="markdown-body">
+          {nativeUI.test(version.content) ? <OpenUISurface code={version.content} />
+            : <ReactMarkdown remarkPlugins={[remarkGfm]} components={versionComponents}>{version.content}</ReactMarkdown>}
+        </div>
+      </UIMessage.Provider>}
+    </div>
   </details>
 }
 
@@ -714,6 +730,8 @@ const CodeBody = React.memo(function CodeBody({ language, code }: { language: st
 })
 
 function modelFailure(text: string) {
+  if (/当前对话正在生成中/.test(text))
+    return ['上一轮回复仍在生成', '请等上一轮结束后重试。已有回答可在历史版本中查看。']
   if (/不支持图片输入|(?:unsupported|not support|does not support).{0,60}(?:image|vision)|(?:image_url|image input|vision).{0,60}(?:unsupported|not supported)/i.test(text))
     return ['当前模型不支持图片输入', '切换到支持视觉输入的模型，或移除图片后重试。']
   if (/附件已失效或无法读取/.test(text))
@@ -928,7 +946,7 @@ const MessageBubble: React.FC<Props> = ({
           <UIMessage.Provider value={message}>
           {!showReplyBody ? (
             <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
-          ) : /^\s*root\s*=\s*Stack\(/.test(displayContent) ? (
+          ) : nativeUI.test(displayContent) ? (
             <>
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
               <OpenUISurface code={displayContent} streaming={message.isStreaming} />
