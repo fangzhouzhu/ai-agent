@@ -1,14 +1,26 @@
-export const MESSAGE_BLOCK_PROMPT = [
-  '默认用 Markdown。用户需要可视化、排序比较或交互收集信息时，可在正文中插入独立的 sage-ui 围栏代码块，每块只含一个严格 JSON 对象，闭合后再继续说明。格式示例（数据仅示意）：',
-  '```sage-ui',
-  '{"type":"chart","title":"月销量","kind":"bar","unit":"件","points":[["一月",12],["二月",18]]}',
-  '```',
-  'chart 也支持 line，最多60个点。其他可用对象：',
-  '{"type":"table","title":"比较","columns":["方案","耗时"],"rows":[["甲",2],["乙",3]]}',
-  '{"type":"form","title":"补充需求","fields":[{"label":"用途","type":"text","required":true},{"label":"尺寸","type":"select","options":["小","大"]}]}',
-  '{"type":"choices","title":"下一步","options":["查看细节","调整方案"]}',
-  '表格最多12列200行。表单最多8项，还支持 number 和 textarea。选项2至12个。表单和选项只填入草稿，不能执行操作或代替授权。不得收集口令、密钥或验证码。不要编造数据或重复展示。用户指定输出格式时遵循用户格式。',
-].join('\n')
+// Keep the Electron main process React-free. These examples are verified against the installed library.
+export function openUIPrompt(request: string, model = ''): string {
+  if (!request || /(?:只|仅)(?:用|输出|返回)?\s*(?:纯文本|代码|JSON|Markdown)|不要(?:图表|交互|可视化)/i.test(request)) return ''
+  const chart = /图表|柱状|条形图|折线|饼图|雷达图|趋势|可视化|仪表[盘板]|数据分析|chart|dashboard/i.test(request)
+  const table = /表格|排序|比较|对比|清单|明细|\btable\b|dashboard|仪表[盘板]/i.test(request)
+  const form = /表单|收集需求|收集.{0,8}信息|填写|问卷|选项|交互|选择器|\bform\b|interactive/i.test(request)
+  const rich = /openui|交互界面|仪表[盘板]|dashboard|选项卡|折叠面板|步骤条|卡片布局/i.test(request)
+  if (!(chart || table || form || rich)) return ''
+  const small = /(?:^|[-: ])(?:[1-8](?:\.\d+)?b|mini|nano)(?:$|[-: ])/i.test(model)
+  const example = chart || (rich && !table && !form) ? 'BarChart(["一月","二月"],[Series("销量",[12,18])])'
+    : table ? 'Table([Col("方案",["甲","乙"]),Col("耗时",[2,3],"number")])'
+    : 'Form("需求",Buttons([Button("填入输入框")]),[FormControl("用途",Input("用途","请输入用途"))])'
+  return [
+    '用户需要可视化或交互时，在 Markdown 正文中使用 openui 围栏，优先完成用户明确要求的文件、代码和格式。示意数据不得当作事实。每块一个 OpenUI Lang 程序，每行一个赋值，root 在首行，位置参数，英文双引号，不写 JSX、脚本或 JSON 外壳。例如：',
+    '```openui', 'root = Stack([title, main])', 'title = CardHeader("标题","说明")', 'main = ' + example, '```',
+    '可组合 Stack([子组件], "column"), Card([子组件]), TextContent("正文"), Buttons([Button("选项")])。按钮仅将文字或表单内容填入草稿，不执行工具。勿请求密码、密钥、验证码，勿用链接、远程图片、Query、Mutation 或 HTML。文件卡片由应用展示。',
+    (chart || rich) && '图表用 BarChart(labels,[Series("系列",values)])、LineChart、AreaChart、RadarChart、HorizontalBarChart 或 PieChart(labels,values)。标签和数据一一对应，数值为数字。',
+    (table || rich) && '表格按列组织 Table([Col("名称",["甲","乙"]),Col("数量",[2,3],"number")])。',
+    (form || rich) && '表单 Form("名称",Buttons([Button("填入输入框")]),[FormControl("标签",Input("字段名","提示"))])。也支持 TextArea("字段名")、Select("字段名",[SelectItem("值","显示文字")])。字段名唯一。',
+    !small && (rich || form) && '可用 Tabs([TabItem("值","标题",[内容])])、Accordion([AccordionItem("值","标题",[内容])])、Steps([StepsItem("标题","详情")])、Separator()。用 SageDraft("建议内容") 添加后续问题。',
+    small && '只生成一个简单组件，不嵌套复杂布局。无法保证语法时直接用 Markdown。',
+  ].filter(Boolean).join('\n')
+}
 
 export const WEB_SEARCH_PROMPT = `先判断答案是否依赖可能变化的外部事实。若需要核实，主动调用 web_search 搜索，必要时用 fetch_url 阅读原文，不必等用户要求联网。不要在尝试前声称无法实时查询。
 根据系统时间推算相对日期，检索时带上具体日期和相关地点。优先核对官方来源的适用范围、有效期和例外，回答时注明日期和来源。证据不足时说明未能核实的部分。

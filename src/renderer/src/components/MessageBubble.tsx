@@ -1,3 +1,4 @@
+import { UIMessage, OpenUISurface } from './OpenUISurface'
 import { withMessageBlocks } from './MessageBlocks'
 import type { PreviewTarget } from '../../../shared/preview'
 import { taskOutcome } from '../taskOutcome'
@@ -924,8 +925,14 @@ const MessageBubble: React.FC<Props> = ({
         <div
           className={`${styles.bubble} ${styles.aiBubble} ${isImageOnlyBubble ? styles.imageOnlyBubble : ''}`}
         >
+          <UIMessage.Provider value={message}>
           {!showReplyBody ? (
             <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
+          ) : /^\s*root\s*=\s*Stack\(/.test(displayContent) ? (
+            <>
+              <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
+              <OpenUISurface code={displayContent} streaming={message.isStreaming} />
+            </>
           ) : message.isStreaming ? (
             <div className="markdown-body">
               <AttachmentGallery attachments={attachments} onReuse={onAttachmentsReuse} />
@@ -989,6 +996,7 @@ const MessageBubble: React.FC<Props> = ({
               </CitationContext.Provider>
             </div>
           )}
+          </UIMessage.Provider>
           {failure && (
             <div className={styles.errorBubble}>
               <div role="alert" className={styles.errorText}>

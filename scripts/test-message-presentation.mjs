@@ -210,10 +210,32 @@ test('structured replies only accept bounded data for known display components',
   assert.equal(parseMessageBlock(' '.repeat(64001)), null)
 })
 
-test('the model prompt includes a renderable fenced example', () => {
-  const load = createTsLoader()
-  const { MESSAGE_BLOCK_PROMPT } = load('src/main/prompts/agentPrompts.ts')
-  const { parseMessageBlock } = load('src/shared/messageBlocks.ts')
-  const match = /```sage-ui\n(.+)\n```/.exec(MESSAGE_BLOCK_PROMPT)
-  assert.equal(parseMessageBlock(match[1]).type, 'chart')
+test('OpenUI examples parse with the official library for large and compact models', async () => {
+  const { openUIPrompt } = createTsLoader()('src/main/prompts/agentPrompts.ts')
+  const { openuiLibrary } = await import('@openuidev/react-ui')
+  const { createParser } = await import('@openuidev/react-lang')
+  const parser = createParser(openuiLibrary.toJSONSchema())
+  assert.equal(openUIPrompt('普通聊天'), '')
+  assert.equal(openUIPrompt('只输出 JSON 格式的表格'), '')
+  for (const request of ['交互表单', '比较表格', '折线图', '仪表盘']) {
+    for (const model of ['qwen:7b', 'gpt-5']) {
+      const prompt = openUIPrompt(request, model)
+      const match = /```openui\n([\s\S]+?)\n```/.exec(prompt)
+      const parsed = parser.parse(match[1])
+      assert.ok(parsed.root)
+      assert.deepEqual(parsed.meta.errors, [])
+      assert.deepEqual(parsed.meta.unresolved, [])
+      assert.equal(parsed.meta.incomplete, false)
+      assert.equal(prompt.includes('简单组件'), model === 'qwen:7b')
+    }
+  }
+})
+
+test('OpenUI fields survive storage and never enter model history as unsubmitted data', () => {
+  const { toStoredMessage, modelHistory } = createTsLoader()('src/renderer/src/types/conversation.ts')
+  const message = { id: 'answer', role: 'assistant', content: 'root = Stack([])',
+    openUIState: { 'block-0': { form: { name: { value: 'Draft only' } } } } }
+  const stored = JSON.parse(JSON.stringify(toStoredMessage(message)))
+  assert.deepEqual(stored.openUIState, message.openUIState)
+  assert.doesNotMatch(JSON.stringify(modelHistory([stored])), /Draft only/)
 })

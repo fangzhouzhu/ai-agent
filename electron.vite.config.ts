@@ -43,6 +43,8 @@ export default defineConfig(({ mode }) => {
     },
     renderer: {
       plugins: [react()],
+      // Avoid a dev-server reload when a conversation first lazy-loads OpenUI.
+      optimizeDeps: { include: ['@openuidev/react-lang', '@openuidev/react-ui', '@openuidev/react-headless', 'zod/v4'] },
       resolve: {
         alias: {
           "@renderer": resolve("src/renderer/src"),

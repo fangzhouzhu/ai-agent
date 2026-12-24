@@ -1,3 +1,4 @@
+import { OpenUISurface } from './OpenUISurface'
 import React, { createContext, useContext, useMemo, useState } from 'react'
 import type { Components } from 'react-markdown'
 import { parseMessageBlock, type MessageBlock } from '../../../shared/messageBlocks'
@@ -154,9 +155,12 @@ export function withMessageBlocks(fallback: NonNullable<Components['pre']>, stre
   return function MessagePre(props) {
     const code = props.node?.children[0]
     if (code?.type === 'element' && code.tagName === 'code' && Array.isArray(code.properties.className)
-      && code.properties.className.includes('language-sage-ui')) {
+      && code.properties.className.some(name => ['language-openui', 'language-openui-lang', 'language-sage-ui'].includes(String(name).toLowerCase()))) {
       const text = code.children[0]
       const raw = text?.type === 'text' ? text.value : ''
+      if (!code.properties.className.some(name => String(name).toLowerCase() === 'language-sage-ui')) {
+        return <OpenUISurface code={raw} offset={props.node?.position?.start.offset} streaming={streaming} />
+      }
       const block = parseMessageBlock(raw)
       if (block) return <React.Fragment key={raw}>{renderBlock(block)}</React.Fragment>
       if (streaming) return <div className={styles.pending} role="status">正在生成交互内容…</div>

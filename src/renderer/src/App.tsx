@@ -1,3 +1,4 @@
+import { UIHost, type Surface, type Fields } from './components/OpenUISurface'
 import { DraftAction } from './components/MessageBlocks'
 import type { PreviewTarget } from '../../shared/preview'
 import DiagnosticReport from './components/DiagnosticReport'
@@ -2126,8 +2127,32 @@ const App: React.FC = () => {
   }, [activeId])
   const [previewTarget, setPreviewTarget] = useState<{ conversationId: typeof activeId; filePath: string; source?: boolean; requestId: number } | null>(null)
   useEffect(() => setPreviewTarget(null), [activeId])
+  const [uiRequest, setUIRequest] = useState<{ conversationId: typeof activeId; surface: Surface } | null>(null)
+  useEffect(() => setUIRequest(null), [activeId])
   const previewTrigger = useRef<HTMLElement | null>(null)
+  const uiHost = React.useMemo(() => ({
+    open(surface: Surface) {
+      previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setPreviewTarget(null)
+      setUIRequest({ conversationId: activeId, surface })
+      setWorkbenchOpen(true)
+    },
+    save(surface: Surface, fields: Fields) {
+      setConversations(previous => previous.map(conv => {
+        if (conv.id !== activeId) return conv
+        const index = conv.messages.findIndex(m => m.id === surface.messageId)
+        const message = conv.messages[index]
+        if (!message || message.isStreaming || message.role !== 'assistant') return conv
+        const messages = conv.messages.slice()
+        messages[index] = { ...message, openUIState: { ...message.openUIState, [surface.key]: fields } }
+        const updated = { ...conv, messages }
+        void persistConversation(updated).catch(() => {})
+        return updated
+      }))
+    },
+  }), [activeId, persistConversation, setWorkbenchOpen])
   const handlePreviewFile = (change: PreviewTarget) => {
+    setUIRequest(null)
     previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setWorkbenchOpen(true)
     setPreviewTarget({ conversationId: activeId, filePath: change.filePath, source: change.source, requestId: Date.now() })
@@ -2156,7 +2181,7 @@ const App: React.FC = () => {
         {workspaceToggle}
       </div>}
 
-      {!showWelcome && <DraftAction.Provider value={chatLoading ? null : appendBlockDraft}><ChatArea
+      {!showWelcome && <ChatArea
         key={activeId}
         conversationId={activeId}
         projectMode={Boolean(activeConversation?.projectId)}
@@ -2180,7 +2205,7 @@ const App: React.FC = () => {
         }}
         onAttachmentsReuse={reuseAttachments}
         onPreviewFile={handlePreviewFile}
-      /></DraftAction.Provider>}
+      />}
 
       <ChatComposer
         welcome={showWelcome}
@@ -2576,6 +2601,8 @@ const App: React.FC = () => {
             </div>
           </div>
         ) : (
+          <UIHost.Provider value={uiHost}>
+          <DraftAction.Provider value={chatLoading ? null : appendBlockDraft}>
           <div className={desk.split}>
             <div className={desk.chat}>
               {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} conversationTitle={activeConversation?.title} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
@@ -2589,6 +2616,7 @@ const App: React.FC = () => {
               busy={activeIsLoading}
               onClose={() => {
                 setPreviewTarget(null)
+                setUIRequest(null)
                 setWorkbenchOpen(false)
                 requestAnimationFrame(() => {
                   const trigger = previewTrigger.current
@@ -2597,9 +2625,12 @@ const App: React.FC = () => {
                   else workspace.current?.querySelector<HTMLButtonElement>('[data-open-workbench]')?.focus()
                 })
               }}
+              uiRequest={uiRequest?.conversationId === activeId ? uiRequest : null}
               preview={previewTarget?.conversationId === activeId ? previewTarget : null}
             />}
           </div>
+          </DraftAction.Provider>
+          </UIHost.Provider>
         )}
       </div>
     </div>

@@ -22,7 +22,9 @@ import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApprovalInbox, useApprovals } from '../src/renderer/src/components/ApprovalInbox'
 import AppDialogProvider, { projectWriteConfirmation, useAppDialog } from '../src/renderer/src/components/AppDialogProvider'
-import { DocumentBody, FilePreview } from '../src/renderer/src/components/Workbench'
+import { UIHost } from '../src/renderer/src/components/OpenUISurface'
+import desk from '../src/renderer/src/components/Workbench.module.css'
+import Workbench, { DocumentBody, FilePreview } from '../src/renderer/src/components/Workbench'
 import DiagnosticReport from '../src/renderer/src/components/DiagnosticReport'
 import TracePanel from '../src/renderer/src/components/TracePanel'
 import { DraftAction } from '../src/renderer/src/components/MessageBlocks'
@@ -122,11 +124,39 @@ window.ask=(id,conversationId)=>window.request({
   requestId:id,conversationId,source:{title:'会话'+conversationId,project:'项目'+conversationId,root:'D:/QA/'+conversationId,runId:'run-'+id},
   toolName:'run_project_command',input:{command:'apply_patch'},preview:'README.md '+('长内容'.repeat(2000))
 })
+function OpenUIExample({mode}) {
+  const [request, setRequest] = useState(null)
+  const [state, setState] = useState(window.fields || {})
+  const fence = String.fromCharCode(96).repeat(3)
+  const live = mode==='openui-live'
+  const body = ['root = Stack([head, trend, data, form, draft])','head = CardHeader("季度趋势","单位：件")',
+    'trend = BarChart(["一月","二月"],[Series("销量",[12,18])])',
+    'data = Table([Col("方案",["甲","乙"]),Col("耗时",[2,3],"number")])',
+    'form = Form("需求",Buttons([Button("填入输入框")]),[FormControl("用途",Input("用途","请输入用途"))])',
+    'draft = SageDraft("继续对比")'].join('\n')
+  const content = '分析结果\n\n' + fence+'openui\n'+(live ? body.slice(0,body.indexOf('data =')+8) : body+'\n'+fence)
+  const message = {id:'oui',role:'assistant',content,isStreaming:live,openUIState:state}
+  const host = {open: surface=>setRequest({surface}),save:(surface,fields)=>{
+    window.fields=toStoredMessage({...message,openUIState:{...state,[surface.key]:fields}}).openUIState
+    setState(window.fields)
+  }}
+  return <UIHost.Provider value={host}><DraftAction.Provider value={value=>window.filled=value}>
+    <div className={desk.split} style={{height:'100vh'}}>
+      <div className={desk.chat} style={{overflow:'auto'}}>
+        <main style={{width:mode==='openui-narrow'?310:'min(100%,680px)',margin:'auto'}}><MessageBubble message={message} isLast /></main>
+      </div>
+      {request && <Workbench messages={[message]} uiRequest={request} onClose={()=>setRequest(null)} />}
+    </div>
+  </DraftAction.Provider></UIHost.Provider>
+}
 function Fixture() {
   const [mode, setMode] = useState('done')
   const [, setRevision] = useState(0)
   window.setMode = setMode
   window.tick = () => setRevision(value => value + 1)
+  if (mode === 'blocked-ui') return <MessageBubble isLast message={{id:'blocked', role:'assistant',
+    content:'root = Stack([Button("不应执行", @OpenUrl("https://example.invalid"))])'}} />
+  if (mode.startsWith('openui')) return <OpenUIExample mode={mode} />
   if (mode.startsWith('blocks')) {
     const fence = String.fromCharCode(96).repeat(3)
     const embed = data => fence + 'sage-ui\n' + JSON.stringify(data) + '\n' + fence
@@ -219,7 +249,7 @@ function Fixture() {
 }
 createRoot(document.getElementById('root')).render(<Fixture />)
 `)
-  server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+  server = await createServer({ configFile: false, root, optimizeDeps: { include: ['@openuidev/react-lang','@openuidev/react-ui','@openuidev/react-headless','zod/v4'] }, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
   await server.listen()
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)
   fs.writeFileSync(harness, 'const url = ' + JSON.stringify(url) + '\n' + String.raw`
@@ -228,7 +258,7 @@ const { app, BrowserWindow } = require('electron')
 const path = require('node:path')
 app.disableHardwareAcceleration()
 app.setPath('userData', path.join(__dirname, 'profile'))
-setTimeout(() => { console.error('Project activity UI timed out'); app.exit(1) }, 35000).unref()
+setTimeout(() => { console.error('Project activity UI timed out'); app.exit(1) }, 95000).unref()
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { sandbox: true, backgroundThrottling: false } })
@@ -453,6 +483,52 @@ app.whenReady().then(async () => {
     assert.equal(await visible('已复制'), true)
     await new Promise(resolve => setTimeout(resolve, 300))
     await capture('done')
+    await mode('blocked-ui')
+    assert.equal(await visible('交互内容未能显示'), true)
+    assert.equal(await js('!!document.querySelector(".sage-openui")'), false)
+    await mode('openui-live')
+    for (let i=0; i<750 && !(await visible('季度趋势')); i++) await paint()
+    assert.ok(await visible('季度趋势'), JSON.stringify([await js('document.body.innerText'),errors]))
+    assert.equal(await visible('在工作区打开'), false)
+    await mode('openui-wide')
+    await paint()
+    const tap = label => js('Array.from(document.querySelectorAll("main button")).find(el=>el.textContent.includes('+JSON.stringify(label)+'))?.click()')
+    assert.ok(await js('!!document.querySelector("main input")'), JSON.stringify([await js('document.body.innerText'),errors]))
+    await js('document.querySelector("main input").focus()')
+    await win.webContents.insertText('会议展示')
+    await paint()
+    await tap('填入输入框')
+    assert.match(await js('window.filled'), /会议展示/)
+    await tap('继续对比')
+    assert.equal(await js('window.filled'), '继续对比')
+    await tap('在工作区打开')
+    await paint()
+    await paint()
+    assert.equal(await js('document.querySelector("aside input")?.value'), '会议展示')
+    assert.equal(await js('document.querySelectorAll("aside [role=tab]").length'), 1)
+    win.webContents.invalidate()
+    await new Promise(resolve=>setTimeout(resolve,550))
+    await js('window.scrollTo(0,0);document.querySelector("aside").scrollIntoView({block:"start"});document.activeElement.blur()')
+    await new Promise(resolve=>setTimeout(resolve,400))
+    await capture('openui-workspace')
+    await js('document.querySelector("aside input").focus();document.querySelector("aside input").select()')
+    await win.webContents.insertText('右侧修改')
+    await paint()
+    assert.equal(await js('document.querySelector("main input").value'), '右侧修改')
+    await tap('在工作区打开')
+    await paint()
+    assert.equal(await js('document.querySelectorAll("aside [role=tab]").length'), 1)
+    await mode('empty')
+    await js('document.documentElement.dataset.theme="light"')
+    await mode('openui-narrow')
+    await paint()
+    assert.equal(await js('document.querySelector("main input")?.value'), '右侧修改')
+    assert.ok(await js('document.querySelector("main").scrollWidth <= 310'))
+    win.webContents.invalidate()
+    await new Promise(resolve=>setTimeout(resolve,550))
+    assert.equal(await js('!!document.querySelector("[data-openui-devtools-auto-mount]")'), false)
+    assert.ok(await js('performance.getEntriesByType("resource").every(item => !item.name.includes("cdn.jsdelivr.net"))'))
+    await capture('openui-narrow')
     await mode('blocks-live')
     assert.equal(await visible('正在生成交互内容'), true)
     assert.equal(await js('document.querySelectorAll("svg[role=img]").length'), 1)
@@ -564,7 +640,7 @@ app.whenReady().then(async () => {
       assert.equal(await visible('D:/QA/A'),false)
       assert.equal(await js('document.activeElement.innerText'),'取消')
       await press('Escape',27)
-      await paint()
+      for(let i=0;i<20 && !await js('window.answers.length');i++) await paint()
       assert.deepEqual(await js('window.answers'),[['two',false,'B','run-two']])
       await js('document.querySelector("main button").click()')
       await paint()
@@ -685,7 +761,7 @@ app.whenReady().then(async () => {
       assert.equal(await js('document.activeElement.id'), 'approve')
     }
     assert.deepEqual(errors, [])
-    console.log('Activity UI passed: conversation progress, thumbnails, file links, project phases, grouped tools, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
+    console.log('Activity UI passed: OpenUI streaming, workspace, draft state, conversation progress, thumbnails, file links, project phases, grouped tools, keyboard focus, outputs, legacy and live states, light/dark and 1000×600 narrow layout.')
     app.exit(0)
   } catch (error) {
     console.error(error)

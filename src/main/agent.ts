@@ -40,7 +40,7 @@ import {
 import { createTraceId, recordTrace } from "./runtime/trace";
 import {
   BASE_CHAT_SYSTEM_PROMPT,
-  MESSAGE_BLOCK_PROMPT,
+  openUIPrompt,
   RAG_CITATION_PROMPT,
   TOOL_SYSTEM_PROMPT,
   WEB_SEARCH_PROMPT,
@@ -1023,14 +1023,14 @@ function toCompatibleMessage(msg: ChatMessage): CompatibleMessage {
 
 function buildSystemPrompt(
   skill?: SkillConfig | null,
-  options?: { enableTools?: boolean },
+  options?: { enableTools?: boolean; request?: string; model?: string },
 ): string {
   const skillPrompt = buildSkillPrompt(skill);
   const enableTools = Boolean(options?.enableTools);
 
   return [
     BASE_CHAT_SYSTEM_PROMPT,
-    MESSAGE_BLOCK_PROMPT,
+    openUIPrompt(options?.request ?? '', options?.model),
     enableTools ? TOOL_SYSTEM_PROMPT : "",
     enableTools ? describeAllowedTools() : "",
     buildRuntimeContextPrompt(enableTools),
@@ -1165,8 +1165,8 @@ export async function chatWithAgent(
   }
 
   const toolPrompt = webOnly
-    ? [buildSystemPrompt(skill), WEB_SEARCH_PROMPT].join("\n\n")
-    : buildSystemPrompt(skill, { enableTools: true });
+    ? [buildSystemPrompt(skill, { request: userMessage, model: route.model }), WEB_SEARCH_PROMPT].join("\n\n")
+    : buildSystemPrompt(skill, { request: userMessage, model: route.model, enableTools: true });
   if (route.provider === "openai-compatible") {
     const summaryInstruction = buildRecommendationSummaryInstructionV2(userMessage);
     const messages: CompatibleMessage[] = [
@@ -1288,7 +1288,7 @@ export async function chatWithAgent(
     const summaryMessages: CompatibleMessage[] = [
       {
         role: "system",
-        content: buildSystemPrompt(skill, { enableTools: false }),
+        content: buildSystemPrompt(skill, { request: userMessage, model: route.model, enableTools: false }),
       },
       { role: "user", content: userMessage },
       {
@@ -1326,7 +1326,7 @@ export async function chatWithAgent(
       .map((r) => `[工具: ${r.toolName}]\n${r.result}`)
       .join("\n\n");
     const messagesWithContext = [
-      new SystemMessage(buildSystemPrompt(skill, { enableTools: false })),
+      new SystemMessage(buildSystemPrompt(skill, { request: userMessage, model: route.model, enableTools: false })),
       new SystemMessage(
         `以下是已自动获取的工具结果，请基于这些结果直接回答用户问题，无需再调用工具：\n\n${toolContext}`,
       ),
@@ -1354,7 +1354,7 @@ export async function chatWithAgent(
       throw error;
     });
     if (!response) {
-      messages[0] = new SystemMessage(buildSystemPrompt(skill));
+      messages[0] = new SystemMessage(buildSystemPrompt(skill, { request: userMessage, model: route.model }));
       break;
     }
 
@@ -1522,7 +1522,7 @@ export async function chatStream(
   if (route.provider === "openai-compatible") {
     const systemPrompt = useLightweightPrompt
       ? LIGHTWEIGHT_CHAT_SYSTEM_PROMPT
-      : buildSystemPrompt(skill, { enableTools: false });
+      : buildSystemPrompt(skill, { request: userMessage, model: route.model, enableTools: false });
     return streamOpenAICompatibleChat({
       settings: connection("openai-compatible", modelConfig.online),
       model: route.model,
@@ -1546,7 +1546,7 @@ export async function chatStream(
 
   const systemPrompt = useLightweightPrompt
     ? LIGHTWEIGHT_CHAT_SYSTEM_PROMPT
-    : buildSystemPrompt(skill, { enableTools: false });
+    : buildSystemPrompt(skill, { request: userMessage, model: route.model, enableTools: false });
 
   if (attachments.length > 0) {
     const multimodalMessages: ChatMessage[] = [

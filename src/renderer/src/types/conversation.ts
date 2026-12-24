@@ -32,6 +32,7 @@ export interface Message {
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
   fileChanges?: CodeChange[];
+  openUIState?: Record<string, Record<string, unknown>>;
   // Live UI only. Excluded from stored messages and retry context.
   layoutPreview?: { index: number; images: { path: string; src: string }[] };
   modelInfo?: MessageModelInfo;
@@ -125,6 +126,7 @@ export function toStoredMessage(m: Message) {
     toolCalls: m.toolCalls,
     toolResults: m.toolResults,
     fileChanges: m.fileChanges,
+    ...(m.openUIState && { openUIState: m.openUIState }),
     modelInfo: m.modelInfo,
     ragContextId: m.ragContextId,
     durationMs: m.durationMs,

@@ -1,5 +1,6 @@
+import { OpenUISurface, UIMessage, type Surface } from './OpenUISurface'
 import ReactMarkdown from 'react-markdown'
-import { FileMenu, previewDocument } from './ArtifactCard'
+import { FileArtifactView, FileMenu, previewDocument } from './ArtifactCard'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import { fileExtension, pathKey, previewKindOf, type PreviewTarget } from '../../../shared/preview'
@@ -346,9 +347,11 @@ export function FilePreview({ path, project, back, request, version: liveVersion
 type TabContent =
   | { kind: 'home' | 'changes' }
   | { kind: 'files' | 'preview'; path: string }
+  | { kind: 'interactive'; surface: Surface }
   | { kind: 'web'; url: string; title?: string }
 
 const tabInfo = {
+  interactive: ['交互视图', 'activity'],
   home: ['新标签页', 'plus'],
   changes: ['文件变更', 'code'],
   files: ['项目文件', 'folder'],
@@ -378,6 +381,8 @@ function updateTabs(state: WorkspaceState, action: TabAction): WorkspaceState {
   }
   const content = action.content
   const existing = tabs.find(tab =>
+    (content.kind === 'interactive' && tab.kind === 'interactive' && content.surface.messageId === tab.surface.messageId &&
+      content.surface.key === tab.surface.key && content.surface.code === tab.surface.code) ||
     (content.kind === 'changes' && tab.kind === 'changes') ||
     ('path' in content && tab.kind === content.kind && pathKey(tab.path) === pathKey(content.path)))
   if (existing) return { ...state, active: existing.id }
@@ -425,8 +430,9 @@ function StartPage({ project, open }: { project: Project | null; open: (content:
   </div>
 }
 
-export default function Workbench({ project, messages, busy, onClose, preview, earlier }: {
+export default function Workbench({ project, messages, busy, onClose, preview, earlier, uiRequest }: {
   project: Project | null; messages: Message[]; busy: boolean; onClose: () => void
+  uiRequest?: { surface: Surface } | null
   earlier?: () => Promise<CodeChange[]>
   preview?: (PreviewTarget & { requestId: number }) | null
 }) {
@@ -468,7 +474,7 @@ export default function Workbench({ project, messages, busy, onClose, preview, e
   const [maximized, setMaximized] = useState(false)
   const current = tabs.find(tab => tab.id === active)
   useEffect(() => {
-    if (current?.kind !== 'preview') { setMaximized(false); return }
+    if (current?.kind !== 'preview' && current?.kind !== 'interactive') { setMaximized(false); return }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], [role=menu], [role=listbox]')) return
       if (!maximized && (event.target as HTMLElement)?.closest?.('textarea, input, [contenteditable=true]')) return
@@ -496,11 +502,12 @@ export default function Workbench({ project, messages, busy, onClose, preview, e
   const tabId = useId()
   const open = (content: TabContent) => dispatch({ type: 'open', content })
   useEffect(() => {
-    if (!preview) return
-    dispatch({ type: 'open', content: { kind: 'preview', path: preview.filePath } })
+    if (uiRequest) dispatch({ type: 'open', content: { kind: 'interactive', surface: uiRequest.surface } })
+    else if (preview) dispatch({ type: 'open', content: { kind: 'preview', path: preview.filePath } })
+    else return
     const frame = requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus())
     return () => cancelAnimationFrame(frame)
-  }, [preview?.requestId, preview?.filePath])
+  }, [preview?.requestId, preview?.filePath, uiRequest])
   useEffect(() => {
     strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [active])
@@ -513,7 +520,7 @@ export default function Workbench({ project, messages, busy, onClose, preview, e
         {tabs.map((tab, index) => {
           const [label, icon] = tabInfo[tab.kind]
           const title = 'path' in tab && tab.path ? tab.path.split(/[\\/]/).pop() || label
-            : tab.kind === 'web' ? tab.title || new URL(tab.url).host || label : label
+            : tab.kind === 'interactive' ? tab.surface.title : tab.kind === 'web' ? tab.title || new URL(tab.url).host || label : label
           return <div key={tab.id} className={styles.browserTab} data-active={tab.id === active}>
             <button role="tab" id={tabId + '-tab-' + tab.id} aria-controls={tabId + '-panel-' + tab.id} aria-selected={tab.id === active} tabIndex={tab.id === active ? 0 : -1}
               title={'path' in tab && tab.path || title} className={styles.browserTabSelect}
@@ -535,7 +542,7 @@ export default function Workbench({ project, messages, busy, onClose, preview, e
             </button>
             <button className={styles.browserTabClose} aria-label={'关闭标签页 ' + title}
               onClick={() => {
-                if (tabs.length === 1 && tab.kind === 'preview') return onClose()
+                if (tabs.length === 1 && (tab.kind === 'preview' || tab.kind === 'interactive')) return onClose()
                 dispatch({ type: 'close', id: tab.id })
                 requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus())
               }}><AppIcon name="close" size={13} /></button>
@@ -550,11 +557,20 @@ export default function Workbench({ project, messages, busy, onClose, preview, e
     {tabs.map(tab => <div key={tab.id} role="tabpanel" id={tabId + '-panel-' + tab.id} aria-labelledby={tabId + '-tab-' + tab.id} hidden={tab.id !== active} className={styles.body}>
       {tab.kind === 'home' && <StartPage project={project} open={open} />}
       {tab.kind === 'files' && project && <ProjectFiles project={project} initial={tab.path} />}
-      {tab.kind === 'preview' && <FilePreview path={tab.path}
+      {tab.kind === 'preview' && <FileArtifactView path={tab.path} close={onClose}>{path => <FilePreview path={path}
         request={preview && pathKey(preview.filePath) === pathKey(tab.path) ? preview : undefined}
         version={versions.get(pathKey(tab.path))} history={history.get(pathKey(tab.path))}
         loadEarlier={!past && earlier && ['html', 'text'].includes(previewKindOf(tab.path) ?? '') ? loadEarlier : undefined}
-        maximized={maximized} onMaximize={() => setMaximized(value => !value)} />}
+        maximized={maximized} onMaximize={() => setMaximized(value => !value)} />}</FileArtifactView>}
+      {tab.kind === 'interactive' && tab.id === active && <>
+        <div className={styles.row}>
+          <Action icon="scan" label={maximized ? '退出最大化' : '最大化预览'} aria-pressed={maximized} onClick={() => setMaximized(value => !value)} />
+          <span className={styles.muted}>交互视图</span>
+        </div>
+        <UIMessage.Provider value={messages.find(m => m.id === tab.surface.messageId) ?? null}>
+          <OpenUISurface panel={tab.surface} code={tab.surface.code} />
+        </UIMessage.Provider>
+      </>}
       {tab.kind === 'web' && <PreviewBrowser initialUrl={tab.url} name="网页"
         onTitle={title => dispatch({ type: 'title', id: tab.id, title })} />}
       {tab.kind === 'changes' && <div>

@@ -1,3 +1,4 @@
+import { defineArtifactRenderer } from '@openuidev/react-headless'
 import React, { useEffect, useRef, useState } from 'react'
 import type { CodeChange } from '../../../preload'
 import { fileExtension, previewKindOf, type PreviewTarget } from '../../../shared/preview'
@@ -78,7 +79,7 @@ type Props = {
   onDiff?: () => void; onUndo?: () => void
 }
 
-export default function ArtifactCard({ path, change, thumbnail, onPreview, onDiff, onUndo }: Props) {
+function FileCard({ path, change, thumbnail, onPreview, onDiff, onUndo }: Props) {
   const [error, setError] = useState('')
   const kind = previewKindOf(path)
   const visual = kind === 'image' || kind === 'html'
@@ -110,4 +111,38 @@ export default function ArtifactCard({ path, change, thumbnail, onPreview, onDif
     </div>
     {error && <p role="alert">{error}</p>}
   </div>
+}
+
+// File paths originate in Sage's tool results and workbench, never in model-authored OpenUI Lang.
+type FileArtifact = { path: string; card?: Props; render?: (path: string) => React.ReactNode }
+const fileRenderer = defineArtifactRenderer<FileArtifact>({
+  type: 'sage.file',
+  toolName: ['run_project_command', 'run_project_script'],
+  parser({ response, id }) {
+    if (typeof response !== 'string' || !response) return null
+    return {
+      props: { path: response },
+      meta: { id: id || response, version: 1, heading: response.split(/[\\/]/).pop() || response },
+    }
+  },
+  preview: ({ card, path }, controls) => card && <FileCard {...card} onPreview={target =>
+    target.source ? card.onPreview({ filePath: path, source: true }) : controls.open()} />,
+  actual: ({ path, render }) => render?.(path),
+})
+
+export default function ArtifactCard(props: Props) {
+  const file = fileRenderer.parser({ response: props.path, id: props.change?.id, args: undefined }, { isStreaming: false })
+  if (!file) return null
+  const open = () => props.onPreview({ filePath: file.props.path })
+  return <>{fileRenderer.preview({ ...file.props, card: props }, {
+    open, toggle: open, close: () => {}, isActive: false, isStreaming: false,
+  })}</>
+}
+
+export function FileArtifactView({ path, close, children }: {
+  path: string; close: () => void; children: (path: string) => React.ReactNode
+}) {
+  return <>{fileRenderer.actual({ path, render: children }, {
+    open: () => {}, toggle: close, close, isActive: true, isStreaming: false,
+  })}</>
 }

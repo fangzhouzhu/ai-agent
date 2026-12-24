@@ -123,6 +123,7 @@ export interface StoredMessage {
   toolCalls?: { toolName: string; input: unknown }[];
   toolResults?: { toolName: string; result: string }[];
   fileChanges?: CodeChange[];
+  openUIState?: Record<string, Record<string, unknown>>;
   modelInfo?: { model: string; scene: string; skill?: string; skillReason?: string; evidence?: EvidenceSnapshot };
   ragContextId?: string;
   durationMs?: number;
