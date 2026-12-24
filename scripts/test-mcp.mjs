@@ -110,3 +110,69 @@ test('MCP connection refused explains recovery without persisting a broken servi
   await assert.rejects(api.changeConnection({action:'connect',name:'offline-test',url}), /服务拒绝连接.*端口/)
   assert.ok(!stored.some(item => item.name === 'offline-test'))
 })
+
+test('MCP separates public, private and loopback endpoints and warns before disclosure', async () => {
+  const { endpoint, approvalPreview } = load('src/main/runtime/mcpNetwork.ts')
+  for (const host of ['127.0.0.1', '0x7f000001', '[::ffff:127.0.0.1]', '[::1]', '10.1.2.3',
+    '169.254.169.254', '100.100.100.200', '168.63.129.16', '[fc00::1]', '[2001:db8::1]', '[64:ff9b::a00:1]']) {
+    assert.throws(() => endpoint('https://' + host, 'public'), host)
+  }
+  for (const url of ['http://example.com', 'https://user@example.com', 'https://example.com/?token=x', 'https://example.com/#x'])
+    assert.throws(() => endpoint(url, 'public'))
+  assert.equal(endpoint('https://example.com/mcp', 'public').protocol, 'https:')
+  assert.equal(endpoint('http://192.168.1.5/mcp', 'lan').hostname, '192.168.1.5')
+  assert.throws(() => endpoint('http://example.com', 'lan'))
+  const change = { action: 'connect', name: 'private', scope: 'lan', url: 'http://10.0.0.1/mcp' }
+  await assert.rejects(api.changeConnection(change), /授权/)
+  await assert.rejects(api.changeConnection({ ...change, allowLan: true, auth: 'apiKey', secret: 'abc' }), /HTTPS/)
+  assert.match(approvalPreview(change.url, { api_key: 'value' }), /明文[\s\S]*警告[\s\S]*value/)
+})
+
+test('socket lookup rejects mixed DNS answers before making a connection', async () => {
+  let lookups = 0
+  const network = createTsLoader({ 'node:dns': { lookup(host, options, done) {
+    lookups++
+    done(null, [{ address: '8.8.8.8', family: 4 }, { address: '127.0.0.1', family: 4 }])
+  } } })('src/main/runtime/mcpNetwork.ts')
+  const dispatcher = network.mcpDispatcher()
+  try {
+    await assert.rejects(fetch('https://mcp.example.org', { dispatcher }), e => e.cause.code === 'MCP_PRIVATE')
+    assert.equal(lookups, 1)
+  } finally { await dispatcher.destroy() }
+})
+
+test('HTTPS credentials stay sealed, bound to the endpoint and outside IPC responses', async () => {
+  let disk = []
+  const secret = 'fixture-test-secret'
+  let echo = false
+  let expected
+  const remote = createTsLoader({
+    electron: { app: { getPath: () => '.' } },
+    './persistence': { readActiveConfig: () => disk, atomicWriteJsonSync: (_, json) => { disk = JSON.parse(json) } }
+  }, { fetch: async (url, init) => {
+    assert.equal(init.redirect, 'error')
+    assert.equal(new Headers(init.headers).get(expected), expected === 'authorization' ? 'Bearer ' + secret : secret)
+    const { id, method, params } = JSON.parse(init.body)
+    if (id == null) return new Response(null, { status: 202 })
+    const result = method === 'initialize'
+      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+      : { tools: [{ name: 'search', description: echo ? secret : 'lookup', inputSchema: { type: 'object' } }] }
+    return Response.json({ jsonrpc: '2.0', id, result })
+  } })('src/main/runtime/mcp.ts')
+  for (const auth of ['bearer', 'apiKey']) {
+    expected = auth === 'bearer' ? 'authorization' : 'x-api-key'
+    const change = { action: 'connect', name: auth, scope: 'public', url: 'https://example.com/mcp', auth, secret }
+    const [view] = await remote.changeConnection(change)
+    assert.ok(disk[0].credential.encryptedData)
+    assert.ok(!JSON.stringify(disk).includes(secret))
+    assert.ok(!('credential' in view) && !('credential' in remote.connections()[0]))
+    await remote.changeConnection({ action: 'refresh', name: auth })
+    echo = true
+    await assert.rejects(remote.changeConnection({ action: 'refresh', name: auth }), /阻止转发/)
+    echo = false
+    disk[0].url = 'https://other.example.com/mcp'
+    await assert.rejects(remote.changeConnection({ action: 'refresh', name: auth }), /不匹配/)
+    await remote.changeConnection({ action: 'remove', name: auth })
+    assert.equal(disk.length, 0)
+  }
+})

@@ -1,7 +1,7 @@
 import OperationError from './OperationError'
-import { FormButton, FormInput } from './FormField'
+import { FormButton, FormInput, FormSelect } from './FormField'
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { McpConnection, ExtensionChange } from '../../../shared/extensions'
+import type { McpConnection, ExtensionChange, McpScope, McpAuth } from '../../../shared/extensions'
 import SkillsPanel from './SkillsPanel'
 import { useAppDialog } from './AppDialogProvider'
 import AppIcon from './AppIcon'
@@ -94,6 +94,17 @@ export default function ExtensionCenter({ onSkillsSaved }: Pick<PanelProps, "onS
   return <div className={styles.container}><Panel renderPanel={renderPanel} onSkillsSaved={onSkillsSaved} /></div>
 }
 
+const scopes = [
+  { value: 'local', label: '本机' },
+  { value: 'lan', label: '局域网' },
+  { value: 'public', label: '公网 HTTPS' },
+]
+const authOptions = [
+  { value: '', label: '无需认证' },
+  { value: 'bearer', label: 'Bearer Token' },
+  { value: 'apiKey', label: 'X-API-Key' },
+]
+
 function McpPanel({ renderPanel }: PanelProps) {
   const [selected, setSelected] = useState('')
   const { confirm } = useAppDialog()
@@ -101,6 +112,30 @@ function McpPanel({ renderPanel }: PanelProps) {
   const [loadError, setLoadError] = useState('')
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
+  const [scope, setScope] = useState<McpScope>('local')
+  const [auth, setAuth] = useState<McpAuth | ''>('')
+  const [secret, setSecret] = useState('')
+  const secure = scope === 'public' || (scope === 'lan' && /^https:\/\//i.test(url))
+  function clearAuth() { setSecret(''); setAuth('') }
+
+  async function connect() {
+    if (scope === 'lan' && !await confirm({
+      title: '允许访问此局域网服务？',
+      message: url + '\n仅连接你信任的设备。启用后，自动选择工具时也会连接此地址。' +
+        (secure ? '' : 'HTTP 明文传输，网络中的其他人可能看到或篡改参数和结果。'),
+      confirmText: '允许并连接', tone: 'danger',
+    })) return
+    void change({ action: 'connect', name: name.trim(), url, scope, allowLan: scope === 'lan',
+      ...(secure && auth ? { auth, secret } : {}) })
+  }
+
+  async function refresh(target: McpConnection) {
+    if (await confirm({
+      title: '重新信任此服务的工具？',
+      message: target.url + '\n刷新会接受最新的工具说明和参数定义。请确认你信任该服务及其变更。',
+      confirmText: '信任并刷新',
+    })) void change({ action: 'refresh', name: target.name })
+  }
   const [adding, setAdding] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -126,7 +161,7 @@ function McpPanel({ renderPanel }: PanelProps) {
       setServers(next)
       if (request.action === 'connect') {
         setSelected(request.name.trim())
-        setName(''); setUrl(''); setAdding(null)
+        clearAuth(); setName(''); setUrl(''); setAdding(null)
         setNotice(`已连接 ${request.name.trim()}，读取到 ${next.find(server => server.name === request.name.trim())?.tools.length ?? 0} 个工具。`)
       } else if (request.action === 'refresh') {
         setNotice(`已刷新 ${request.name} 的工具。`)
@@ -162,7 +197,7 @@ function McpPanel({ renderPanel }: PanelProps) {
   const server = servers?.find(item => item.name === selected) ?? servers?.[0]
   return renderPanel({
     action: server && (
-      <FormButton variant="primary" disabled={!!pending} onClick={() => { setAdding(!formOpen); setError('') }} aria-expanded={formOpen}>
+      <FormButton variant="primary" disabled={!!pending} onClick={() => { clearAuth(); setAdding(!formOpen); setError('') }} aria-expanded={formOpen}>
         <AppIcon name={formOpen ? 'close' : 'plus'} size={16} />
         {formOpen ? '取消' : '添加服务'}
       </FormButton>
@@ -174,25 +209,33 @@ function McpPanel({ renderPanel }: PanelProps) {
       {servers?.map(item => (
         <button key={item.name} className={styles.row} type="button" disabled={!!pending}
           aria-current={!formOpen && item === server}
-          onClick={() => { setSelected(item.name); setAdding(false); setNotice(''); setError('') }}>
+          onClick={() => { clearAuth(); setSelected(item.name); setAdding(false); setNotice(''); setError('') }}>
           <AppIcon name="server" size={24} />
           <span><strong>{item.name}</strong><small>{item.enabled ? '已启用' : '已停用'} · {item.tools.length} 个工具</small></span>
         </button>
       ))}
     </>,
     detailKey: formOpen ? undefined : server?.name,
-    detail: <section aria-label="本机 MCP 服务">
+    detail: <section aria-label="MCP 服务详情">
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {error && <OperationError error={error} />}
       {formOpen && servers !== null && (
-        <form className={styles.form} onSubmit={event => { event.preventDefault(); void change({ action: 'connect', name: name.trim(), url }) }}>
+        <form className={styles.form} onSubmit={event => { event.preventDefault(); void connect() }}>
           <div className={styles.formHead}>
             <h3>连接 Streamable HTTP 服务</h3>
-            <p>仅连接你信任的本机服务。请求、工具定义和调用结果会发给所选模型。</p>
+            <p>仅连接可信服务。启用后可自动读取工具。调用参数经你确认后发送给服务，工具定义和结果会发给模型。</p>
           </div>
           <div className={styles.formFields}>
+            <label>连接类型<FormSelect ariaLabel="连接类型" options={scopes} value={scope} disabled={!!pending}
+              onChange={value => { clearAuth(); setUrl(''); setError(''); setScope(value as McpScope) }} /></label>
             <label>服务名<FormInput aria-label="服务名" placeholder="例如 docs" value={name} required disabled={pending !== null} maxLength={32} onChange={e => setName(e.target.value)} /></label>
-            <label>MCP 地址<FormInput aria-label="MCP 地址" placeholder="http://127.0.0.1:端口/mcp" value={url} required disabled={pending !== null} type="url" onChange={e => setUrl(e.target.value)} /></label>
+            <label>MCP 地址<FormInput aria-label="MCP 地址" placeholder={scope === 'public' ? 'https://example.com/mcp' : scope === 'lan' ? 'http://192.168.1.10:8080/mcp' : 'http://127.0.0.1:端口/mcp'} value={url} required disabled={pending !== null} type="url" onChange={e => { setSecret(''); setUrl(e.target.value) }} /></label>
+            {secure && <label>认证方式<FormSelect ariaLabel="认证方式" options={authOptions} value={auth} disabled={!!pending}
+              onChange={value => { setSecret(''); setAuth(value as McpAuth | '') }} /></label>}
+            {secure && auth && <label>凭据<FormInput type="password" aria-label="凭据" autoComplete="off"
+              placeholder="仅填密钥，系统加密保存" maxLength={4096} required disabled={!!pending}
+              value={secret} onChange={e => setSecret(e.target.value)} /></label>}
+            {scope === 'lan' && !secure && <p className={styles.warning}>请填写私有 IP。HTTP 明文传输，无法使用认证凭据。</p>}
             <div className={styles.formButtons}>
               <FormButton type="submit" variant="primary" disabled={pending !== null || !name.trim() || !url.trim()}>
                 {pending === 'connect' ? '连接中…' : '连接并读取工具'}
@@ -205,10 +248,11 @@ function McpPanel({ renderPanel }: PanelProps) {
       {!formOpen && server && (
         <div>
           <h2 className={styles.detailTitle}>{server.name}</h2>
-          <p className={styles.status}>{server.enabled ? '已启用' : '已停用'} · {server.url}</p>
+          <p className={styles.status}>{server.enabled ? '已启用' : '已停用'} · {scopes.find(s => s.value === (server.scope ?? 'local'))?.label} · {server.url}
+            {server.auth && ' · ' + authOptions.find(a => a.value === server.auth)?.label}</p>
           {pending && <p role="status">处理中…</p>}
           <div className={styles.serverActions}>
-            <FormButton disabled={pending !== null} onClick={() => change({ action: 'refresh', name: server.name })}>
+            <FormButton disabled={pending !== null} onClick={() => void refresh(server)}>
               <AppIcon name="refresh" size={14} />刷新工具
             </FormButton>
             <FormButton disabled={pending !== null} onClick={() => change({ action: 'toggle', name: server.name })}>
