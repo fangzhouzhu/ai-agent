@@ -44,6 +44,16 @@ test('imports legacy backup, preserves source and never resurrects deleted conve
   assert.ok(!backup.files.some(f => f.relativePath.startsWith('conversations')))
 })
 
+test('an empty snapshot cannot erase a conversation or its loaded page', async t => {
+  const { store } = fixture(t)
+  for (const before of [undefined, 'a']) {
+    await assert.rejects(store.saveConversation({ ...meta, title: '新对话' }, [], before), /空消息/)
+    store.closeConversationStore()
+    assert.equal(store.getConversationMeta(meta.id).title, meta.title)
+    assert.deepEqual((await store.loadConversationPage(meta.id)).messages.map(m => m.id), ['q', 'a'])
+  }
+})
+
 test('incomplete import rolls back the schema and retries after repair', t => {
   const { store, index } = fixture(t)
   fs.writeFileSync(index, JSON.stringify([meta, { ...meta, id: 'missing' }]))

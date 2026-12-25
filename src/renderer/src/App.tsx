@@ -35,7 +35,7 @@ import type { WechatBotStatus } from '../../preload'
 import RetrievalSettings from './components/RetrievalSettings'
 import ModelSettings from './components/ModelSettings'
 import { loadSettingsResources, type SettingsResource } from './settingsLoader'
-import { messageDelta, trackConversationSave } from './conversationPersistence'
+import { finishReply, messageDelta, trackConversationSave } from './conversationPersistence'
 import { reconcileModelSelection, defaultConversationModel, restoreConversationModel } from './modelSettings'
 import type { ModelProvider, RouteModelConfig, SavedOnlineProfile, OnlineProviderConfig, ModelRouteConfig } from './modelSettings'
 import { ApprovalAction, useApprovals } from './components/ApprovalInbox'
@@ -675,8 +675,11 @@ const App: React.FC = () => {
     }
   }, [confirm, isBackupBusy])
 
-  // 初始化：从文件加载索引
+  // 索引只有元数据，重复初始化会丢弃正在生成的消息。
+  const indexInitialized = useRef(false)
   useEffect(() => {
+    if (indexInitialized.current) return
+    let cancelled = false
     const init = async () => {
       if (!window.electronAPI?.storage) {
         console.error('electronAPI.storage 未就绪，请重启应用')
@@ -688,12 +691,18 @@ const App: React.FC = () => {
         window.electronAPI.storage.getActive(),
       ])
 
+      if (cancelled) return
+      indexInitialized.current = true
       const convs: Conversation[] = metas.map((m) => ({
         ...m,
         messages: [],
         loaded: false,
       }))
-      setConversations(convs)
+      setConversations(current => {
+        const existing = new Set(current.map(c => c.id))
+        return [...current, ...convs.filter(c => !existing.has(c.id))]
+      })
+      if (currentConversations.current.length) return
 
       if (activeIdStored && metas.find((m) => m.id === activeIdStored)) {
         setActiveId(activeIdStored)
@@ -702,12 +711,14 @@ const App: React.FC = () => {
       }
     }
     void init().catch(error => console.error('加载会话历史失败', error))
+    return () => { cancelled = true }
   }, [refreshModelConfig])
 
   const approvals = useApprovals(currentView === 'chat' ? activeId : null)
 
   const savedSnapshots = useRef(new Map<string, Conversation>())
   const persistConversation = useCallback((conv: Conversation, metadataOnly = false) => {
+    if (!conv.loaded || !conv.messages.length) return Promise.resolve()
     const meta: ConvMeta = {
       id: conv.id,
       title: conv.title,
@@ -838,29 +849,39 @@ const App: React.FC = () => {
     }
   }, [])
 
-  // 切换到某个对话时懒加载消息
+  const activeConversation = conversations.find((c) => c.id === activeId) ?? null
+  const needsHistory = !!activeConversation && (!activeConversation.loaded || !activeConversation.messages.length)
+  const [historyFailure, setHistoryFailure] = useState<string | null>(null)
+  const [historyAttempt, retryHistory] = React.useReducer(n => n + 1, 0)
+  const targetMessageId = searchJump?.messageId
   useEffect(() => {
-    if (!activeId) return
-    const conv = conversations.find((c) => c.id === activeId)
-    if (!conv || conv.loaded) return
-
-    window.electronAPI.storage.page(activeId, undefined, searchJump?.messageId).then(({ messages, hasOlder }) => {
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === activeId && !c.loaded
-            ? { ...c, messages: messages as Message[], loaded: true, historyBefore: hasOlder ? messages[0]?.id : undefined }
-            : c
-        )
-      )
+    if (!activeId || !needsHistory) return
+    let cancelled = false
+    setHistoryFailure(null)
+    window.electronAPI.storage.page(activeId, undefined, targetMessageId).then(({ messages, hasOlder }) => {
+      if (cancelled) return
+      if (!messages.length) {
+        setHistoryFailure(activeId)
+        return
+      }
+      setConversations(prev => prev.map(c =>
+        c.id === activeId && !c.messages.length
+          ? { ...c, messages: messages as Message[], loaded: true, historyBefore: hasOlder ? messages[0].id : undefined }
+          : c
+      ))
+    }).catch(error => {
+      if (cancelled) return
+      console.error('读取对话消息失败', error)
+      setHistoryFailure(activeId)
     })
-  }, [activeId]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { cancelled = true }
+  }, [activeId, needsHistory, targetMessageId, historyAttempt])
 
   // 持久化活跃 ID
   useEffect(() => {
     if (activeId) window.electronAPI.storage.setActive(activeId)
   }, [activeId])
 
-  const activeConversation = conversations.find((c) => c.id === activeId) ?? null
   const activeProjectId = activeConversation?.projectId ?? (!activeId ? pendingProjectId : null)
   const activeProject = projects.find(project => project.id === activeProjectId) ?? null
   const activeConversationAgent = agents.find((agent) => agent.id === activeConversation?.agentProfileId) ?? null
@@ -1505,16 +1526,13 @@ const App: React.FC = () => {
         finalized = true
         flushAllQueuedTokens(convId, aiMsgId)
         const durationMs = Math.max(0, Date.now() - responseStartedAt)
-        setConversations((prev) => {
-          const updated = prev.map((c) =>
-            c.id === convId
-              ? { ...c, messages: c.messages.map((m) => (m.id === aiMsgId ? { ...m, isStreaming: false, durationMs, ...errorUpdate } : m)), updatedAt: Date.now() }
-              : c
-          )
-          const updatedConv = updated.find((c) => c.id === convId)
-          if (updatedConv) persistConversation(updatedConv)
+        setConversations(prev => prev.map(c => {
+          if (c.id !== convId) return c
+          const updated = finishReply(c, aiMsgId, { durationMs, ...errorUpdate })
+          if (!updated) return c
+          void persistConversation(updated)
           return updated
-        })
+        }))
         clearConversationLoading(convId)
         cleanup()
       }
@@ -1744,22 +1762,13 @@ const App: React.FC = () => {
         finalized = true
         flushAllQueuedTokens(convId, aiMsgId)
         const durationMs = Math.max(0, Date.now() - responseStartedAt)
-        setConversations((prev) => {
-          const updated = prev.map((c) =>
-            c.id === convId
-              ? {
-                  ...c,
-                  messages: c.messages.map((m) =>
-                    m.id === aiMsgId ? { ...m, isStreaming: false, durationMs, ...errorUpdate } : m
-                  ),
-                  updatedAt: Date.now(),
-                }
-              : c
-          )
-          const updatedConv = updated.find((c) => c.id === convId)
-          if (updatedConv) persistConversation(updatedConv)
+        setConversations(prev => prev.map(c => {
+          if (c.id !== convId) return c
+          const updated = finishReply(c, aiMsgId, { durationMs, ...errorUpdate })
+          if (!updated) return c
+          void persistConversation(updated)
           return updated
-        })
+        }))
         clearConversationLoading(convId)
         cleanup()
       }
@@ -2044,22 +2053,13 @@ const App: React.FC = () => {
         finalized = true
         flushAllQueuedTokens(convId, aiMsgId)
         const durationMs = Math.max(0, Date.now() - responseStartedAt)
-        setConversations((prev) => {
-          const updated = prev.map((c) =>
-            c.id === convId
-              ? {
-                  ...c,
-                  messages: c.messages.map((m) =>
-                    m.id === aiMsgId ? { ...m, isStreaming: false, durationMs, ...errorUpdate } : m
-                  ),
-                  updatedAt: Date.now(),
-                }
-              : c
-          )
-          const updatedConv = updated.find((c) => c.id === convId)
-          if (updatedConv) persistConversation(updatedConv)
+        setConversations(prev => prev.map(c => {
+          if (c.id !== convId) return c
+          const updated = finishReply(c, aiMsgId, { durationMs, ...errorUpdate })
+          if (!updated) return c
+          void persistConversation(updated)
           return updated
-        })
+        }))
         clearConversationLoading(convId)
         cleanup()
       }
@@ -2195,8 +2195,8 @@ const App: React.FC = () => {
     { id: 'storage', icon: 'folder' as const, label: '数据与存储', keywords: ' 备份 目录 空间 导出 导入 恢复' },
     { id: 'diagnostics', icon: 'activity' as const, label: '日志诊断', keywords: ' Trace 错误 排查' },
   ].filter(item => `${item.label}${item.keywords ?? ''}`.toLowerCase().includes(settingsSearch.trim().toLowerCase()))
-  const chatLoading = activeIsLoading || (activeConversation !== null && !activeConversation.loaded)
-  const showWelcome = !chatLoading && !activeConversation?.messages.length
+  const chatLoading = activeIsLoading || needsHistory
+  const showWelcome = !activeId
   const chatContent = (
     <>
       {!activeProject && <div className={`${styles.topbar} conversation-header`}>
@@ -2204,7 +2204,12 @@ const App: React.FC = () => {
         {workspaceToggle}
       </div>}
 
-      {!showWelcome && <ChatArea
+      {needsHistory && historyFailure === activeId ? (
+        <div role="alert" className={styles.historyFailure}>
+          <span>未能读取这条对话的消息</span>
+          <button type="button" className={styles.miniBtn} onClick={() => retryHistory()}>重新加载</button>
+        </div>
+      ) : !showWelcome && <ChatArea
         key={activeId}
         conversationId={activeId}
         projectMode={Boolean(activeConversation?.projectId)}
@@ -2231,7 +2236,7 @@ const App: React.FC = () => {
       />}
 
       {activeId && <ApprovalAction inbox={approvals} conversationId={activeId} />}
-      <ChatComposer
+      {!needsHistory && <ChatComposer
         welcome={showWelcome}
         inputRef={composerRef}
         store={composerDraft}
@@ -2263,7 +2268,7 @@ const App: React.FC = () => {
         onUpdateRoute={handleInlineRouteUpdate}
         onApplyOnlineProfile={handleInlineApplyOnlineProfile}
         onUpdateModelThinking={handleInlineUpdateModelThinking}
-      />
+      />}
     </>
   )
 

@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTsLoader } from './lib/load-typescript.mjs';
-const { trackConversationSave } = createTsLoader()('src/renderer/src/conversationPersistence.ts');
+const { trackConversationSave, finishReply } = createTsLoader()('src/renderer/src/conversationPersistence.ts');
+
+test('late reply completion never saves an unloaded index entry or a replacement reply', () => {
+  const entry = { id: 'chat', loaded: false, messages: [] }
+  assert.equal(finishReply(entry, 'old', {}), undefined)
+  const live = { ...entry, loaded: true, messages: [{ id: 'prompt' }, { id: 'reply', isStreaming: true, content: '正文' }] }
+  assert.equal(finishReply(live, 'old', {}), undefined)
+  const done = finishReply(live, 'reply', { durationMs: 120 })
+  assert.equal(done.messages[0], live.messages[0])
+  assert.deepEqual({ ...done.messages[1] }, { id: 'reply', isStreaming: false, content: '正文', durationMs: 120 })
+  assert.equal(finishReply(done, 'reply', {}), undefined)
+})
 
 test('failed saves retain retry snapshot; success clears it and awaited failure still rejects', async () => {
   const pending = new Map(), snapshot = { id: 'chat', content: 'keep me' }, events = [];

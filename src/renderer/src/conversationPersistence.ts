@@ -1,3 +1,15 @@
+import type { Conversation, Message } from './types/conversation'
+
+// A late completion can arrive after the index was reloaded or a reply was replaced.
+export function finishReply(conversation: Conversation, replyId: string, update: Partial<Message>): Conversation | undefined {
+  if (!conversation.loaded) return
+  const index = conversation.messages.findIndex(message => message.id === replyId && message.isStreaming)
+  if (index < 0) return
+  const messages = conversation.messages.slice()
+  messages[index] = { ...messages[index], ...update, isStreaming: false }
+  return { ...conversation, messages, updatedAt: Date.now() }
+}
+
 // Retain the latest unsaved snapshot; a stale write must not clear newer errors.
 export function trackConversationSave<T extends { id: string }>(
   pending: Map<string, T>, snapshot: T, save: Promise<void>,

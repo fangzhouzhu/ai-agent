@@ -249,6 +249,8 @@ export class ConversationStore {
 
       // Full snapshots are used on first save, page changes and retry after failure.
       const current = this.db.prepare('SELECT id FROM messages WHERE chat=? AND seq>=? ORDER BY seq').all(meta.id, start) as { id: string }[]
+      // An unloaded renderer has only metadata. Clearing history requires an explicit delete.
+      if (current.length && !changes.length) throw new Error('拒绝用空消息覆盖已有对话，请重新加载对话。')
       const edit = this.db.prepare('UPDATE messages SET payload=? WHERE chat=? AND seq=? AND payload<>?')
       let common = 0
       while (common < changes.length && current[common]?.id === changes[common].id) {
