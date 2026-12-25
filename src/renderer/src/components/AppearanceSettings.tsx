@@ -1,3 +1,4 @@
+import { Switch } from './Switch'
 import { palettes } from '../palette'
 import { WINDOW_PALETTES, type AppearancePalette } from '../../../shared/appearance'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
@@ -130,8 +131,7 @@ function AppearanceSwitch({ id, label, description, checked, onChange }: {
         <p id={`${id}-description`}>{description}</p>
       </div>
       <label className={styles.switch}>
-        <input id={id} type="checkbox" role="switch" aria-describedby={`${id}-description`} checked={checked} onChange={event => onChange(event.target.checked)} />
-        <span aria-hidden="true" />
+        <Switch id={id} aria-describedby={`${id}-description`} checked={checked} onChange={event => onChange(event.target.checked)} />
       </label>
     </div>
   )

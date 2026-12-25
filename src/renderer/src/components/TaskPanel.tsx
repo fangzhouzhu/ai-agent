@@ -1,3 +1,4 @@
+import { SwitchButton } from './Switch'
 import { MarkdownPre, AnswerTable } from './AnswerMarkdown'
 import { UIMessage, OpenUISurface, UIHost, type Surface, type Fields } from './OpenUISurface'
 import { DraftAction } from './MessageBlocks'
@@ -275,7 +276,7 @@ const PlanRow = React.memo(function PlanRow({ item, selected, disabled, pending,
       <AppIcon name="clock" size={18} className={styles.scheduled}/><strong title={item.name}>{item.name}</strong>
       <span className={styles.cardMeta}>{describe(item)}{item.issue && <span title={item.issue} className={styles.failure}><AppIcon name="alert" size={14}/></span>}</span>
     </button>
-    <button role="switch" aria-checked={item.enabled} aria-label={(item.enabled ? '暂停' : '启用') + item.name}
+    <SwitchButton checked={item.enabled} aria-label={(item.enabled ? '暂停' : '启用') + item.name}
       disabled={disabled} aria-busy={pending} aria-disabled={pending} onClick={() => toggle(item.id)}/>
   </div>
 })

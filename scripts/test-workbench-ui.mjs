@@ -200,7 +200,10 @@ async function check(url, output, automationOnly) {
     await settle()
     assert.ok(await js('originalListener===window.refreshPlans && otherSwitch===document.querySelector("[aria-label=暂停日报]") && planCard.isConnected'))
     await wait(180) // Allow the switch background transition to finish.
-    assert.equal(await js('getComputedStyle(document.querySelector("[aria-label=启用周报]")).backgroundColor'), 'rgb(200, 203, 208)')
+    assert.deepEqual(await js(`(() => {
+      const track = document.querySelector('[aria-label=启用周报]')
+      return [track.offsetWidth, track.offsetHeight, track.firstElementChild.offsetWidth, getComputedStyle(track).backgroundColor]
+    })()`), [38, 22, 16, 'rgb(228, 228, 228)'])
     assert.ok(await js('document.body.innerText.includes("已暂停")'))
     assert.ok(await js('document.querySelector("main dl").innerText.includes("暂停调度")'))
     assert.ok(await js('document.body.innerText.includes("每周一 09:00")'))
@@ -543,6 +546,8 @@ async function check(url, output, automationOnly) {
       document.documentElement.dataset.theme = ${JSON.stringify(theme)}
       document.documentElement.style.setProperty('--appearance-accent', '${accent}')
       const control = document.querySelector('dialog [role="switch"]')
+      const track = control.nextElementSibling
+      if (track.offsetWidth !== 38 || track.offsetHeight !== 22 || track.firstElementChild.offsetWidth !== 16) return 'Unexpected switch size'
       control.nextElementSibling.style.transition = 'none'
       const active = getComputedStyle(control.nextElementSibling).backgroundColor
       control.click()

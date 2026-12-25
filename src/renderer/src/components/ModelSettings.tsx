@@ -1,3 +1,4 @@
+import { SwitchButton } from './Switch'
 import ProviderIcon from './ProviderIcon'
 import { MODEL_PROVIDERS, getModelProvider } from '../../../shared/modelProviders'
 import type { ModelSaveState } from '../modelSettingsAutoSave'
@@ -22,7 +23,7 @@ type Props = {
 type Editor = OnlineProviderConfig & { id?: string; models: string[]; disabledModels: string[]; modelLabels?: Record<string,string> }
 
 function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: () => void }) {
-  return <button type="button" className={styles.toggle} role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={onChange}><span /></button>
+  return <SwitchButton aria-label={label} checked={checked} disabled={disabled} onClick={onChange} />
 }
 
 export default function ModelSettings({ config, saveState, onRetrySave, models, onChange, onRefreshModels }: Props) {

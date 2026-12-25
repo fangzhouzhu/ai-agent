@@ -1,3 +1,4 @@
+import { Switch } from './Switch'
 import OperationError from './OperationError'
 import { mcpGuide } from '../../../shared/mcpGuide'
 import switches from './SkillsPanel.module.css'
@@ -111,9 +112,8 @@ function McpSwitch({ label, checked, disabled, onChange }: {
   label: string; checked: boolean; disabled: boolean; onChange: (enabled: boolean) => void
 }) {
   return <label className={switches.enableSwitch}>
-    <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled}
+    <Switch aria-label={label} checked={checked} disabled={disabled}
       onChange={event => onChange(event.target.checked)} />
-    <span className={switches.enableSwitchTrack} aria-hidden="true" />
     <span>{label}</span>
   </label>
 }

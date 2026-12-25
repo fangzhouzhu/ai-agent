@@ -1,0 +1,58 @@
+/* Keep checkbox and button keyboard behaviour while sharing the same track. */
+.control, .track {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  vertical-align: middle;
+}
+
+.control { position: relative; }
+.control > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.track {
+  box-sizing: border-box;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: light-dark(#e4e4e4, var(--dark-surface-hover));
+  cursor: pointer;
+  transition: background-color .16s ease;
+}
+.track > span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: light-dark(#fff, var(--ui-color-body));
+  box-shadow: 0 2px 5px rgb(0 0 0 / 16%);
+  transition: transform .16s ease;
+}
+input:checked + .track, .track[aria-checked=true] { background: var(--ui-color-accent); }
+input:checked + .track > span, .track[aria-checked=true] > span {
+  background: var(--ui-accent-on);
+  transform: translateX(16px);
+}
+input:focus-visible + .track, button.track:focus-visible {
+  outline: 2px solid var(--ui-border-active);
+  outline-offset: 2px;
+}
+.control > input:disabled, button.track:disabled { cursor: not-allowed; }
+input:disabled + .track, button.track:disabled { opacity: .45; }
+
+:global([data-high-contrast=true]) .track { box-shadow: inset 0 0 0 1px var(--ui-color-body); }
+@media (forced-colors: active) {
+  .track { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px ButtonText; }
+  .track > span { background: ButtonText; }
+  input:checked + .track, .track[aria-checked=true] { background: Highlight; }
+  input:checked + .track > span, .track[aria-checked=true] > span { background: HighlightText; }
+  input:focus-visible + .track, button.track:focus-visible { outline-color: Highlight; }
+}

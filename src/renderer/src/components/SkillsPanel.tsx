@@ -1,3 +1,4 @@
+import { Switch } from './Switch'
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -415,17 +416,14 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
                   <small>优先级 {item.priority}</small>
                 </span>
               </button>
-              <label className={styles.switch} title={item.enabled ? '已启用，点击停用' : '已停用，点击启用'}>
-                <input
-                  type="checkbox"
-                  role="switch"
+              <label title={item.enabled ? '已启用，点击停用' : '已停用，点击启用'}>
+                <Switch
                   aria-label={`启用技能 ${item.name}`}
                   checked={pendingToggle?.id === item.id ? pendingToggle.enabled : item.enabled}
                   aria-busy={pendingToggle?.id === item.id}
                   aria-disabled={!!pendingToggle}
                   onChange={(e) => void handleToggle(item.id, e.target.checked)}
                 />
-                <span className={styles.enableSwitchTrack} aria-hidden="true" />
               </label>
             </div>
           ))}
@@ -486,13 +484,10 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
               </div>
               <div className={styles.modalHeaderActions}>
                 {draft && <label className={styles.enableSwitch}>
-                  <input
-                    type="checkbox"
-                    role="switch"
+                  <Switch
                     checked={draft.enabled}
                     onChange={(e) => setDraft((prev) => (prev ? { ...prev, enabled: e.target.checked } : prev))}
                   />
-                  <span className={styles.enableSwitchTrack} />
                   <span className={styles.enableSwitchText}>启用</span>
                 </label>}
                 <button type="button" className={styles.closeBtn} aria-label="关闭技能弹框" title="关闭技能弹框" disabled={saving} onClick={closeDraft}>

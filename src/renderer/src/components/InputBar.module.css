@@ -91,11 +91,6 @@
 .modelFilters { display: flex; align-items: center; gap: 8px; }
 .modelSearch { display: block; position: relative; flex: 1; min-width: 0; }
 .modelFreeFilter { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; color: var(--ui-color-body); font-size: 12px; }
-.modelFreeFilter input { appearance: none; position: relative; width: 26px; height: 16px; margin: 0; border: 1px solid var(--ui-border-strong); border-radius: 999px; background: var(--ui-hover); cursor: pointer; }
-.modelFreeFilter input::before { content: ''; position: absolute; inset: 2px auto 2px 2px; width: 10px; border-radius: 50%; background: var(--ui-color-muted); }
-.modelFreeFilter input:checked { border-color: var(--ui-color-accent); background: var(--ui-color-accent); }
-.modelFreeFilter input:checked::before { transform: translateX(10px); background: var(--ui-surface-card); }
-.modelFreeFilter input:focus-visible { outline: 1px solid var(--ui-field-border-focus); outline-offset: 2px; }
 .modelSearch > svg { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--ui-color-muted); pointer-events: none; }
 .modelSearch > input { --ui-field-border: 1px solid var(--ui-border-strong); padding-inline-start: 32px; }
 .modelSearchEmpty { margin: 0; padding: 12px 10px; color: var(--ui-color-muted); font-size: 13px; }

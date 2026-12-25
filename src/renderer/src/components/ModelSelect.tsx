@@ -1,3 +1,4 @@
+import { Switch } from './Switch'
 import { FormInput } from './FormField'
 import ProviderIcon from './ProviderIcon'
 import type { CustomSelectGroup } from './CustomSelect'
@@ -198,7 +199,7 @@ export default function ModelSelect({ id, modelConfig, localModels, task, select
             <FormInput search aria-label="搜索模型" placeholder="搜索模型或厂商" value={modelQuery} onChange={event => setModelQuery(event.target.value)} />
           </label>
           <label className={styles.modelFreeFilter}>
-            <input type="checkbox" role="switch" checked={freeModelsOnly} onChange={event => setFreeModelsOnly(event.target.checked)} />
+            <Switch checked={freeModelsOnly} onChange={event => setFreeModelsOnly(event.target.checked)} />
             <span>仅免费</span>
           </label>
         </div>
