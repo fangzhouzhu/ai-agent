@@ -40,8 +40,8 @@
 .listItem.active, .projectChat.navItemActive { font-weight: var(--ui-font-weight); }
 .navItemActive:hover, .active:hover { background: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-bg-page)); color: var(--ui-color-accent); }
 .navIcon { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--ui-color-muted); }
-.primaryNav .navIcon, .footer .navIcon { color: inherit; }
-.navIcon svg, .projectFolder svg, .searchButton svg { stroke-width: 2; }
+.navIcon svg, .searchButton svg { stroke-width: 1.8; }
+.navIcon .primaryIcon { stroke-width: 2; }
 .navItemActive .navIcon, .active .navIcon, .moreMenuItemActive .navIcon { color: var(--ui-color-accent); }
 :is(.navItem, .listItem, .moreMenuItem):is(:hover, :focus-visible) .navIcon, .searchButton:hover { color: inherit; }
 
