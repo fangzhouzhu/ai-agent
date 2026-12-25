@@ -26,6 +26,7 @@ window.showHistory=()=>updateTask({...task, title:'计算 17 + 25',prompt:'计�
     {id:'answer',type:'output',timestamp:start+26000,label:'任务成果',content:'42'}]});
 window.resultView=(answerView,result)=>updateTask({...completed,answerView,result,outputFiles:[]});
 window.reruns=[];
+window.updateEdit=(prompt,run)=>updateTask({...completed,...(run?{status:'pending',prompt}:{draftPrompt:prompt})});
 window.finishRerun=()=>updateTask(completed);
 window.showSlides=()=>{
   window.electronAPI.previewDeck=async()=>({
@@ -292,6 +293,53 @@ try {
   assert.equal(await js('window.createdRequest'),'整理资料\\n\\n请生成 PDF 文件。');
   await click('新建');await click('新建任务');
   assert.equal(await js(formatText),'自动');
+  await js('window.finishRerun();window.electronAPI.task.edit=async(id,prompt,run)=>{if(window.rejectEdit)throw Error("保存失败");window.edited={id,prompt,run};window.updateEdit(prompt,run);return true};void 0');
+  await click('已完成');
+  const openEditor=async()=>{
+    await js('document.querySelector("[aria-label=更多任务操作]").click()');
+    await settle();
+    await click('编辑任务');
+    assert.equal(await js('document.activeElement.id'),'edit-task-goal');
+  };
+  for (const [width,theme] of [[1000,'light'],[500,'dark']]){
+    await resize(width,600);
+    await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
+    await openEditor();
+    assert.equal(await js('document.querySelector("#edit-task-goal").value'),${JSON.stringify(task.prompt)});
+    assert.ok(await js('document.querySelector("dialog footer").getBoundingClientRect().bottom<=innerHeight && document.querySelector("dialog").scrollWidth<=innerWidth'));
+    await press('Tab',9);
+    assert.equal(await js('document.activeElement.id'),'edit-task-format');
+    await press('Enter',13);
+    await press('ArrowDown',40);
+    await press('Escape',27);
+    assert.ok(await js('!!document.querySelector("dialog:modal")'));
+    await press('Escape',27);
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'更多任务操作');
+  }
+  await openEditor();
+  await js('document.querySelector("#edit-task-goal").select()');
+  await win.webContents.debugger.sendCommand('Input.insertText',{text:'新版任务'.repeat(100)});
+  await press('Tab',9);await press('Enter',13);await press('ArrowDown',40);await press('Enter',13);
+  await js('window.rejectEdit=true');
+  await click('保存修改');
+  assert.ok(await js('document.querySelector("dialog [role=alert]").innerText.includes("保存失败")'));
+  assert.equal(await js('document.querySelector("#edit-task-goal").value'),'新版任务'.repeat(100));
+  await js('window.rejectEdit=false');
+  await click('保存修改');
+  assert.deepEqual(await js('window.edited'),{id:'done',prompt:'新版任务'.repeat(100)+String.fromCharCode(10,10)+'请生成 PDF 文件。',run:false});
+  assert.ok(await js('document.querySelector("main header").innerText.includes("待执行")'));
+  await click('上次结果');
+  assert.ok(await js('document.querySelector("main").innerText.includes("report.pdf")'));
+  await openEditor();
+  assert.equal(await js('document.querySelector("#edit-task-format").textContent.trim()'),'PDF');
+  await press('Escape',27);
+  await click('开始执行');
+  assert.equal(await js('window.reruns.at(-1)'),'done');
+  await js('window.finishRerun()');await settle();
+  await openEditor();
+  await js('document.querySelector("dialog input[type=checkbox]").click()');await settle();
+  await click('保存并执行');
+  assert.ok(await js('window.edited.run && !document.querySelector("dialog") && !document.querySelector("main header [data-state=draft]")'));
   win.webContents.debugger.detach();
   assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;

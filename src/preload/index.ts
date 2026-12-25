@@ -241,6 +241,7 @@ export type Task = {
   id: string;
   title: string;
   prompt: string;
+  draftPrompt?: string;
   status: TaskStatus;
   steps: TaskStep[];
   attempts?: import('../shared/taskWorkflow').TaskAttempt[];
@@ -861,6 +862,8 @@ const api = {
       ipcRenderer.invoke("task:pause", id),
     resume: (id: string): Promise<boolean> =>
       ipcRenderer.invoke("task:resume", id),
+    edit: (id: string, prompt: string, run: boolean): Promise<boolean> =>
+      ipcRenderer.invoke("task:edit", id, prompt, run),
     rerun: (id: string): Promise<boolean> =>
       ipcRenderer.invoke("task:rerun", id),
     delete: (id: string): Promise<boolean> =>

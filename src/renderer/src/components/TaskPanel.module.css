@@ -168,6 +168,24 @@
   overflow:hidden;
 }
 
+.editor {
+  width:min(600px,calc(100vw - 32px)); margin:auto; padding:0; overflow:hidden;
+  color:var(--ui-color-body); background:var(--ui-surface-card);
+  border:1px solid var(--ui-border); border-radius:16px; box-shadow:var(--ui-shadow-lg);
+}
+.editor::backdrop { background:rgb(0 0 0 / .28); }
+.editor form { display:flex; flex-direction:column; max-height:calc(100dvh - 40px); }
+.editor h2 { font-size:18px; font-weight:650; padding:20px 24px 14px; margin:0; }
+.editorBody { display:flex; flex-direction:column; gap:8px; overflow:auto; padding:2px 24px; }
+.editorBody label { font-size:13px; font-weight:600; }
+.editorBody textarea { flex:none; margin-bottom:6px; max-height:40vh; resize:vertical; }
+.editorBody > * { flex-shrink:0; }
+.editorBody .autoRun { display:flex; align-items:center; gap:8px; margin-top:10px; cursor:pointer; }
+.autoRun input { width:16px; height:16px; accent-color:var(--ui-color-accent); }
+.editorBody p { color:var(--ui-color-secondary); font-size:12px; line-height:1.6; }
+.editor [role=alert] { color:var(--ui-color-danger); padding:8px 24px 0; max-height:15vh; overflow:auto; overflow-wrap:anywhere; }
+.editor footer { display:flex; gap:8px; justify-content:flex-end; padding:18px 24px 20px; }
+
 .compose {
   padding:clamp(20px,4vw,48px);
   max-width:820px;

@@ -23,7 +23,74 @@ const labels: Record<Task['status'], string> = { pending: '等待开始', runnin
 const active = new Set<Task['status']>(['running', 'pending', 'paused', 'waiting_for_approval']);
 const attention = new Set<Task['status']>(['failed', 'blocked', 'waiting_for_input', 'waiting_for_approval']);
 
+const formatOptions = [
+  { value: 'auto', label: '自动' },
+  { value: 'PDF', label: 'PDF' },
+  { value: 'Markdown', label: 'Markdown' },
+  { value: 'PPTX', label: 'PPTX' },
+]
+function taskRequest(goal: string, format: string) {
+  return format === 'auto' ? goal.trim() : `${goal.trim()}\n\n请生成 ${format} 文件。`
+}
+
+function TaskEditor({ task, close }: { task: Task; close: (result?: 'saved' | 'started') => void }) {
+  const dialog = React.useRef<HTMLDialogElement>(null)
+  const prompt = task.draftPrompt ?? task.prompt
+  const suffix = /\n\n请生成 (PDF|Markdown|PPTX) 文件。$/.exec(prompt)
+  const [goal, setGoal] = useState(() => suffix ? prompt.slice(0, suffix.index) : prompt)
+  const [format, setFormat] = useState(suffix?.[1] ?? 'auto')
+  const [run, setRun] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  React.useLayoutEffect(() => showModalWithFocusReturn(dialog.current!), [])
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (saving || !goal.trim()) return
+    setSaving(true)
+    setError('')
+    try {
+      if (!await window.electronAPI.task.edit(task.id, taskRequest(goal, format), run)) {
+        setError('任务状态已变化，暂时无法保存。请检查任务状态后重试。')
+        return
+      }
+      close(run ? 'started' : 'saved')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <dialog className={styles.editor} aria-labelledby="edit-task-title" ref={dialog}
+    onCancel={event => { event.preventDefault(); if (!saving) close() }}>
+    <form onSubmit={submit} aria-busy={saving}>
+      <h2 id="edit-task-title">编辑任务</h2>
+      <div className={styles.editorBody}>
+        <label htmlFor="edit-task-goal">任务要求</label>
+        <FormTextarea id="edit-task-goal" rows={8} required maxLength={100000} disabled={saving}
+          value={goal} onChange={event => setGoal(event.target.value)} />
+        <label htmlFor="edit-task-format">输出格式</label>
+        <FormSelect id="edit-task-format" ariaLabel="输出格式" options={formatOptions}
+          disabled={saving} value={format} onChange={setFormat} />
+        <label className={styles.autoRun}><input type="checkbox" checked={run} disabled={saving}
+          onChange={event => setRun(event.target.checked)} />保存后自动执行</label>
+        <p>{run ? '将从头执行并重置上次执行记录，已生成的文件会保留。' : '保存后保留上次结果，稍后可点击“开始执行”。'}
+          {task.scheduleId && '仅修改本次任务，不影响定时计划。'}</p>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        <FormButton disabled={saving} onClick={() => close()}>取消</FormButton>
+        <FormButton variant="primary" type="submit" disabled={saving || !goal.trim()}>
+          {saving ? '正在保存…' : run ? '保存并执行' : '保存修改'}
+        </FormButton>
+      </footer>
+    </form>
+  </dialog>
+}
+
 function TaskStatus({ task }: { task: Task }) {
+    if (task.draftPrompt) return <span className={styles.status} data-state="draft">待执行</span>
     const outcome = taskOutcome(task)
     const state = task.status === 'completed' && outcome ? 'partial' : task.status
     return <span className={styles.status} data-state={state}>
@@ -45,6 +112,7 @@ function TaskTypeIcon({ task }: { task: Task }) {
     </span>
 }
 function matchesFilter(task: Task, filter: string) {
+    if (task.draftPrompt) return filter === 'all' || filter === 'attention'
     return filter === 'all'
         || filter === 'active' && active.has(task.status)
         || filter === 'attention' && attention.has(task.status)
@@ -206,6 +274,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
     const [tasks, setTasks] = useState<Task[]>([]);
     const [localId, setLocalId] = useState<string | null>(null);
     const currentItem = React.useRef<HTMLButtonElement>(null);
+    const [editing, setEditing] = useState<Task | null>(null)
     const [composing, setComposing] = useState(false);
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState('all');
@@ -231,7 +300,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
     const names = new Map(schedules.items.map(item => [item.id, item]))
     const target = context && plans.find(item => item.id === context.id)
     const running = target && tasks.find(task => task.scheduleId === target.id && activeRun(task))
-    const taskTitle = (task: Task) => (task.scheduleId && names.get(task.scheduleId)?.name) || task.title
+    const taskTitle = (task: Task) => task.draftPrompt?.slice(0, 60) || (task.scheduleId && names.get(task.scheduleId)?.name) || task.title
     function showPlans(id?: string) {
         setPlanQuery('')
         setEnabled(null)
@@ -334,7 +403,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
     const create = () => action(async () => {
         if (!goal.trim())
             return false;
-        const request = format === 'auto' ? goal.trim() : `${goal.trim()}\n\n请生成 ${format} 文件。`;
+        const request = taskRequest(goal, format);
         const id = await window.electronAPI.task.create(request);
         const list = await window.electronAPI.task.list();
         setTasks(list);
@@ -352,11 +421,11 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
     const attempt = selected?.attempts?.at(-1);
     const latest = selected && selected.steps.length > (attempt?.firstStep ?? 0) ? selected.steps.at(-1) : undefined;
     const lastError = latest?.type === 'error' ? latest.content : undefined;
-    const recoverable = selected?.workflow?.recoverable && ['failed', 'blocked'].includes(selected.status);
+    const recoverable = !selected?.draftPrompt && selected?.workflow?.recoverable && ['failed', 'blocked'].includes(selected.status);
     const plan = selected?.steps.filter(step => step.type === 'plan').at(-1)?.content;
     const accepted = selected?.verification?.passed && !selected.evidenceIssues?.length;
     const hasOutput = selected && (selected.result.trim() || selected.outputFiles.length > 0);
-    const resultLabel = selected?.status === 'completed' ? '任务结果' : hasOutput ? '草稿与成果' : '进度';
+    const resultLabel = selected?.draftPrompt ? '上次结果' : selected?.status === 'completed' ? '任务结果' : hasOutput ? '草稿与成果' : '进度';
     const reason = selected?.inputRequest || selected?.workflow?.failure?.message || lastError;
     return <div className={styles.workspace}><div className={styles.layout}>
     <aside className={styles.sidebar} aria-label="任务列表">
@@ -430,7 +499,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
           {(ascending ? [...visible].reverse() : visible).map(task => <button type="button" key={task.id} ref={!composing && task.id === selected?.id ? currentItem : undefined}
             aria-current={!composing && task.id === selected?.id || undefined} className={styles.taskCard} onClick={() => select(task.id)}>
             <TaskTypeIcon task={task}/>
-            <strong title={task.title}>{taskTitle(task).replace(/^>\s*/, '')}</strong>
+            <strong title={task.draftPrompt || task.title}>{taskTitle(task).replace(/^>\s*/, '')}</strong>
             <TaskStatus task={task}/>
             <time title={time(task.updatedAt)}>{new Date(task.updatedAt).toDateString() === new Date().toDateString() ? time(task.updatedAt).slice(-5) : new Date(task.updatedAt).toLocaleDateString('zh-CN',{month:'numeric', day:'numeric'})}</time>
           </button>)}
@@ -469,12 +538,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
                 className={styles.formatSelect}
                 value={format}
                 onChange={setFormat}
-                options={[
-                  { value: 'auto', label: '自动' },
-                  { value: 'PDF', label: 'PDF' },
-                  { value: 'Markdown', label: 'Markdown' },
-                  { value: 'PPTX', label: 'PPTX' },
-                ]}
+                options={formatOptions}
               />
             </div>
             <button className={styles.primary} disabled={busy || !goal.trim()} type="submit" title="Ctrl / ⌘ + Enter 开始任务">{busy ? '正在创建…' : '开始任务'}</button>
@@ -482,7 +546,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
         </form>
       </div> : <React.Fragment key={selected.id}>
         <header className={styles.header}>
-          <h1 title={selected.title}>{taskTitle(selected).replace(/^>\s*/, '')}</h1>
+          <h1 title={selected.draftPrompt || selected.title}>{taskTitle(selected).replace(/^>\s*/, '')}</h1>
           <div className={styles.meta}>
             <TaskStatus task={selected}/>
             {approvals && <ApprovalAction waiting={selected.status === 'waiting_for_approval'} inbox={approvals} conversationId={`task:${selected.id}`} />}
@@ -490,18 +554,26 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
             <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
           </div>
           <div className={styles.actions} role="group" aria-label="任务操作">
-            {selected.status === 'completed' && <FormButton variant="outline" aria-label="重新执行" disabled={busy} onClick={() => void rerun(selected.id)}><AppIcon name="restart" size={16}/>重新执行</FormButton>}
+            {selected.draftPrompt && <FormButton variant="primary" disabled={busy}
+              onClick={() => void action(async () => {
+                if (!await window.electronAPI.task.rerun(selected.id)) return false
+                setTab('result')
+              })}><AppIcon name="play" size={16}/>开始执行</FormButton>}
+            {!selected.draftPrompt && selected.status === 'completed' && <FormButton variant="outline" aria-label="重新执行" disabled={busy} onClick={() => void rerun(selected.id)}><AppIcon name="restart" size={16}/>重新执行</FormButton>}
             {selected.status === 'running' && <TaskAction icon="pause" label="暂停任务" hint="保留进度，可随时继续"
               disabled={busy} onClick={() => void action(() => window.electronAPI.task.pause(selected.id))} />}
             {(selected.status === 'paused' || recoverable) && <TaskAction icon="play"
               label={selected.status === 'paused' ? '继续任务' : '从断点继续'} hint="复用已完成的工作"
               disabled={busy} onClick={() => void action(() => window.electronAPI.task.resume(selected.id))} />}
-            {['pending', 'running', 'paused', 'waiting_for_approval', 'waiting_for_input', 'blocked'].includes(selected.status) &&
+            {!selected.draftPrompt && ['pending', 'running', 'paused', 'waiting_for_approval', 'waiting_for_input', 'blocked'].includes(selected.status) &&
               <TaskAction icon="stop" label="停止执行" hint="保留已有资料和文件" disabled={busy} onClick={() => void action(async () => {
                 if (await confirm({ title: '停止任务', message: '结束本次执行？已取得的资料和文件会保留；暂停可稍后继续。', confirmText: '停止执行' }))
                   return window.electronAPI.task.cancel(selected.id);
               })} />}
             <ActionMenu icon="more" label="更多任务操作" disabled={busy} items={[
+              ...(active.has(selected.status) ? [] : [
+                { label:'编辑任务', icon:'edit' as const, onSelect: () => setEditing(selected) }
+              ]),
               { label:'删除记录', icon:'trash', danger:true, onSelect: () => void action(async () => {
                   if (!await confirm({ message: '删除此任务记录？已生成的文件不会删除。', tone: 'danger' })) return;
                   await window.electronAPI.task.delete(selected.id);
@@ -520,12 +592,12 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
         </div>}
         <nav className={styles.tabs} aria-label="任务内容">
           <button aria-pressed={tab === 'result'} onClick={() => setTab('result')}>{resultLabel}</button>
-          <button aria-pressed={tab === 'activity'} onClick={() => setTab('activity')}>执行记录</button>
+          <button aria-pressed={tab === 'activity'} onClick={() => setTab('activity')}>{selected.draftPrompt ? '上次执行记录' : '执行记录'}</button>
           <button aria-pressed={tab === 'details'} onClick={() => setTab('details')}>任务详情</button>
         </nav>
         <div className={styles.content} key={tab}>
         {selected.persistenceError && <div className={styles.notice} role="alert"><strong>进度尚未保存</strong><p>{selected.persistenceError}</p><button onClick={() => void action(() => window.electronAPI.task.retrySave())}>重试保存</button></div>}
-        {attention.has(selected.status) && <section className={styles.attention} role="status">
+        {!selected.draftPrompt && attention.has(selected.status) && <section className={styles.attention} role="status">
           <div>
             <strong>{selected.status === 'waiting_for_input' ? '旧任务已暂停'
               : selected.status === 'waiting_for_approval' ? '等待工具操作确认'
@@ -554,10 +626,11 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
           </>}
           {tab === 'details' && <section className={styles.extra}>
               <time>创建于 {time(selected.createdAt)}</time><h3>任务目标</h3>
-              <p className={styles.request}>{selected.prompt}</p>
-              {plan && (hasOutput || !active.has(selected.status)) && <><h3>执行计划</h3><Markdown text={plan} /></>}
+              <p className={styles.request}>{selected.draftPrompt ?? selected.prompt}</p>
+              {selected.draftPrompt && <p className={styles.muted}>修改已保存。开始执行后会重置上次执行记录，已生成的文件会保留。</p>}
+              {!selected.draftPrompt && plan && (hasOutput || !active.has(selected.status)) && <><h3>执行计划</h3><Markdown text={plan} /></>}
               <div className={styles.actions} aria-label="管理任务">
-                {selected.status !== 'completed' && !active.has(selected.status) &&
+                {!selected.draftPrompt && selected.status !== 'completed' && !active.has(selected.status) &&
                   <TaskAction icon="restart" label="重新执行" hint="从头执行，重新建立执行记录"
                     disabled={busy} onClick={() => void rerun(selected.id)} />}
               </div>
@@ -566,5 +639,14 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
         </div>
       </React.Fragment>}
     </main>}
+    {editing && <TaskEditor task={editing} close={saved => {
+      setEditing(null)
+      if (saved) {
+        setQuery('')
+        setFilter('all')
+        select(editing.id)
+        if (saved === 'saved') setTab('details')
+      }
+    }}/>}
   </div></div>;
 }

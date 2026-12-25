@@ -76,6 +76,7 @@ export type Task = {
   agentProfileId?: string | null;
   title: string;
   prompt: string;
+  draftPrompt?: string;
   status: TaskStatus;
   steps: TaskStep[];
   attempts?: TaskAttempt[];
@@ -376,6 +377,7 @@ export function resumeTask(id: string): boolean {
   if (isRestorePending()) return false;
   const task = tasks.get(id);
   if (!task || activeRuns.has(id) && task.status !== 'paused') return false;
+  if (task.draftPrompt) return false;
   if (task.status === 'paused') {
     task.status = pauseResolvers.has(id) ? 'pending' : 'running';
     pauseResolvers.get(id)?.(); pauseResolvers.delete(id);
@@ -439,6 +441,31 @@ export function createAndRunTask(prompt: string, agentProfileId?: string | null,
   return id;
 }
 
+// Keep the previous run intact until the saved revision is explicitly started.
+export async function editTask(id: string, prompt: string, run: boolean): Promise<boolean> {
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100_000 || typeof run !== 'boolean')
+    throw new Error('请填写任务要求，最多 100000 个字符。');
+  const task = tasks.get(id);
+  if (isShutdownPending() || isRestorePending() || !task || activeRuns.has(id) ||
+      !['completed', 'failed', 'cancelled', 'blocked', 'waiting_for_input'].includes(task.status)) return false;
+  const previous = task.draftPrompt;
+  const updatedAt = task.updatedAt;
+  task.draftPrompt = prompt.trim();
+  task.updatedAt = Date.now();
+  saveTasks();
+  try {
+    await flushTaskWrites();
+  } catch (error) {
+    task.draftPrompt = previous;
+    task.updatedAt = updatedAt;
+    pushUpdate(task);
+    throw error;
+  }
+  if (tasks.get(id) !== task || task.draftPrompt !== prompt.trim()) return false;
+  pushUpdate(task);
+  return !run || rerunTask(id);
+}
+
 /**
  * 重新运行一个已完成/失败/取消的任务（清空步骤重跑）。
  */
@@ -449,6 +476,11 @@ export function rerunTask(id: string): boolean {
   if (!task || activeRuns.has(id) || task.status === "running" || task.status === "pending")
     return false;
 
+  if (task.draftPrompt) {
+    task.prompt = task.draftPrompt;
+    task.title = task.prompt.slice(0, 60) + (task.prompt.length > 60 ? "…" : "");
+    delete task.draftPrompt;
+  }
   task.status = "pending";
   delete task._workflow;
   delete task.workflow;
@@ -477,7 +509,7 @@ export function rerunTask(id: string): boolean {
 
 export function submitTaskInput(id: string, input: string): boolean {
   const task = tasks.get(id);
-  if (isShutdownPending() || isRestorePending() || !task || activeRuns.has(id) || !['waiting_for_input', 'blocked'].includes(task.status)) return false;
+  if (isShutdownPending() || isRestorePending() || !task || task.draftPrompt || activeRuns.has(id) || !['waiting_for_input', 'blocked'].includes(task.status)) return false;
   if (typeof input !== 'string' || !input.trim() || input.length > 64_000) return false;
   task.prompt += `\n\n补充信息（${task.inputRequest || '用户补充条件'}）：\n${input.trim()}`;
   return rerunTask(id);

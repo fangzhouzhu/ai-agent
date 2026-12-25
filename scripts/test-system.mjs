@@ -711,6 +711,37 @@ test('cancelling a task aborts model I/O and cannot be overwritten by a late res
   await runner.flushTaskWrites()
 })
 
+test('task edits persist independently of the last result and start only on request', async () => {
+  const {load,dir}=environment({
+    './openaiCompatible':{OPENAI_COMPATIBLE_TOOLS:[],invokeOpenAICompatibleChat:async()=>({content:'上次成果',toolCalls:[]})},
+  })
+  const runner=load('src/main/taskRunner.ts')
+  const id=runner.createAndRunTask('请整理一段文字')
+  assert.equal(await runner.editTask(id,'不允许修改运行中的任务',false),false)
+  await until(()=>!runner.hasActiveTasks())
+  const before=runner.getTask(id)
+  await assert.rejects(runner.editTask(id,'  ',false),/任务要求/)
+  await assert.rejects(runner.editTask(id,'x'.repeat(100001),false),/100000/)
+  assert.equal(await runner.editTask(id,'请生成 PDF 文件。',false),true)
+  assert.equal(runner.hasActiveTasks(),false)
+  const saved=JSON.parse(fs.readFileSync(path.join(dir,'ai-agent','tasks.json'),'utf8')).find(task=>task.id===id)
+  assert.equal(saved.draftPrompt,'请生成 PDF 文件。')
+  assert.equal(saved.prompt,before.prompt)
+  assert.equal(saved.result,before.result)
+  assert.equal(runner.rerunTask(id),true)
+  assert.equal(runner.getTask(id).title,saved.draftPrompt)
+  assert.equal(runner.getTask(id).draftPrompt,undefined)
+  assert.ok(runner.getTask(id).artifactRequirements.formats.includes('pdf'))
+  runner.cancelTask(id)
+  await until(()=>!runner.hasActiveTasks())
+  assert.equal(await runner.editTask(id,'计算 2+3，只输出数字',true),true)
+  assert.equal(runner.getTask(id).prompt,'计算 2+3，只输出数字')
+  assert.equal(runner.getTask(id).draftPrompt,undefined)
+  assert.equal(runner.getTask(id).artifactRequirements.requireFile,false)
+  await until(()=>!runner.hasActiveTasks())
+  await runner.flushTaskWrites()
+})
+
 for (const scenario of ['valid', 'valid-with-invented-path', 'missing', 'empty', 'invalid-json', 'tool-failed', 'invented-path', 'wrong-format']) {
   test(`task completion verifies actual tool artifacts: ${scenario}`, async () => {
     let responses = 0, target
