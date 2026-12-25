@@ -300,12 +300,25 @@ async function check(url, output) {
       await js(button + '.click()')
       await settle()
       assert.equal(await js(button + '.ariaCurrent'), 'page')
-      await js(button + '.focus()')
-      await key('F10', 121, 8)
-      assert.ok(await js(button + '.ariaExpanded === "true"'))
-      assert.ok(['置顶', '取消置顶'].includes(await active()))
-      await key('Escape', 27)
-      assert.ok(await js('document.activeElement === ' + button))
+      for (const compact of [true, false]) {
+        await js(`document.documentElement.dataset.compact = '${compact}'; ${button}.focus()`)
+        await settle()
+        await key('F10', 121, 8)
+        assert.ok(await js(button + '.ariaExpanded === "true"'))
+        assert.ok(['置顶', '取消置顶'].includes(await active()))
+        assert.ok(await js(`(() => {
+          const nav = document.querySelector('#app-sidebar [aria-label=任务中心]')
+          const center = el => el.getBoundingClientRect().top + el.offsetHeight / 2
+          return [nav, ${button}, document.activeElement].every(row => {
+            const label = row.querySelector('span:not(:has(svg))')
+            return getComputedStyle(label).lineHeight === getComputedStyle(nav).lineHeight &&
+              Math.abs(center(row) - center(label)) < 0.5
+          })
+        })()`), '导航、会话与菜单文字应垂直居中')
+        if (compact) await capture('compact-menu-' + theme)
+        await key('Escape', 27)
+        assert.ok(await js('document.activeElement === ' + button))
+      }
       await key('Tab', 9)
       assert.ok(!await js('document.activeElement.matches("[aria-label^=更多操作]")'))
       assert.equal(await js(button + '.offsetHeight'), before)

@@ -403,6 +403,27 @@ async function check(url, output, automationOnly) {
   assert.equal(await js('document.querySelector("[role=separator]").getAttribute("aria-valuenow")'), '736')
   await capture('start')
   await click('项目文件')
+  await js('window.readme = ' + JSON.stringify([
+    '# task-summary', '', '## 文件', '', '| 文件 | 说明 |', '| --- | --- |',
+    '| `example.js` | 示例脚本 |', '', '~~~js', 'const tasks = [' + '1, '.repeat(50) + '2]', '~~~',
+  ].join('\n')))
+  await click('README.md')
+  for (const theme of ['light', 'dark']) {
+    await js(`document.documentElement.dataset.theme = '${theme}'`)
+    await capture('markdown-' + theme)
+    assert.ok(await js(`(() => {
+      const doc = document.querySelector('aside article.markdown-body')
+      const size = tag => parseFloat(getComputedStyle(doc.querySelector(tag)).fontSize)
+      return doc.querySelector('tbody td code').textContent === 'example.js' &&
+        size('h1') > size('h2') && doc.scrollWidth <= doc.clientWidth &&
+        getComputedStyle(doc.querySelector('pre code')).fontFamily.includes('monospace')
+    })()`))
+  }
+  await js('delete document.documentElement.dataset.theme')
+  await click('查看源码')
+  assert.ok(await js('document.querySelector("aside pre").textContent.includes("| 文件 | 说明 |")'))
+  await click('查看预览')
+  await click('返回上级')
   await click('underwater.html')
   const localUrl = 'file:///' + output.replace(/\\/g, '/').replace(/^\/+/, '') + '/underwater.html'
   const localPath = output.replace(/\\/g, '/') + '/underwater.html'
@@ -948,7 +969,10 @@ try {
     let generationAttempts = 0
     window.savedSkills = []
     window.electronAPI = {
-      projects: { directory:async()=>[{name:'underwater.html',path:'underwater.html'}],read:async()=>({content:'<h2>示例</h2>'}) },
+      projects: {
+        directory:async()=>['underwater.html','README.md'].map(name=>({name,path:name})),
+        read:async(_,path)=>({content:path==='README.md' ? window.readme : '<h2>示例</h2>'}),
+      },
       files: { preview:async()=>{
         if(window.previewError) throw new Error('ENOENT')
         return {name:'underwater.html',kind:'html',content:window.pageContent || '<h2>示例</h2>'}

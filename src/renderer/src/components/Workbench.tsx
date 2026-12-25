@@ -1,5 +1,6 @@
 import { OpenUISurface, UIMessage, type UIRequest, type Surface } from './OpenUISurface'
 import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { FileArtifactView, FileMenu, previewDocument } from './ArtifactCard'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
@@ -156,8 +157,12 @@ function PreviewBrowser({ initialUrl, name, onTitle }: {
 
 export function DocumentBody({ content, ext }: { content: string; ext: string }) {
   if (content.length > 250000 && ext) return <><small>大文件仅展示源码</small><pre className={styles.code}>{content}</pre></>
-  if (ext === '.md') return <article className={styles.markdown}>
-    <ReactMarkdown components={{ img: ({ alt }) => <span>{alt}</span>, a: ({ children }) => <span>{children}</span> }}>{content}</ReactMarkdown>
+  if (ext === '.md') return <article className={`markdown-body ${styles.markdown}`}>
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+      img: ({ alt }) => <span>{alt}</span>,
+      a: ({ children }) => <span>{children}</span>,
+      table: ({ children }) => <div className={styles.tableScroll}><table>{children}</table></div>,
+    }}>{content}</ReactMarkdown>
   </article>
   if (ext === '.json') {
     try { return <pre className={styles.code}>{JSON.stringify(JSON.parse(content), null, 2)}</pre> }

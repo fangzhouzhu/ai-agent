@@ -79,9 +79,8 @@
   gap: 4px;
   padding: 6px 4px 6px 10px;
   font-size: var(--ui-control-font-size);
-  line-height: normal;
 }
-:global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 2px; }
+:global(html[data-compact='true']) .listItem { min-height: 28px; padding-block: 2px; }
 .sidebarTitle { position: relative; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
 .sidebarTitle > span { display: block; width: max-content; }
 .sidebarTitle[data-overflow] {

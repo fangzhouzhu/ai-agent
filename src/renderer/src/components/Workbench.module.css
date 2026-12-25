@@ -84,8 +84,9 @@
 
 .pdf { border: 0; flex: 1; min-height: 220px; width: 100%; }
 .sheet, .markdown { min-width: 0; overflow: auto; user-select: text; }
-.markdown { overflow-wrap: anywhere; line-height: 1.65; }
-.markdown pre { white-space: pre-wrap; }
+.tableScroll { overflow-x: auto; }
+.tableScroll :is(th, td) { min-width: 7em; }
+.markdown pre { white-space: var(--chat-code-white-space); }
 .sheet table { border-collapse: collapse; font-size: 13px; }
 .sheet td { padding: 6px 10px; border: 1px solid var(--ui-border); white-space: pre; }
 .sheet tr:first-child { background: var(--ui-surface-card-soft); }
