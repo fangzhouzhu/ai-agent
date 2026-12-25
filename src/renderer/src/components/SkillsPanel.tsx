@@ -227,7 +227,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
   }, [onSkillsSaved])
 
   const handleSaveDraft = useCallback(async () => {
-    if (!draft || saving) return
+    if (!draft || saving || pendingToggle) return
     const nextSkill = normalizeSkill(draft)
 
     if (!nextSkill.name) {
@@ -264,7 +264,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
     } finally {
       setSaving(false)
     }
-  }, [draft, persist, saving, skills])
+  }, [draft, pendingToggle, persist, saving, skills])
 
   const handleDelete = useCallback(
     async (skillId: string) => {
@@ -362,7 +362,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
   }, [editingKeywordIndex, editingKeywordValue])
 
   const skill = filteredSkills.find(item => item.id === selectedId) ?? filteredSkills[0]
-  const unavailable = importing || loading || !!pendingToggle || (!!listError && !skills.length)
+  const unavailable = importing || loading || (!!listError && !skills.length)
   return (
     <>
       {renderPanel({
@@ -372,7 +372,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
           </PrimaryButton>
         ),
         footer: (
-          <FormButton variant="outline" disabled={unavailable} onClick={() => void importSkill()}>
+          <FormButton variant="outline" disabled={unavailable || !!pendingToggle} onClick={() => void importSkill()}>
             <AppIcon name="download" size={17} />
             {importing ? '正在导入…' : '导入 SKILL.md'}
           </FormButton>
@@ -694,7 +694,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
               {describing && <button type="button" className={styles.manualBtn} disabled={generating} onClick={() => { setCreating(false); openDraft(createDraft()) }}>手动填写</button>}
               {creating && draft && <button type="button" className={styles.manualBtn} disabled={saving} onClick={() => { setDraftError(''); setDraft(null) }}>修改需求</button>}
               <FormButton variant="cancel" disabled={saving} onClick={closeDraft}>取消</FormButton>
-              <PrimaryButton type="submit" icon={describing ? 'compose' : 'check'} aria-busy={generating || saving} disabled={describing ? generating || !request.trim() : saving}>
+              <PrimaryButton type="submit" icon={describing ? 'compose' : 'check'} aria-busy={generating || saving} disabled={describing ? generating || !request.trim() : saving || !!pendingToggle}>
                 {describing ? '生成草稿' : saving ? '保存中…' : '保存'}
               </PrimaryButton>
             </div>

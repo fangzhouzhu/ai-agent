@@ -676,6 +676,19 @@ async function check(url, output, automationOnly) {
     win.setContentSize(width, 600)
     await settle()
     assert.deepEqual(await js('window.primaryButtonIssues("创建技能")'), [])
+    await js(`window.createSkillButton = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === '创建技能')
+      window.toggleGate = new Promise(resolve => { window.finishToggle = resolve })
+      document.querySelector('[aria-label="启用技能 会议纪要"]').click()`)
+    await settle()
+    assert.ok(await js('document.querySelector("[aria-label=\\"启用技能 会议纪要\\"]").ariaBusy === "true"'))
+    assert.ok(await js('window.createSkillButton.isConnected && !window.createSkillButton.disabled'))
+    await click('创建技能')
+    await click('手动填写')
+    assert.ok(await js('document.querySelector("dialog [type=submit]").disabled'))
+    await js('window.finishToggle()')
+    await settle()
+    assert.ok(await js('!document.querySelector("dialog [type=submit]").disabled'))
+    await click('取消')
     const positions = await pluginHeader()
     await click('MCP 服务')
     assert.deepEqual(await pluginHeader(), positions, 'Empty MCP panel must keep the plugin heading and tabs in place')
@@ -935,7 +948,7 @@ try {
         if (request !== '整理会议记录' || ++generationAttempts === 1) throw new Error('模型暂不可用')
         return {name:'会议纪要',description:'从会议记录提取决议',systemPrompt:'## 工作步骤\\n\\n1. 识别会议主题。\\n2. 列出决议、负责人和截止日期。',keywords:['会议记录','行动项清单']}
       },
-      listSkills:async()=>window.savedSkills, saveSkills:async rows=>window.savedSkills=rows, extensions:{
+      listSkills:async()=>window.savedSkills, saveSkills:async rows=>{await window.toggleGate;return window.savedSkills=rows}, extensions:{
         chatEnabled:async()=>false,setChatEnabled:async enabled=>enabled,list:async()=>window.emptyServers ? [] : [
         {name:'docs',url:'http://127.0.0.1:3000/mcp',tools:['echo'],enabled:true},
         {name:'library',url:'https://mcp.context7.com/mcp',scope:'public',tools:['query-docs','resolve-library-id'],
