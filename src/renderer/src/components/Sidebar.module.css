@@ -40,7 +40,8 @@
 .listItem.active, .projectChat.navItemActive { font-weight: var(--ui-font-weight); }
 .navItemActive:hover, .active:hover { background: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-bg-page)); color: var(--ui-color-accent); }
 .navIcon { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--ui-color-muted); }
-.navIcon svg, .searchButton svg { stroke-width: 1.8; }
+.primaryNav .navIcon, .footer .navIcon { color: inherit; }
+.navIcon svg, .projectFolder svg, .searchButton svg { stroke-width: 2; }
 .navItemActive .navIcon, .active .navIcon, .moreMenuItemActive .navIcon { color: var(--ui-color-accent); }
 :is(.navItem, .listItem, .moreMenuItem):is(:hover, :focus-visible) .navIcon, .searchButton:hover { color: inherit; }
 
@@ -65,6 +66,7 @@
 .taskTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .taskStatus { flex: none; white-space: nowrap; color: var(--ui-color-secondary); font-size: 12px; }
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
+.recentSection .sectionTitle { justify-content: flex-start; gap: 6px; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin: 4px 0 2px; color: var(--ui-color-muted); font-size: var(--ui-font-size); font-weight: 600; }
 .projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; color: var(--ui-color-body); background: transparent; cursor: pointer; }
 .projectAdd:hover { background: var(--ui-icon-hover); color: var(--ui-color-body); }

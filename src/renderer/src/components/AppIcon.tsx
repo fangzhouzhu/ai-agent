@@ -1,7 +1,7 @@
 import React from 'react'
 import brandLogo from '../assets/brand/sage.svg'
 
-export type IconName = 'terminal' | 'image' | 'scan' | 'chip' | 'info' | 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'copy' | 'editMessage' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
+export type IconName = 'terminal' | 'image' | 'scan' | 'chip' | 'info' | 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'checklist' | 'library' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'copy' | 'editMessage' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
 
 const paths: Record<IconName, React.ReactNode> = {
   terminal: <><rect x="2.5" y="3" width="19" height="18" rx="4" /><path d="m7 9 3 3-3 3m6 0h4" /></>,
@@ -23,6 +23,8 @@ const paths: Record<IconName, React.ReactNode> = {
   brand: null,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="m14.5 4.5 3 3M10 15l1-4L18 4a2.1 2.1 0 0 1 3 3l-7 7-4 1Z" /></>,
   chatPlus: <><path d="M12 3.5c-4.7 0-8.5 3.6-8.5 8 0 1.9.7 3.6 1.9 5L4.5 20.5l4.3-1.3c1 .3 2.1.5 3.2.5 4.7 0 8.5-3.6 8.5-8S16.7 3.5 12 3.5Z" /><path d="M12 8.5v6M9 11.5h6" /></>,
+  checklist: <><rect x="2.5" y="2.5" width="19" height="19" rx="3" /><path d="m7.5 13 3 3 6-7M8 9h.5" /></>,
+  library: <><rect x="2" y="3" width="5" height="18" rx="1.2" /><rect x="7" y="3" width="5" height="18" rx="1.2" /><rect x="12.2" y="4.5" width="5" height="17" rx="1.2" transform="rotate(-17 12.2 4.5)" /></>,
   tasks: <><rect x="4" y="4" width="16" height="17" rx="4" /><path d="M9 2.5v3m6-3v3M8.5 13l2.5 2.5 4.5-5" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 6.5V12l3.5 2" /></>,
   apps: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>,
