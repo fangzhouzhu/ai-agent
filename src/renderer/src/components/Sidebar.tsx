@@ -287,7 +287,7 @@ const Sidebar: React.FC<Props> = ({
           openMenu(anchor.top, anchor.left, event.currentTarget.querySelector('button') as HTMLElement)
         }}
       >
-        <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''} ${inProject && currentView === 'chat' && conv.id === activeId ? styles.navItemActive : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
+        <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
           aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
           {!inProject && <span className={styles.navIcon}><AppIcon name="chat" size={15} /></span>}
           <span className={styles.itemTitle}>{conv.title}</span>

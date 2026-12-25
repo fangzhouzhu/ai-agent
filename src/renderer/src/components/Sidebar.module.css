@@ -7,6 +7,8 @@
   --ui-shell: var(--title-bar-background);
   --footer-fade-height: 20px;
   --sidebar-item-radius: 12px;
+  --project-hover: color-mix(in srgb, var(--ui-color-body) 5%, var(--ui-shell));
+  --project-selected: color-mix(in srgb, var(--ui-color-accent) 10%, var(--ui-shell));
   position: relative;
   width: var(--panel-width, 248px);
   min-width: var(--panel-width, 248px);
@@ -38,7 +40,7 @@
 .navItem:hover, .listItem:hover, .emptyAction:hover { background: var(--ui-hover); color: var(--ui-color-body); }
 .navItemActive, .active { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
 /* 对话列表选中态不加粗 */
-.listItem.active, .projectChat.navItemActive { font-weight: var(--ui-font-weight); }
+.listItem.active { font-weight: var(--ui-font-weight); }
 .navItemActive:hover, .active:hover { background: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-bg-page)); color: var(--ui-color-accent); }
 .navIcon { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--ui-color-muted); }
 .navIcon svg, .searchButton svg { stroke-width: 1.8; }
@@ -150,17 +152,28 @@
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
 .projectRow { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
-.projectRow:hover, .projectRow:focus-within { background: var(--ui-hover); }
-.projectRowActive, .projectRowActive:hover { background: var(--ui-surface-accent); }
-.projectRowActive > .navItemActive { background: transparent; }
+.projectRow:hover, .projectRow:focus-within, .projectChats .listItem:hover { background: var(--project-hover); }
+.projectRow.projectRowActive, .projectChats .listItem.active { background: var(--project-selected); }
+.projectRowActive .projectFolder { color: var(--ui-color-accent); }
 .projectRow > .navItem { flex: 1; min-width: 0; min-height: 36px; padding-inline: 8px 4px; background: transparent; }
 .projectFolder { display: grid; place-items: center; flex: 0 0 22px; color: var(--ui-color-muted); }
 .collapsed .projectRow { width: 32px; margin-inline: auto; padding: 0; border-radius: 50%; }
 .collapsed .projectRow > .navItem { min-height: 32px; padding-inline: 0; }
 .projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
 .projectToggle:hover { background: var(--ui-icon-hover); color: var(--ui-color-accent); }
-.projectChats { margin: 2px 0 4px 22px; padding-left: 10px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
-.projectChats .openChat { padding-left: 4px; }
+.projectChats { margin: 2px 0 4px 22px; padding-left: 6px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
+.projectChats .listItem.active::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--ui-color-accent);
+  pointer-events: none;
+}
 .projectChat { font-size: var(--ui-control-font-size); min-height: 28px; }
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: var(--ui-color-muted); }
 .moreMenu { position: fixed; z-index: 1000; width: 208px; padding: 6px; border: 1px solid light-dark(#e0e7ed, var(--dark-border)); border-radius: 10px; background: light-dark(#fff, var(--dark-surface)); box-shadow: 0 8px 30px #263b4d24; }
