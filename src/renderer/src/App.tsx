@@ -1540,12 +1540,16 @@ const App: React.FC = () => {
         streamingMsgIdRef.current[convId] = null
       }
 
+      const failSend = (error: unknown) => {
+        finalize({ content: `错误：${error instanceof Error ? error.message : '发送失败'}`, isError: true })
+      }
       try {
         const earlier = targetConv.historyBefore ? await readEarlierMessages(targetConv) : []
         history.unshift(...modelHistory(earlier, targetRagContextId))
         await persistConversation({ ...targetConv, title: nextTitle, messages: updatedMessages })
         const activeAgent = targetConv.agentProfileId ? agents.find((a) => a.id === targetConv.agentProfileId) : null
-        await window.electronAPI.sendMessage(
+        // chat:send 会等整轮回复结束。请求发出后即可退出编辑，回复仍由上面的监听器处理。
+        void window.electronAPI.sendMessage(
           history,
           content,
           convId,
@@ -1553,9 +1557,10 @@ const App: React.FC = () => {
           editedUserMsg.documentAttachments?.map(file => file.id) ?? [],
           editedUserMsg.attachments ?? [],
           buildKnowledgeOptions(activeAgent ?? null),
-        )
+        ).catch(failSend)
       } catch (error) {
-        finalize({ content: `错误：${error instanceof Error ? error.message : '发送失败'}`, isError: true })
+        failSend(error)
+        return false
       }
     },
     [confirm, activeId, conversations, agents, persistConversation, isConversationLoading, markConversationLoading, clearConversationLoading, enqueueToken, flushAllQueuedTokens, resetTokenBuffer, readEarlierMessages, buildKnowledgeOptions]
