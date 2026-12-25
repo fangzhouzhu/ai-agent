@@ -540,9 +540,6 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
                     aria-label={`${skill.name} 的操作`}
                     onKeyDown={onMenuKey}
                   >
-                    <button type="button" role="menuitem" onClick={() => { closeMenu(true); openDraft(createDraft(skill)) }}>
-                      编辑
-                    </button>
                     <button type="button" role="menuitem" className={styles.menuDanger} onClick={() => { closeMenu(true); void handleDelete(skill.id) }}>
                       删除
                     </button>
