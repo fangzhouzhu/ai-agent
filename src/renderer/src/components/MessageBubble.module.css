@@ -803,7 +803,15 @@
 }
 
 .editBarInner { flex: 1; min-width: 0; }
-textarea.editBarInput { display: block; min-height: 42px; max-height: 200px; font-size: var(--chat-font-size); resize: none; }
+textarea.editBarInput {
+  display: block;
+  field-sizing: content;
+  min-height: 42px;
+  max-height: min(320px, 36vh);
+  overflow-y: auto;
+  font-size: var(--chat-font-size);
+  resize: none;
+}
 
 .editBarSubmit {
   width: 40px;

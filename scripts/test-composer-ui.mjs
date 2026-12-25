@@ -51,7 +51,7 @@ return <div style={{height:'100vh',display:'flex',flexDirection:'column',justify
 {(activity==='plain'||activity==='project') && <div id="reply-result" style={{width:280,maxWidth:'100%'}}><MessageBubble message={{id:'result',role:'assistant',createdAt:Date.now(),content:'已完成',durationMs:55000,firstTokenMs:1200,
   toolCalls:activity==='project'?[{toolName:'run_project_command',input:{command:'git status'}}]:[]}}
   isLoading={false} isLast onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
-{activity==='done' && <div id="user-actions"><MessageBubble message={{id:'prompt',role:'user',createdAt:new Date(2026,0,1,12,19).getTime(),content:'12+34'}}
+{activity==='done' && <div id="user-actions"><MessageBubble message={{id:'prompt',role:'user',createdAt:new Date(2026,0,1,12,19).getTime(),content:window.editPrompt || '12+34'}}
   isLoading={false} isLast onCopy={()=>{}} onEdit={()=>{}} onRegenerate={()=>{}} /></div>}
 {activity && activity!=='plain' && activity!=='project' && <div id="reply-activity"><MessageBubble message={{id:'activity',role:'assistant',createdAt:new Date(2026,0,1,12,20).getTime(),
   content:activity==='done'?'结果是 46。':'',durationMs:activity==='done'?7000:undefined,isStreaming:activity!=='done',
@@ -326,6 +326,21 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await js('document.querySelector("#reply-activity [aria-label=关闭回答信息]").click()');await wait();
     assert.ok(await js('document.querySelector("#reply-activity").scrollWidth <= document.querySelector("#reply-activity").clientWidth'));
     await js('window.setActivity(null)');await wait();
+    await js('window.editPrompt=Array(5).fill("请整理本周阅读记录").join(String.fromCharCode(10));window.setActivity("done")');await wait();
+    await js('document.querySelector("#user-actions [aria-label=编辑消息]").click()');await wait();
+    const editor='document.querySelector("#user-actions textarea")';
+    assert.ok(await js(editor+'.offsetHeight > 100 && '+editor+'.scrollHeight <= '+editor+'.clientHeight + 1'), '打开编辑时显示完整的五行原文');
+    const editText=async text=>{
+      await js('Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call('+editor+','+JSON.stringify(text)+');'+editor+'.dispatchEvent(new Event("input",{bubbles:true}))');
+      await wait();
+    };
+    await editText('长消息自动换行'.repeat(200));
+    assert.ok(await js(editor+'.offsetHeight <= innerHeight * .36 + 1 && '+editor+'.scrollHeight > '+editor+'.clientHeight'), '超长消息在框内滚动');
+    await editText('短消息');
+    assert.ok(await js(editor+'.offsetHeight < 60'), '删减后恢复单行高度');
+    await js(editor+'.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await wait();
+    assert.equal(await js(editor),null);
+    await js('delete window.editPrompt;window.setActivity(null)');await wait();
     await js('window.thinking=null;document.querySelector("[aria-label=聊天模型]").click()');await wait();
     for(let i=0;i<5;i++){if(await js('document.activeElement.getAttribute("aria-label")==="搜索模型"'))break;await wait()}
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');

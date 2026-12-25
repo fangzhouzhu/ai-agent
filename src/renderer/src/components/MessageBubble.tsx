@@ -728,7 +728,6 @@ const MessageBubble: React.FC<Props> = ({
   const taskActive = message.task && !['completed', 'failed', 'cancelled'].includes(message.task.status)
   const created = message.createdAt == null ? null : new Date(message.createdAt)
   const isUser = message.role === 'user'
-  const editInputRef = useRef<HTMLTextAreaElement>(null)
   const [anchor, setAnchor] = React.useState<HTMLButtonElement | null>(null)
   const [panel, setPanel] = React.useState<'回答详情' | '历史回答' | '错误详情' | null>(null)
   const more = React.useRef<HTMLButtonElement>(null)
@@ -787,17 +786,12 @@ const MessageBubble: React.FC<Props> = ({
         </button>
         <div className={styles.editBarInner}>
           <FormTextarea
-            ref={editInputRef}
+            aria-label="编辑消息内容"
             className={styles.editBarInput}
             value={draft}
             autoFocus
             spellCheck={false}
-            onChange={(e) => {
-              setDraft(e.target.value)
-              // 自动调整高度
-              e.target.style.height = 'auto'
-              e.target.style.height = e.target.scrollHeight + 'px'
-            }}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
