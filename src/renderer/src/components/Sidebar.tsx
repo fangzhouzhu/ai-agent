@@ -325,7 +325,7 @@ const Sidebar: React.FC<Props> = ({
       <nav className={styles.primaryNav} aria-label="功能">
         <button className={`${styles.navItem} ${isNew ? styles.navItemActive : ''}`} aria-current={isNew ? 'page' : undefined} onClick={handleNewChat} aria-label="新对话" title="新对话">
           <span className={styles.navIcon}>
-            <AppIcon name="edit" size={18} className={styles.primaryIcon} />
+            <AppIcon name="edit" size={16} className={styles.primaryIcon} />
           </span>
           <span>新对话</span>
         </button>
@@ -336,7 +336,7 @@ const Sidebar: React.FC<Props> = ({
             className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
             onClick={() => onViewChange('task')}
           >
-            <span className={styles.navIcon}><AppIcon name="checklist" size={18} className={styles.primaryIcon} /></span>
+            <span className={styles.navIcon}><AppIcon name="checklist" size={16} className={styles.primaryIcon} /></span>
             <span>任务中心</span>
           </button>
           {!collapsed && activeTasks.length > 0 && <TaskBadge tasks={activeTasks} onOpen={onOpenTask}/>}
@@ -345,7 +345,7 @@ const Sidebar: React.FC<Props> = ({
           aria-current={currentView === 'outputs' ? 'page' : undefined}
           className={`${styles.navItem} ${currentView === 'outputs' ? styles.navItemActive : ''}`}
           onClick={() => onViewChange('outputs')}>
-          <span className={styles.navIcon}><AppIcon name="library" size={18} className={styles.primaryIcon} /></span>
+          <span className={styles.navIcon}><AppIcon name="library" size={16} className={styles.primaryIcon} /></span>
           <span>资料空间</span>
         </button>
         <button

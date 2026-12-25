@@ -23,7 +23,7 @@ const paths: Record<IconName, React.ReactNode> = {
   brand: null,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="m14.5 4.5 3 3M10 15l1-4L18 4a2.1 2.1 0 0 1 3 3l-7 7-4 1Z" /></>,
   chatPlus: <><path d="M12 3.5c-4.7 0-8.5 3.6-8.5 8 0 1.9.7 3.6 1.9 5L4.5 20.5l4.3-1.3c1 .3 2.1.5 3.2.5 4.7 0 8.5-3.6 8.5-8S16.7 3.5 12 3.5Z" /><path d="M12 8.5v6M9 11.5h6" /></>,
-  checklist: <><rect x="2.67" y="2.67" width="18.66" height="18.66" rx="3" /><path d="m7.5 12 3 3 6-6" /></>,
+  checklist: <><rect x="2.25" y="2.25" width="19.5" height="19.5" rx="3" /><path d="M7.5 9h1.2m-1.2 4.5 3 3 6.75-7.5" /></>,
   library: <><rect x="2.67" y="4" width="10.66" height="16" rx="1.5" /><path d="M8 4v16" /><rect x="13.5" y="5" width="5.33" height="15.5" rx="1.5" transform="rotate(-14 13.5 5)" /></>,
   tasks: <><rect x="4" y="4" width="16" height="17" rx="4" /><path d="M9 2.5v3m6-3v3M8.5 13l2.5 2.5 4.5-5" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 6.5V12l3.5 2" /></>,
