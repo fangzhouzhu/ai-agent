@@ -146,7 +146,7 @@
 .collapsed .footer { padding-inline: 12px; justify-content: center; }
 
 .groupToggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; margin-inline: -6px 0; padding: 3px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.groupToggle:hover { background: var(--sidebar-hover); }
+.recentSection .groupToggle:hover { background: var(--sidebar-hover); }
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
 .projectRow { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--sidebar-item-radius); transition: background .16s; }

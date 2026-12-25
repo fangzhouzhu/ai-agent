@@ -126,16 +126,25 @@ async function check(url, output) {
       const menu = document.querySelector(${JSON.stringify(projectMenu)})
       const dots = menu.querySelector('svg')
       const newChat = document.querySelector('button[aria-label="在 ai-agent 中新建对话"]')
-      return [folder.getBoundingClientRect().width, Number(getComputedStyle(menu).opacity), dots.getBoundingClientRect().width, Number(getComputedStyle(newChat).opacity)]
+      return [folder.getBoundingClientRect().width, Number(getComputedStyle(menu).opacity), dots.getBoundingClientRect().width, Number(getComputedStyle(newChat).opacity), newChat.querySelector('svg').getBoundingClientRect().width]
     })()`)
-    assert.deepEqual(await projectIcons(), [17, 0, 16, 0])
+    assert.deepEqual(await projectIcons(), [17, 0, 14, 0, 14])
+    const heading = 'document.querySelector("button[aria-controls=project-list]")'
+    const headingPoint = await js(`(() => {
+      const rect = ${heading}.getBoundingClientRect()
+      return { x: rect.left + 20, y: rect.top + rect.height / 2 }
+    })()`)
+    await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...headingPoint })
+    await settle()
+    assert.ok(await js(heading + '.matches(":hover")'))
+    assert.equal(await js('getComputedStyle(' + heading + ').backgroundColor'), 'rgba(0, 0, 0, 0)')
     const projectPoint = await js(`(() => {
       const { x, y, width, height } = document.querySelector(${JSON.stringify(projectToggle)}).querySelector('svg').getBoundingClientRect()
       return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
     })()`)
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...projectPoint })
     await wait(220)
-    assert.deepEqual(await projectIcons(), [17, 1, 16, 1])
+    assert.deepEqual(await projectIcons(), [17, 1, 14, 1, 14])
     assert.deepEqual(await js(`(() => {
       const button = document.querySelector(${JSON.stringify(projectToggle)})
       const folder = button.querySelector('svg').parentElement
@@ -170,7 +179,7 @@ async function check(url, output) {
     await key('Tab', 9)
     assert.equal(await active(), '展开项目对话 ai-agent')
     await wait(160)
-    assert.deepEqual(await projectIcons(), [17, 1, 16, 1])
+    assert.deepEqual(await projectIcons(), [17, 1, 14, 1, 14])
     await key('Tab', 9)
     assert.equal(await active(), '在 ai-agent 中新建对话')
     await key('Tab', 9)

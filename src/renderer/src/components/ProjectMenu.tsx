@@ -38,7 +38,7 @@ const ProjectMenu = React.forwardRef<ProjectMenuHandle, Props>(function ProjectM
       onClick={() => anchor ? setAnchor(null) : openFromTrigger()}
       onKeyDown={event => {
         if (event.key === 'ArrowDown') { event.preventDefault(); openFromTrigger() }
-      }}><AppIcon name="more" size={16} /></button>
+      }}><AppIcon name="more" size={14} /></button>
     {anchor && <AppMenu label={`项目 ${name} 的选项`} position={{ top: anchor.top, left: anchor.left }} returnFocusTo={anchor.returnFocusTo} onClose={() => setAnchor(null)} items={items} />}
   </>
 })

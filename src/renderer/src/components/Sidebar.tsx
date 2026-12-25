@@ -428,7 +428,7 @@ const Sidebar: React.FC<Props> = ({
                   {!collapsed && <>
                     <button type="button" className={`${styles.projectToggle} ${styles.projectRowAction}`} title="新建对话" aria-label={`在 ${project.name} 中新建对话`}
                       onClick={() => onNewInProject(project.id)}>
-                      <AppIcon name="edit" size={16} />
+                      <AppIcon name="edit" size={14} />
                     </button>
                     <ProjectMenu
                       ref={element => { if (element) projectMenus.current.set(project.id, element); else projectMenus.current.delete(project.id) }}
