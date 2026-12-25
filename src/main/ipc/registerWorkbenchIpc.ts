@@ -1,7 +1,6 @@
 import { buildInfo } from '../runtime/supportReport'
-import { backupRunning } from './storageSettings'
 import { app, dialog, ipcMain, shell } from "electron";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { open } from "node:fs/promises";
 import { MAX_SKILL_FILE_BYTES, parseAgentSkill } from "../agentSkillImport";
 import { generateSkillDraft } from "../skillCreator";
@@ -17,19 +16,15 @@ import {
   saveWechatBotSettings,
   getKbUiState,
   saveKbUiState,
-  createBackupSnapshot,
-  restoreBackupSnapshot,
   type WechatBotSettings,
   type WechatBotPanelMessage,
   type SkillConfig,
 } from "../storage";
 import { getOpenClawGatewayState, restartOpenClawGateway } from "../openclawRuntime";
-import { flushTaskWrites, hasActiveTasks } from '../taskRunner';
 import { assertMainFrame, registerWorkspaceIpcHandlers } from './registerWorkspaceIpc';
 
 type WorkbenchIpcDependencies = {
   restartApp: () => Promise<void>;
-  isChatBusy: () => boolean;
   checkWechatBotBinding: () => Promise<unknown>;
   refreshWechatBotQr: () => Promise<unknown>;
   unbindWechatBot: () => Promise<unknown>;
@@ -139,72 +134,6 @@ export function registerWorkbenchIpcHandlers(
   ipcMain.handle("diagnostics:open-log-directory", async () => {
     const result = await shell.openPath(getLogDirectory());
     return { ok: result.length === 0, message: result };
-  });
-
-  ipcMain.handle("diagnostics:export-backup", async () => {
-    await flushTaskWrites();
-    const snapshot = await createBackupSnapshot();
-    const timestamp = new Date()
-      .toISOString()
-      .replace(/[-:]/g, "")
-      .replace(/\.\d{3}Z$/, "Z");
-    const result = await dialog.showSaveDialog({
-      title: "导出 Sage 备份",
-      defaultPath: join(
-        app.getPath("documents"),
-        `sage-backup-${timestamp}.json`,
-      ),
-      filters: [{ name: "Sage Backup", extensions: ["json"] }],
-    });
-
-    if (result.canceled || !result.filePath) {
-      return { ok: false, message: "已取消导出" };
-    }
-
-    await app.whenReady();
-    await import("node:fs/promises").then(({ writeFile }) =>
-      writeFile(result.filePath!, JSON.stringify(snapshot, null, 2), "utf-8"),
-    );
-
-    return {
-      ok: true,
-      message: "备份导出成功",
-      filePath: result.filePath,
-      fileCount: snapshot.files.length,
-    };
-  });
-
-  ipcMain.handle("diagnostics:import-backup", async () => {
-    const result = await dialog.showOpenDialog({
-      title: "导入 Sage 备份",
-      properties: ["openFile"],
-      filters: [{ name: "Sage Backup", extensions: ["json"] }],
-    });
-
-    if (result.canceled || result.filePaths.length === 0) {
-      return { ok: false, message: "已取消导入" };
-    }
-
-    const selectedPath = result.filePaths[0];
-    const raw = await import("node:fs/promises").then(({ readFile }) =>
-      readFile(selectedPath, "utf-8"),
-    );
-    const parsed = JSON.parse(raw) as unknown;
-    if (backupRunning()) return { ok: false, message: '正在备份，请稍后再导入。' };
-    if (hasActiveTasks() || dependencies.isChatBusy()) {
-      return { ok: false, message: '请先停止正在执行的聊天和后台任务，再导入备份。' };
-    }
-    await flushTaskWrites();
-    const restored = await restoreBackupSnapshot(parsed);
-
-    return {
-      ok: true,
-      message: "备份导入成功，重启应用后生效",
-      filePath: selectedPath,
-      fileCount: restored.fileCount,
-      previousDataPath: restored.previousDataPath,
-      requiresRestart: true,
-    };
   });
 
   ipcMain.handle("diagnostics:relaunch-app", () => dependencies.restartApp());

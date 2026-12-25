@@ -93,7 +93,7 @@ export async function dailyBackup(write: (path: string) => Promise<void>, now = 
   const dir = backupRoot()
   if (!location().backupDir) await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 })
   const day = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
-  const file = 'sage-auto-' + day.toISOString().slice(0, 10) + '.json'
+  const file = 'sage-auto-' + day.toISOString().slice(0, 10) + '.sqlite'
   const path = join(dir, file)
   if (fs.existsSync(path)) return
   const tmp = path + '.' + randomUUID() + '.tmp'
@@ -101,6 +101,6 @@ export async function dailyBackup(write: (path: string) => Promise<void>, now = 
     await write(tmp)
     await fs.promises.rename(tmp, path)
   } finally { await fs.promises.rm(tmp, { force: true }) }
-  const names = (await fs.promises.readdir(dir)).filter(n => /^sage-auto-\d{4}-\d\d-\d\d\.json$/.test(n)).sort()
+  const names = (await fs.promises.readdir(dir)).filter(n => /^sage-auto-\d{4}-\d\d-\d\d\.sqlite$/.test(n)).sort()
   for (const old of names.slice(0, -7)) await fs.promises.unlink(join(dir, old))
 }

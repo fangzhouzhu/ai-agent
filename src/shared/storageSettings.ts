@@ -1,3 +1,4 @@
+export type ChatExportFormat = 'json' | 'md'
 export type StorageAction = 'status' | 'choose-data' | 'cancel-move' | 'choose-backup' | 'enable' | 'disable' | 'open-backup' | 'open-data'
 export type StorageInfo = {
   root: string

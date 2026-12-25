@@ -73,6 +73,16 @@ export class ConversationStore {
 
   close() { this.db.close() }
 
+  async backup(destination: string) {
+    await this.db.backup(destination)
+  }
+
+  *messagesForExport(id: string) {
+    checkId(id)
+    const rows = this.db.prepare('SELECT payload FROM messages WHERE chat=? ORDER BY seq')
+    for (const row of rows.iterate(id)) yield decode<StoredMessage>(row)
+  }
+
   projectRun(chat: string) {
     checkId(chat)
     return {

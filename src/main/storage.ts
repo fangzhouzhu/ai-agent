@@ -406,16 +406,8 @@ function isBackupSnapshot(value: unknown): value is BackupSnapshot {
 
 export async function restoreBackupSnapshot(snapshot: unknown): Promise<{ fileCount: number; previousDataPath: string }> {
   if (!isBackupSnapshot(snapshot)) throw new Error('备份文件格式无效或版本不受支持');
-  if (storageMaintenance) throw new Error('已有数据恢复正在进行。');
-  storageMaintenance = true;
-  let staging = '';
-  try {
-    await flushStorageWrites();
-    const dataDir = resolve(getDataDir());
-    staging = fs.mkdtempSync(join(dirname(dataDir), 'ai-agent-restore-'));
-    const previousDataPath = `${dataDir}.previous-${randomUUID()}`;
+  return restoreDataDirectory(async staging => {
     const paths = new Set<string>();
-    // Fully validate and materialize the backup before moving the current data.
     for (const file of snapshot.files) {
       const normalized = file.relativePath.replace(/\\/g, '/');
       const segments = normalized.split('/');
@@ -434,8 +426,23 @@ export async function restoreBackupSnapshot(snapshot: unknown): Promise<{ fileCo
       fs.mkdirSync(dirname(target), { recursive: true });
       fs.writeFileSync(target, bytes);
     }
+    return snapshot.files.length;
+  });
+}
+
+export async function restoreDataDirectory(materialize: (staging: string) => Promise<number>) {
+  if (storageMaintenance) throw new Error('已有数据恢复正在进行。');
+  storageMaintenance = true;
+  let staging = '';
+  try {
+    await flushStorageWrites();
+    const dataDir = resolve(getDataDir());
+    staging = fs.mkdtempSync(join(dirname(dataDir), 'ai-agent-restore-'));
+    const previousDataPath = `${dataDir}.previous-${randomUUID()}`;
+    const fileCount = await materialize(staging);
     // Validate and migrate in isolation before replacing the live directory.
-    new ConversationStore(staging).close();
+    const restored = new ConversationStore(staging);
+    try { restored.verify() } finally { restored.close() }
     closeConversationStore();
     // These absolute sibling paths are fixed above; no backup entry can select them.
     fs.renameSync(dataDir, previousDataPath);
@@ -448,7 +455,7 @@ export async function restoreBackupSnapshot(snapshot: unknown): Promise<{ fileCo
     staging = '';
     pendingJsonCache.clear();
     restorePending = true;
-    return { fileCount: snapshot.files.length, previousDataPath };
+    return { fileCount, previousDataPath };
   } finally {
     // staging is only an absolute mkdtemp directory created by this operation.
     if (staging) fs.rmSync(staging, { recursive: true, force: true });

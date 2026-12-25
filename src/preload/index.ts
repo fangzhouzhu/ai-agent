@@ -831,6 +831,8 @@ const api = {
   },
 
   storage: {
+    exportChats: (format: import('../shared/storageSettings').ChatExportFormat, conversationId?: string): Promise<{ filePath: string; count: number } | null> =>
+      ipcRenderer.invoke('storage:export-chats', format, conversationId),
     settings: (action: StorageAction): Promise<StorageInfo> => ipcRenderer.invoke("storage:settings", action),
     search: (query: string): Promise<{ results: ConversationSearchHit[]; hasMore: boolean }> => ipcRenderer.invoke('storage:search', query),
     list: (): Promise<ConvMeta[]> => ipcRenderer.invoke("storage:list"),

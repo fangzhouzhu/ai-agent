@@ -8,7 +8,8 @@
 .page header, .row { justify-content: space-between; }
 .row { flex-wrap: wrap; padding: 18px 0; border-top: 1px solid var(--ui-border); }
 .row > div:first-child { flex: 1 1 235px; min-width: 0; }
-.actions { flex-wrap: wrap; }
+.actions { flex-wrap: wrap; max-width: 100%; }
+.title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions button { white-space: nowrap; }
 .select { width: 120px; }
 .page button:disabled { opacity: .6; }

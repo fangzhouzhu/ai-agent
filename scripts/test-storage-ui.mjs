@@ -38,7 +38,7 @@ async function check(url, output) {
     for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode })
     await settle()
   }
-  for (const [theme,width,height] of [['light',760,650], ['dark',365,490]]) {
+  for (const [theme,width,height] of [['light',1000,600], ['dark',365,490]]) {
     win.setContentSize(width, height)
     await js(`document.documentElement.dataset.theme = '${theme}'; document.activeElement.blur(); document.querySelector('button').focus()`)
     await settle()
@@ -55,6 +55,30 @@ async function check(url, output) {
     assert.ok(await js('!!document.querySelector(\'[role="listbox"]\')'))
     await key('Escape')
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '自动备份频率')
+    await js('document.querySelector("[aria-label=导出范围]").scrollIntoView({block:"center"});window.failExport=true')
+    const click = async label => {
+      await js('Array.from(document.querySelectorAll("button,[role=option]")).find(el=>el.textContent.trim()==='+JSON.stringify(label)+').click()')
+      await settle()
+    }
+    const choose = async (label, option) => {
+      await js('document.querySelector("[aria-label='+label+']").click()')
+      await settle()
+      await click(option)
+    }
+    await choose('导出范围', '当前会话')
+    await choose('导出格式', 'Markdown')
+    await click('导出记录')
+    assert.ok(await js('document.body.innerText.includes("写入失败")'))
+    await js('window.failExport=false')
+    await click('重试导出')
+    assert.deepEqual(await js('window.exportArgs'), ['md', 'current-id'])
+    assert.ok(await js('document.body.innerText.includes("已导出 1 条会话")'))
+    await choose('导出范围', '全部会话')
+    await choose('导出格式', 'JSON')
+    await click('导出记录')
+    assert.deepEqual(await js('window.exportArgs'), ['json', null])
+    assert.ok(await js('document.querySelector("section").scrollWidth <= innerWidth'))
+    fs.writeFileSync(path.join(output, 'export-' + theme + '.png'), (await win.webContents.capturePage()).toPNG())
   }
   assert.deepEqual(errors, [])
   console.log('Storage UI OK', output)
@@ -69,12 +93,16 @@ try {
     import { createRoot } from 'react-dom/client'
     import StorageSettings from '../src/renderer/src/components/StorageSettings'
     import '../src/renderer/src/styles/global.css'
-    window.electronAPI = { storage: { settings: async () => ({
+    window.electronAPI = { storage: { exportChats: async (format,id) => {
+      window.exportArgs=[format,id??null]
+      if(window.failExport)throw new Error("写入失败")
+      return {count:id?1:2,filePath:"D:/exports/chat."+format}
+    }, settings: async () => ({
       root: 'D:/Sage/SageData', backupDir: 'E:/backup/SageBackups', automatic: true,
       sizes: { chats: 14500000, images: 56000000, knowledge: 120000000, other: 2600000 },
     }) } }
     document.getElementById('root').style.overflow = 'auto'
-    createRoot(document.getElementById('root')).render(<StorageSettings busy={false} />)
+    createRoot(document.getElementById('root')).render(<StorageSettings current={{id:'current-id',title:'长会话标题'.repeat(40)}} busy={false} />)
   `)
   await server.listen()
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)

@@ -1967,7 +1967,6 @@ registerAppIpcHandlers();
 registerKnowledgeIpcHandlers();
 registerWorkbenchIpcHandlers({
   restartApp: () => shutdown.request(true),
-  isChatBusy: () => chatRequests.size > 0,
   checkWechatBotBinding,
   refreshWechatBotQr,
   unbindWechatBot,

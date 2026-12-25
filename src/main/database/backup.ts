@@ -3,48 +3,28 @@ import { join } from 'node:path'
 import { ConversationStore, DATABASE_NAME } from './conversations'
 import type { BackupFileEntry } from '../storage'
 
-function* walkFilesRecursively(rootDir: string, currentDir: string): Generator<BackupFileEntry> {
-  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-
-  for (const entry of entries) {
-    // Export the committed database as portable v1 JSON, never stale originals or WAL sidecars.
-    if (currentDir === rootDir && (entry.name === 'conversations' || /^index\.json(\.bak)?$/i.test(entry.name) ||
-      entry.name.startsWith(DATABASE_NAME))) continue;
-    // Portable conversations already include their live image data. Do not export
-    // orphaned objects or duplicate every image into the same backup.
-    if (currentDir === join(rootDir, 'images') && entry.name === 'objects') continue;
-    const absolutePath = join(currentDir, entry.name);
+// Enumerate the same non-database data for all formats. Native backups also
+// need the image objects referenced by the SQLite message payloads.
+export function* backupFiles(root: string, dir = root): Generator<{ name: string; path: string; sanitized?: Buffer }> {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (dir === root && (entry.name === 'conversations' || /^index\.json(\.bak)?$/i.test(entry.name) ||
+      entry.name.startsWith(DATABASE_NAME))) continue
+    if (entry.name.startsWith('settings.json.') || entry.name.endsWith('.tmp')) continue
+    const path = join(dir, entry.name)
     if (entry.isDirectory()) {
-      yield* walkFilesRecursively(rootDir, absolutePath);
-      continue;
+      yield* backupFiles(root, path)
+      continue
     }
-
-    if (!entry.isFile()) continue;
-
-    // Previous settings revisions also contain credentials. Never export them.
-    if (entry.name.startsWith('settings.json.')) continue;
-
-    const relativePath = absolutePath
-      .slice(rootDir.length)
-      .replace(/^[\\/]+/, "")
-      .replace(/\\/g, "/");
-    let bytes = fs.readFileSync(absolutePath);
-    if (entry.name === 'settings.json') {
-      const settings = JSON.parse(bytes.toString('utf8'));
-      const redact = (value: any): void => {
-        if (!value || typeof value !== 'object') return;
-        for (const key of Object.keys(value)) {
-          if (/^(apiKey|token|qrcode|qrContent)$/i.test(key)) delete value[key];
-          else redact(value[key]);
-        }
-      };
-      redact(settings);
-      // Binding state is invalid without its token after a restore.
-      if (settings.wechatBot) settings.wechatBot = { enabled: false, status: 'unbound' };
-      bytes = Buffer.from(JSON.stringify(settings, null, 2));
+    if (!entry.isFile()) continue
+    const name = path.slice(root.length + 1).replace(/\\/g, '/')
+    if (entry.name !== 'settings.json') {
+      yield { name, path }
+      continue
     }
-    const dataBase64 = bytes.toString("base64");
-    yield { relativePath, dataBase64 };
+    const settings = JSON.parse(fs.readFileSync(path, 'utf8'), (key, value) =>
+      /^(apiKey|token|qrcode|qrContent)$/i.test(key) ? undefined : value)
+    if (settings.wechatBot) settings.wechatBot = { enabled: false, status: 'unbound' }
+    yield { name, path, sanitized: Buffer.from(JSON.stringify(settings, null, 2)) }
   }
 }
 
@@ -63,19 +43,7 @@ export function* snapshotEntries(root: string, store: ConversationStore) {
     }
     yield entry('conversations/' + meta.id + '.json', messages)
   }
-  yield* walkFilesRecursively(root, root)
-}
-
-export async function writeBackup(root: string, path: string, store: ConversationStore) {
-  const file = await fs.promises.open(path, 'wx', 0o600)
-  try {
-    await file.writeFile('{"version":1,"appName":"sage","createdAt":' + Date.now() + ',"files":[')
-    let first = true
-    for (const entry of snapshotEntries(root, store)) {
-      await file.writeFile((first ? '' : ',') + JSON.stringify(entry))
-      first = false
-    }
-    await file.writeFile(']}')
-    await file.sync()
-  } finally { await file.close() }
+  for (const { name, path, sanitized } of backupFiles(root)) {
+    if (!name.startsWith('images/objects/')) yield { relativePath: name, dataBase64: (sanitized ?? fs.readFileSync(path)).toString('base64') }
+  }
 }

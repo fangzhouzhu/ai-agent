@@ -2599,7 +2599,7 @@ const App: React.FC = () => {
                 }}
               />
             )}
-            {settingsTab === 'storage' && <StorageSettings busy={isBackupBusy} onExport={handleExportBackup} onImport={handleImportBackup} />}
+            {settingsTab === 'storage' && <StorageSettings key={activeId} current={activeConversation} busy={isBackupBusy} onExport={handleExportBackup} onImport={handleImportBackup} />}
             {settingsTab === 'tools' && <ApprovalSettings />}
 
             {settingsTab === 'diagnostics' && (
