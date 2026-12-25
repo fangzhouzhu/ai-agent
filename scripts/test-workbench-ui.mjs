@@ -138,6 +138,14 @@ async function check(url, output, automationOnly) {
       win.setContentSize(width,600)
       await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
       await wait(300)
+      assert.ok(await js(`(() => {
+        const brand = document.querySelector('#app-sidebar [aria-label=返回对话]')
+        const badge = document.querySelector('#app-sidebar [aria-label=任务中心] span:last-child')
+        const style = getComputedStyle(badge)
+        return !brand.textContent.includes('1') && badge.textContent === '1' &&
+          badge.offsetWidth === badge.offsetHeight && parseFloat(style.borderRadius) >= badge.offsetHeight / 2 &&
+          style.backgroundColor !== style.color
+      })()`), 'Single circular task count in '+theme+' at '+width)
       const actions = await js(`Array.from(document.querySelectorAll('[aria-label="计划操作"] button'), button => {
         const rect = button.getBoundingClientRect()
         const icon = button.querySelector('svg').getBoundingClientRect()
@@ -887,7 +895,7 @@ try {
         {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={edits} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter onSkillsSaved={skills=>window.composerSkills=skills}/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
-          <Sidebar projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
+          <Sidebar runningTaskCount={1} projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
           {view==='task' && <TaskPanel onSelectedTaskIdChange={id=>window.historyTask=id}/>}
           {view==='outputs' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
         </div>}

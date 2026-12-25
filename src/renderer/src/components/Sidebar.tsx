@@ -259,7 +259,6 @@ const Sidebar: React.FC<Props> = ({
         <button className={styles.brandBtn} aria-label="返回对话" onClick={() => onViewChange('chat')}>
           <span className={styles.logoMark}><AppIcon name="brand" size={34} /></span>
           <span className={styles.logo}>Sage</span>
-          {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
         </button>
         <button type="button" className={styles.searchButton} onClick={onSearch} aria-label="搜索聊天记录" title="搜索聊天记录（Ctrl+K）"><AppIcon name="search" /></button>
       </div>
@@ -273,6 +272,7 @@ const Sidebar: React.FC<Props> = ({
         </button>
         <button
           aria-label="任务中心" title="任务中心"
+          aria-description={runningTaskCount > 0 ? `${runningTaskCount} 个任务正在运行、排队或等待审批` : undefined}
           aria-current={currentView === 'task' ? 'page' : undefined}
           className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
           onClick={() => onViewChange('task')}
