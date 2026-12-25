@@ -90,6 +90,8 @@ function TaskBadge({ tasks, onOpen }: { tasks: Props['activeTasks']; onOpen: Pro
       returnFocusTo={trigger.current} onClose={close}
       items={tasks.map(task => ({
         id: task.id, label: (task.scheduleId && names.get(task.scheduleId)) || task.title.replace(/^>\s*/, '') || '未命名任务',
+        icon: task.scheduleId ? 'clock' : 'document',
+        iconLabel: task.scheduleId ? '定时任务' : '普通任务',
         status: task.status === 'pending' ? '排队中' : task.status === 'waiting_for_approval' ? '待审批' : '进行中',
         onSelect: () => open(task.id),
       }))}/>}

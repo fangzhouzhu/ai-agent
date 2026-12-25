@@ -20,18 +20,20 @@ export default function AppTooltip() {
     }
 
     const show = (target: EventTarget | null, delay: number) => {
-      const candidate = target instanceof Element ? target.closest('[title]') : null
+      const candidate = target instanceof Element ? target.closest('[title], [data-tooltip-overflow]') : null
       if (candidate === anchor && candidate?.getAttribute('title') === '') return
       hide()
       if (!(candidate instanceof HTMLElement) || candidate.matches('iframe, webview')) return
-      const value = candidate.getAttribute('title')
+      const overflowOnly = candidate.hasAttribute('data-tooltip-overflow')
+      if (overflowOnly && candidate.scrollWidth <= candidate.clientWidth) return
+      const value = overflowOnly ? candidate.textContent : candidate.getAttribute('title')
       if (!value?.trim()) return
       anchor = candidate
       title = value
       // An empty title also prevents the browser from showing an inherited tooltip.
-      candidate.setAttribute('title', '')
+      if (!overflowOnly) candidate.setAttribute('title', '')
       timer = setTimeout(() => {
-        if (!candidate.isConnected || candidate.getAttribute('title') !== '') { hide(); return }
+        if (!candidate.isConnected || (overflowOnly ? candidate.textContent !== value : candidate.getAttribute('title') !== '')) { hide(); return }
         const rect = candidate.getBoundingClientRect()
         if (!rect.width || !rect.height) { hide(); return }
         tooltip.textContent = value
@@ -52,7 +54,9 @@ export default function AppTooltip() {
         !(event.relatedTarget instanceof Node && anchor.contains(event.relatedTarget))) hide()
     }
     const focusIn = (event: FocusEvent) => {
-      if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) show(event.target, 500)
+      if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) {
+        show(event.target.querySelector(':scope > [data-tooltip-overflow]') ?? event.target, 500)
+      }
     }
     const keyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') hide() }
     const listeners = new AbortController()

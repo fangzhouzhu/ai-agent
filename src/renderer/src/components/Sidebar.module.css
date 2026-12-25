@@ -59,8 +59,11 @@
   font-variant-numeric: tabular-nums;
 }
 .moreMenu:has(.taskStatus) { max-height: 60vh; overflow-y: auto; }
-.taskTitle { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-left: 6px; }
-.taskStatus { flex: none; color: var(--ui-color-secondary); font-size: 12px; }
+.moreMenuItem:has(.taskTitle) { height: 36px; padding: 0 10px; gap: 8px; }
+.taskType { display: inline-flex; flex: none; color: light-dark(#176cc4, #80bfff); }
+.taskType[data-icon="clock"] { color: light-dark(#5147cc, #aba5ff); }
+.taskTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.taskStatus { flex: none; white-space: nowrap; color: var(--ui-color-secondary); font-size: 12px; }
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin: 4px 0 2px; color: var(--ui-color-muted); font-size: var(--ui-font-size); font-weight: 600; }
 .projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; color: var(--ui-color-body); background: transparent; cursor: pointer; }

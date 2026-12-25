@@ -240,6 +240,7 @@ async function check(url, output, automationOnly) {
     await moveTo(badge)
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索计划')
     assert.deepEqual(await js('Array.from(document.querySelectorAll("[aria-label=活动任务] button"),b=>b.textContent)'),['周报进行中','较早记录排队中'])
+    assert.deepEqual(await js('Array.from(document.querySelectorAll("[aria-label=活动任务] [role=img]"),icon=>icon.getAttribute("aria-label"))'), ['定时任务','普通任务'])
     await moveTo('[aria-label=活动任务] button:last-child')
     await wait(300)
     await click('较早记录排队中')
@@ -255,13 +256,20 @@ async function check(url, output, automationOnly) {
     await js(`document.querySelector('${badge}').click()`)
     await settle()
     assert.ok(await js('document.querySelector("main h1").title.startsWith("工作总结")'))
-    await js("window.setActiveTasks(Array.from({length:18},(_,i)=>({id:String(i),title:'同名长任务'.repeat(12),status:'pending'})))")
+    await js("window.setActiveTasks(Array.from({length:18},(_,i)=>({id:String(i),title:i?'同名长任务'.repeat(12):'短任务',scheduleId:i===0?'one':undefined,status:'pending'})))")
     for (const [width, theme] of [[1000,'light'], [640,'dark']]) {
       win.setContentSize(width,600)
       await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
       await wait(200)
       await js(`document.querySelector('${badge}').click()`)
       await settle()
+      assert.ok(await js(`[...document.querySelectorAll('[aria-label=活动任务] button')].every(row=>row.offsetHeight===36)`))
+      await moveTo('[aria-label=活动任务] button:first-child [data-tooltip-overflow]')
+      await wait(480)
+      assert.ok(await js('!document.querySelector("[role=tooltip]:popover-open")'))
+      await moveTo('[aria-label=活动任务] button:nth-child(2) [data-tooltip-overflow]')
+      await wait(480)
+      assert.equal(await js('document.querySelector("[role=tooltip]:popover-open")?.textContent'),'同名长任务'.repeat(12))
       await menuKey('End')
       assert.ok(await js(`(() => {
         const menu = document.querySelector('[aria-label=活动任务]')
@@ -856,6 +864,7 @@ try {
   fs.writeFileSync(fixture, `
     import React from 'react'
     import {createRoot} from 'react-dom/client'
+    import AppTooltip from '../src/renderer/src/components/AppTooltip'
     import Dialog from '../src/renderer/src/components/AppDialogProvider'
     import Sidebar from '../src/renderer/src/components/Sidebar'
     import ChatArea from '../src/renderer/src/components/ChatArea'
@@ -980,7 +989,7 @@ try {
         {tab==='成果' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
       </div></Dialog>
     }
-    createRoot(document.getElementById('root')).render(<Demo/>)
+    createRoot(document.getElementById('root')).render(<><Demo/><AppTooltip/></>)
   `)
   await server.listen()
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/' + path.basename(html)

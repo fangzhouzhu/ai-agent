@@ -8,6 +8,7 @@ export interface AppMenuItem {
   id?: string
   status?: string
   icon?: IconName
+  iconLabel?: string
   danger?: boolean
   onSelect: () => void
 }
@@ -97,7 +98,12 @@ export default function AppMenu({ label, position, returnFocusTo, onClose, items
         <button key={item.id ?? item.label} type="button" role="menuitem"
           className={`${styles.moreMenuItem} ${item.danger ? styles.moreMenuItemDanger : ''}`}
           onClick={() => { close(true); item.onSelect() }}>
-          {item.icon && <AppIcon name={item.icon} size={16} />}<span className={item.status ? styles.taskTitle : undefined}>{item.label}</span>
+          {item.icon && (item.iconLabel
+            ? <span className={styles.taskType} data-icon={item.icon} role="img" aria-label={item.iconLabel} title={item.iconLabel}>
+                <AppIcon name={item.icon} size={16} />
+              </span>
+            : <AppIcon name={item.icon} size={16} />)}
+          <span className={item.status ? styles.taskTitle : undefined} data-tooltip-overflow={item.status ? '' : undefined}>{item.label}</span>
           {item.status && <span className={styles.taskStatus}>{item.status}</span>}
         </button>
       ))}
