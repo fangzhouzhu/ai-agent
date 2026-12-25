@@ -2642,7 +2642,7 @@ const App: React.FC = () => {
           <DraftAction.Provider value={chatLoading ? null : appendBlockDraft}>
           <div className={desk.split}>
             <div className={desk.chat}>
-              {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} conversationTitle={activeConversation?.title} action={workspaceToggle} onEdit={() => setEditingProject(activeProject)}>{chatContent}</ProjectWorkbench> : chatContent}
+              {activeProject ? <ProjectWorkbench key={activeProject.id} project={activeProject} conversationTitle={activeConversation?.title} action={workspaceToggle}>{chatContent}</ProjectWorkbench> : chatContent}
             </div>
             {workbenchOpen && <Workbench
               key={JSON.stringify([activeId, activeProject?.root])}

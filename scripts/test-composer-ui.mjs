@@ -29,7 +29,7 @@ function ProjectActivity(){
   const [pin,setPin]=useState(false);const [generating,setGenerating]=useState(false);const [store]=useState(createComposerDraft);window.setGenerating=setGenerating;window.showPin=()=>setGenerating("draft");
   return <section id="project-activity" hidden style={{position:'fixed',inset:0,width:'min(100%, var(--project-activity-width, 1000px))',zIndex:20,background:'var(--ui-bg-page)'}}>
     <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
-      <ProjectWorkbench project={{id:'one',name:'很长的项目名称'.repeat(15)}} conversationTitle={'很长的会话标题'.repeat(15)} onEdit={()=>{}}
+      <ProjectWorkbench project={{id:'one',name:'很长的项目名称'.repeat(15)}} conversationTitle={'很长的会话标题'.repeat(15)}
         action={<Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench aria-expanded={false} />}>
         <ChatArea messages={[{id:'example-user',role:'user',content:'生成页面'},
           {id:'example-answer',role:'assistant',content:generating?'':'已完成',isStreaming:generating,
@@ -557,7 +557,8 @@ for (const [theme, width] of [['light', 1000], ['dark', 310]]) {
   assert.ok(await js(wave+'.getClientRects().length'));
   await js('anchorMessage.style.minHeight=""');await wait();
   assert.deepEqual(await js('(()=>{const header=document.querySelector("#project-activity header");const [project,title]=header.querySelectorAll("strong span");const toggle=header.querySelector("[data-open-workbench]");return [Math.round(title.getBoundingClientRect().left-project.getBoundingClientRect().right),getComputedStyle(title).paddingInlineStart,getComputedStyle(toggle).borderWidth,toggle.getBoundingClientRect().right<=header.clientWidth,project.scrollWidth>project.clientWidth,title.scrollWidth>title.clientWidth]})()'),[12,'12px','0px',true,true,true]);
-  await js('document.querySelector("#project-activity [aria-label=编辑项目]").focus()');
+  assert.equal(await js('document.querySelectorAll("#project-activity header button").length'),1);
+  await js('(()=>{const header=document.querySelector("#project-activity header");header.tabIndex=-1;header.focus()})()');
   for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Tab'});
   await wait();
   assert.deepEqual(await js('[document.activeElement.getAttribute("aria-label"),getComputedStyle(document.activeElement).outlineWidth]'),['展开工作区','1px']);

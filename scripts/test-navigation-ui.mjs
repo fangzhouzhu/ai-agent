@@ -198,7 +198,7 @@ async function check(url, output) {
     const hoverColors = new Set()
     for (const selector of [
       projectMenu, 'button[aria-label="在 ai-agent 中新建对话"]', 'button[aria-label="打开本地项目"]', 'button[aria-label="搜索聊天记录"]',
-      '[data-open-workbench]', 'button[aria-label="编辑项目"]', 'button[aria-label="添加文件和文件夹"]'
+      '[data-open-workbench]', 'button[aria-label="添加文件和文件夹"]'
     ]) {
       const target = JSON.stringify(selector)
       const point = await js(`(() => {
@@ -430,7 +430,7 @@ try {
     createRoot(document.getElementById('root')).render(<Dialog><div className={styles.app}>
       <TestSidebar />
       <div className={styles.main}>
-        <ProjectWorkbench project={projects[0]} conversationTitle="新对话" onEdit={() => {}}
+        <ProjectWorkbench project={projects[0]} conversationTitle="新对话"
           action={<Action icon="sidebar" label="展开工作区" className={desk.workspaceToggle} data-open-workbench />}>
           <ChatComposer welcome store={window.store} projects={projects} onSelectProject={() => {}} onNewProject={() => {}}
             ragFiles={[]} skills={[]} localModels={['glm-4.5-air']} onlineModelCandidates={[]}
