@@ -136,8 +136,8 @@ samp {
   --ui-control-ink: var(--ui-color-body);
   --ui-control-placeholder: var(--ui-inactive-ink);
   --ui-field-border: 1px solid var(--ui-border-strong);
-  --ui-field-border-hover: color-mix(in srgb, var(--ui-color-accent) 45%, var(--ui-border-strong));
-  --ui-field-border-focus: color-mix(in srgb, var(--ui-border-active) 95%, var(--ui-border-strong));
+  --ui-field-border-hover: light-dark(#abb8c6, #708294);
+  --ui-field-border-focus: var(--ui-color-accent);
 }
 
 :root[data-theme='dark'] {
@@ -512,8 +512,10 @@ button[aria-haspopup="menu"]:focus-visible {
 :root[data-theme='dark'] .provider-monochrome { filter: invert(1); }
 
 :root[data-high-contrast='true'] {
+  --ui-border-strong: var(--ui-border);
+  --dark-border-strong: var(--ui-border);
   --ui-control-border: var(--ui-border-strong);
-  --ui-field-border-focus: var(--ui-color-accent);
+  --ui-field-border-hover: var(--ui-border-strong);
   --ui-list-row-hover: var(--ui-hover);
   --ui-control-bg-strong: var(--ui-surface-card);
 }

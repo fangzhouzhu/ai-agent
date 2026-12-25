@@ -138,7 +138,7 @@ input:not([value="theme"]) + .swatch svg { position: absolute; right: -3px; top:
 .advanced .colorRow { margin-top: 8px; justify-content: start; gap: 16px; }
 .page :is(.modeCard, .preset, .swatch, .reset) { border-color: var(--ui-border-strong); }
 .page :is(summary, .reset):focus-visible { outline: 2px solid var(--ui-border-active); outline-offset: 2px; }
-.modeChoice:hover .modeCard, .choice:hover :is(.preset, .swatch) { border-color: var(--ui-color-accent); background: var(--ui-hover); }
+.modeChoice:hover .modeCard, .choice:hover :is(.preset, .swatch) { border-color: var(--ui-field-border-hover); background: var(--ui-hover); }
 .modeChoice input:checked + .modeCard, .choice input:checked + :is(.preset, .swatch) {
   border-color: var(--ui-color-accent);
   background: var(--ui-surface-accent);

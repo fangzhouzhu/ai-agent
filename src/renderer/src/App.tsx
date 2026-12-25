@@ -2206,6 +2206,7 @@ const App: React.FC = () => {
         key={activeId}
         conversationId={activeId}
         projectMode={Boolean(activeConversation?.projectId)}
+        awaitingApproval={approvals.requests.some(item => item.conversationId === activeId)}
         onToggleBookmark={toggleBookmark}
         jumpTarget={searchJump}
         hasOlder={!!activeConversation?.historyBefore}

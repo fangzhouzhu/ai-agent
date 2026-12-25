@@ -60,12 +60,12 @@ export function resolvePalette(key: AppearancePalette, mode: ColorMode, high: bo
   const { page, card, soft } = high ? { page: paper, card: paper, soft: paper } : base
   const ratio = high ? 7 : 4.5
   // Restrict only the rendered value. Keep the user's original HEX for other surfaces/modes.
-  function readable(color: string, backgrounds: string[], minimum = ratio) {
+  function readable(color: string, backgrounds: string[]) {
     const edge = (dark ? Math.max : Math.min)(...backgrounds.map(luminance))
     for (let step = 0; step < 100; step++) {
       const candidate = step ? mix(color, ink, step / 100) : color
       const contrast = (luminance(candidate) + 0.05) / (edge + 0.05)
-      if (dark ? contrast >= minimum : 1 / contrast >= minimum) return candidate
+      if (dark ? contrast >= ratio : 1 / contrast >= ratio) return candidate
     }
     return ink
   }
@@ -77,14 +77,13 @@ export function resolvePalette(key: AppearancePalette, mode: ColorMode, high: bo
   surfaces.push(tint, hover, rail, mix(rail, requestedAccent, dark ? 0.18 : 0.1))
   const accent = readable(requestedAccent, surfaces)
   const body = readable(requestedBody, surfaces)
-  const strong = high ? ink : readable(base.border, surfaces, 3.1)
   const border = high ? ink : base.border
   const actionHover = readable(mix(accent, paper, 0.12), [paper])
   const actionPressed = readable(mix(accent, paper, 0.2), [paper])
   const tokens = {
     'ui-shell': shell, 'ui-bg-page': page,
     'ui-surface-card': card, 'ui-surface-card-soft': soft, 'ui-surface-glass': card,
-    'ui-surface-glass-strong': dark ? soft : card, 'ui-border': border, 'ui-border-strong': strong,
+    'ui-surface-glass-strong': dark ? soft : card, 'ui-border': border,
     'ui-color-body': body, 'appearance-accent': accent, 'ui-accent-on': paper,
     'ui-action-hover': actionHover, 'ui-action-pressed': actionPressed, 'ui-hover': hover, 'ui-surface-accent': tint,
     'ui-inactive-ink': readable(mix(body, page, high ? 0 : 0.25), surfaces),
@@ -92,7 +91,7 @@ export function resolvePalette(key: AppearancePalette, mode: ColorMode, high: bo
     'ui-color-warning': readable(dark ? '#f1c58d' : '#924322', [...surfaces, dark ? '#3b3123' : '#fff3e0']),
     'ui-color-success': readable(dark ? '#8bd1ac' : '#216652', [...surfaces, dark ? '#20382f' : '#e7f6ef']),
     'dark-surface': card, 'dark-surface-raised': soft, 'dark-surface-hover': hover,
-    'dark-surface-accent': tint, 'dark-border': border, 'dark-border-strong': strong,
+    'dark-surface-accent': tint, 'dark-border': border,
     'dark-text': body, 'dark-text-muted': body, 'dark-text-accent': accent,
   }
   return { tokens, accent, body, adjusted: accent !== requestedAccent || body !== requestedBody }

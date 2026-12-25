@@ -1196,6 +1196,65 @@ function verificationFixture(replies, execute) {
 }
 const passedCheck = () => ({ status: 'completed', exitCode: 0, output: 'ok', durationMs: 5 })
 
+test('manual QA follow-up edits the named entry after a creation turn', async () => {
+  const env = environment([commandReply('edit', {command:'replace_text',filePath:'sum.js',search:'old',stdin:'help'}),'完成'])
+  const file = path.join(env.project,'sum.js')
+  fs.writeFileSync(file,'// old')
+  await env.run({history:[{role:'user',content:'新建 sum.js'}],message:'继续给 sum.js 加 --help 并补充测试'})
+  assert.equal(fs.readFileSync(file,'utf8'),'// help')
+})
+
+test('manual QA explicit node tests and examples survive a later test edit', async () => {
+  const env = verificationFixture([
+    commandReply('example',{command:'node sum.js --json',purpose:'verify'}),
+    commandReply('edit',{command:'replace_text',filePath:'sum.test.js',search:'old',stdin:'new'}),'[COMPLETE] 完成'
+  ],command => ({...passedCheck(),output:command.includes('--json')?'{"总额":"15.40"}':'ok'}))
+  fs.writeFileSync(path.join(env.project,'sum.test.js'),'// old')
+  fs.writeFileSync(path.join(env.project,'package.json'),'{}')
+  const {answer} = await env.run({message:'修改 sum.test.js，运行测试 node --test，并展示示例输出'})
+  assert.doesNotMatch(answer,/部分工作|npm run test|重新提交/)
+  assert.match(answer,/node --test 通过/)
+  assert.match(answer,/修改前.*未重放/)
+  assert.match(answer,/15\.40/)
+  assert.equal(env.modelEvents.at(-1)[2].taskStatus,'completed')
+  assert.equal(env.commands.filter(c=>c.includes('--json')).length,1)
+})
+
+test('manual QA separate file does not satisfy the requested entry edit', async () => {
+  const env = environment([commandReply('other',{command:'create_file',filePath:'sum-help.js',stdin:'// help'}),'完成','完成'])
+  fs.writeFileSync(path.join(env.project,'sum.js'),'// old')
+  const {answer} = await env.run({message:'给 sum.js 加 --help'})
+  assert.match(answer,/未记录到指定文件 sum\.js 的修改/)
+})
+
+test('manual QA runs real node tests and reports actual example output without a package script', async () => {
+  const env = environment([
+    commandReply('edit', { command: 'replace_text', filePath: 'sum.js', search: 'old', stdin: '总额' }),
+    commandReply('example', { command: 'node sum.js sample.csv', purpose: 'verify' }),
+    '[COMPLETE] 已验证',
+  ])
+  fs.writeFileSync(path.join(env.project, 'sum.js'), "console.log('old', Number(require('fs').readFileSync(process.argv[2], 'utf8')).toFixed(2))")
+  fs.writeFileSync(path.join(env.project, 'sample.csv'), '15.4')
+  fs.writeFileSync(path.join(env.project, 'sum.test.js'), "require('node:test')('format', () => require('node:assert').equal((15.4).toFixed(2), '15.40'))")
+  const { answer } = await env.run({ message: '修改 sum.js，展示示例输出，运行测试 node --test' })
+  assert.match(answer, /总额 15\.40/)
+  assert.match(answer, /node --test 通过/)
+  assert.doesNotMatch(answer, /npm run test|仅完成部分/)
+  assert.equal(env.modelEvents.at(-1)[2].taskStatus, 'completed')
+})
+
+test('manual QA example remains pending after a source edit and explicit missing npm script still blocks', async () => {
+  const env = verificationFixture([commandReply('example',{command:'node sum.js --help',purpose:'verify'}),
+    commandReply('edit',{command:'replace_text',filePath:'sum.js',search:'old',stdin:'new'}),'完成'],passedCheck)
+  fs.writeFileSync(path.join(env.project,'sum.js'),'// old')
+  fs.writeFileSync(path.join(env.project,'package.json'),'{}')
+  const {answer} = await env.run({message:'修改 sum.js，执行 npm test'})
+  assert.match(answer,/部分工作/)
+  assert.match(answer,/缺少脚本 test/)
+  assert.match(answer,/修改后未重放/)
+  assert.equal(env.commands.length,1)
+})
+
 test('automatic verification stops repeated diagnostics but permits a different repair', async () => {
   for (const same of [true, false]) {
     const env = verificationFixture([editWidth('first', 50, 60), '测试通过', editWidth('retry', 60, 70), '测试通过',

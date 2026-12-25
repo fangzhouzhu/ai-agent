@@ -170,7 +170,7 @@ export function modelHistory(messages: Message[], ragContextId?: string) {
   return messages
     .filter((message, index) => {
       const next = messages[index + 1];
-      if (message.role === 'user' && next?.role === 'assistant' && incomplete(next)) return false;
+      if (message.role === 'user' && next?.role === 'assistant' && !next.isStopped && incomplete(next)) return false;
       return !incomplete(message) && (ragContextId ? message.ragContextId === ragContextId : !message.ragContextId);
     })
     .map(({ role, content, attachments }) => ({ role, content, attachments }));

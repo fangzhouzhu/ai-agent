@@ -18,6 +18,7 @@ fs.writeFileSync(fixture, `
   import { createRoot } from 'react-dom/client'
   import { initializeAppearance, updateAppearance, systemTheme } from '../src/renderer/src/appearance'
   import AppearanceSettings from '../src/renderer/src/components/AppearanceSettings'
+  import { FormInput } from '../src/renderer/src/components/FormField'
   import '../src/renderer/src/styles/global.css'
   import layout from '../src/renderer/src/App.module.css'
   import sidebar from '../src/renderer/src/components/Sidebar.module.css'
@@ -48,7 +49,12 @@ fs.writeFileSync(fixture, `
     systemTheme.dispatchEvent(new Event('change'))
   }
   document.body.style.overflow = 'auto'
-  createRoot(document.getElementById('root')).render(<AppearanceSettings />)
+  createRoot(document.getElementById('root')).render(<>
+    <AppearanceSettings />
+    <div className={layout.settingsSearchBox} style={{position:'fixed',left:-300,width:180}}>
+      <FormInput id="settings-search" search tabIndex={-1} aria-label="搜索设置" />
+    </div>
+  </>)
 `)
 
 async function check(url) {
@@ -77,7 +83,7 @@ async function check(url) {
     for (const surface of ['ui-shell', 'ui-bg-page', 'ui-surface-card', 'ui-surface-card-soft', 'ui-surface-accent', 'ui-hover']) {
       for (const ink of ['ui-color-body', 'ui-inactive-ink', 'ui-color-accent'])
         verify(ink, color(ink), color(surface))
-      verify('control', color('ui-border-strong'), color(surface), 3)
+      if (high) verify('control', color('ui-border-strong'), color(surface), 3)
       verify('focus', color('ui-field-border-focus'), color(surface), 3)
     }
     for (const state of ['warning', 'danger', 'success'])
@@ -310,6 +316,25 @@ async function check(url) {
         await web.debugger.sendCommand('DOM.enable')
         await web.debugger.sendCommand('CSS.enable')
         const {root} = await web.debugger.sendCommand('DOM.getDocument')
+        const dark = theme === 'dark'
+        const idle = highContrast ? (dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)')
+          : (dark ? 'rgb(83, 99, 114)' : 'rgb(202, 212, 223)')
+        const hover = highContrast ? idle : (dark ? 'rgb(112, 130, 148)' : 'rgb(171, 184, 198)')
+        const accent = await run('getComputedStyle(document.querySelector("button.ui-btn-primary")).backgroundColor')
+        for (const selector of ['#settings-search', '#appearance-uiFontSize', '#appearance-font']) {
+          const {nodeId} = await web.debugger.sendCommand('DOM.querySelector', {nodeId:root.nodeId, selector})
+          for (const [forcedPseudoClasses, expected] of [[[], idle], [['hover'], hover], [['hover','focus'], accent], [['focus','focus-visible'], accent]]) {
+            await web.debugger.sendCommand('CSS.forcePseudoState', {nodeId, forcedPseudoClasses})
+            const border = await run(`(() => {
+              const el = document.querySelector('${selector}')
+              el.getAnimations().forEach(a => a.finish())
+              const s = getComputedStyle(el)
+              return [s.borderTopWidth, s.borderTopColor, s.boxShadow]
+            })()`)
+            assert.deepEqual(border, ['1px', expected, 'none'], [context, selector, ...forcedPseudoClasses].join(' '))
+          }
+          await web.debugger.sendCommand('CSS.forcePseudoState', {nodeId, forcedPseudoClasses: []})
+        }
         const {nodeId} = await web.debugger.sendCommand('DOM.querySelector', {nodeId:root.nodeId, selector:'button.ui-btn-primary'})
         for (const forcedPseudoClasses of [[], ['hover'], ['hover','active'], ['focus','focus-visible']]) {
           await web.debugger.sendCommand('CSS.forcePseudoState', {nodeId,forcedPseudoClasses})

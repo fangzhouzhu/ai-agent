@@ -12,6 +12,7 @@ import AppIcon from './AppIcon'
 interface Props {
   conversationId?: string | null
   projectMode?: boolean
+  awaitingApproval?: boolean
   hasOlder?: boolean
   onLoadOlder?: (target?: string) => Promise<void>
   jumpTarget?: { messageId: string; requestId: number } | null
@@ -31,6 +32,7 @@ interface Props {
 const ChatArea: React.FC<Props> = ({
   conversationId,
   projectMode,
+  awaitingApproval,
   jumpTarget,
   hasOlder: hasOlderOnDisk,
   onLoadOlder,
@@ -307,6 +309,7 @@ const ChatArea: React.FC<Props> = ({
                         <MessageBubble
                           message={recovery?.id === msg.id ? { ...msg, checkpoint: recovery.action } : msg}
                           projectMode={projectMode}
+                          awaitingApproval={awaitingApproval}
                           isLoading={isLoading}
                           isLast={start + offset === (msg.role === 'user' ? lastUserIdx : lastAiIdx)}
                           onCopy={copy}

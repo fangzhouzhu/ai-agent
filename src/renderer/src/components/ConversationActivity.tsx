@@ -18,6 +18,7 @@ type Props = {
   duration?: number
   hasText: boolean
   projectMode: boolean
+  awaitingApproval?: boolean
   children?: React.ReactNode
 }
 
@@ -87,6 +88,23 @@ function groupSteps(items: ActivityItem[], streaming: boolean) {
   return { rows, runs }
 }
 
+function ToolOutput({ output }: { output: string }) {
+  const ref = React.useRef<HTMLPreElement>(null)
+  const [more, setMore] = useState(false)
+  React.useLayoutEffect(() => {
+    const node = ref.current!
+    const update = () => setMore(node.scrollHeight > node.clientHeight + node.scrollTop + 1)
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    node.addEventListener('scroll', update)
+    return () => { observer.disconnect(); node.removeEventListener('scroll', update) }
+  }, [output])
+  return <>
+    <pre ref={ref} tabIndex={0} className={styles.output} aria-label="工具结果">{output}</pre>
+    {more && <small>向下滚动查看更多输出</small>}
+  </>
+}
+
 function ToolRow({ operation: { label, target, status }, result }: { operation: Operation; result?: string }) {
   const output = result && stripToolMarkup(stripPrivateReasoning(result))
   const state = status === 'failed' ? '失败' : status === 'cancelled' ? '已取消' : status === 'missing' ? '未记录结果'
@@ -99,7 +117,8 @@ function ToolRow({ operation: { label, target, status }, result }: { operation: 
   if (!output || status === 'note') return <div className={styles.tool}>{heading}</div>
   return <details className={styles.action}>
     <summary>{heading}<AppIcon name="chevronRight" size={13} /></summary>
-    <pre tabIndex={0} className={styles.output} aria-label="工具结果">{output}</pre>
+    {label === '联网搜索' && status === 'failed' && <p>未取得搜索结果。可换用更具体的关键词或提供原文链接。</p>}
+    <ToolOutput output={output} />
   </details>
 }
 
@@ -180,6 +199,15 @@ function runningStatus({ activity: { model }, hasText }: Props, rows: Row[]) {
   return rows.length ? '正在整理工具结果' : '正在等待模型响应'
 }
 
+function Elapsed({ start }: { start: number }) {
+  const [now, setNow] = useState(Date.now)
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <span>已用时 {elapsedLabel(Math.max(0, now - start))}</span>
+}
+
 export default function ConversationActivity(props: Props) {
   const { message, activity, duration, onPreviewFile, projectMode, children } = props
   const { model, modelResult, items } = activity
@@ -199,7 +227,8 @@ export default function ConversationActivity(props: Props) {
   const outcome = !streaming && !message.isError && !message.isStopped && modelResult
     ? readCommandResult(modelResult).taskStatus : undefined
   const heading = <>
-    {streaming && <span className={styles.status} role="status">{runningStatus(props, rows)}</span>}
+    {streaming && <span className={styles.status} role="status">{props.awaitingApproval ? '等待你审批' : runningStatus(props, rows)}</span>}
+    {streaming && message.createdAt != null && <Elapsed start={message.createdAt} />}
     {outcome === 'partial' && (expanded || !hasDetails) && <span className={styles.partial}>部分完成</span>}
     {children && <span>任务记录</span>}
     {!children && hasDetails && !streaming && <span>{duration === undefined ? '过程记录' : '用时 ' + elapsedLabel(duration)}</span>}

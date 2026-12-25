@@ -171,15 +171,16 @@ test('aborted turn cannot publish late tokens, tools or done into replacement or
   assert.deepEqual(events,[['token','a'],['token','b'],['done','a']])
 })
 
-test('model history drops interrupted pairs, detached attachments and inactive revisions',()=>{
+test('model history keeps sent requests after stop, excluding incomplete replies and pending turns',()=>{
   const {modelHistory}=createTsLoader()('src/renderer/src/types/conversation.ts')
   const history=[
     {role:'user',content:'A',versions:[{content:'old'}]}, {role:'assistant',content:'B'},
     {role:'user',content:'cancelled'}, {role:'assistant',content:'partial',isStopped:true},
+    {role:'user',content:'蓝色海豚'}, {role:'assistant',content:'',isStopped:true},
     {role:'user',content:'pending'}, {role:'assistant',content:'...',isStreaming:true},
     {role:'user',content:'file',ragContextId:'pin'}, {role:'assistant',content:'result',ragContextId:'pin'}
   ]
-  assert.deepEqual(Array.from(modelHistory(history),m=>m.content),['A','B'])
+  assert.deepEqual(Array.from(modelHistory(history),m=>m.content),['A','B','cancelled','蓝色海豚'])
   assert.deepEqual(Array.from(modelHistory(history,'pin'),m=>m.content),['file','result'])
 })
 

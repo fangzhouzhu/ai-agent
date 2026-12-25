@@ -335,7 +335,8 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
     const filtered = sorted.filter(task => matchesFilter(task, filter));
     const term = query.trim().toLocaleLowerCase();
     const visible = term ? filtered.filter(task => (taskTitle(task) + task.title).toLocaleLowerCase().includes(term)) : filtered;
-    const selected = tasks.find(task => task.id === selectedId) ?? filtered[0];
+    // Outside search, keep a live task selected when its status changes filters.
+    const selected = (term ? visible : tasks).find(task => task.id === selectedId) ?? visible[0];
     const originPlan = selected?.scheduleId ? names.get(selected.scheduleId) : undefined
     useEffect(() => {
         currentItem.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -538,7 +539,7 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
         <div className={styles.noMatches}>
           <span className={styles.noMatchesIcon} aria-hidden="true"><AppIcon name="tasks" size={30} /></span>
           <h3 role="status">
-            {filter === 'active' ? '暂无进行中的任务' : filter === 'attention' ? '暂无需要处理的任务' : '暂无已完成的任务'}
+            {term ? '没有匹配的任务' : filter === 'active' ? '暂无进行中的任务' : filter === 'attention' ? '暂无需要处理的任务' : '暂无已完成的任务'}
           </h3>
           <FormButton variant="outline" onClick={() => changeFilter('all')}>查看全部任务</FormButton>
         </div>

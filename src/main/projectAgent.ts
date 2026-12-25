@@ -46,7 +46,7 @@ import { parseProjectToolMarkup, stripProjectToolMarkup } from '../shared/projec
 import { getApprovalMode, projectApprovalMode } from './runtime/approvalMode';
 import { safeCheck, hostRisk } from './runtime/projectRisk';
 import { inspectProject, verifyEdits, failureAdvice, publicPreview, literalProjectRead, literalProjectReadBatch, literalProjectReadList } from './runtime/projectWorkflow';
-import { requestsProjectEdit, textOnlyRequest, wantsConversationCommands, wantsNewArtifact } from './runtime/commandRouting';
+import { namedEditTarget, requestsProjectEdit, textOnlyRequest, wantsConversationCommands, wantsNewArtifact } from './runtime/commandRouting';
 import { writeAppLog } from './runtime/logger';
 import { ModelTransportError } from './runtime/modelTransport';
 
@@ -211,6 +211,10 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   });
   const { runId } = runtime.state;
   const verification = checkpoint?.verification ?? new ProjectVerification(root, options.message, runId);
+  const requestedFile = !textOnlyRequest(options.message) && namedEditTarget(options.message);
+  const missingTarget = () => requestedFile && ![...currentProjectChanges()?.values() ?? []]
+    .some(change => path.relative(path.resolve(cwd, requestedFile), change.filePath) === '')
+    ? '未记录到指定文件 ' + requestedFile + ' 的修改。' : '';
   verification.onReceipt = replay.check;
   const recordChanges = (files: string[], recovered = false) => {
     const changes = currentProjectChanges();
@@ -224,7 +228,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (verification.active && verification.pending.length) {
       const files = [...(currentProjectChanges()?.values() ?? [])].map(change => change.relativePath);
       const progress = files.length ? '已记录文件变更 ' + files.slice(0, 3).map(file => '\x60' + file.replace(/[\r\n\x60]/g, '') + '\x60').join('、') + '。' : '';
-      content = '本次仅完成部分工作。' + progress + (content.includes('已取消') ? '命令已取消。' : '') +
+      content = '本次仅完成部分工作。' + missingTarget() + progress + (content.includes('已取消') ? '命令已取消。' : '') +
         (stopReason.includes('重复操作') ? '重复的检查已停止。' : stopReason || '以下检查尚未全部通过。') +
         '\n\n' + verification.report();
     } else if (verification.latest.size) {
@@ -467,7 +471,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         if (action && !target) throw new Error('内置命令需要 filePath。');
         const filePath = !restricted && target && action !== 'read_text' && action !== 'list_files' ? assertWorkspaceAccess(target, 'write') : undefined;
         if (protectExisting && filePath && existsSync(filePath) && !created.has(filePath)) {
-          throw new Error('新建任务不能覆盖已有文件，请用 create_file 另存。');
+          throw new Error('Sage 将请求识别为新建任务，已保护已有文件 ' + target + '。如需修改，请明确指定要编辑的原文件。');
         }
         // Quoted search literals (e.g. '</html>') are not output redirections.
         const shell = command.replace(/'[^']*'|"[^"]*"/g, ' literal ');
@@ -611,7 +615,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
   const sessionStart = Date.now();
   let firstEditMs: number | undefined;
   const missingArtifact = () => draft ? draftProgress(draft) : needsNewFile && !created.size ? '尚未记录到新建文件。'
-    : editing && expectsCommands && !editVersion && !currentProjectChanges()?.size ? '尚未记录到文件修改。' : '';
+    : missingTarget() || (editing && expectsCommands && !editVersion && !currentProjectChanges()?.size ? '尚未记录到文件修改。' : '');
   const canComplete = () => !verification.pending.length && (commandSucceeded || (!expectsCommands && !stopReason)) && !lastFailure && !unresolved() && !missingArtifact();
   const fallbackSummary = () => {
     const completed = evidence.filter(item => item.result.status === 'completed');
@@ -820,7 +824,17 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     const answer = summaryBody(rawAnswer);
     const truncated = response.finishReason === 'length' || response.finishReason === 'max_tokens';
     const reportsOutcome = finalizing || (rawAnswer !== answer && !response.toolCalls?.length);
-    if (reportsOutcome) await verification.revalidate();
+    // Publish the outcome only after automatic checks have had a chance to finish.
+    const concluding = !finalizing && !truncated && !noTools && !answerOnly && !response.toolCalls?.length
+      && !parseProjectToolMarkup(stripPrivateReasoning(response.content)) && !(previousPartial !== undefined && !answer);
+    let checkCancelled = false;
+    if (concluding) verification.planRequestedChecks();
+    if (concluding && verification.required && !verificationError) {
+      const stopped = await verification.execute('check', runCheck);
+      checkCancelled = stopped?.status === 'cancelled';
+      await verification.revalidate();
+      if (verification.latest.size && !verification.pending.length) commandSucceeded = true;
+    } else if (reportsOutcome) await verification.revalidate();
     const completed = reportsOutcome && claimsCompletion(rawAnswer) && Boolean(answer) && !truncated
       && !response.toolCalls?.length && !parseProjectToolMarkup(stripPrivateReasoning(response.content));
     replay.emit(roundKind, truncated ? 'truncated' : 'completed', { durationMs });
@@ -848,6 +862,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
       inputTokens: inputTokens ?? null, outputTokens: outputTokens ?? null, reasoningTokens: reasoningTokens ?? null, totalTokens: totalTokens ?? null,
       willRetry, taskStatus, explorationRounds, firstEditMs, ...fileReads.stats(),
     });
+    if (checkCancelled) return finish('命令已取消。', 'cancelled');
     if (finalizing) {
       if (!answer || response.toolCalls?.length || parseProjectToolMarkup(stripPrivateReasoning(response.content))) return finish(fallbackSummary(), 'partial');
       return finish([summaryPrefix(rawAnswer).trim(), truncated ? truncatedAnswer(answer) : answer, missingArtifact(),
@@ -908,12 +923,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
     if (previousPartial !== undefined && !calls.length && !answer) return finish(truncatedAnswer(previousPartial), 'partial');
     previousPartial = undefined;
     if (!calls.length) {
-      verification.planRequestedChecks();
       if (verification.required && !verificationError) {
-        const stopped = await verification.execute('check', runCheck);
-        if (stopped?.status === 'cancelled') return finish('命令已取消。', 'cancelled');
-        if (verification.latest.size && !verification.pending.length) commandSucceeded = true;
-        await verification.revalidate();
         if (verification.pending.length) {
           const feedback = verification.feedback();
           if (!feedback || round >= roundLimit - 2 || runtime.state.calls >= commandLimit) {
@@ -950,7 +960,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
             messages.push({ role: 'assistant', content: answer, reasoning_content: response.reasoningContent });
           }
           messages.push({ role: 'user', content: '请在用户约束内继续完成请求的操作，通过 run_project_command 发出有效的工具调用，收到结果后再汇报。'
-            + (needsNewFile ? '新建文件请用 command=create_file、filePath 和 stdin。' : '') });
+            + (needsNewFile ? '新建文件请用 command=create_file、filePath 和 stdin。' : missingTarget()) });
           continue;
         }
         if (commandSucceeded && missingArtifact()) return finish('本轮只完成了部分操作。' + missingArtifact() + '请核对命令记录后重试。', 'partial');
@@ -1089,7 +1099,7 @@ async function runProjectSession(options: ProjectAgentOptions, root: string, cwd
         changed = true;
         firstEditMs ??= Date.now() - sessionStart;
         editVersion++;
-        verification.changed();
+        verification.changed(result.changedFiles ?? (result.filePath ? [result.filePath] : []));
         for (const [failedKey, failure] of failed) {
           if (failure.canRetryAfterEdit) failed.delete(failedKey);
         }

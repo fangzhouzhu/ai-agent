@@ -24,12 +24,19 @@ function explicitCommandRequest(text: string, inProject: boolean): boolean {
         || (inProject && analyzeProject.test(clause))));
 }
 
-// Only affirmative edit instructions can require a write receipt. A review may mention
-// modifications, tests or fixes while explicitly asking for advice only.
+// A concrete edit supersedes a previous creation turn, even when introduced by “继续”.
+export function namedEditTarget(message: string): string | undefined {
+  const clause = message.trim().replace(/^(?:请|帮我|继续|接着|再|直接|[\s，,])+/, '').split(/[，,。！？?!；;\r\n]/, 1)[0];
+  if (/建议|方案|说明|思路|示例代码|如何|怎么|是否|不要修改|禁止修改/.test(clause)) return;
+  const match = /^(?:(?:给|为|在)\s*(?:现有的?|已有的?)?\s*[\x60"']?([\w./-]+\.[a-z0-9]+)[\x60"']?\s*(?:中|里|上)?\s*(?:加|增加|添加|补充|支持|实现)|(?:修改|编辑|更新|修复)\s*[\x60"']?([\w./-]+\.[a-z0-9]+)\b)/i.exec(clause);
+  return match?.[1] ?? match?.[2];
+}
+
+// Only affirmative edit instructions can require a write receipt.
 export function requestsProjectEdit(message: string): boolean {
   const text = message.trim();
   if (textOnlyRequest(text) || explanation.test(text)) return false;
-  if (explicitEdit.test(text)) return true;
+  if (explicitEdit.test(text) || namedEditTarget(text)) return true;
   return text.split(/[，,。！？?!；;\r\n]+/).some(value => {
     const clause = value.trim();
     if (prohibitedAction.test(clause) || /建议|方案|说明|思路|示例代码|如何|怎么|是否/.test(clause)) return false;
@@ -41,7 +48,7 @@ export function requestsProjectEdit(message: string): boolean {
 export function wantsNewArtifact(message: string, history: ChatMessage[]): boolean {
   const text = message.trim();
   const previous = history.filter(item => item.role === 'user').at(-1)?.content ?? '';
-  const request = /^(继续|接着|重试|再试|(?:直接)?(?:使用|用)\s*(?:在线|CDN)|continue\b|retry\b)/i.test(text)
+  const request = !namedEditTarget(text) && /^(继续|接着|重试|再试|(?:直接)?(?:使用|用)\s*(?:在线|CDN)|continue\b|retry\b)/i.test(text)
     ? previous + '\n' + text : text;
   const intent = request.replace(/(?:不要|无需|不用|不必|禁止|已(?:经)?|刚才|之前)(?:再|重新)?(?:新建|创建)|(?:新建|创建)(?:的|过的)/g, '');
   return /新建|创建|另存|重新生成|再(?:写|做|生成)|(?:写|做|生成)(?:一|另|个|新)|\b(?:create|new file|save as)\b/i.test(intent);
@@ -51,7 +58,7 @@ export function wantsConversationCommands(message: string, history: ChatMessage[
   const text = message.trim();
   if (textOnlyRequest(text)) return false;
   if (explicitCommandRequest(text, inProject)) return true;
-  if (inProject && requestsProjectEdit(text) && /(?:\bREADME\b|单元测试|函数|方法|模块|接口)/i.test(text)) return true;
+  if (inProject && (namedEditTarget(text) || requestsProjectEdit(text) && /(?:\bREADME\b|单元测试|函数|方法|模块|接口)/i.test(text))) return true;
   if (explanation.test(text) || prohibitedAction.test(text)) return false;
   const followUp = /^(?:继续|接着|重试|再试|重新(?:来|生成|检查|运行)|再(?:加|改|把|做)|把它|还(?:要|想)|(?:换成|改成)|continue\b|retry\b)/i;
   const dependencyFollowUp = /^(?:直接)?(?:使用|用)\s*(?:在线(?:的)?|CDN\b)[^。！？?!\r\n]*(?:就行|即可|就好)[。！!]?$/i;

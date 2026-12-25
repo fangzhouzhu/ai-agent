@@ -279,8 +279,12 @@ function Fixture() {
   return <main style={{ width: 'min(100%, var(--fixture-width, 720px))', margin: '0 auto' }}>
     <button id="before">前置按钮</button>
     {mode.startsWith('chat') ? <MessageBubble isLast key={mode === 'chat-history' ? 'history' : 'chat'}
+      awaitingApproval={mode==='chat-approval'}
       onPreviewFile={file=>window.previewed=file.filePath} onCopy={value=>window.copied=value.content}
       message={mode==='chat-draft' ? introduction
+        : ['chat-approval','chat-search'].includes(mode) ? {...introduction,createdAt:Date.now()-65000,
+          toolCalls:[{toolName:'web_search',input:{query:'读书会'}}],
+          toolResults:mode==='chat-search'?[result('web_search','联网搜索失败: '+ '结果详情\n'.repeat(100))]:[]}
         : mode==='chat-received' ? {...introduction,toolResults:[received]}
         : mode==='chat-writing' ? {...introduction,toolCalls:chat.toolCalls.slice(0,2),toolResults:[received]}
         : mode==='chat-live' ? {...chat,content:'',isStreaming:true,toolCalls:[...chat.toolCalls,model({preview:'<think>私有内容</think>画面已生成。'})]}
@@ -446,6 +450,21 @@ app.whenReady().then(async () => {
     assert.equal(await visible('NaN'), false)
     await mode('empty')
     assert.equal(await js(panel), null)
+    await mode('chat-approval')
+    assert.ok(await visible('等待你审批'))
+    assert.ok(await visible('已用时 1分钟'))
+    await mode('chat-search')
+    await click('正在整理工具结果')
+    await paint()
+    await click('联网搜索')
+    await paint()
+    assert.ok(await visible('提供原文链接'))
+    for (let i = 0; i < 20 && !await visible('查看更多输出'); i++) await paint()
+    assert.ok(await visible('查看更多输出'))
+    await js('document.querySelector("pre[aria-label=工具结果]").scrollTop=100000;document.querySelector("pre[aria-label=工具结果]").dispatchEvent(new Event("scroll"))')
+    for (let i = 0; i < 20 && await visible('查看更多输出'); i++) await paint()
+    assert.equal(await visible('查看更多输出'),false,await js('Array.from(document.querySelectorAll("pre")).map(n=>[n.scrollTop,n.clientHeight,n.scrollHeight]).join(";")'))
+    await mode('empty')
     let draftLeft
     for (const step of ['chat-draft', 'chat-received', 'chat-writing']) {
       await mode(step)

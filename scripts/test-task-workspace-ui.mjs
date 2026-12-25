@@ -260,6 +260,7 @@ try {
   await win.webContents.insertText('不存在的标题');
   await new Promise(r=>setTimeout(r,100));
   assert.ok(await win.webContents.executeJavaScript('document.querySelector("aside").innerText.includes("没有匹配")'));
+  assert.ok(await js('document.querySelector("main").innerText.includes("没有匹配") && !document.querySelector("main h1")'));
   await win.webContents.executeJavaScript('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
   await new Promise(r=>setTimeout(r,100));
   assert.equal(await win.webContents.executeJavaScript('document.querySelector("input[aria-label=搜索任务]").value'), '');

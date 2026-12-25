@@ -29,7 +29,7 @@
   background: color-mix(in srgb, var(--ui-color-body) 6%, transparent);
   border-color: var(--ui-field-border-hover);
 }
-.trigger:focus-visible, .rootOpen .trigger {
+.trigger:focus, .rootOpen .trigger {
   outline: none;
   background: color-mix(in srgb, var(--ui-color-accent) 6%, transparent);
   border-color: var(--ui-field-border-focus);

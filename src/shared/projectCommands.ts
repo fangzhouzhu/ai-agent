@@ -10,6 +10,9 @@ export type VerificationReceipt = {
   status: 'passed' | 'failed' | 'existing' | 'skipped' | 'timeout' | 'stale';
   exitCode: number | null;
   durationMs: number;
+  finishedAt?: number;
+  revision?: number;
+  passedBeforeEdit?: boolean;
   diagnostic: string;
 };
 

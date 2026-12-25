@@ -10,6 +10,8 @@ import { writeAppLog } from './logger';
 import type { ProjectCommandResult, VerificationReceipt } from '../../shared/projectCommands';
 
 const staticCheck = 'verify_changes';
+const nodeExample = /^node +[\w./-]+\.[cm]?js(?: +[\w./-]+)*$/;
+const testCommand = /^(?:node --test|(?:npm|yarn|pnpm) (?:run )?test)(?: |$)/;
 const script = '(?:test|typecheck|lint|check|build)(?::[a-zA-Z0-9_-]+)*';
 const pattern = new RegExp('(?:\\b(?:npm|pnpm|yarn)(?:\\.cmd)? +(?:run +)?' + script +
   '|\\bnode +--(?:test|check)(?: +[a-zA-Z0-9_./-]+\\.[cm]?[jt]s)?)(?![\\w:-])', 'g');
@@ -53,7 +55,11 @@ export function verificationPlan(request: string, instructions: string, manifest
     plan.set(command, { source, blocked: missing ? '项目缺少脚本 ' + name : undefined });
   };
   for (const [text, source] of [[request, '用户要求'], [instructions, 'AGENTS.md']]) {
-    for (const line of text.split(/\r?\n/)) {
+    // Separate example prose from checks in either order. Keep prohibitions and shell chains intact.
+    const lines = text.split(/\r?\n/).flatMap(line =>
+      source === '用户要求' && !skip.test(line) && !/禁止|不要|不得|do not|never |[;&|<>]/i.test(line)
+        ? line.split(/[，。]/) : [line]);
+    for (const line of lines) {
       if (skip.test(line) || /禁止|不要|不得|示例|do not|never |example/i.test(line)) continue;
       if (line.includes('&&')) {
         const start = line.search(pattern);
@@ -84,7 +90,9 @@ export function verificationPlan(request: string, instructions: string, manifest
   ] as const) {
     if (!has(name) && (requested.test(request) || (relevant && typeof scripts[name] === 'string'))) {
       const source = requested.test(request) ? '用户要求' : '变更文件与项目脚本';
-      if (!manager || manager === 'bun') plan.set(name, { source, blocked: '包管理器冲突或不支持自动执行，请手动核实' });
+      if (name === 'test' && typeof scripts.test !== 'string') {
+        plan.set('测试', { source, blocked: '未确定测试命令，请指定项目使用的测试方式' });
+      } else if (!manager || manager === 'bun') plan.set(name, { source, blocked: '包管理器冲突或不支持自动执行，请手动核实' });
       else add(manager + ' run ' + name, source);
     }
   }
@@ -96,6 +104,7 @@ export function verificationPlan(request: string, instructions: string, manifest
 
 // Keep raw invocations and stacks in tool receipts, not in the chat summary.
 export function checkLabel(command: string) {
+  if (command === '测试') return command;
   if (/^node\s+(?:-e\b|--eval\b|-(?:\s|$))/.test(command)) return 'Node 脚本检查';
   if (/^verify_html(?:\s|$)/.test(command)) return 'HTML 布局检查';
   if (literalCheck(command) || /^[\w.:-]+$/.test(command)) return command.slice(0, 100);
@@ -130,6 +139,7 @@ export class ProjectVerification {
   private readonly repairDiagnostics = new Set<string>();
   repairStop = '';
   private revision = 0;
+  private lastSourceEdit = 0;
   private dirty = false;
   readonly skipCommands: boolean;
   onReceipt?: (receipt: VerificationReceipt) => void;
@@ -143,7 +153,7 @@ export class ProjectVerification {
       plan: [...this.plan], baseline: [...this.baseline], latest: [...this.latest],
       paths: [...this.paths], signatures: [...this.signatures], repairs: [...this.attemptedRepairs],
       repairDiagnostics: [...this.repairDiagnostics],
-      started: this.started, revision: this.revision, dirty: this.dirty,
+      started: this.started, revision: this.revision, lastSourceEdit: this.lastSourceEdit, dirty: this.dirty,
     };
   }
 
@@ -160,6 +170,7 @@ export class ProjectVerification {
     for (const signature of saved.repairDiagnostics ?? []) this.repairDiagnostics.add(signature);
     this.started = saved.started;
     this.revision = saved.revision;
+    this.lastSourceEdit = saved.lastSourceEdit ?? saved.revision;
     this.dirty = saved.dirty;
   }
 
@@ -187,6 +198,7 @@ export class ProjectVerification {
         rules.reverse().find(text => text.match(pattern)) ?? '';
       const manifest = textAt(path.join(cwd, 'package.json')) ?? '';
       for (const [command, rule] of verificationPlan(this.request, instructions, manifest, files, locks)) {
+        if (command === '测试' && [...this.plan.keys()].some(key => testCommand.test(key))) continue;
         if (!this.plan.has(command) || this.plan.get(command)?.blocked) this.plan.set(command, rule);
         if (command.startsWith('node --') && command.split(' ')[2])
           this.paths.add(path.relative(this.root, path.resolve(cwd, command.split(' ')[2])));
@@ -206,9 +218,12 @@ export class ProjectVerification {
     } catch { return ''; }
   }
 
-  changed() {
+  changed(files: string[] = []) {
     this.dirty = true;
     this.revision++;
+    if (!files.length || files.some(file => !/\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(file))) {
+      this.lastSourceEdit = this.revision;
+    }
     this.discover([...currentProjectChanges()?.values() ?? []].map(change => change.relativePath));
   }
 
@@ -225,6 +240,8 @@ export class ProjectVerification {
   async execute(phase: 'baseline' | 'check', run: Run) {
     let count = 0;
     for (const [command, rule] of this.plan) {
+      // A non-replayable tool invocation is evidence, never an automatic command.
+      if (this.latest.has(command) && !checkCommand(command)) continue;
       const version = this.version();
       if (phase === 'baseline' && this.baseline.has(command)) continue;
       const previous = this.latest.get(command);
@@ -255,7 +272,7 @@ export class ProjectVerification {
     else status = 'failed';
     const receipt: VerificationReceipt = { runId: this.runId, callId, command, invocation, phase, version, cwd: currentProjectDirectory() ?? this.root,
       source: this.plan.get(command)?.source ?? (command === staticCheck ? '变更文件' : '模型检查'),
-      exitCode, durationMs: result.durationMs, status, diagnostic: detail.slice(0, 2500) ||
+      exitCode, durationMs: result.durationMs, finishedAt: Date.now(), revision: this.revision, status, diagnostic: detail.slice(0, 2500) ||
         (exitCode === null ? '未收到有效退出码' : '') };
     result.verification = receipt;
     this.onReceipt?.(receipt);
@@ -263,6 +280,10 @@ export class ProjectVerification {
       this.baseline.set(command, receipt);
       if (result.output.trim() && !result.outputTruncated) this.signatures.set(command, signature);
     } else {
+      if (testCommand.test(command)) {
+        this.plan.delete('测试');
+        this.latest.delete('测试');
+      }
       if (command !== staticCheck && !this.plan.has(command)) this.plan.set(command, {
         source: receipt.source, blocked: checkCommand(command) ? undefined : '自定义命令需重新提交，不能自动重放',
       });
@@ -278,6 +299,8 @@ export class ProjectVerification {
     try { if (this.dirty) await verifyProjectChanges(); } catch { version = ''; }
     for (const receipt of this.latest.values()) {
       if ((!version || receipt.version !== version) && receipt.status !== 'stale') {
+        receipt.passedBeforeEdit = receipt.status === 'passed' && receipt.revision !== undefined
+          && receipt.revision < this.revision && receipt.source === '模型检查' && !checkCommand(receipt.command);
         receipt.status = 'stale';
         this.onReceipt?.(receipt);
       }
@@ -286,7 +309,14 @@ export class ProjectVerification {
 
   get pending() {
     return [...(this.dirty ? [staticCheck] : []), ...this.plan.keys()]
-      .filter(key => this.latest.get(key)?.status !== 'passed');
+      .filter(key => {
+        const receipt = this.latest.get(key);
+        // Only a successful example followed exclusively by test edits is informational.
+        const historicalExample = receipt?.passedBeforeEdit && nodeExample.test(key)
+          && receipt.revision !== undefined && receipt.revision >= this.lastSourceEdit
+          && !/(?:最后|最终|修改后).{0,16}(?:重跑|重放|重新执行|再次运行)/.test(this.request);
+        return receipt?.status !== 'passed' && !historicalExample;
+      });
   }
 
   feedback() {
@@ -316,6 +346,15 @@ export class ProjectVerification {
       const label = key === staticCheck ? '变更回读与静态检查' : detailed ? key : checkLabel(key);
       const name = detailed ? label : '- ' + label;
       if (!receipt) return name + ' 未执行，缺少当前版本回执。';
+      if (receipt.passedBeforeEdit || receipt.status === 'passed' && receipt.source === '模型检查' && !checkCommand(key)) {
+        const example = nodeExample.test(key);
+        const title = example ? '- ' + key.slice(0, 100) : name;
+        const when = receipt.finishedAt ? new Date(receipt.finishedAt).toLocaleTimeString('zh-CN') + '，' : '';
+        const output = example ? receipt.diagnostic.slice(0, 600) + (receipt.diagnostic.length > 600 ? '…（已截短）' : '') : '';
+        return title + (receipt.passedBeforeEdit ? ' 修改前通过，修改后未重放' : ' 通过')
+          + '（' + when + receipt.durationMs + ' ms，版本 ' + receipt.version.slice(0, 8) + '）'
+          + (output ? '\n\n~~~text\n' + output.replace(/~{3,}/g, '～～～') + '\n~~~\n' : '');
+      }
       const reason = receipt.status === 'stale' ? '被检查文件已变化或版本不可用' : receipt.diagnostic;
       return name + ' ' + labels[receipt.status] + (!detailed || receipt.exitCode === null ? '' : '（退出码 ' + receipt.exitCode + '）')
         + (receipt.status === 'passed'
