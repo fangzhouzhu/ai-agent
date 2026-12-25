@@ -79,6 +79,9 @@ async function check(url, output) {
     await wait(200)
     assert.equal(await js('getComputedStyle(document.querySelector("[aria-label=打开设置]").parentElement, "::before").backdropFilter'), 'none')
     assert.deepEqual(await js('(() => { const s = getComputedStyle(document.querySelector("[aria-label=任务中心] span:last-child")); return [s.fontSize, s.lineHeight, s.fontWeight] })()'), ['14px', '20px', '450'])
+    for (const label of ['新对话', '任务中心', '资料空间', '打开设置']) {
+      assert.equal(await js('document.querySelector("#app-sidebar [aria-label=' + label + '] svg").getBoundingClientRect().width'), 18)
+    }
     await capture('home-' + theme)
     await checkBorders()
     await js('document.querySelector("[role=separator]").focus()')
@@ -121,6 +124,19 @@ async function check(url, output) {
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '248')
     const projectToggle = 'button[aria-label="展开项目对话 ai-agent"]'
     const projectMenu = 'button[aria-label="项目 ai-agent 的选项"]'
+    const checkOverlay = async (selector, visible) => {
+      const result = await js(`(() => {
+        const button = document.querySelector(${JSON.stringify(selector)})
+        const row = button.parentElement
+        const action = row.querySelector('button[aria-haspopup=menu]')
+        const fade = getComputedStyle(row, '::after')
+        return [row.getBoundingClientRect().right - button.getBoundingClientRect().right <= 4,
+          button.getBoundingClientRect().right > action.getBoundingClientRect().left,
+          fade.maskImage.includes('linear-gradient') && fade.backdropFilter.includes('blur')]
+      })()`)
+      assert.deepEqual(result, [true, true, visible], selector)
+    }
+    await checkOverlay(projectToggle, false)
     const projectIcons = () => js(`(() => {
       const folder = document.querySelector(${JSON.stringify(projectToggle)}).querySelector('svg')
       const menu = document.querySelector(${JSON.stringify(projectMenu)})
@@ -128,8 +144,26 @@ async function check(url, output) {
       const newChat = document.querySelector('button[aria-label="在 ai-agent 中新建对话"]')
       return [folder.getBoundingClientRect().width, Number(getComputedStyle(menu).opacity), dots.getBoundingClientRect().width, Number(getComputedStyle(newChat).opacity), newChat.querySelector('svg').getBoundingClientRect().width]
     })()`)
-    assert.deepEqual(await projectIcons(), [17, 0, 14, 0, 14])
+    assert.deepEqual(await projectIcons(), [18, 0, 14, 0, 14])
     const heading = 'document.querySelector("button[aria-controls=project-list]")'
+    const addProject = 'document.querySelector("button[aria-label=打开本地项目]")'
+    const addVisible = () => js('getComputedStyle(' + addProject + ').opacity')
+    assert.equal(await addVisible(), '0')
+    assert.ok(await js(`(() => {
+      const center = button => {
+        const rect = button.querySelector('svg').getBoundingClientRect()
+        return rect.left + rect.width / 2
+      }
+      const area = document.querySelector('#sidebar-navigation')
+      const search = document.querySelector('button[aria-label=搜索聊天记录]')
+      const aligned = overflow => {
+        area.style.overflowY = overflow
+        return Math.abs(center(search) - center(${addProject})) < 0.5 && area.scrollWidth <= area.clientWidth
+      }
+      const result = aligned('scroll') && aligned('hidden')
+      area.style.removeProperty('overflow-y')
+      return result
+    })()`))
     const headingPoint = await js(`(() => {
       const rect = ${heading}.getBoundingClientRect()
       return { x: rect.left + 20, y: rect.top + rect.height / 2 }
@@ -137,6 +171,7 @@ async function check(url, output) {
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...headingPoint })
     await settle()
     assert.ok(await js(heading + '.matches(":hover")'))
+    assert.equal(await addVisible(), '1')
     assert.equal(await js('getComputedStyle(' + heading + ').backgroundColor'), 'rgba(0, 0, 0, 0)')
     const projectPoint = await js(`(() => {
       const { x, y, width, height } = document.querySelector(${JSON.stringify(projectToggle)}).querySelector('svg').getBoundingClientRect()
@@ -144,12 +179,13 @@ async function check(url, output) {
     })()`)
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...projectPoint })
     await wait(220)
-    assert.deepEqual(await projectIcons(), [17, 1, 14, 1, 14])
+    assert.deepEqual(await projectIcons(), [18, 1, 14, 1, 14])
     assert.deepEqual(await js(`(() => {
       const button = document.querySelector(${JSON.stringify(projectToggle)})
       const folder = button.querySelector('svg').parentElement
       return [button, folder].map(el => getComputedStyle(el).backgroundColor)
     })()`), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
+    await checkOverlay(projectToggle, true)
     const hoverColors = new Set()
     for (const selector of [
       projectMenu, 'button[aria-label="在 ai-agent 中新建对话"]', 'button[aria-label="打开本地项目"]', 'button[aria-label="搜索聊天记录"]',
@@ -175,11 +211,15 @@ async function check(url, output) {
     }
     assert.equal(hoverColors.size, 1, [...hoverColors].join(' / '))
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
-    await js(`document.querySelector('button[aria-label="打开本地项目"]').focus()`)
+    assert.equal(await addVisible(), '0')
+    await js(heading + '.focus()')
+    await key('Tab', 9)
+    assert.equal(await active(), '打开本地项目')
+    assert.equal(await addVisible(), '1')
     await key('Tab', 9)
     assert.equal(await active(), '展开项目对话 ai-agent')
     await wait(160)
-    assert.deepEqual(await projectIcons(), [17, 1, 14, 1, 14])
+    assert.deepEqual(await projectIcons(), [18, 1, 14, 1, 14])
     await key('Tab', 9)
     assert.equal(await active(), '在 ai-agent 中新建对话')
     await key('Tab', 9)
@@ -224,6 +264,11 @@ async function check(url, output) {
       assert.ok(await js(target + '.matches(":hover")'), selector)
       await js(target + '.getAnimations().forEach(animation => animation.finish())')
       sidebarColors.add(await js('getComputedStyle(' + target + ').backgroundColor'))
+      if (selector.startsWith('#project-chats-')) {
+        await checkOverlay(selector, true)
+        await win.webContents.capturePage()
+        await capture('conversation-hover-' + theme)
+      }
     }
     assert.equal(sidebarColors.size, 1, [...sidebarColors].join(' / '))
     assert.ok(!sidebarColors.has('rgba(0, 0, 0, 0)'))
@@ -237,12 +282,40 @@ async function check(url, output) {
     await click('展开最近会话')
     assert.equal(await js('document.getElementById("recent-list").hidden'), false)
     assert.equal(await js('document.querySelector("button[aria-controls=recent-list]").ariaExpanded'), 'true')
-    const projectChatMenu = async () => { await js(`document.querySelector('#project-chats-moneyBoom button[title="梳理侧栏交互"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 200 }))`); await settle() }
+    const checkChatRow = async selector => {
+      const button = 'document.querySelector(' + JSON.stringify(selector) + ')'
+      const before = await js(button + '.offsetHeight')
+      await js(button + '.click()')
+      await settle()
+      assert.equal(await js(button + '.ariaCurrent'), 'page')
+      await js(button + '.focus()')
+      await checkOverlay(selector, true)
+      assert.equal(await js(button + '.offsetHeight'), before)
+      assert.ok(await js(`(() => {
+        const title = ${button}.firstElementChild
+        const style = getComputedStyle(title)
+        return style.whiteSpace === 'nowrap' && style.textOverflow === 'ellipsis' && title.scrollWidth > title.clientWidth
+      })()`))
+    }
+    await checkChatRow('#recent-list button[title^="导出会议纪要"]')
+    const projectChat = '#project-chats-moneyBoom button[title^="梳理侧栏交互"]'
+    await checkChatRow(projectChat)
+    assert.ok(await js(`(() => {
+      const folder = document.querySelector('[aria-controls="project-chats-moneyBoom"] svg').getBoundingClientRect()
+      const group = document.querySelector('#project-chats-moneyBoom')
+      const row = group.querySelector('button[aria-current]').parentElement
+      const bar = getComputedStyle(row, '::before')
+      const center = group.getBoundingClientRect().left + 0.5
+      return Math.abs(center - folder.left - folder.width / 2) <= 0.5 &&
+        Math.abs(center - row.getBoundingClientRect().left - parseFloat(bar.left) - parseFloat(bar.width) / 2) <= 0.5
+    })()`))
+    const projectChatMenu = async () => { await js(`document.querySelector('#project-chats-moneyBoom button[title^="梳理侧栏交互"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 200 }))`); await settle() }
     const pinnedChats = () => js('localStorage.getItem("sage-pinned-conversations")')
     await projectChatMenu()
     assert.equal(await active(), '置顶')
     await key('Enter', 13)
     assert.equal(await pinnedChats(), '["4"]')
+    await checkChatRow(projectChat)
     assert.ok(await js('document.querySelector("#project-chats-moneyBoom [title=已置顶]") !== null'))
     assert.equal(await js('Boolean(document.querySelector("[role=menu]"))'), false)
     await projectChatMenu()
@@ -321,15 +394,16 @@ try {
     import styles from '../src/renderer/src/App.module.css'
     import '../src/renderer/src/styles/global.css'
     const projects = ['ai-agent', 'yinghe-desktop', 'moneyBoom', 'test'].map(name => ({ id:name, name }))
-    const conversations = ['调整项目首页布局', '分析本周的测试报告', '整理文档', '导出会议纪要'].map((title, id) => ({ title, id:String(id), updatedAt:-id }))
-    conversations.push({ title:'梳理侧栏交互', id:'4', updatedAt:-4, projectId:'moneyBoom' })
+    const conversations = ['调整项目首页布局', '分析本周的测试报告', '整理文档', '导出会议纪要并汇总所有参会人的后续行动计划与完成时间'].map((title, id) => ({ title, id:String(id), updatedAt:-id }))
+    conversations.push({ title:'梳理侧栏交互以及长标题选中时的显示效果与布局', id:'4', updatedAt:-4, projectId:'moneyBoom' })
     window.store = createComposerDraft()
     window.electronAPI = { approvalMode: { getSettings: async () => ({ regular: 'full', task: 'ask' }) } }
     function TestSidebar() {
       const [streaming, setStreaming] = React.useState(true)
+      const [activeId, setActiveId] = React.useState(null)
       window.setStreaming = setStreaming
       return <Sidebar projects={projects} conversations={conversations} streamingConversationIds={streaming ? ['1','4'] : []} unreadConversationIds={['2']}
-        currentView="chat" onSelect={() => window.selected=true} onSelectProject={() => window.projectOpened=true} onNewInProject={id => { window.createdIn=id }} />
+        currentView="chat" activeId={activeId} onSelect={id => { setActiveId(id); window.selected=true }} onSelectProject={() => window.projectOpened=true} onNewInProject={id => { window.createdIn=id }} />
     }
     createRoot(document.getElementById('root')).render(<Dialog><div className={styles.app}>
       <TestSidebar />

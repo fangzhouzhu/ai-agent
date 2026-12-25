@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react'
 import type { ChatToolApprovalRequestEvent as Request } from '../../../preload'
 import { projectWriteConfirmation, useAppDialog } from './AppDialogProvider'
-import { FormButton } from './FormField'
+import { PrimaryButton, FormButton } from './FormField'
 import styles from './ApprovalInbox.module.css'
 
 function origin(item: Request) {
@@ -106,8 +106,8 @@ export function ApprovalAction({ inbox, conversationId, waiting }: {
   if (!failed && !conversationId.startsWith('task:')) return null
   return <div className={styles.action}>
     {failed && <span role="alert">审批提交失败</span>}
-    <FormButton variant="primary" aria-haspopup="dialog" onClick={() => inbox.review(request.requestId)}>
+    <PrimaryButton icon="shield" aria-haspopup="dialog" onClick={() => inbox.review(request.requestId)}>
       {failed ? '重新核对' : '核对操作'}
-    </FormButton>
+    </PrimaryButton>
   </div>
 }

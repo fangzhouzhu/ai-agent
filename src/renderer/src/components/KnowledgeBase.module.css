@@ -16,11 +16,6 @@
 .container h2 { font-size: 18px; font-weight: 650; }
 .container svg { flex: none; }
 .container button:where(:not([aria-haspopup="menu"])) { border-radius: 6px; }
-.container .primary {
-  font-weight: 600;
-  min-height: 32px;
-  padding: 5px 14px;
-}
 
 .leftPanel, .rightPanel {
   min-width: 0;
@@ -41,16 +36,14 @@
   gap: 10px;
 }
 
-.leftHeader { gap: 7px; }
-.leftHeader .primary { margin-left: auto; min-height: 29px; padding: 4px 10px; }
-.leftCount {
-  font-weight: 600;
-  text-align: center;
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--ui-color-primary) 8%, transparent);
-  min-width: 22px;
-  padding: 0 5px;
-  line-height: 22px;
+.leftHeader { gap: 7px; justify-content: space-between; }
+.listTotal {
+  flex: none;
+  margin-top: auto;
+  padding: 8px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--ui-color-muted);
+  font-size: 12px;
 }
 
 .toolbar { margin: 16px 0 19px; }
@@ -90,12 +83,20 @@
 .kbItem[aria-current] svg { color: var(--ui-color-accent); }
 .kbItem[aria-current]::before, .kbItem[aria-current] + .kbItem::before { display: none; }
 .kbItem > span { min-width: 0; display: grid; gap: 4px; }
-.kbItem strong, .kbItem span span, .rightHeader h1, .fileName {
+.kbItem span span, .rightHeader h1, .fileName {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.kbItem strong { font-size: 15px; font-weight: 650; }
+.kbItem strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 650;
+}
 .kbItem span span { color: var(--ui-color-body); }
 
 .rightPanel {
@@ -174,10 +175,6 @@
 .docRow:is(:hover, :focus-within) { background: var(--ui-surface-card-soft); }
 .docRowSkeleton { background: var(--ui-surface-card-soft); margin: 6px 0; border-radius: 6px; }
 .colName { min-width: 0; display: flex; align-items: center; gap: 14px; padding-right: 10px; }
-.fileIcon { width: 25px; color: var(--ui-color-muted); }
-.fileIcon[data-kind="pdf"] { color: var(--ui-color-danger); }
-.fileIcon[data-kind="document"] { color: var(--ui-color-accent); }
-.fileIcon[data-kind="sheet"] { color: var(--ui-color-success); }
 .colChunks span { display: none; }
 .colSize, .colDate { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .colStatus { min-width: 0; overflow-wrap: anywhere; padding-right: 6px; }
@@ -252,7 +249,7 @@
     color: var(--ui-color-body);
   }
   .colName { grid-column: 1 / 4; font-size: 14px; color: var(--ui-color-primary); gap: 9px; }
-  .fileIcon { width: 19px; }
+  .colName .fileIcon { width: 23px; }
   .colStatus { grid-area: 1 / 4; max-width: 122px; }
   .colChunks span { display: inline; }
   .colDate { grid-column: 3 / 5; text-align: right; }
@@ -263,7 +260,6 @@
 }
 @container library (max-width: 650px) {
   .leftPanel { flex-basis: 201px; padding-inline: 10px; }
-  .leftHeader .primary { padding-inline: 6px; }
   .rightPanel { padding: 16px 12px; }
 }
 @container library (max-width: 540px) {

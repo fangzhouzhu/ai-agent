@@ -28,7 +28,7 @@ await win.webContents.capturePage();await wait();fs.writeFileSync(path.join(${JS
 await js('window.cancelPick=true');await click('添加');assert.equal(await js('window.created'),undefined);assert.equal(await js('document.querySelector("button[type=submit]").disabled'),true);
 await js('window.cancelPick=false');await click('添加');assert.equal(await js('window.created'),undefined);assert.equal(await js('document.querySelector("input").value'),'source');
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"自定义项目");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();
-await click('创建项目');assert.deepEqual(await js('window.created'),{token:'selected-folder',name:'自定义项目'});assert.equal(await js('Boolean(document.querySelector("dialog[open]"))'),false);
+await click('信任并创建');assert.deepEqual(await js('window.created'),{token:'selected-folder',name:'自定义项目'});assert.equal(await js('Boolean(document.querySelector("dialog[open]"))'),false);
 await click('新建项目');await click('取消');assert.equal(await js('Boolean(document.querySelector("dialog[open]"))'),false);
 await click('新建项目');await js('document.querySelector("dialog").dispatchEvent(new Event("cancel",{cancelable:true}))');await wait();assert.equal(await js('Boolean(document.querySelector("dialog[open]"))'),false);
 win.setSize(400,650);await click('新建项目');assert.equal(await js('document.documentElement.scrollWidth>innerWidth'),false);

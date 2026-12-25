@@ -19,7 +19,8 @@
   background: var(--ui-bg-page);
 }
 
-aside + .main {
+aside + .main,
+.settingsSidebar + .modalContent {
   border-block-start: 1px solid var(--ui-border);
   border-inline-start: 1px solid var(--ui-border);
   border-start-start-radius: var(--ui-radius-xl);
@@ -65,7 +66,7 @@ aside + .main {
 
 .modalOverlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 54px 24px 24px; background: rgba(24, 36, 48, .22); backdrop-filter: blur(8px); -webkit-app-region: no-drag; }
 
-.settingsPage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--ui-surface-card); }
+.settingsPage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--title-bar-background); }
 
 .settingsHeader { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--ui-border); flex-shrink: 0; }
 
@@ -101,7 +102,7 @@ aside + .main {
   overflow: visible;
 }
 
-.settingsSidebar { width: 180px; min-height: 0; flex-shrink: 0; border-right: 1px solid var(--ui-border); background: var(--ui-shell); display: flex; flex-direction: column; }
+.settingsSidebar { width: 180px; min-height: 0; flex-shrink: 0; background: var(--title-bar-background); display: flex; flex-direction: column; }
 
 .settingsNav { min-height: 0; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
 
@@ -130,7 +131,8 @@ aside + .main {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  overflow: visible;
+  overflow: hidden;
+  background: var(--ui-bg-page);
   -webkit-app-region: no-drag;
 }
 
@@ -891,8 +893,6 @@ aside + .main {
 
   .settingsSidebar {
     width: 100%;
-    border-right: none;
-    border-bottom: 1px solid var(--ui-border);
   }
 
   .settingsNav {

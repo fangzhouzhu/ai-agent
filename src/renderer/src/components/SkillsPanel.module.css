@@ -257,6 +257,8 @@
 }
 
 .closeBtn {
+  display: grid;
+  place-items: center;
   width: 30px;
   height: 30px;
   border: 0;
@@ -264,8 +266,6 @@
   background: transparent;
   color: var(--ui-color-muted);
   cursor: pointer;
-  font-size: 20px;
-  line-height: 1;
   transition: background-color .15s ease, color .15s ease;
 }
 
@@ -367,7 +367,7 @@
 }
 
 :is(.switch, .enableSwitch) input:checked + .enableSwitchTrack {
-  background: light-dark(#087a50, #49d4a1);
+  background: var(--ui-color-accent);
 }
 
 :is(.switch, .enableSwitch) input:focus-visible + .enableSwitchTrack {
@@ -377,6 +377,10 @@
 
 :is(.switch, .enableSwitch) input:checked + .enableSwitchTrack::after {
   transform: translateX(16px);
+}
+
+.enableSwitch input:checked + .enableSwitchTrack::after {
+  background: var(--ui-accent-on);
 }
 
 .enableSwitchText {
@@ -660,42 +664,9 @@
   cursor: pointer;
 }
 
-.manualBtn:disabled,
-.primaryBtn:disabled,
-.secondaryBtn:disabled {
+.manualBtn:disabled {
   opacity: .55;
   cursor: default;
-}
-
-.primaryBtn,
-.secondaryBtn {
-  border-radius: var(--ui-control-radius);
-  cursor: pointer;
-  font-weight: 550;
-  font-size: 13px;
-  padding: 6px 14px;
-  min-height: var(--ui-control-height);
-  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
-}
-
-.primaryBtn {
-  border: 1px solid transparent;
-  color: var(--ui-accent-on);
-  background: light-dark(#087a50, #49d4a1);
-}
-
-.primaryBtn:hover:not(:disabled) { background: var(--ui-action-hover); }
-
-.secondaryBtn {
-  border: 1px solid var(--ui-control-border);
-  background: var(--ui-control-bg);
-  color: var(--ui-color-body);
-}
-
-.secondaryBtn:hover:not(:disabled) {
-  background: var(--ui-surface-card-soft);
-  border-color: var(--ui-border-strong);
-  color: var(--ui-color-primary);
 }
 
 @media (max-width: 760px) {

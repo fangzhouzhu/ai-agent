@@ -1,4 +1,4 @@
-import { FormTextarea } from './FormField'
+import { PrimaryButton, FormTextarea } from './FormField'
 import React, { useEffect, useState } from 'react'
 import type { MemorySettings } from '../../../shared/memory'
 import type { KnowledgeBase, Project } from '../../../preload'
@@ -41,14 +41,14 @@ export default function MemoryEditor({ project }: { project: Project | null }) {
       </label>)}
     </section>}
     <div className={styles.row + ' ' + styles.saveBar}>
-      <button className={styles.primary} disabled={busy} onClick={async () => {
+      <PrimaryButton icon="check" disabled={busy} onClick={async () => {
         setBusy(true)
         try {
           const saved = await window.electronAPI.memory.save(project?.id, draft)
           setDraft(current => current === draft ? saved : current)
           setStatus('已保存，下次提问生效')
         } catch (e) { setStatus((e as Error).message) } finally { setBusy(false) }
-      }}>保存设置</button>
+      }}>保存设置</PrimaryButton>
       <span role="status">{status}</span>
     </div>
   </>

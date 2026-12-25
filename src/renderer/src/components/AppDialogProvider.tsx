@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { FormInput } from './FormField'
+import { PrimaryButton, FormButton, FormInput } from './FormField'
 import styles from './AppDialogProvider.module.css'
 
 type ConfirmOptions = {
@@ -160,20 +160,21 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
             </div>
           </div>
           <footer className={styles.footer}>
-            <button
-              type="button"
-              className={styles.btn}
+            <FormButton
+              variant="cancel"
               onClick={() => confirmState.resolve(false)}
             >
               {confirmState.cancelText ?? '取消'}
-            </button>
-            <button
-              type="button"
-              className={`${styles.btn} ${confirmState.tone === 'danger' ? styles.btnDanger : styles.btnPrimary}`}
-              onClick={() => confirmState.resolve(true)}
-            >
-              {confirmState.confirmText ?? '确定'}
-            </button>
+            </FormButton>
+            {confirmState.tone === 'danger' ? (
+              <button type="button" className={[styles.btn, styles.btnDanger].join(' ')} onClick={() => confirmState.resolve(true)}>
+                {confirmState.confirmText ?? '确定'}
+              </button>
+            ) : (
+              <PrimaryButton icon="check" onClick={() => confirmState.resolve(true)}>
+                {confirmState.confirmText ?? '确定'}
+              </PrimaryButton>
+            )}
           </footer>
         </dialog>
       )}
@@ -212,26 +213,23 @@ const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
             />
           </div>
           <footer className={styles.footer}>
-            <button
-              type="button"
-              className={styles.btn}
+            <FormButton
+              variant="cancel"
               onClick={() => {
                 promptState.resolve(null)
                 setPromptState(null)
               }}
             >
               {promptState.cancelText ?? '取消'}
-            </button>
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnPrimary}`}
+            </FormButton>
+            <PrimaryButton icon="check"
               onClick={() => {
                 promptState.resolve(promptValue)
                 setPromptState(null)
               }}
             >
               {promptState.confirmText ?? '确定'}
-            </button>
+            </PrimaryButton>
           </footer>
         </dialog>
       )}

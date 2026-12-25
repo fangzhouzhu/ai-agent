@@ -1,9 +1,10 @@
 import React from 'react'
 import brandLogo from '../assets/brand/sage.svg'
 
-export type IconName = 'terminal' | 'image' | 'scan' | 'chip' | 'info' | 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'checklist' | 'library' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'copy' | 'editMessage' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
+export type IconName = 'slides' | 'terminal' | 'image' | 'scan' | 'chip' | 'info' | 'bookmark' | 'check' | 'pin' | 'brand' | 'compose' | 'chatPlus' | 'checklist' | 'library' | 'tasks' | 'clock' | 'extensions' | 'apps' | 'chevronRight' | 'agent' | 'wechat' | 'knowledge' | 'skills' | 'folder' | 'chat' | 'plus' | 'settings' | 'more' | 'code' | 'document' | 'arrow' | 'arrowLeft' | 'attach' | 'download' | 'send' | 'user' | 'sidebar' | 'sliders' | 'shield' | 'activity' | 'server' | 'refresh' | 'copy' | 'editMessage' | 'history' | 'close' | 'search' | 'globe' | 'edit' | 'trash' | 'play' | 'pause' | 'stop' | 'restart' | 'power' | 'openExternal' | 'alert' | 'list'
 
 const paths: Record<IconName, React.ReactNode> = {
+  slides: <path d="M2 4h20M4 4v12h16V4M12 2v2M12 16v2m-4 4 4-4 4 4M7 12l3-3 3 2 4-4" />,
   terminal: <><rect x="2.5" y="3" width="19" height="18" rx="4" /><path d="m7 9 3 3-3 3m6 0h4" /></>,
   image: <><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="9" cy="9" r="1.5" /><path d="m4 18 4-4 3 3 6-6 4 4" /></>,
   scan: <path d="M3 8V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-3M2 12h20" />,
@@ -66,7 +67,7 @@ const paths: Record<IconName, React.ReactNode> = {
 const AppIcon: React.FC<{ name: IconName; size?: number; className?: string }> = ({ name, size = 20, className }) => name === 'brand' ? (
   <img src={brandLogo} width={size} height={size} className={className} alt="" aria-hidden="true" draggable={false} />
 ) : (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={size <= 16 ? 1.9 : size <= 20 ? 1.8 : 1.65} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
     {paths[name]}
   </svg>
 )

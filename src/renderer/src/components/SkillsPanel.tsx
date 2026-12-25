@@ -6,7 +6,7 @@ import center from './ExtensionCenter.module.css'
 import styles from './SkillsPanel.module.css'
 import type { SkillAttachment, SkillConfig } from '../../../preload/index'
 import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
-import { FormButton, FormInput, FormTextarea } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormTextarea } from './FormField'
 import { SKILL_REQUEST_LIMIT } from '../../../shared/skillCreator'
 import AppIcon from './AppIcon'
 import { ActionMenu } from './AppMenu'
@@ -84,11 +84,8 @@ function SkillInstructions({ skill }: { skill: SkillConfig }) {
       <b aria-hidden="true">#</b>
       <span>{skill.enabled ? '在对话中输入' : '启用后，在对话中输入'} <strong>{command}</strong> 即可调用</span>
       <span role="status">{feedback}</span>
-      <button type="button" aria-label="复制技能调用命令" onClick={() => void copy()}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <rect x="8" y="8" width="13" height="13" rx="2" />
-          <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-        </svg>
+      <button type="button" aria-label="复制技能调用命令" title="复制技能调用命令" onClick={() => void copy()}>
+        <AppIcon name="copy" size={18} />
       </button>
     </div>
     <div className={styles.promptHead}>
@@ -126,7 +123,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState('')
   const [query, setQuery] = useState('')
-  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [pendingToggle, setPendingToggle] = useState<{ id: string; enabled: boolean } | null>(null)
   const [listError, setListError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -286,23 +283,22 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
 
   const handleToggle = useCallback(
     async (skillId: string, enabled: boolean) => {
-      if (pendingId) return
-      setSelectedId(skillId)
-      setPendingId(skillId)
+      if (pendingToggle) return
+      setPendingToggle({ id: skillId, enabled })
       setListError('')
       try {
         await persist(
           skills.map((skill) =>
-            skill.id === skillId ? { ...skill, enabled, updatedAt: Date.now() } : skill,
+            skill.id === skillId ? { ...skill, enabled } : skill,
           ),
         )
       } catch (error) {
         setListError(error instanceof Error ? error.message : String(error))
       } finally {
-        setPendingId(null)
+        setPendingToggle(null)
       }
     },
-    [pendingId, persist, skills],
+    [pendingToggle, persist, skills],
   )
 
   const handlePickAttachments = useCallback(async () => {
@@ -366,14 +362,14 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
   }, [editingKeywordIndex, editingKeywordValue])
 
   const skill = filteredSkills.find(item => item.id === selectedId) ?? filteredSkills[0]
-  const unavailable = importing || loading || !!pendingId || (!!listError && !skills.length)
+  const unavailable = importing || loading || !!pendingToggle || (!!listError && !skills.length)
   return (
     <>
       {renderPanel({
         action: (
-          <FormButton variant="primary" disabled={unavailable} onClick={() => { setRequest(''); setCreating(true) }}>
-            <AppIcon name="plus" size={16} />创建技能
-          </FormButton>
+          <PrimaryButton icon="plus" disabled={unavailable} onClick={() => { setRequest(''); setCreating(true) }}>
+            创建技能
+          </PrimaryButton>
         ),
         footer: (
           <FormButton variant="outline" disabled={unavailable} onClick={() => void importSkill()}>
@@ -384,7 +380,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
         list: <>
           {!!sortedSkills.length && (
             <div className={styles.search}>
-              <AppIcon name="search" size={15} />
+              <AppIcon name="search" size={16} />
               <FormInput
                 search
                 aria-label="搜索技能"
@@ -413,10 +409,10 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
           {filteredSkills.map(item => (
             <div key={item.id} className={center.row} data-selected={item === skill}>
               <button type="button" aria-current={item === skill} onClick={() => setSelectedId(item.id)}>
-                <AppIcon name={item.keywords.length ? 'tasks' : 'document'} size={24} />
+                <AppIcon name="skills" size={24} />
                 <span>
                   <strong title={item.name}>{item.name}</strong>
-                  <small>{pendingId === item.id ? '保存中…' : `优先级 ${item.priority}`}</small>
+                  <small>优先级 {item.priority}</small>
                 </span>
               </button>
               <label className={styles.switch} title={item.enabled ? '已启用，点击停用' : '已停用，点击启用'}>
@@ -424,8 +420,9 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
                   type="checkbox"
                   role="switch"
                   aria-label={`启用技能 ${item.name}`}
-                  checked={item.enabled}
-                  disabled={!!pendingId}
+                  checked={pendingToggle?.id === item.id ? pendingToggle.enabled : item.enabled}
+                  aria-busy={pendingToggle?.id === item.id}
+                  aria-disabled={!!pendingToggle}
                   onChange={(e) => void handleToggle(item.id, e.target.checked)}
                 />
                 <span className={styles.enableSwitchTrack} aria-hidden="true" />
@@ -445,7 +442,7 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
           <article>
             <div className={styles.titleRow}>
               <h2 className={center.detailTitle}>{skill.name}</h2>
-              <ActionMenu key={skill.id} label="更多操作" menuLabel={`${skill.name} 的操作`} disabled={!!pendingId} width={144}
+              <ActionMenu key={skill.id} label="更多操作" menuLabel={`${skill.name} 的操作`} disabled={!!pendingToggle} width={144}
                 items={[
                   { label: '编辑', icon: 'edit', onSelect: () => openDraft(createDraft(skill)) },
                   { label: '删除', icon: 'trash', danger: true, onSelect: () => void handleDelete(skill.id) },
@@ -498,8 +495,8 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
                   <span className={styles.enableSwitchTrack} />
                   <span className={styles.enableSwitchText}>启用</span>
                 </label>}
-                <button type="button" className={styles.closeBtn} aria-label="关闭技能弹框" disabled={saving} onClick={closeDraft}>
-                  ×
+                <button type="button" className={styles.closeBtn} aria-label="关闭技能弹框" title="关闭技能弹框" disabled={saving} onClick={closeDraft}>
+                  <AppIcon name="close" size={18} />
                 </button>
               </div>
             </div>
@@ -696,10 +693,10 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
             <div className={styles.modalActions}>
               {describing && <button type="button" className={styles.manualBtn} disabled={generating} onClick={() => { setCreating(false); openDraft(createDraft()) }}>手动填写</button>}
               {creating && draft && <button type="button" className={styles.manualBtn} disabled={saving} onClick={() => { setDraftError(''); setDraft(null) }}>修改需求</button>}
-              <button type="button" className={styles.secondaryBtn} disabled={saving} onClick={closeDraft}>取消</button>
-              <button type="submit" className={styles.primaryBtn} disabled={describing ? generating || !request.trim() : saving}>
+              <FormButton variant="cancel" disabled={saving} onClick={closeDraft}>取消</FormButton>
+              <PrimaryButton type="submit" icon={describing ? 'compose' : 'check'} aria-busy={generating || saving} disabled={describing ? generating || !request.trim() : saving}>
                 {describing ? '生成草稿' : saving ? '保存中…' : '保存'}
-              </button>
+              </PrimaryButton>
             </div>
           </form>
         </dialog>

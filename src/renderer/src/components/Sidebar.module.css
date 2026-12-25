@@ -42,8 +42,6 @@
 .listItem.active { font-weight: var(--ui-font-weight); }
 .navItemActive:hover, .active:hover { color: var(--ui-color-accent); }
 .navIcon { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--ui-color-muted); }
-.navIcon svg, .searchButton svg { stroke-width: 1.8; }
-.navIcon .primaryIcon { stroke-width: 1.65; }
 .navItemActive .navIcon, .active .navIcon, .moreMenuItemActive .navIcon { color: var(--ui-color-accent); }
 :is(.navItem, .listItem, .moreMenuItem):is(:hover, :focus-visible) .navIcon, .searchButton:hover { color: inherit; }
 
@@ -64,11 +62,20 @@
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin: 4px 0 2px; color: var(--ui-color-muted); font-size: var(--ui-font-size); font-weight: 600; }
 .projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; color: var(--ui-color-body); background: transparent; cursor: pointer; }
+/* Anchor the 24px add button to the search center, independent of the scroll gutter. */
+.sidebar:not(.collapsed) .sectionTitle:has(.projectAdd) {
+  width: calc(var(--panel-width, 248px) - 8px - 13px);
+  padding-right: 0;
+}
+.sidebar:not(.collapsed) .sectionTitle:not(:hover):not(:has(:focus-visible)) .projectAdd {
+  opacity: 0;
+  pointer-events: none;
+}
 .projectAdd:hover { background: var(--ui-icon-hover); color: var(--ui-color-body); }
 .sectionBody { min-height: 0; }
 .sectionContent { padding: 0; }
 .list { display: flex; flex-direction: column; gap: 2px; }
-.listItem { position: relative; padding: 0 6px 0 0; gap: 2px; }
+.listItem { position: relative; padding: 0 4px 0 0; --action-width: 26px; }
 .openChat {
   flex: 1;
   min-width: 0;
@@ -88,7 +95,7 @@
 :global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 0; }
 .itemTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .convStatus { flex-shrink: 0; width: 16px; height: 16px; margin-right: 2px; display: inline-flex; align-items: center; justify-content: center; color: var(--ui-color-accent); }
-.convStatus[data-state='done']::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-color-accent); opacity: .55; }
+.convStatus[data-state='done']::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-color-accent); opacity: .9; }
 .convStatus[data-state='streaming'] { color: var(--ui-inactive-ink); }
 .itemMenuWrap { position: relative; flex-shrink: 0; }
 .itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
@@ -142,9 +149,32 @@
 .recentSection .groupToggle:hover { background: var(--sidebar-hover); }
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
-.projectRow { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
+.projectRow { position: relative; display: flex; align-items: center; --action-width: 52px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
 .projectRowActive, .projectChats .active { background: var(--project-selected); }
-.projectRow:hover, .projectRow:focus-within, .projectChats .listItem:hover { background: var(--sidebar-hover); }
+/* Keep titles full width. Fade only the trailing text underneath the floating controls. */
+.sidebar:not(.collapsed) :is(.projectRow, .listItem):is(:hover, :focus-within, :has(> [aria-haspopup="menu"][aria-expanded="true"])) {
+  background: var(--sidebar-hover);
+}
+.sidebar:not(.collapsed) :is(.projectRow, .listItem):is(:hover, :focus-within, :has(> [aria-haspopup="menu"][aria-expanded="true"]))::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: calc(var(--action-width) + 22px);
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--sidebar-hover);
+  backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to right, transparent, black 22px);
+}
+.itemMenuBtn, .projectRowAction {
+  position: absolute;
+  right: 2px;
+  z-index: 1;
+  transition: opacity .15s, background-color .15s;
+}
+.projectRowAction:not([aria-haspopup]) { right: 27px; }
+.openChat:has(.countBadge) { padding-right: var(--action-width); }
+.openChat .countBadge { position: relative; z-index: 1; white-space: nowrap; }
 .projectRowActive .projectFolder { color: var(--ui-color-accent); }
 .projectRow > .navItem { flex: 1; min-width: 0; min-height: 36px; padding-inline: 8px 4px; background: transparent; }
 .projectFolder { display: grid; place-items: center; flex: 0 0 22px; color: var(--ui-color-muted); }
@@ -152,7 +182,8 @@
 .collapsed .projectRow > .navItem { min-height: 32px; padding-inline: 0; }
 .projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
 .projectToggle:hover { background: var(--ui-icon-hover); color: var(--ui-color-accent); }
-.projectChats { margin: 2px 0 4px 22px; padding-left: 6px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
+/* Align the guide with the folder center (8px inset + half the 22px icon slot). */
+.projectChats { margin: 2px 0 4px 19px; padding-left: 6px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
 .projectChats .listItem.active::before {
   content: '';
   position: absolute;
@@ -175,5 +206,5 @@
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: var(--sidebar-hover); }
 
 /* 项目行右侧的“新建对话”和“更多”默认隐藏，整行鼠标移入或键盘焦点进入时显示 */
-.projectRowAction { width: 24px; height: 24px; margin-left: 0; opacity: 0; pointer-events: none; transition: opacity .15s, background-color .15s; }
+.projectRowAction { width: 24px; height: 24px; margin-left: 0; opacity: 0; pointer-events: none; }
 .projectRow:hover .projectRowAction, .projectRow:focus-within .projectRowAction, .projectRowActionOpen { opacity: 1; pointer-events: auto; }

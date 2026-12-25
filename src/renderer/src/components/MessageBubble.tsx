@@ -542,7 +542,7 @@ const TaskMessagePanel: React.FC<{
             aria-expanded={isStepListExpanded}
           >
             <span>{isStepListExpanded ? '执行记录' : task.steps.at(-1)?.label || '执行记录'}</span>
-            <span className={styles.taskSectionToggleIcon}>{isStepListExpanded ? '▲' : '▼'}</span>
+            <AppIcon name="chevronRight" size={15} className={styles.taskChevron} />
           </button>}
           {isStepListExpanded && <div className={styles.taskStepList}>
           {task.steps.map((step) => {
@@ -560,7 +560,7 @@ const TaskMessagePanel: React.FC<{
                 >
                   <span className={styles.taskStepIcon}>{TASK_STEP_ICONS[step.type]}</span>
                   <span className={styles.taskStepLabel}>{step.label}</span>
-                  {hasDetail && <span className={styles.taskStepToggle}>{expanded ? '▲' : '▼'}</span>}
+                  {hasDetail && <AppIcon name="chevronRight" size={15} className={styles.taskChevron} />}
                 </button>
                 {expanded && hasDetail && <pre className={styles.taskStepContent}>{step.content}</pre>}
                 {step.type === 'output' && step.content && (

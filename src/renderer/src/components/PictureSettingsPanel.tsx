@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { initialPictures, type PictureSettings } from '../../../shared/presentation'
-import { FormButton, FormInput, FormNumberInput, FormSelect } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormNumberInput, FormSelect } from './FormField'
 import styles from './Presentation.module.css'
 
 const modes = [
@@ -44,7 +44,7 @@ export default function PictureSettingsPanel() {
     {cfg.mode==='auto' && <p>先搜索公开图片。明确要求配图且缺少素材时，使用当前模型按分镜绘制矢量插画，可能产生额外模型费用。需要真实照片时请选择网络图片。</p>}
     {['web','mixed','auto'].includes(cfg.mode) && <p>会用主题关键词或标题搜索公开图片，请核对图片内容和使用许可。</p>}
     <div className={styles.actions}>
-      {ready && <FormButton variant="primary" disabled={busy} onClick={()=>action('save')}>保存演示设置</FormButton>}
+      {ready && <PrimaryButton icon="check" disabled={busy} onClick={()=>action('save')}>保存演示设置</PrimaryButton>}
       {ai && <FormButton disabled={busy} onClick={()=>action('test')}>测试连接</FormButton>}
       {error && !ready && <FormButton onClick={()=>action('load')}>重试</FormButton>}
       <span role="status">{busy?'处理中…':status}</span>

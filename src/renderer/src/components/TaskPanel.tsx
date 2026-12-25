@@ -12,7 +12,7 @@ import ModelSelect, { modelLabel, type ModelSource } from './ModelSelect'
 import { defaultConversationModel } from '../modelSettings'
 import AutomationPanel, { activeRun, describe, planMenu, useSchedules } from "./AutomationPanel"
 import { DisclosureChevron, TaskAction } from './TaskAction'
-import { FormButton, FormInput, FormSelect, FormTextarea } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormSelect, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -93,10 +93,10 @@ function TaskEditor({ task, close, source }: { source: ModelSource; task: Task; 
       </div>
       {error && <p role="alert">{error}</p>}
       <footer>
-        <FormButton disabled={saving} onClick={() => close()}>取消</FormButton>
-        <FormButton variant="primary" type="submit" disabled={saving || !goal.trim()}>
+        <FormButton variant="cancel" disabled={saving} onClick={() => close()}>取消</FormButton>
+        <PrimaryButton icon={run ? 'play' : 'check'} type="submit" disabled={saving || !goal.trim()}>
           {saving ? '正在保存…' : run ? '保存并执行' : '保存修改'}
-        </FormButton>
+        </PrimaryButton>
       </footer>
     </form>
   </dialog>
@@ -114,14 +114,10 @@ function TaskStatus({ task }: { task: Task }) {
 }
 
 function TaskTypeIcon({ task }: { task: Task }) {
-    const scheduled = !!task.scheduleId
-    const slides = !scheduled && task.outputFiles.some(path => /\.pptx$/i.test(path))
-    const label = scheduled ? '定时任务' : slides ? '演示文稿任务' : '普通任务'
+    const icon = task.scheduleId ? 'clock' : task.outputFiles.some(path => /\.pptx$/i.test(path)) ? 'slides' : 'document'
+    const label = icon === 'clock' ? '定时任务' : icon === 'slides' ? '演示文稿任务' : '普通任务'
     return <span className={styles.taskType} role="img" aria-label={label} title={label}>
-        {slides ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.slides}>
-            <path d="M2 4h20M4 4v12h16V4M12 2v2M12 16v2m-4 4 4-4 4 4M7 12l3-3 3 2 4-4"/>
-        </svg> : <AppIcon name={scheduled ? 'clock' : 'document'} size={18} className={scheduled ? styles.scheduled : styles.document}/>}
+        <AppIcon name={icon} size={18} className={icon === 'clock' ? styles.scheduled : styles[icon]}/>
     </span>
 }
 function matchesFilter(task: Task, filter: string) {
@@ -448,7 +444,7 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
     <aside className={styles.sidebar} aria-label="任务列表">
       <div className={styles.sidebarHeading}>
         <h2>任务中心</h2>
-        <ActionMenu label="新建" icon="plus" className={styles.create} disabled={busy || schedules.busy} items={[
+        <ActionMenu label="新建" icon="plus" primary className={styles.create} disabled={busy || schedules.busy} items={[
           { label:'新建任务', icon:'tasks', onSelect: () => {
             setPlanning(false)
             select(null, true)
@@ -464,8 +460,8 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
         ]}>新建<DisclosureChevron /></ActionMenu>
       </div>
       <div className={styles.mode} role="group" aria-label="任务中心视图">
-        <button aria-current={!planning ? 'page' : undefined} onClick={() => setPlanning(false)}><AppIcon name="tasks" size={17}/>任务</button>
-        <button aria-current={planning ? 'page' : undefined} onClick={() => setPlanning(true)}><AppIcon name="clock" size={17}/>定时计划</button>
+        <button aria-current={!planning ? 'page' : undefined} onClick={() => setPlanning(false)}><AppIcon name="tasks" size={18}/>任务</button>
+        <button aria-current={planning ? 'page' : undefined} onClick={() => setPlanning(true)}><AppIcon name="clock" size={18}/>定时计划</button>
       </div>
       <div className={styles.toolbar}>
         <div className={styles.search}>
@@ -523,7 +519,7 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
         </div>
       </>}
       {listState === 'ready' && <div className={styles.queue}>
-        <AppIcon name="activity" size={15} />
+        <AppIcon name="activity" size={16} />
         <span>执行 {tasks.filter(t => ['running', 'waiting_for_approval'].includes(t.status)).length}/2</span>
         <span>排队 {tasks.filter(t => t.status === 'pending').length}</span>
         <span>可恢复 {tasks.filter(t => ['blocked', 'failed'].includes(t.status) && t.workflow?.recoverable).length}</span>
@@ -531,13 +527,21 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
     </aside>
     {planning ? <AutomationPanel source={source} key={schedule?.id} schedules={schedules} item={schedule} tasks={sorted}
       openTask={openRun} historyState={listState} retryHistory={retryHistory}/> : <main className={styles.main}>
-      {error && <div className={styles.error} role="alert">{error}<button onClick={() => setError('')} aria-label="关闭提示"><AppIcon name="close" size={16} /></button></div>}
+      {error && <div className={styles.error} role="alert">{error}<button onClick={() => setError('')} aria-label="关闭提示" title="关闭提示"><AppIcon name="close" size={16} /></button></div>}
       {!composing && listState !== 'ready' ? <div className={styles.empty}>
         {listState === 'loading' ? <p role="status">正在读取任务…</p> : <>
           <h3 role="alert">无法读取任务</h3>
           <FormButton onClick={() => { setListState('loading'); refreshList(value => value + 1) }}>重试</FormButton>
         </>}
-      </div> : !composing && !selected && tasks.length > 0 ? <div className={styles.empty}><h3>没有符合条件的任务</h3><button className={styles.newButton} onClick={() => changeFilter('all')}>查看全部任务</button></div> : composing || !selected ? <div className={styles.compose}>
+      </div> : !composing && !selected && tasks.length > 0 ? (
+        <div className={styles.noMatches}>
+          <span className={styles.noMatchesIcon} aria-hidden="true"><AppIcon name="tasks" size={30} /></span>
+          <h3 role="status">
+            {filter === 'active' ? '暂无进行中的任务' : filter === 'attention' ? '暂无需要处理的任务' : '暂无已完成的任务'}
+          </h3>
+          <FormButton variant="outline" onClick={() => changeFilter('all')}>查看全部任务</FormButton>
+        </div>
+      ) : composing || !selected ? <div className={styles.compose}>
         <h1>新建任务</h1>
         <form onSubmit={event => { event.preventDefault(); void create(); }}>
           <label htmlFor="task-goal">需要完成什么？</label>
@@ -560,7 +564,7 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
                 options={formatOptions}
               />
             </div>
-            <button className={styles.primary} disabled={busy || !goal.trim()} type="submit" title="Ctrl / ⌘ + Enter 开始任务">{busy ? '正在创建…' : '开始任务'}</button>
+            <PrimaryButton icon="play" disabled={busy || !goal.trim()} type="submit" title="Ctrl / ⌘ + Enter 开始任务">{busy ? '正在创建…' : '开始任务'}</PrimaryButton>
           </div>
         </form>
       </div> : <React.Fragment key={selected.id}>
@@ -573,12 +577,12 @@ export default function TaskPanel({ source, approvals, taskJump, selectedTaskId,
             <time>{time(selected.createdAt)}</time>{attempt && <Elapsed attempt={attempt} live={active.has(selected.status)} />}
           </div>
           <div className={styles.actions} role="group" aria-label="任务操作">
-            {selected.draftPrompt && <FormButton variant="primary" disabled={busy}
+            {selected.draftPrompt && <PrimaryButton icon="play" disabled={busy}
               onClick={() => void action(async () => {
                 if (!await window.electronAPI.task.rerun(selected.id)) return false
                 setTab('result')
-              })}><AppIcon name="play" size={16}/>开始执行</FormButton>}
-            {!selected.draftPrompt && selected.status === 'completed' && <FormButton variant="outline" aria-label="重新执行" disabled={busy} onClick={() => void rerun(selected.id)}><AppIcon name="restart" size={16}/>重新执行</FormButton>}
+              })}>开始执行</PrimaryButton>}
+            {!selected.draftPrompt && selected.status === 'completed' && <PrimaryButton icon="restart" aria-label="重新执行" disabled={busy} onClick={() => void rerun(selected.id)}>重新执行</PrimaryButton>}
             {selected.status === 'running' && <TaskAction icon="pause" label="暂停任务" hint="保留进度，可随时继续"
               disabled={busy} onClick={() => void action(() => window.electronAPI.task.pause(selected.id))} />}
             {(selected.status === 'paused' || recoverable) && <TaskAction icon="play"

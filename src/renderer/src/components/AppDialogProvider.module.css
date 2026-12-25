@@ -93,6 +93,8 @@
 .input { margin-top: 12px; }
 
 .footer {
+  flex-wrap: wrap;
+  align-items: center;
   padding: 12px 20px 12px;
   display: flex;
   justify-content: flex-end;
@@ -118,18 +120,6 @@
 }
 
 .btn:disabled { opacity: .55; cursor: not-allowed; }
-
-.btnPrimary {
-  border-color: transparent;
-  background: var(--ui-color-accent);
-  color: var(--ui-accent-on);
-}
-
-.btnPrimary:hover:not(:disabled) {
-  background: var(--ui-action-hover);
-  border-color: transparent;
-  color: var(--ui-accent-on);
-}
 
 .btnDanger {
   --danger-button-bg: light-dark(#b43649, #a5364c);

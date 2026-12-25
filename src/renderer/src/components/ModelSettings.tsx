@@ -8,7 +8,7 @@ import type { ModelRouteConfig, OnlineProviderConfig, SavedOnlineProfile } from 
 import { reconcileModelSelection, selectProfileModel, validateOnlineConnection } from '../modelSettings'
 import { enabledProfileModels, profileModels } from '../../../shared/modelAvailability'
 import styles from './ModelSettings.module.css'
-import { FormInput, FormSelect } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormSelect } from './FormField'
 import AppIcon from './AppIcon'
 import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
 
@@ -157,7 +157,7 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
     </div>
   }
   return <div className={styles.page} spellCheck={false}>
-    <header className={styles.heading}><div><h2>模型与连接</h2><p>管理 API 配置及可用模型，聊天、任务和知识库问答共用。</p></div><button type="button" className={styles.primaryBtn} onClick={() => openEditor()}>＋ 新增配置</button></header>
+    <header className={styles.heading}><div><h2>模型与连接</h2><p>管理 API 配置及可用模型，聊天、任务和知识库问答共用。</p></div><PrimaryButton icon="plus" onClick={() => openEditor()}>新增配置</PrimaryButton></header>
     <div className={styles.saveStatus} role={saveState?.status === 'error' ? 'alert' : 'status'}>
       {saveState?.status === 'error' ? <><span>自动保存失败：{saveState.error}</span><button type="button" className={styles.textBtn} onClick={onRetrySave}>重试保存</button></> : saveState?.status === 'saving' ? '正在保存…' : '自动保存'}
     </div>
@@ -183,7 +183,7 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
       </section>
       {message && <p role="status" className={styles.notice}>{message}</p>}{error && <p role="alert" className={styles.error}>{error}</p>}
       </div>
-      <footer className={styles.editorActions}><button type="button" className={styles.outlineBtn} onClick={closeEditor}>取消</button><button type="button" className={styles.primaryBtn} disabled={busy || needsAuthorization} onClick={saveEditor}>{editor.id ? '保存配置' : '添加配置'}</button></footer>
+      <footer className={styles.editorActions}><FormButton variant="cancel" onClick={closeEditor}>取消</FormButton><PrimaryButton icon={editor.id ? 'check' : 'plus'} disabled={busy || needsAuthorization} onClick={saveEditor}>{editor.id ? '保存配置' : '添加配置'}</PrimaryButton></footer>
     </dialog>, document.body)}
   </div>
 }

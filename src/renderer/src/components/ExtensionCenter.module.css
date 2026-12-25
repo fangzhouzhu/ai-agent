@@ -135,10 +135,11 @@ button.row, .row > button { padding: 12px 12px 12px 16px; }
 .row [aria-current="true"] svg, .row[aria-current="true"] svg { color: var(--ui-color-accent); }
 .row span { min-width: 0; }
 .row strong {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-size: 14px;
   font-weight: 600;
 }

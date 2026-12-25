@@ -1,12 +1,11 @@
 import React from 'react'
+import AppIcon, { type IconName } from './AppIcon'
 import CustomSelect, { type CustomSelectOption } from './CustomSelect'
 
 /**
  * Shared form controls.
  *
- * These wrap the unified `.ui-field` / `.ui-btn` styles defined in global.css
- * so every page renders inputs, textareas, selects and buttons with one
- * consistent height (36px), radius (10px), padding and focus treatment.
+ * Native form controls share the field and button styles in global.css.
  */
 
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
@@ -73,23 +72,35 @@ export function FormSelect({ className, ...rest }: SelectProps) {
 }
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'default' | 'primary' | 'outline' | 'danger'
+  variant?: 'default' | 'primary' | 'outline' | 'danger' | 'cancel'
 }
 
 const variantClass = {
   default: '',
+  cancel: 'ui-btn-cancel',
   primary: 'ui-btn-primary',
   outline: 'ui-btn-outline',
   danger: 'ui-btn-danger',
 } as const
 
 /** Unified action button. */
-export function FormButton({ variant = 'default', className, type, ...rest }: ButtonProps) {
-  return (
-    <button
-      type={type ?? 'button'}
-      className={`ui-btn ${variantClass[variant]} ${className ?? ''}`.trim()}
-      {...rest}
-    />
-  )
+export const FormButton = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  function FormButton({ variant = 'default', className, type = 'button', ...rest }, ref) {
+    return <button ref={ref} type={type} className={['ui-btn', variantClass[variant], className].filter(Boolean).join(' ')} {...rest} />
+  }
+)
+
+type PrimaryButtonProps = Omit<ButtonProps, 'variant'> & {
+  /** A toggle may turn into a secondary cancel action without losing focus. */
+  variant?: 'primary' | 'cancel'
+  icon: IconName
+  children: React.ReactNode
 }
+
+export const PrimaryButton = React.forwardRef<HTMLButtonElement, PrimaryButtonProps>(
+  function PrimaryButton({ icon, children, variant = 'primary', ...props }, ref) {
+    return <FormButton ref={ref} variant={variant} {...props}>
+      <AppIcon name={icon} size={16} />{children}
+    </FormButton>
+  }
+)

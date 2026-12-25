@@ -2,7 +2,7 @@ import { OpenUISurface, UIMessage } from './OpenUISurface'
 import React, { createContext, useContext, useMemo, useState } from 'react'
 import type { Components } from 'react-markdown'
 import { parseMessageBlock, type MessageBlock } from '../../../shared/messageBlocks'
-import { FormButton, FormInput, FormNumberInput, FormSelect, FormTextarea } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormNumberInput, FormSelect, FormTextarea } from './FormField'
 import styles from './MessageBlocks.module.css'
 
 export const DraftAction = createContext<((text: string) => void) | null>(null)
@@ -124,7 +124,7 @@ function Questions({ block }: { block: Block<'form'> }) {
     })}
     {error && <span role="alert">{error}</span>}
     <div className={styles.tools}>
-      <FormButton variant="primary" type="submit" disabled={!append}>填入输入框</FormButton>
+      <PrimaryButton icon="edit" type="submit" disabled={!append}>填入输入框</PrimaryButton>
       {added && <span role="status">已填入，确认后发送</span>}
     </div>
   </form>

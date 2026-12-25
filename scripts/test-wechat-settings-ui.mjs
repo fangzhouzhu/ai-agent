@@ -15,6 +15,8 @@ const runner = path.join(output, 'check.cjs')
 fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`)
 fs.writeFileSync(fixture, `
   import React from 'react'
+  import './check-primary-buttons.mjs'
+  import Panel from '../src/renderer/src/components/WechatBotPanel'
   import { createRoot } from 'react-dom/client'
   import Settings from '../src/renderer/src/components/WechatBotSettings'
   import Dialog from '../src/renderer/src/components/AppDialogProvider'
@@ -23,6 +25,10 @@ fs.writeFileSync(fixture, `
   window.statusFixture = { status: 'idle', updatedAt: Date.now() }
   window.electronAPI = {
     getWechatBotStatus: async () => window.statusFixture,
+    listWechatBotMessages: async () => [],
+    getOpenClawGatewayState: async () => ({ running: false, logs: [] }),
+    onWechatBotUpdate: callback => { window.updateBot = callback; return () => {} },
+    restartOpenClawGateway: () => new Promise(resolve => { window.finishRestart = resolve }),
     refreshWechatBotQr: async () => {
       if (window.fail) throw Error('获取二维码失败')
       return window.statusFixture = {status:'waiting_scan', qrDataUrl, updatedAt:Date.now()}
@@ -36,7 +42,9 @@ fs.writeFileSync(fixture, `
     return <Dialog><Settings disabled={false} model={model} onModelChange={setModel} onStatus={onStatus}
       options={[{label:'本地模型 · ' + 'example'.repeat(18),value:'custom'}]} /></Dialog>
   }
-  createRoot(document.getElementById('root')).render(<Fixture />)
+  const root = createRoot(document.getElementById('root'))
+  root.render(<Fixture />)
+  window.showPanel = () => root.render(<Dialog><Panel onOpenSettings={() => { window.openedSettings = true }} /></Dialog>)
 `)
 
 async function check(url) {
@@ -109,6 +117,33 @@ async function check(url) {
   await click('footer button')
   await click('dialog footer button:last-child')
   assert.ok(await run('document.body.innerText.includes("已解绑")'))
+  await run('window.showPanel()')
+  await settle()
+  assert.deepEqual(await run('window.primaryButtonIssues("绑定设置")'), [])
+  await click('main button')
+  assert.equal(await run('window.openedSettings'), true)
+  await run('window.updateBot({status:{status:"bound"},messages:[]})')
+  for (const theme of ['light', 'dark']) {
+    await run(`document.documentElement.dataset.theme = '${theme}'
+      document.documentElement.style.setProperty('--appearance-accent','light-dark(#67469a,#c7adff)')`)
+    for (const width of [1000, 400]) {
+      win.setContentSize(width, 600)
+      await run(`document.getElementById('root').style.paddingLeft = '${width === 400 ? 0 : 248}px'`)
+      await settle()
+      assert.deepEqual(await run('window.primaryButtonIssues("绑定设置", "重启网关")'), [])
+      assert.ok(await run('document.querySelector("header").scrollWidth <= document.querySelector("header").clientWidth'))
+      fs.writeFileSync(path.join(__dirname, 'panel-' + theme + width + '.png'), (await web.capturePage()).toPNG())
+    }
+  }
+  await run('document.querySelector("header button").focus()')
+  await press('Tab', 9)
+  assert.equal(await run('document.activeElement.textContent'), '重启网关')
+  assert.equal(await run('getComputedStyle(document.activeElement).outlineStyle'), 'solid')
+  await press('Enter', 13)
+  assert.ok(await run('!!document.querySelector("header button:disabled[aria-busy=true]")'))
+  await run('window.finishRestart({running:true,runtimeReady:true,logs:[]})')
+  await settle()
+  assert.ok(await run('document.querySelector("header").innerText.includes("网关运行中")'))
   web.debugger.detach()
   app.exit(0)
 }

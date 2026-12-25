@@ -82,6 +82,7 @@ async function check(url, output) {
         probe.remove()
         return matches
       })()`))
+      assert.deepEqual(await js('window.primaryButtonIssues("新建知识库", "添加或更新文档")'), [])
       await capture(theme + sidebar)
       assert.equal(await js(`document.querySelectorAll('${create} svg').length`), 1)
       const { x, y } = await js(`(() => {
@@ -158,6 +159,7 @@ const server = await createServer({ configFile: false, root, plugins: [react()],
 try {
   fs.writeFileSync(html, `<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`)
   fs.writeFileSync(fixture, `
+    import './check-primary-buttons.mjs'
     import React from 'react'
     import { createRoot } from 'react-dom/client'
     import KnowledgeBase from '../src/renderer/src/components/KnowledgeBase'

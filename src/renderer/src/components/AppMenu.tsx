@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import AppIcon, { type IconName } from './AppIcon'
+import { PrimaryButton } from './FormField'
 import styles from './AppMenu.module.css'
 
 export interface AppMenuItem {
@@ -132,10 +133,11 @@ export default function AppMenu({ id, followTrigger = false, focusLast = false, 
 }
 
 /** 带触发按钮的操作菜单。右键菜单直接使用 AppMenu。 */
-export function ActionMenu({ label, menuLabel = label, icon = 'more', items, className, children, disabled, width = 168 }: {
+export function ActionMenu({ label, menuLabel = label, icon = 'more', primary, items, className, children, disabled, width = 168 }: {
   label: string
   menuLabel?: string
   icon?: IconName
+  primary?: boolean
   items: AppMenuItem[]
   className?: string
   children?: React.ReactNode
@@ -148,18 +150,24 @@ export function ActionMenu({ label, menuLabel = label, icon = 'more', items, cla
   const open = (last = false) => setAnchor({ position: trigger.current!.getBoundingClientRect(), last })
   const close = () => setAnchor(null)
 
+  const triggerProps: React.ButtonHTMLAttributes<HTMLButtonElement> = {
+    disabled, 'aria-haspopup': 'menu', 'aria-expanded': !!anchor, 'aria-controls': anchor ? id : undefined,
+    'aria-label': label, title: label,
+    onClick: () => anchor ? close() : open(),
+    onKeyDown: event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        open(event.key === 'ArrowUp')
+      }
+    },
+  }
+
   return <>
-    <button type="button" ref={trigger} className={className ?? styles.trigger} disabled={disabled}
-      aria-haspopup="menu" aria-expanded={!!anchor} aria-controls={anchor ? id : undefined} aria-label={label} title={label}
-      onClick={() => anchor ? close() : open()}
-      onKeyDown={event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault()
-          open(event.key === 'ArrowUp')
-        }
-      }}>
-      <AppIcon name={icon} size={18} />{children}
-    </button>
+    {primary
+      ? <PrimaryButton ref={trigger} icon={icon} className={className} {...triggerProps}>{children ?? label}</PrimaryButton>
+      : <button type="button" ref={trigger} className={className ?? styles.trigger} {...triggerProps}>
+          <AppIcon name={icon} size={18} />{children}
+        </button>}
     {anchor && <AppMenu followTrigger id={id} label={menuLabel} width={width} focusLast={anchor.last}
       position={{ top: anchor.position.bottom + 4, left: anchor.position.right - width }}
       returnFocusTo={trigger.current} items={items} onClose={close} />}

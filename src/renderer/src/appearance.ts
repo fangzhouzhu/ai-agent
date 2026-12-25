@@ -1,3 +1,4 @@
+import { palettes, resolvePalette } from './palette'
 import { legacyProfile } from '../../shared/legacyProfile'
 import { isAppearancePalette, WINDOW_PALETTES, type AppearancePalette } from '../../shared/appearance'
 
@@ -26,10 +27,17 @@ export const CHAT_LINE_SPACING = {
   relaxed: { label: '宽松', height: 2.05 },
 } as const
 
+export type AccentSource = 'theme' | 'custom' | keyof typeof ACCENT_COLORS
+
 export type AppearancePreferences = {
   theme: AppearanceTheme
   palette: AppearancePalette
   accent: keyof typeof ACCENT_COLORS
+  lightAccentSource: AccentSource
+  darkAccentSource: AccentSource
+  lightForegroundSource: string
+  darkForegroundSource: string
+  highContrast: boolean
   font: keyof typeof FONT_FAMILIES
   lightAccent: string | null
   darkAccent: string | null
@@ -48,6 +56,11 @@ export const DEFAULT_APPEARANCE: Readonly<AppearancePreferences> = {
   theme: 'system',
   palette: 'default',
   accent: 'default',
+  lightAccentSource: 'theme',
+  darkAccentSource: 'theme',
+  lightForegroundSource: 'theme',
+  darkForegroundSource: 'theme',
+  highContrast: false,
   font: 'system',
   lightAccent: null,
   darkAccent: null,
@@ -94,10 +107,26 @@ function readAppearance(): AppearancePreferences {
     saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') ?? {}
   } catch { /* Invalid or unavailable storage falls back to defaults. */ }
   const fontSize = saved.fontSize === 'small' ? 13 : saved.fontSize === 'large' ? 17 : saved.fontSize
+  // Legacy records stored one shared preset plus optional per-mode overrides.
+  const legacy = hasOption(ACCENT_COLORS, saved.accent) ? saved.accent : 'default'
+  function accentSource(source: unknown, custom: unknown): AccentSource {
+    if (source === 'theme' || hasOption(ACCENT_COLORS, source)) return source
+    if (isHexColor(custom)) return 'custom'
+    return legacy === 'default' ? 'theme' : legacy
+  }
+  function foregroundSource(source: unknown, value: unknown, fallback: string) {
+    if (source === 'theme' || isHexColor(source)) return source
+    return isHexColor(value) && (source === 'custom' || value.toUpperCase() !== fallback) ? 'custom' : 'theme'
+  }
   return {
     theme: saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : DEFAULT_APPEARANCE.theme,
     palette: isAppearancePalette(saved.palette) ? saved.palette : DEFAULT_APPEARANCE.palette,
-    accent: hasOption(ACCENT_COLORS, saved.accent) ? saved.accent : DEFAULT_APPEARANCE.accent,
+    accent: legacy,
+    lightAccentSource: accentSource(saved.lightAccentSource, saved.lightAccent),
+    darkAccentSource: accentSource(saved.darkAccentSource, saved.darkAccent),
+    lightForegroundSource: foregroundSource(saved.lightForegroundSource, saved.lightForeground, DEFAULT_APPEARANCE.lightForeground),
+    darkForegroundSource: foregroundSource(saved.darkForegroundSource, saved.darkForeground, DEFAULT_APPEARANCE.darkForeground),
+    highContrast: saved.highContrast === true,
     font: hasOption(FONT_FAMILIES, saved.font) ? saved.font : DEFAULT_APPEARANCE.font,
     lightAccent: isHexColor(saved.lightAccent) ? saved.lightAccent : null,
     darkAccent: isHexColor(saved.darkAccent) ? saved.darkAccent : null,
@@ -128,13 +157,15 @@ export function getAppearance() {
   return appearance
 }
 
-// Choose the higher-contrast ink using WCAG relative luminance.
-function accentInk(hex: string) {
-  const [r, g, b] = [1, 3, 5].map(index => {
-    const channel = parseInt(hex.slice(index, index + 2), 16) / 255
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#FFFFFF'
+export function appearanceColors(prefs: AppearancePreferences, mode: 'light' | 'dark') {
+  const base = palettes[prefs.palette][mode]
+  const source = prefs[`${mode}AccentSource`]
+  const foreground = prefs[`${mode}ForegroundSource`]
+  const accent = source === 'theme' ? base.accent : source === 'custom'
+    ? prefs[`${mode}Accent`] ?? base.accent : ACCENT_COLORS[source][mode]
+  const body = foreground === 'theme' ? base.body : foreground === 'custom'
+    ? prefs[`${mode}Foreground`] : foreground
+  return resolvePalette(prefs.palette, mode, prefs.highContrast, accent, body)
 }
 
 function applyTheme() {
@@ -144,11 +175,9 @@ function applyTheme() {
   root.dataset.theme = theme
   root.dataset.palette = appearance.palette
   root.style.setProperty('--title-bar-background', WINDOW_PALETTES[appearance.palette][theme])
-  root.style.setProperty('--ui-color-body', theme === 'dark' ? appearance.darkForeground : appearance.lightForeground)
-  const custom = theme === 'dark' ? appearance.darkAccent : appearance.lightAccent
-  root.style.setProperty('--appearance-accent', custom ?? ACCENT_COLORS[appearance.accent][theme])
-  if (custom) root.style.setProperty('--ui-accent-on', accentInk(custom))
-  else root.style.removeProperty('--ui-accent-on')
+  root.dataset.highContrast = String(appearance.highContrast)
+  const { tokens } = appearanceColors(appearance, theme)
+  for (const [key, value] of Object.entries(tokens)) root.style.setProperty('--' + key, value)
   if (windowPaletteChanged) window.electronAPI?.setWindowTheme?.(theme, appearance.palette)
 }
 
@@ -176,11 +205,30 @@ export function initializeAppearance() {
   })
 }
 
+let savedLocally = true
+export function appearanceSaved() {
+  return savedLocally
+}
+
 export function updateAppearance(patch: Partial<AppearancePreferences>) {
-  appearance = { ...appearance, ...patch }
+  // Existing callers can still supply raw colors without the new source fields.
+  const next = { ...appearance, ...patch }
+  for (const mode of ['light', 'dark'] as const) {
+    const fg = `${mode}Foreground` as const
+    const accent = `${mode}Accent` as const
+    const source = `${mode}AccentSource` as const
+    if (patch[fg] && !patch[`${mode}ForegroundSource`]) next[`${mode}ForegroundSource`] = 'custom'
+    if (!patch[source]) {
+      if (patch[accent]) next[source] = 'custom'
+      else if (patch[accent] === null || (patch.accent && next[source] !== 'custom'))
+        next[source] = next.accent === 'default' ? 'theme' : next.accent
+    }
+  }
+  appearance = next
   applyAppearance()
   try {
     localStorage.setItem(storageKey, JSON.stringify(appearance))
-  } catch { /* Keep the preference active for this session. */ }
+    savedLocally = true
+  } catch { savedLocally = false }
   return appearance
 }

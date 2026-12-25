@@ -13,7 +13,9 @@ const html = path.join(root, `.task-workspace-${process.pid}.html`);
 const electronFile = path.join(output, 'capture.cjs');
 const task = { id: 'fixture', title: '整理公开政策资料，生成一份有来源的参考报告', prompt: '整理公开政策资料，区分适用范围，注明原文来源与未核实事项。', status: 'blocked', createdAt: Date.now(), updatedAt: Date.now(), steps: [{ id: 'plan', type: 'plan', label: '执行计划', timestamp: Date.now(), content: '1. 明确适用范围\n2. 获取原文资料\n3. 核对依据与差异\n4. 整理报告并验收' }], result: '## 已完成的资料整理\n\n已取得原始资料，仍需核对适用日期。\n\n| 项目 | 状态 |\n| --- | --- |\n| 来源采集 | 已完成 |\n| 日期核对 | 待确认 |', outputFiles: [], evidence: [{ url: 'https://example.org/source', title: '政策原文与适用说明', host: 'example.org', excerpt: '这是一份用于界面测试的来源记录，用于检查长文本、来源链接与抓取时间是否正常展示。', fetchedAt: Date.now(), authority: 'unclassified', publicationDate: null }], evidenceIssues: ['需要补充适用日期的原文依据'], workflow: { version: 2, phase: 'checking', calls: 8, searches: 3, round: 4, recoverable: true, updatedAt: Date.now(), failure: { phase: 'checking', code: 'EVIDENCE_INSUFFICIENT', message: '尚缺部分适用条件的证据，已有资料和草稿已保存。', recoverable: true } } };
 fs.writeFileSync(html, `<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`);
-fs.writeFileSync(fixture, `import React from 'react'; import {createRoot} from 'react-dom/client'; import {useApprovals} from '../src/renderer/src/components/ApprovalInbox'; import TaskPanel from './..//src/renderer/src/components/TaskPanel'; import Dialog from './..//src/renderer/src/components/AppDialogProvider'; import './..//src/renderer/src/styles/global.css';
+fs.writeFileSync(fixture, `
+  import './check-primary-buttons.mjs';
+  import React from 'react'; import {createRoot} from 'react-dom/client'; import {useApprovals} from '../src/renderer/src/components/ApprovalInbox'; import TaskPanel from './..//src/renderer/src/components/TaskPanel'; import Dialog from './..//src/renderer/src/components/AppDialogProvider'; import './..//src/renderer/src/styles/global.css';
 const task=${JSON.stringify(task)};
 const completed={...task,id:'done',status:'completed',title:'整理最近三个月各家手机厂商发布的新手机、主要参数和图片，并生成演示文稿',outputFiles:['report.pdf'],evidenceIssues:[],evidence:[]};
 let updateTask;
@@ -111,6 +113,9 @@ try {
   await js('window.literal()'); await settle();
   assert.equal(await js('document.querySelector("[aria-label=任务正文]").innerText'),'示例\\nTASK_MODE:research');
   await js('window.finishRerun()'); await settle();
+  await resize(1500, 600);
+  assert.ok(await js('document.querySelector("[aria-label=任务正文]").clientWidth >= 850'));
+  assert.ok(await js('document.querySelector("aside button[aria-current=true] strong").clientHeight > 28'));
   const headerButton='main header button[aria-label=重新执行]';
   const selector=JSON.stringify(headerButton);
   assert.equal(await js('document.querySelector('+selector+').textContent.trim()'),'重新执行');
@@ -126,6 +131,7 @@ try {
         assert.equal(new Set(surfaces).size, 3, 'Distinct detail, list and current task backgrounds');
         fs.writeFileSync(path.join(${JSON.stringify(output)},'tasks-dark-'+width+'.png'),(await win.webContents.capturePage()).toPNG());
       }
+      assert.deepEqual(await js('window.primaryButtonIssues("新建", "重新执行")'), []);
       const viewport=await js('(()=>{const button=document.querySelector('+selector+');const rect=button.getBoundingClientRect();return [innerWidth,innerHeight,rect.width>0 && rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight && button===document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.closest("button")];})()');
       assert.deepEqual(viewport,[width,600,true],theme+' theme rerun button is visible');
       const badge = await js('(()=>{const el=document.querySelector('+JSON.stringify(rowBadge)+');return [el.textContent,el.offsetHeight>=22,el.scrollWidth<=el.clientWidth,el.getBoundingClientRect().right<=el.parentElement.querySelector("time").getBoundingClientRect().left]})()');
@@ -143,6 +149,14 @@ try {
   await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
   for (const theme of ['light','dark']) {
     await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
+    await js('document.querySelector("aside button[aria-label=新建]").focus()');
+    await press('ArrowDown',40);
+    await win.webContents.capturePage();
+    await settle();
+    assert.equal(await js('document.activeElement.textContent.trim()'),'新建任务');
+    await press('Escape',27);
+    assert.ok(await js('document.activeElement.matches("button[aria-label=新建][aria-expanded=false]:focus-visible")'));
+    assert.equal(await js('getComputedStyle(document.activeElement).outlineStyle'),'solid');
     await js('document.querySelector("[aria-label=更多任务操作]").click()');
     await win.webContents.capturePage();
     await settle();

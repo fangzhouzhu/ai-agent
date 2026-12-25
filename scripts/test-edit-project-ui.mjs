@@ -45,7 +45,7 @@ assert.equal(await js('document.querySelector("[role=menu]") === null'),true);
 await js('document.querySelector('+JSON.stringify(triggerSelector)+').click()');await wait();await click('编辑');await js('document.querySelector("input").focus()');
 await js('(()=>{const el=document.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"renamed");el.dispatchEvent(new Event("input",{bubbles:true}));})()');await wait();await click('保存');assert.equal((await js('window.saved')).name,'renamed');
 await click('编辑项目');await js('document.querySelector("button[aria-label=移除源文件夹]").click()');await wait();assert.equal(await js('document.querySelector("button[type=submit]").disabled'),true);
-await click('添加文件夹');assert.equal((await js('window.saved')).token,undefined);await click('保存');assert.deepEqual(await js('window.saved'),{id:'existing',name:'ai-agent',token:'replacement'});
+await click('添加文件夹');assert.equal((await js('window.saved')).token,undefined);await click('信任并保存');assert.deepEqual(await js('window.saved'),{id:'existing',name:'ai-agent',token:'replacement'});
 await click('编辑项目');await click('移除本地项目');assert.deepEqual(await js('window.removed'),{id:'existing',name:null});
 assert.deepEqual(errors,[]);console.log('Edit project UI checks passed: hover menu, initial fields, cancel, rename, source replacement, deferred save, remove local project.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e,errors);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;

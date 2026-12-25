@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Output, OutputPreview } from '../../../shared/automation'
-import { FormInput } from './FormField'
+import { FormInput, PrimaryButton } from './FormField'
 import { Action } from './Workbench'
 import AppIcon, { type IconName } from './AppIcon'
+import FileTypeIcon from './FileTypeIcon'
 import layout from './OutputCenter.module.css'
 import styles from './Workbench.module.css'
 
@@ -15,16 +16,20 @@ const formats = {
 }
 const labels: Record<string, string> = { doc: 'Word', docx: 'Word', md: 'Markdown', xls: 'Excel', xlsx: 'Excel', pptx: 'PowerPoint' }
 const categories = ['最近', '全部', '收藏', ...Object.keys(formats), '任务结果', '项目变更', '其他']
-const icons: Record<string, IconName> = { 任务结果: 'tasks', 项目变更: 'code', 网页: 'globe', 图像: 'attach', 电子表格: 'apps' }
+const icons: Partial<Record<string, IconName>> = { 任务结果: 'tasks', 网页: 'globe', 图像: 'image', 幻灯片: 'slides' }
 const outputKey = (item: Output) => JSON.stringify([item.kind, item.taskId, item.conversationId, item.messageId, item.changeId, item.attachmentId, item.path])
 const bookmarkKey = 'sage.library.bookmarks'
 
 function describe(item: Output) {
   const ext = /\.([a-z0-9]{1,10})$/i.exec(item.title)?.[1].toLowerCase()
-  const category = item.kind === 'task' ? '任务结果' : item.kind === 'project' ? '项目变更' : item.kind === 'image' ? '图像'
-    : Object.entries(formats).find(([, extensions]) => extensions.includes(ext ?? ''))?.[0] ?? '其他'
+  const fileType = Object.entries(formats).find(([, extensions]) => extensions.includes(ext ?? ''))?.[0] ?? '其他'
+  const category = item.kind === 'task' ? '任务结果' : item.kind === 'project' ? '项目变更' : item.kind === 'image' ? '图像' : fileType
+  // 项目变更按来源筛选，缩略图按实际文件类型显示。
+  const type = item.kind === 'project' ? fileType : category
+  const icon = type === '其他' && /^(js|jsx|ts|tsx|py|java|go|rs|c|cpp|h|cs|css|vue|rb|php|sh|sql|json|ya?ml)$/i.test(ext ?? '')
+    ? 'code' : icons[type]
   const format = ext && (item.kind === 'file' || item.kind === 'image') ? labels[ext] ?? ext.toUpperCase() : category
-  return { item, category, format, key: outputKey(item) }
+  return { item, category, format, icon, key: outputKey(item) }
 }
 
 function relativeTime(updated: number) {
@@ -36,7 +41,7 @@ function relativeTime(updated: number) {
   return new Date(updated).toLocaleDateString()
 }
 
-function Thumbnail({ item, category, format }: Omit<ReturnType<typeof describe>, 'key'>) {
+function Thumbnail({ item, icon }: Pick<ReturnType<typeof describe>, 'item' | 'icon'>) {
   const ref = useRef<HTMLSpanElement>(null)
   const [src, setSrc] = useState('')
   useEffect(() => {
@@ -53,8 +58,8 @@ function Thumbnail({ item, category, format }: Omit<ReturnType<typeof describe>,
     return () => { live = false; observer.disconnect() }
   }, [item])
   return <span ref={ref} className={layout.thumb} aria-hidden="true">
-    {src ? <img src={src} alt="" /> : <><AppIcon name={icons[category] ?? 'document'} size={22} />
-      {format !== category && <small>{format.length > 5 ? item.title.split('.').pop()?.toUpperCase() : format}</small>}</>}
+    {src ? <img src={src} alt="" />
+      : icon ? <AppIcon name={icon} size={24} /> : <FileTypeIcon name={item.title} />}
   </span>
 }
 
@@ -152,7 +157,7 @@ export default function OutputCenter({ openSource, onCreate }: { openSource: (it
               }
             }} />
         </div>
-        <button className={`ui-btn ui-btn-primary ${layout.create}`} title="在新对话中创建资料" onClick={onCreate}><AppIcon name="plus" size={16} />创建</button>
+        <PrimaryButton icon="plus" title="在新对话中创建资料" onClick={onCreate}>创建</PrimaryButton>
       </header>
       <div className={layout.toolbar}>
         <div className={layout.filters} role="group" aria-label="资料分类">
@@ -186,7 +191,7 @@ export default function OutputCenter({ openSource, onCreate }: { openSource: (it
           return <li key={key} className={layout.item}>
             <button className={layout.open} title={item.path || item.title} aria-haspopup="dialog"
               onClick={() => { setFolderError(''); setSelected(item) }}>
-              <Thumbnail item={item} category={row.category} format={format} />
+              <Thumbnail item={item} icon={row.icon} />
               <span className={layout.info}>
                 <span className={layout.title}>{item.title}</span>
                 <span>{format} · <time title={new Date(item.updated).toLocaleString()}>{relativeTime(item.updated)}</time></span>

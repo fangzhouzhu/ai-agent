@@ -1,4 +1,4 @@
-import { FormInput } from './FormField'
+import { PrimaryButton, FormButton, FormInput } from './FormField'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import type { Project } from '../../../preload'
 import AppIcon from './AppIcon'
@@ -60,7 +60,7 @@ export default function CreateProjectDialog({ project, onClose, onCreated, onRem
       </div>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {source?.token && <p className={styles.hint}>请仅信任熟悉的文件夹。{source.mode === 'ask' ? 'Sage 可读取文件，编辑前会询问。' : 'Sage 可读取、新建和编辑文件。'}删除和运行宿主命令前会询问。已授权的文件夹沿用原设置。</p>}
-      <footer className={styles.footer}>{project && <button type="button" className={styles.remove} disabled={busy} title="仅移除项目记录，保留磁盘文件和聊天记录" onClick={() => void remove()}>移除本地项目</button>}<button type="button" className={styles.cancel} disabled={busy} onClick={onClose}>取消</button><button type="submit" className={styles.create} disabled={busy || !name.trim() || !source}>{busy ? '处理中…' : source?.token ? (project ? '信任并保存' : '信任并创建') : project ? '保存' : '创建项目'}</button></footer>
+      <footer className={styles.footer}>{project && <button type="button" className={styles.remove} disabled={busy} title="仅移除项目记录，保留磁盘文件和聊天记录" onClick={() => void remove()}>移除本地项目</button>}<FormButton variant="cancel" disabled={busy} onClick={onClose}>取消</FormButton><PrimaryButton type="submit" icon={source?.token ? 'shield' : project ? 'check' : 'plus'} disabled={busy || !name.trim() || !source}>{busy ? '处理中…' : source?.token ? (project ? '信任并保存' : '信任并创建') : project ? '保存' : '创建项目'}</PrimaryButton></footer>
     </form>
   </dialog>
 }

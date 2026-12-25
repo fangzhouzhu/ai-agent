@@ -303,6 +303,7 @@ async function check(url, output, automationOnly) {
       await js('Promise.all(document.querySelector("main").getAnimations({subtree:true}).filter(a => a instanceof CSSTransition).map(a => a.finished)).then(() => true)')
       assert.equal(await js('getComputedStyle(document.querySelector("main header button")).backgroundColor'), accent)
       assert.deepEqual(await js('Array.from(document.querySelectorAll("main button[aria-pressed=true]"), button => getComputedStyle(button).color)'), [accent, accent])
+      assert.deepEqual(await js('window.primaryButtonIssues("创建")'), [])
       for (const width of [1500,1000,660]) {
         win.setContentSize(width,600)
         await capture('library-' + theme + width)
@@ -328,7 +329,13 @@ async function check(url, output, automationOnly) {
     }
     await click('加载更多')
     assert.equal(await js('document.querySelectorAll("main li").length'), 45)
+    const textIcons = () => js('Array.from(document.querySelectorAll("main li svg[data-kind=text]"), icon => icon.textContent)')
+    assert.deepEqual(await textIcons(), ['TXT', 'TXT'])
+    await click('项目变更')
+    assert.equal(await js('document.querySelectorAll("main li").length'), 2)
+    assert.deepEqual(await textIcons(), ['TXT'])
     await click('文档')
+    assert.deepEqual(await textIcons(), ['TXT'])
     await click('收藏 report.pdf')
     await click('收藏')
     assert.equal(await js('document.querySelectorAll("main li").length'), 1)
@@ -488,6 +495,17 @@ async function check(url, output, automationOnly) {
   win.setSize(1090,780)
   await click('插件')
   await checkForeground('h1', '[aria-label=插件类型] [aria-selected=false]')
+  const checkCancelButton = async selector => {
+    const [radius, height, background] = await js(`(() => {
+      const button = document.querySelector('${selector} .ui-btn-cancel')
+      const style = getComputedStyle(button)
+      return [style.borderRadius, button.offsetHeight, style.backgroundColor]
+    })()`)
+    assert.equal(radius, '20px')
+    assert.equal(height, 32)
+    const rgb = background.match(/\d+/g).map(Number)
+    assert.ok(rgb.length === 3 && Math.max(...rgb) - Math.min(...rgb) <= 6, background)
+  }
   const checkSkillDialog = async title => {
     assert.equal(await js('document.querySelector("dialog:modal h3")?.textContent'), title)
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '技能名称')
@@ -508,9 +526,10 @@ async function check(url, output, automationOnly) {
   await click('手动填写')
   await capture('skill-create')
   await checkSkillDialog('手动创建技能')
-  for (const [theme, green] of [['light','rgb(8, 122, 80)'], ['dark','rgb(73, 212, 161)']]) {
+  for (const [theme, accent] of [['light','rgb(104, 65, 174)'], ['dark','rgb(203, 174, 255)']]) {
     assert.equal(await js(`(() => {
       document.documentElement.dataset.theme = ${JSON.stringify(theme)}
+      document.documentElement.style.setProperty('--appearance-accent', '${accent}')
       const control = document.querySelector('dialog [role="switch"]')
       control.nextElementSibling.style.transition = 'none'
       const active = getComputedStyle(control.nextElementSibling).backgroundColor
@@ -518,8 +537,10 @@ async function check(url, output, automationOnly) {
       const inactive = getComputedStyle(control.nextElementSibling).backgroundColor
       control.click()
       return active !== inactive ? active : ''
-    })()`), green)
+    })()`), accent)
+    assert.deepEqual(await js('window.primaryButtonIssues("保存")'), [])
   }
+  await js("document.documentElement.style.removeProperty('--appearance-accent')")
   await js('delete document.documentElement.dataset.theme')
   await input('技能名称', '代码审查')
   await input('自定义提示词', '检查代码质量')
@@ -585,10 +606,16 @@ async function check(url, output, automationOnly) {
       return input.matches(':focus-visible') && field.borderTopWidth === '1px' && field.boxShadow === 'none' &&
         field.borderTopColor !== ${JSON.stringify(idleBorder)} && label.borderTopWidth === '0px' && label.boxShadow === 'none'
     })()`))
+    assert.deepEqual(await js('window.primaryButtonIssues("生成草稿")'), [])
+    await checkCancelButton('dialog')
     await capture('skill-creator-' + theme)
   }
   win.webContents.debugger.detach()
   await input('技能需求', '整理会议记录')
+  await js("document.documentElement.style.setProperty('--appearance-accent', 'light-dark(#67469a,#c7adff)')")
+  assert.deepEqual(await js('window.primaryButtonIssues("生成草稿")'), [])
+  assert.equal(await js('document.querySelector("dialog [type=submit]").disabled'), false)
+  await js("document.documentElement.style.removeProperty('--appearance-accent')")
   await click('生成草稿')
   assert.equal(await js('document.querySelector("dialog [role=alert]")?.textContent'), '模型暂不可用')
   assert.equal(await js('document.querySelector("dialog textarea").value'), '整理会议记录')
@@ -636,6 +663,7 @@ async function check(url, output, automationOnly) {
     await js(`document.documentElement.dataset.theme = '${theme}'`)
     win.setContentSize(width, 600)
     await settle()
+    assert.deepEqual(await js('window.primaryButtonIssues("创建技能")'), [])
     const positions = await pluginHeader()
     await click('MCP 服务')
     assert.deepEqual(await pluginHeader(), positions, 'Empty MCP panel must keep the plugin heading and tabs in place')
@@ -690,7 +718,11 @@ async function check(url, output, automationOnly) {
     await js('document.querySelector("[aria-label^=普通对话自主调用]").click()')
     await settle()
     assert.ok(await js('document.body.innerText.includes("可自主调用")'))
+    assert.deepEqual(await js('window.primaryButtonIssues("添加服务")'), [])
     await capture('mcp-tools-' + theme)
+    await click('添加服务')
+    await checkCancelButton('header')
+    await click('取消')
     await click('技能')
     assert.deepEqual(await pluginHeader(), positions)
   }
@@ -716,6 +748,7 @@ async function check(url, output, automationOnly) {
   assert.ok(await js('document.querySelector("details[open]").innerText.includes("Search documentation")'))
   await capture('mcp-guide')
   await click('添加服务')
+  assert.equal(await js('document.querySelector("header [aria-expanded=true]").classList.contains("ui-btn-primary")'), false)
   await input('服务名', 'local')
   await click('取消')
   await click('添加服务')
@@ -862,6 +895,7 @@ const server = await createServer({ configFile: false, root, plugins: [react()],
 try {
   fs.writeFileSync(html, `<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/scripts/${path.basename(fixture)}"></script></html>`)
   fs.writeFileSync(fixture, `
+    import './check-primary-buttons.mjs'
     import React from 'react'
     import {createRoot} from 'react-dom/client'
     import AppTooltip from '../src/renderer/src/components/AppTooltip'
@@ -918,7 +952,8 @@ try {
         },
         preview:async()=>({format:'text',content:'成果预览正文'}),
         outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()},{title:'项目'.repeat(60)+'.xlsx',kind:'file',source:'来源'.repeat(60),path:'long.xlsx',updated:Date.now()},
-          ...Array.from({length:42}, (_,i) => ({title:'资料'+i,kind:'task',taskId:'library-'+i,source:'任务',updated:Date.now()}))]
+          ...['note.txt', 'project/NOTE.TXT', 'project/app.ts'].map((title,i) => ({title, kind:i ? 'project' : 'file', path:title, source:'测试', updated:Date.now()})),
+          ...Array.from({length:39}, (_,i) => ({title:'资料'+i,kind:'task',taskId:'library-'+i,source:'任务',updated:Date.now()}))]
       }
     }
     const fence = String.fromCharCode(96).repeat(3)

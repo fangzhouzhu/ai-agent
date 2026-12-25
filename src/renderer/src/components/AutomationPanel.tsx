@@ -6,7 +6,7 @@ import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/
 import { ActionMenu, type AppMenuItem } from './AppMenu'
 import AppIcon from './AppIcon'
 import { TaskAction } from './TaskAction'
-import { FormButton, FormInput, FormNumberInput, FormSelect, FormTextarea, FormTimeInput } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormNumberInput, FormSelect, FormTextarea, FormTimeInput } from './FormField'
 import { useAppDialog } from './AppDialogProvider'
 import panelStyles from './Workbench.module.css'
 import styles from './AutomationPanel.module.css'
@@ -190,8 +190,8 @@ export default function AutomationPanel({ source, schedules, item, tasks, openTa
       <p className={panelStyles.muted}>按本机时间调度。请保持客户端运行，迟到超过 90 秒或上次任务尚未结束时跳过本次。</p>
       <p className={panelStyles.muted}>{draft.modelSelection ? '固定使用所选模型。' : '每次执行时使用全局模型。'}使用任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
       <div className={panelStyles.row}>
-        <button className={panelStyles.primary} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</button>
-        <FormButton disabled={busy} onClick={closeEditor}>取消</FormButton>
+        <PrimaryButton type="submit" icon={draft.id ? 'check' : 'clock'} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</PrimaryButton>
+        <FormButton variant="cancel" disabled={busy} onClick={closeEditor}>取消</FormButton>
       </div>
     </form>}
 

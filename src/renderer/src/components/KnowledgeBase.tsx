@@ -1,7 +1,8 @@
-import { FormButton, FormInput, FormTextarea } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import styles from './KnowledgeBase.module.css'
 import AppIcon from './AppIcon'
+import FileTypeIcon from './FileTypeIcon'
 import CustomSelect from './CustomSelect'
 import { ActionMenu } from './AppMenu'
 import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
@@ -64,27 +65,6 @@ function formatDate(ts: number): string {
   })
 }
 
-function fileExt(fileName: string): string {
-  const index = fileName.lastIndexOf('.')
-  return index > 0 ? fileName.slice(index + 1).slice(0, 4).toUpperCase() : 'FILE'
-}
-
-function fileKind(ext: string): string {
-  if (ext === 'PDF') return 'pdf'
-  if (/^(XLS|XLSX|CSV)$/.test(ext)) return 'sheet'
-  if (/^(MD|DOC|DOCX)$/.test(ext)) return 'document'
-  return 'text'
-}
-
-function FileIcon({ ext }: { ext: string }) {
-  return (
-    <svg className={styles.fileIcon} data-kind={fileKind(ext)} viewBox="0 0 28 32" aria-hidden="true">
-      <path d="M3 1h15l9 9v19q0 2-2 2H3q-2 0-2-2V3q0-2 2-2ZM18 1v7q0 2 2 2h7" fill="none" stroke="currentColor" />
-      <text x="14" y="22" textAnchor="middle" fill="currentColor" fontSize={ext.length > 3 ? 7 : 8} fontWeight="650">{ext}</text>
-    </svg>
-  )
-}
-
 function Search({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className={styles.search}>
@@ -138,10 +118,10 @@ function LibraryDialog({ library, onClose, onSaved }: {
           {error && <p role="alert">{error}</p>}
         </div>
         <footer>
-          <FormButton disabled={saving} onClick={onClose}>取消</FormButton>
-          <FormButton type="submit" className={styles.primary} variant="primary" disabled={saving || !name.trim()}>
+          <FormButton variant="cancel" disabled={saving} onClick={onClose}>取消</FormButton>
+          <PrimaryButton type="submit" icon={library ? 'check' : 'plus'} disabled={saving || !name.trim()}>
             {saving ? '保存中…' : library ? '保存' : '创建'}
-          </FormButton>
+          </PrimaryButton>
         </footer>
       </form>
     </dialog>
@@ -346,15 +326,15 @@ const KnowledgeBasePanel: React.FC<Props> = ({
       <aside className={styles.leftPanel} aria-label="知识库列表">
         <div className={styles.leftHeader}>
           <h2>知识库</h2>
-          {listState === 'ready' && <span className={styles.leftCount}>{knowledgeBases.length}</span>}
-          <FormButton className={styles.primary} variant="primary" aria-label="新建知识库" aria-haspopup="dialog" onClick={() => setEditor('new')}>
-            <AppIcon name="plus" size={17} />新建
-          </FormButton>
+          <PrimaryButton icon="plus" aria-label="新建知识库" aria-haspopup="dialog" onClick={() => setEditor('new')}>
+            新建
+          </PrimaryButton>
         </div>
         <div className={styles.toolbar}>
           <Search label="搜索知识库" value={query} onChange={setQuery} />
           <CustomSelect
             size="compact"
+            title="筛选知识库"
             ariaLabel={'筛选知识库，当前为' + filters.find(item => item.value === filter)?.label}
             rootClassName={styles.filter}
             menuClassName={styles.filterOptions}
@@ -391,15 +371,16 @@ const KnowledgeBasePanel: React.FC<Props> = ({
             </button>
           ))}
         </div>
+        {listState === 'ready' && <div className={styles.listTotal} role="status">共 {knowledgeBases.length} 个知识库</div>}
       </aside>
 
       <section className={styles.rightPanel} aria-label="文档管理">
         {activeKb && <>
           <header className={styles.rightHeader}>
             <h1 title={activeKb.name}>{activeKb.name}</h1>
-            <FormButton variant="primary" className={styles.primary} title="重新选择同一源文件可更新已有文档" onClick={() => void handleAddFiles()} disabled={isAddingFiles}>
-              <AppIcon name="plus" size={18} />{isAddingFiles ? '添加中…' : '添加或更新文档'}
-            </FormButton>
+            <PrimaryButton icon="plus" title="重新选择同一源文件可更新已有文档" onClick={() => void handleAddFiles()} disabled={isAddingFiles}>
+              {isAddingFiles ? '添加中…' : '添加或更新文档'}
+            </PrimaryButton>
             <ActionMenu key={activeKb.id} label="知识库操作" items={[
               { label: '编辑知识库', icon: 'edit', onSelect: () => setEditor(activeKb) },
               { label: '删除知识库', icon: 'trash', danger: true, onSelect: () => void handleDeleteKb(activeKb) },
@@ -491,12 +472,11 @@ const KnowledgeBasePanel: React.FC<Props> = ({
                   const progress = progressMap[doc.id]
                   const displayStatus = progress?.status ?? doc.status
                   const isProcessing = processingStatuses.includes(displayStatus)
-                  const ext = fileExt(doc.fileName)
 
                   return (
                     <div key={doc.id} className={styles.docRow}>
                       <span className={styles.colName}>
-                        <FileIcon ext={ext} />
+                        <FileTypeIcon name={doc.fileName} className={styles.fileIcon} />
                         <span className={styles.fileName} title={doc.originalPath || doc.fileName}>{doc.fileName}</span>
                       </span>
                       <span className={styles.colSize}>{formatSize(doc.size)}</span>

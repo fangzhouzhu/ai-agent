@@ -8,7 +8,7 @@ import type {
 import type { Message } from '../types/conversation'
 import { prefersReducedMotion } from '../appearance'
 import MessageBubble from './MessageBubble'
-import { FormButton } from './FormField'
+import { PrimaryButton, FormButton } from './FormField'
 import AppIcon from './AppIcon'
 import styles from './WechatBotPanel.module.css'
 
@@ -226,7 +226,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
               </div>
             </div>
           </div>
-          {showHeaderSettings && <FormButton variant="outline" onClick={onOpenSettings}>绑定设置</FormButton>}
+          {showHeaderSettings && <PrimaryButton icon="settings" onClick={onOpenSettings}>绑定设置</PrimaryButton>}
         </div>
         {(hasGatewayWarning || isRestartingGateway) && <div className={styles.gateway} data-tone={gatewayStatus.tone}>
           <AppIcon name="activity" size={18} />
@@ -234,7 +234,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
             <strong>{isRestartingGateway ? '正在重启网关…' : gatewayStatus.title}</strong>
             {!isRestartingGateway && <p>{gatewayStatus.text}</p>}
           </div>
-          {(showRestartGateway || isRestartingGateway) && <FormButton variant="outline" disabled={isRestartingGateway} onClick={() => void restartGateway()}>重启网关</FormButton>}
+          {(showRestartGateway || isRestartingGateway) && <PrimaryButton icon="restart" aria-busy={isRestartingGateway} disabled={isRestartingGateway} onClick={() => void restartGateway()}>重启网关</PrimaryButton>}
         </div>}
       </header>
 
@@ -252,7 +252,7 @@ const WechatBotPanel: React.FC<Props> = ({ onOpenSettings }) => {
             <AppIcon name="chat" size={26} />
             <div className={styles.emptyTitle}>{!status ? '正在读取微信状态…' : isBound ? '等待微信消息' : '绑定微信 ClawBot'}</div>
             {status && <p className={styles.emptyText}>{isBound ? '在微信中发起对话后，消息会自动显示在这里。' : '扫码绑定后，可以在这里查看微信消息和回复。'}</p>}
-            {status && !isBound && !showHeaderSettings && <FormButton variant="primary" className={styles.emptyAction} onClick={onOpenSettings}>绑定设置</FormButton>}
+            {status && !isBound && !showHeaderSettings && <PrimaryButton icon="settings" className={styles.emptyAction} onClick={onOpenSettings}>绑定设置</PrimaryButton>}
           </div>
         ) : renderedMessages.length > 0 && (
           <div className={styles.messages}>

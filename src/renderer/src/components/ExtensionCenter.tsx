@@ -1,7 +1,7 @@
 import OperationError from './OperationError'
 import { mcpGuide } from '../../../shared/mcpGuide'
 import switches from './SkillsPanel.module.css'
-import { FormButton, FormInput, FormSelect } from './FormField'
+import { PrimaryButton, FormButton, FormInput, FormSelect } from './FormField'
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { McpConnection, ExtensionChange, McpScope, McpAuth } from '../../../shared/extensions'
 import SkillsPanel from './SkillsPanel'
@@ -226,10 +226,9 @@ function McpPanel({ renderPanel }: PanelProps) {
   const guide = server && mcpGuide(server)
   return renderPanel({
     action: server && (
-      <FormButton variant="primary" disabled={!!pending} onClick={() => { clearAuth(); setAdding(!formOpen); setError('') }} aria-expanded={formOpen}>
-        <AppIcon name={formOpen ? 'close' : 'plus'} size={16} />
+      <PrimaryButton icon={formOpen ? 'close' : 'plus'} variant={formOpen ? 'cancel' : 'primary'} disabled={!!pending} onClick={() => { clearAuth(); setAdding(!formOpen); setError('') }} aria-expanded={formOpen}>
         {formOpen ? '取消' : '添加服务'}
-      </FormButton>
+      </PrimaryButton>
     ),
     list: <>
       {servers === null && !loadError && <p role="status" className={styles.status}>正在读取 MCP 服务…</p>}
@@ -241,7 +240,7 @@ function McpPanel({ renderPanel }: PanelProps) {
           onClick={() => { clearAuth(); setSelected(item.name); setAdding(false); setNotice(''); setError('') }}>
           <AppIcon name="server" size={24} />
           <span>
-            <strong>{item.name}</strong>
+            <strong title={item.name}>{item.name}</strong>
             <small className={styles.purpose}>{mcpGuide(item).preview}</small>
             <small>{item.enabled ? '已启用' : '已停用'} · {item.tools.length} 个工具
               {item.enabled && item.automatic && chatEnabled && ' · 可自主调用'}</small>
@@ -278,9 +277,9 @@ function McpPanel({ renderPanel }: PanelProps) {
               value={secret} onChange={e => setSecret(e.target.value)} /></label>}
             {scope === 'lan' && !secure && <p className={styles.warning}>请填写私有 IP。HTTP 明文传输，无法使用认证凭据。</p>}
             <div className={styles.formButtons}>
-              <FormButton type="submit" variant="primary" disabled={pending !== null || !name.trim() || !url.trim()}>
+              <PrimaryButton type="submit" icon="server" disabled={pending !== null || !name.trim() || !url.trim()}>
                 {pending === 'connect' ? '连接中…' : '连接并读取工具'}
-              </FormButton>
+              </PrimaryButton>
             </div>
           </div>
         </form>

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Preview } from '../../../shared/presentation'
-import { FormButton, FormTextarea } from './FormField'
+import { PrimaryButton, FormButton, FormTextarea } from './FormField'
 import AppIcon from './AppIcon'
 import { showModalWithFocusReturn } from './AppDialogProvider'
 import styles from './Presentation.module.css'
@@ -88,7 +88,7 @@ export default function PresentationCard({path,taskView}:{path:string;taskView?:
           {view && <details><summary>演讲备注与配图描述</summary><p>{view.page.notes}</p><p>{view.page.visual}</p><p>{view.page.source}</p></details>}
           <label>修改第 {index+1} 页<FormTextarea rows={3} value={drafts[index]||''} disabled={busy} onChange={e=>edit({...drafts,[index]:e.target.value})} placeholder="例如，改为时间轴并精简文字"/></label>
           <label><input type="checkbox" disabled={busy} checked={photo} onChange={e=>check(e.target.checked)}/> 重新生成配图（可能收费）</label>
-          <FormButton variant="primary" disabled={busy||!view||!drafts[index]?.trim()} onClick={revise}>{busy?'正在改写…':'使用默认 Agent 模型改写并另存'}</FormButton>
+          <PrimaryButton icon="compose" disabled={busy||!view||!drafts[index]?.trim()} onClick={revise}>{busy?'正在改写…':'使用默认 Agent 模型改写并另存'}</PrimaryButton>
           {notice}
         </aside>
       </div>

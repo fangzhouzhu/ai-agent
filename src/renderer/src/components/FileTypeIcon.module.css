@@ -1,0 +1,8 @@
+.file {
+  flex: none;
+  width: 26px;
+  color: var(--ui-color-muted);
+}
+.file[data-kind="pdf"] { color: color-mix(in srgb, var(--ui-color-danger) 80%, var(--ui-color-body)); }
+.file[data-kind="document"] { color: var(--ui-color-accent); }
+.file[data-kind="sheet"] { color: var(--ui-color-success); }

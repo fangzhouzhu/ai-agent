@@ -37,11 +37,9 @@
 .connectionForm label:nth-of-type(2) { flex-basis:220px; }
 .toolbar { padding:12px; border-bottom:1px solid var(--ui-border); position:sticky; top:0; background:var(--ui-surface-card); z-index:2; }
 .toolbar > :first-child { flex:1; min-width:0; }
-.action, .primary, .file { display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; padding:6px 14px; background:transparent; border:1px solid transparent; border-radius:var(--ui-control-radius); color:var(--ui-color-body); font:inherit; font-size:13px; min-height:var(--ui-control-height); }
+.action, .file { display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; padding:6px 14px; background:transparent; border:1px solid transparent; border-radius:var(--ui-control-radius); color:var(--ui-color-body); font:inherit; font-size:13px; min-height:var(--ui-control-height); }
 .action:hover,.action[aria-pressed=true],.file:hover { color:var(--ui-color-primary); background:var(--ui-surface-card-soft); }
-.action:disabled,.primary:disabled { opacity:.45; cursor:default; }
-.primary { background:var(--ui-color-accent); border-color:transparent; color:var(--ui-accent-on); }
-.primary:hover:not(:disabled) { background:var(--ui-action-hover); color:var(--ui-accent-on); }
+.action:disabled { opacity:.45; cursor:default; }
 .action.workspaceToggle { margin-inline-start:auto; }
 .action[data-icon-only] { flex:none; width:32px; height:32px; min-height:0; padding:0; border:0; border-radius:50%; }
 .action[data-icon-only]:enabled:hover, .browserTabClose:hover, .start form button:hover { background:var(--ui-icon-hover); }
