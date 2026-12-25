@@ -36,8 +36,9 @@ import {
   type CompatibleToolCall,
   OPENAI_COMPATIBLE_TOOLS,
 } from "./openaiCompatible";
-import type { ConversationModel } from '../shared/conversationModel';
-import { withConversationModel, getAgentProvider, getAgentModel } from "./agent";
+import { enabledProfileModels } from '../shared/modelAvailability';
+import { taskModelReference, type ConversationModel } from '../shared/conversationModel';
+import { withConversationModel, getAgentProvider, getAgentModel, getModelSettingsSnapshot } from "./agent";
 import { isRestorePending } from './storage';
 import { isShutdownPending } from './runtime/shutdown';
 import { getAgentProfile } from './storage';
@@ -77,6 +78,7 @@ export type Task = {
   title: string;
   prompt: string;
   draftPrompt?: string;
+  draftModelSelection?: ConversationModel | null;
   status: TaskStatus;
   steps: TaskStep[];
   attempts?: TaskAttempt[];
@@ -412,7 +414,7 @@ export function createAndRunTask(prompt: string, agentProfileId?: string | null,
   const now = Date.now();
 
   const task: Task = {
-    id, scheduleId, approvalScope, modelSelection,
+    id, scheduleId, approvalScope, modelSelection: taskModelReference(modelSelection),
     agentProfileId: agentProfileId ?? null,
     title: prompt.slice(0, 60) + (prompt.length > 60 ? "…" : ""),
     prompt,
@@ -442,13 +444,16 @@ export function createAndRunTask(prompt: string, agentProfileId?: string | null,
 }
 
 // Keep the previous run intact until the saved revision is explicitly started.
-export async function editTask(id: string, prompt: string, run: boolean): Promise<boolean> {
+export async function editTask(id: string, prompt: string, run: boolean, selection?: ConversationModel | null): Promise<boolean> {
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100_000 || typeof run !== 'boolean')
     throw new Error('请填写任务要求，最多 100000 个字符。');
   const task = tasks.get(id);
   if (isShutdownPending() || isRestorePending() || !task || activeRuns.has(id) ||
       !['completed', 'failed', 'cancelled', 'blocked', 'waiting_for_input'].includes(task.status)) return false;
   const previous = task.draftPrompt;
+  const previousModel = task.draftModelSelection;
+  // null explicitly clears a pin. Omitted selections preserve existing drafts.
+  if (selection !== undefined) task.draftModelSelection = taskModelReference(selection) ?? null;
   const updatedAt = task.updatedAt;
   task.draftPrompt = prompt.trim();
   task.updatedAt = Date.now();
@@ -457,6 +462,7 @@ export async function editTask(id: string, prompt: string, run: boolean): Promis
     await flushTaskWrites();
   } catch (error) {
     task.draftPrompt = previous;
+    task.draftModelSelection = previousModel;
     task.updatedAt = updatedAt;
     pushUpdate(task);
     throw error;
@@ -479,6 +485,8 @@ export function rerunTask(id: string): boolean {
   if (task.draftPrompt) {
     task.prompt = task.draftPrompt;
     task.title = task.prompt.slice(0, 60) + (task.prompt.length > 60 ? "…" : "");
+    if (task.draftModelSelection !== undefined) task.modelSelection = task.draftModelSelection ?? undefined;
+    delete task.draftModelSelection;
     delete task.draftPrompt;
   }
   task.status = "pending";
@@ -667,7 +675,9 @@ async function runTask(task: Task): Promise<void> {
       if (literal !== undefined && !task._workflow) {
         task.result = literal;
         addStep(task, { type: 'output', label: '按原文输出', content: literal });
-      } else await runTaskWithOpenAI(task, model, provider);
+      } else {
+        await runTaskWithOpenAI(task, model, provider, attempt);
+      }
     })));
 
     taskSignal(task);
@@ -727,10 +737,15 @@ async function saveWorkflow(task: Task, state: WorkflowState): Promise<void> {
   taskSignal(task);
   pushUpdate(task);
 }
-async function runTaskWithOpenAI(task: Task, model: string, provider: import("./storage").ModelProvider): Promise<void> {
-  const { getOnlineSettings, getModelSettingsSnapshot } = await import('./agent');
+async function runTaskWithOpenAI(task: Task, model: string, provider: import("./storage").ModelProvider, attempt: TaskAttempt): Promise<void> {
+  const { getOnlineSettings } = await import('./agent');
   const settings = connection(provider, getOnlineSettings());
-  const activeProfile = getModelSettingsSnapshot().onlineProfiles?.find(p => p.id === getModelSettingsSnapshot().activeOnlineProfileId);
+  const { onlineProfiles, activeOnlineProfileId } = getModelSettingsSnapshot();
+  const activeProfile = onlineProfiles?.find(p => p.id === activeOnlineProfileId);
+  if (task.modelSelection?.provider === 'openai-compatible' && (!activeProfile || !enabledProfileModels(activeProfile).includes(model)))
+    throw new Error('所选模型已从配置中移除，请编辑任务或定时计划重新选择。');
+  if (provider === 'ollama') attempt.modelSelection = { provider, model };
+  else if (activeOnlineProfileId) attempt.modelSelection = { provider, model, profileId: activeOnlineProfileId };
   const { modelThinkingLevel } = await import('../shared/modelAvailability');
   const thinkingLevel = provider === "ollama" ? undefined : modelThinkingLevel(activeProfile, model);
   const state = task._workflow ?? newWorkflow();

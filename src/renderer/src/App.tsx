@@ -2348,6 +2348,7 @@ const App: React.FC = () => {
           <ExtensionCenter onSkillsSaved={syncSavedSkills} />
         ) : currentView === 'task' ? (
           <TaskPanel
+            source={{ modelConfig, localModels: selectableModels }}
             approvals={approvals}
             selectedTaskId={activeTaskId}
             taskJump={taskJump}

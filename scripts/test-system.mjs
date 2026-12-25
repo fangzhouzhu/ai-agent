@@ -711,30 +711,65 @@ test('cancelling a task aborts model I/O and cannot be overwritten by a late res
   await runner.flushTaskWrites()
 })
 
+test('concurrent tasks resolve the pinned connection independently and never switch a missing model to global', async () => {
+  const agent = environment().load('src/main/agent.ts')
+  const profiles = ['global','pinned'].map(id => ({id, name:id, baseUrl:'https://'+id+'.invalid', apiKey:id, models:['same']}))
+  agent.applyModelSettings({agentProvider:'openai-compatible',agentModel:'same',onlineProfiles:profiles,activeOnlineProfileId:'global',online:profiles[0]})
+  const calls = []
+  const {load} = environment({
+    './agent':agent,
+    './openaiCompatible':{OPENAI_COMPATIBLE_TOOLS:[],invokeOpenAICompatibleChat:async({settings,model})=>{
+      calls.push([settings.apiKey,model])
+      await tick()
+      return {content:'完成',toolCalls:[]}
+    }},
+  })
+  const runner = load('src/main/taskRunner.ts')
+  const pin = {provider:'openai-compatible',profileId:'pinned',model:'same'}
+  const first = runner.createAndRunTask('写一句问候',null,undefined,'task',pin)
+  const second = runner.createAndRunTask('写一句告别')
+  await until(()=>!runner.hasActiveTasks())
+  assert.deepEqual([...new Set(calls.map(([key])=>key))].sort(),['global','pinned'])
+  assert.deepEqual(structuredClone(runner.getTask(first).attempts[0].modelSelection),pin)
+  assert.equal(runner.getTask(second).attempts[0].modelSelection.profileId,'global')
+  const count = calls.length
+  const missing = runner.createAndRunTask('重新开始',null,undefined,'task',{...pin,model:'removed'})
+  await until(()=>!runner.hasActiveTasks())
+  assert.equal(runner.getTask(missing).status,'failed')
+  assert.equal(calls.length,count)
+  await runner.flushTaskWrites()
+})
+
 test('task edits persist independently of the last result and start only on request', async () => {
   const {load,dir}=environment({
     './openaiCompatible':{OPENAI_COMPATIBLE_TOOLS:[],invokeOpenAICompatibleChat:async()=>({content:'上次成果',toolCalls:[]})},
   })
   const runner=load('src/main/taskRunner.ts')
-  const id=runner.createAndRunTask('请整理一段文字')
+  const original={provider:'ollama',model:'local'}
+  const revised={provider:'openai-compatible',profileId:'cloud',model:'online'}
+  const id=runner.createAndRunTask('请整理一段文字',null,undefined,'task',{...original,apiKey:'discard'})
   assert.equal(await runner.editTask(id,'不允许修改运行中的任务',false),false)
   await until(()=>!runner.hasActiveTasks())
   const before=runner.getTask(id)
   await assert.rejects(runner.editTask(id,'  ',false),/任务要求/)
   await assert.rejects(runner.editTask(id,'x'.repeat(100001),false),/100000/)
-  assert.equal(await runner.editTask(id,'请生成 PDF 文件。',false),true)
+  assert.equal(await runner.editTask(id,'请生成 PDF 文件。',false,revised),true)
   assert.equal(runner.hasActiveTasks(),false)
   const saved=JSON.parse(fs.readFileSync(path.join(dir,'ai-agent','tasks.json'),'utf8')).find(task=>task.id===id)
+  assert.deepEqual(saved.modelSelection,original)
+  assert.deepEqual(saved.draftModelSelection,revised)
   assert.equal(saved.draftPrompt,'请生成 PDF 文件。')
   assert.equal(saved.prompt,before.prompt)
   assert.equal(saved.result,before.result)
   assert.equal(runner.rerunTask(id),true)
+  assert.deepEqual(structuredClone(runner.getTask(id).modelSelection),revised)
   assert.equal(runner.getTask(id).title,saved.draftPrompt)
   assert.equal(runner.getTask(id).draftPrompt,undefined)
   assert.ok(runner.getTask(id).artifactRequirements.formats.includes('pdf'))
   runner.cancelTask(id)
   await until(()=>!runner.hasActiveTasks())
-  assert.equal(await runner.editTask(id,'计算 2+3，只输出数字',true),true)
+  assert.equal(await runner.editTask(id,'计算 2+3，只输出数字',true,null),true)
+  assert.equal(runner.getTask(id).modelSelection,undefined)
   assert.equal(runner.getTask(id).prompt,'计算 2+3，只输出数字')
   assert.equal(runner.getTask(id).draftPrompt,undefined)
   assert.equal(runner.getTask(id).artifactRequirements.requireFile,false)

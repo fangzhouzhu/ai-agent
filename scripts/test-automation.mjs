@@ -21,9 +21,9 @@ function fixture() {
     '../storage': { isRestorePending: () => false },
     '../taskRunner': {
       hasScheduleInProgress: id => tasks.some(t => t.scheduleId === id && !['completed','failed','cancelled'].includes(t.status)),
-      createAndRunTask: (prompt, _, scheduleId) => {
+      createAndRunTask: (prompt, _, scheduleId, scope, modelSelection) => {
         const id = String(tasks.length + 1)
-        tasks.push({ prompt, id, status: 'pending', scheduleId })
+        tasks.push({ prompt, id, status: 'pending', scheduleId, modelSelection })
         return id
       }
     }
@@ -60,6 +60,26 @@ test('scheduled runs claim each occurrence once and never overlap paused or bloc
   assert.equal(api.tasks.length, 2)
   api.updateSchedule({ action: 'delete', id })
   assert.equal(api.listSchedules().length, 0)
+})
+
+test('scheduled and manual runs keep only model identifiers and can return to global routing', () => {
+  const api = fixture()
+  const model = { provider: 'openai-compatible', profileId: 'one', model: 'same-name' }
+  const [saved] = api.updateSchedule({ action: 'save', plan: { ...plan, modelSelection: { ...model, apiKey: 'discard' } } }, start)
+  const id = saved.id
+  assert.deepEqual(api.listSchedules()[0].modelSelection, model)
+  api.dispatchDue(due)
+  assert.deepEqual(structuredClone(api.tasks[0].modelSelection), model)
+  api.tasks[0].status = 'completed'
+  const local = { provider: 'ollama', model: 'local' }
+  api.updateSchedule({ action: 'save', id, plan: { ...plan, modelSelection: local } })
+  api.updateSchedule({ action: 'run', id })
+  assert.deepEqual(structuredClone(api.tasks[1].modelSelection), local)
+  api.tasks[1].status = 'completed'
+  api.updateSchedule({ action: 'save', id, plan })
+  api.updateSchedule({ action: 'run', id })
+  assert.equal(api.tasks[2].modelSelection, undefined)
+  assert.throws(() => api.validatePlan({ ...plan, modelSelection: { ...model, profileId: '' } }), /模型/)
 })
 
 test('invalid plans, missed slots and failed claims cannot trigger tasks', () => {

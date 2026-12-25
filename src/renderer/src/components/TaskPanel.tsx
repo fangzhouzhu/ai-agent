@@ -8,6 +8,8 @@ import { taskOutcome } from '../taskOutcome'
 import AppIcon, { type IconName } from './AppIcon'
 import AppMenu, { ActionMenu } from './AppMenu'
 import type { Schedule } from '../../../shared/automation'
+import ModelSelect, { modelLabel, type ModelSource } from './ModelSelect'
+import { defaultConversationModel } from '../modelSettings'
 import AutomationPanel, { activeRun, describe, planMenu, useSchedules } from "./AutomationPanel"
 import { DisclosureChevron, TaskAction } from './TaskAction'
 import { FormButton, FormInput, FormSelect, FormTextarea } from './FormField'
@@ -33,16 +35,25 @@ function taskRequest(goal: string, format: string) {
   return format === 'auto' ? goal.trim() : `${goal.trim()}\n\n请生成 ${format} 文件。`
 }
 
-function TaskEditor({ task, close }: { task: Task; close: (result?: 'saved' | 'started') => void }) {
+function taskModel(task: Task) {
+  return task.draftPrompt && task.draftModelSelection !== undefined ? task.draftModelSelection ?? undefined : task.modelSelection
+}
+
+function TaskEditor({ task, close, source }: { source: ModelSource; task: Task; close: (result?: 'saved' | 'started') => void }) {
   const dialog = React.useRef<HTMLDialogElement>(null)
   const prompt = task.draftPrompt ?? task.prompt
   const suffix = /\n\n请生成 (PDF|Markdown|PPTX) 文件。$/.exec(prompt)
   const [goal, setGoal] = useState(() => suffix ? prompt.slice(0, suffix.index) : prompt)
   const [format, setFormat] = useState(suffix?.[1] ?? 'auto')
+  const [selection, setSelection] = useState(() => taskModel(task))
   const [run, setRun] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  React.useLayoutEffect(() => showModalWithFocusReturn(dialog.current!), [])
+  React.useLayoutEffect(() => {
+    const restore = showModalWithFocusReturn(dialog.current!)
+    dialog.current!.querySelector('textarea')?.focus()
+    return restore
+  }, [])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -50,7 +61,7 @@ function TaskEditor({ task, close }: { task: Task; close: (result?: 'saved' | 's
     setSaving(true)
     setError('')
     try {
-      if (!await window.electronAPI.task.edit(task.id, taskRequest(goal, format), run)) {
+      if (!await window.electronAPI.task.edit(task.id, taskRequest(goal, format), run, selection ?? null)) {
         setError('任务状态已变化，暂时无法保存。请检查任务状态后重试。')
         return
       }
@@ -73,6 +84,8 @@ function TaskEditor({ task, close }: { task: Task; close: (result?: 'saved' | 's
         <label htmlFor="edit-task-format">输出格式</label>
         <FormSelect id="edit-task-format" ariaLabel="输出格式" options={formatOptions}
           disabled={saving} value={format} onChange={setFormat} />
+        <label htmlFor="edit-task-model">执行模型</label>
+        <ModelSelect {...source} task id="edit-task-model" disabled={saving} selection={selection} onChange={setSelection} />
         <label className={styles.autoRun}><input type="checkbox" checked={run} disabled={saving}
           onChange={event => setRun(event.target.checked)} />保存后自动执行</label>
         <p>{run ? '将从头执行并重置上次执行记录，已生成的文件会保留。' : '保存后保留上次结果，稍后可点击“开始执行”。'}
@@ -192,7 +205,7 @@ function EventList({ steps, highlights }: { steps: TaskStep[]; highlights: boole
     </div>;
 }
 
-function Activity({ task }: { task: Task }) {
+function Activity({ task, config }: { config: ModelSource['modelConfig']; task: Task }) {
     const [highlights, setHighlights] = useState(false);
     const attempts = task.attempts ?? [];
     const legacy = task.steps.slice(0, attempts[0]?.firstStep ?? task.steps.length);
@@ -220,6 +233,7 @@ function Activity({ task }: { task: Task }) {
             <Elapsed attempt={attempt} live={latest && active.has(task.status)} />
             {errors > 0 && <span className={styles.failure}>{errors} 条异常</span>}
           </summary>
+          {attempt.modelSelection && <p className={styles.modelName}>执行模型 · {modelLabel(config, attempt.modelSelection)}</p>}
           <EventList highlights={highlights} steps={steps} />
         </details>;
       }).reverse()}
@@ -234,6 +248,7 @@ function Activity({ task }: { task: Task }) {
 }
 
 interface Props {
+    source: ModelSource
     approvals?: ReturnType<typeof useApprovals>;
     taskJump?: number;
     selectedTaskId?: string | null;
@@ -269,7 +284,7 @@ const PlanRow = React.memo(function PlanRow({ item, selected, disabled, pending,
   </div>
 })
 
-export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelectedTaskIdChange }: Props) {
+export default function TaskPanel({ source, approvals, taskJump, selectedTaskId, onSelectedTaskIdChange }: Props) {
     const { confirm } = useAppDialog();
     const [tasks, setTasks] = useState<Task[]>([]);
     const [localId, setLocalId] = useState<string | null>(null);
@@ -285,7 +300,8 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
     const [error, setError] = useState('');
     const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading');
     const [listRevision, refreshList] = useState(0);
-    const schedules = useSchedules()
+    const [selection, setSelection] = useState<Task['modelSelection']>()
+    const schedules = useSchedules(defaultConversationModel(source.modelConfig, source.modelConfig.agent))
     const [context, setContext] = useState<PlanContext | null>(null)
     const closeContext = useCallback(() => setContext(null), [])
     const [planning, setPlanning] = useState(false)
@@ -323,7 +339,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
     const term = query.trim().toLocaleLowerCase();
     const visible = term ? filtered.filter(task => (taskTitle(task) + task.title).toLocaleLowerCase().includes(term)) : filtered;
     const selected = tasks.find(task => task.id === selectedId) ?? filtered[0];
-    const source = selected?.scheduleId ? names.get(selected.scheduleId) : undefined
+    const originPlan = selected?.scheduleId ? names.get(selected.scheduleId) : undefined
     useEffect(() => {
         currentItem.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }, [selected?.id, composing, filter, query, planning, schedule?.id, ascending, taskJump]);
@@ -404,7 +420,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
         if (!goal.trim())
             return false;
         const request = taskRequest(goal, format);
-        const id = await window.electronAPI.task.create(request);
+        const id = await window.electronAPI.task.create(request, null, undefined, undefined, selection);
         const list = await window.electronAPI.task.list();
         setTasks(list);
         setQuery('');
@@ -412,6 +428,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
         select(id);
         setGoal('');
         setFormat('auto');
+        setSelection(undefined);
     });
     const rerun = async (id: string) => {
         if (!await confirm({ title: '重新执行任务', message: '将按原任务要求从头执行，当前执行记录会重置，已生成的文件会保留。', confirmText: '重新执行' }))
@@ -512,7 +529,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
         <span>可恢复 {tasks.filter(t => ['blocked', 'failed'].includes(t.status) && t.workflow?.recoverable).length}</span>
       </div>}
     </aside>
-    {planning ? <AutomationPanel key={schedule?.id} schedules={schedules} item={schedule} tasks={sorted}
+    {planning ? <AutomationPanel source={source} key={schedule?.id} schedules={schedules} item={schedule} tasks={sorted}
       openTask={openRun} historyState={listState} retryHistory={retryHistory}/> : <main className={styles.main}>
       {error && <div className={styles.error} role="alert">{error}<button onClick={() => setError('')} aria-label="关闭提示"><AppIcon name="close" size={16} /></button></div>}
       {!composing && listState !== 'ready' ? <div className={styles.empty}>
@@ -528,6 +545,8 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
             event.preventDefault();
             void create();
         } }}/>
+          <label htmlFor="task-model">执行模型</label>
+          <ModelSelect {...source} task id="task-model" disabled={busy} selection={selection} onChange={setSelection} />
           <div className={styles.composeBottom}>
             <div className={styles.outputFormat}>
               <label htmlFor="task-delivery-format">输出格式</label>
@@ -583,8 +602,8 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
             ]}/>
           </div>
         </header>
-        {source && <button className={styles.origin} onClick={() => showPlans(source.id)}>
-          <AppIcon name="clock" size={16}/><span>来自定时计划　{source.name} · {describe(source)}</span>
+        {originPlan && <button className={styles.origin} onClick={() => showPlans(originPlan.id)}>
+          <AppIcon name="clock" size={16}/><span>来自定时计划　{originPlan.name} · {describe(originPlan)}</span>
           <strong>管理计划 <AppIcon name="openExternal" size={15}/></strong>
         </button>}
         {active.has(selected.status) && latest && <div role="status" className={styles.currentEvent}>
@@ -626,6 +645,7 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
           </>}
           {tab === 'details' && <section className={styles.extra}>
               <time>创建于 {time(selected.createdAt)}</time><h3>任务目标</h3>
+              <p className={styles.modelName}>执行模型 · {modelLabel(source.modelConfig, taskModel(selected))}</p>
               <p className={styles.request}>{selected.draftPrompt ?? selected.prompt}</p>
               {selected.draftPrompt && <p className={styles.muted}>修改已保存。开始执行后会重置上次执行记录，已生成的文件会保留。</p>}
               {!selected.draftPrompt && plan && (hasOutput || !active.has(selected.status)) && <><h3>执行计划</h3><Markdown text={plan} /></>}
@@ -635,11 +655,11 @@ export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelec
                     disabled={busy} onClick={() => void rerun(selected.id)} />}
               </div>
             </section>}
-          {tab === 'activity' && <Activity task={selected} />}
+          {tab === 'activity' && <Activity config={source.modelConfig} task={selected} />}
         </div>
       </React.Fragment>}
     </main>}
-    {editing && <TaskEditor task={editing} close={saved => {
+    {editing && <TaskEditor source={source} task={editing} close={saved => {
       setEditing(null)
       if (saved) {
         setQuery('')

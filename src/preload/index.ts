@@ -235,6 +235,8 @@ export type TaskStep = {
 };
 
 export type Task = {
+  modelSelection?: import('../shared/conversationModel').ConversationModel;
+  draftModelSelection?: import('../shared/conversationModel').ConversationModel | null;
   answerView?: import('../shared/answerView').AnswerView;
   scheduleId?: string;
   persistenceError?: string;
@@ -851,8 +853,8 @@ const api = {
   task: {
     submitInput: (id: string, input: string): Promise<boolean> => ipcRenderer.invoke("task:submit-input", id, input),
     retrySave: (): Promise<void> => ipcRenderer.invoke('task:retry-save'),
-    create: (prompt: string, agentProfileId?: string | null, source?: 'chat', conversationId?: string): Promise<string> =>
-      ipcRenderer.invoke("task:create", prompt, agentProfileId, source, conversationId),
+    create: (prompt: string, agentProfileId?: string | null, source?: 'chat', conversationId?: string, selection?: import('../shared/conversationModel').ConversationModel): Promise<string> =>
+      ipcRenderer.invoke("task:create", prompt, agentProfileId, source, conversationId, selection),
     list: (): Promise<Task[]> => ipcRenderer.invoke("task:list"),
     get: (id: string): Promise<Task | null> =>
       ipcRenderer.invoke("task:get", id),
@@ -862,8 +864,8 @@ const api = {
       ipcRenderer.invoke("task:pause", id),
     resume: (id: string): Promise<boolean> =>
       ipcRenderer.invoke("task:resume", id),
-    edit: (id: string, prompt: string, run: boolean): Promise<boolean> =>
-      ipcRenderer.invoke("task:edit", id, prompt, run),
+    edit: (id: string, prompt: string, run: boolean, selection?: import('../shared/conversationModel').ConversationModel | null): Promise<boolean> =>
+      ipcRenderer.invoke("task:edit", id, prompt, run, selection),
     rerun: (id: string): Promise<boolean> =>
       ipcRenderer.invoke("task:rerun", id),
     delete: (id: string): Promise<boolean> =>

@@ -1,3 +1,4 @@
+import { taskModelReference } from '../../shared/conversationModel'
 import { dispatchCoding } from './codingSchedules'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -29,12 +30,12 @@ export function validatePlan(plan: Plan): Plan {
       !['hourly','daily','weekly'].includes(plan.frequency) ||
       typeof plan.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time) ||
       !Number.isInteger(plan.weekday) || plan.weekday < 0 || plan.weekday > 6) throw new Error('请检查计划名称、内容和时间。')
-  return { name: plan.name.trim(), prompt: plan.prompt.trim(), frequency: plan.frequency, time: plan.time, weekday: plan.weekday }
+  return { modelSelection: taskModelReference(plan.modelSelection), name: plan.name.trim(), prompt: plan.prompt.trim(), frequency: plan.frequency, time: plan.time, weekday: plan.weekday }
 }
 
 function start(item: Schedule) {
   if (hasScheduleInProgress(item.id)) throw new Error('上一次任务尚未结束，请先在任务中心处理。')
-  item.lastTask = createAndRunTask(item.prompt, null, item.id)
+  item.lastTask = createAndRunTask(item.prompt, null, item.id, 'task', item.modelSelection)
   delete item.issue
 }
 

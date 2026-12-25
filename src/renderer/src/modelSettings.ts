@@ -105,8 +105,8 @@ export function reconcileModelSelection(config: ModelRouteConfig, localModels: s
   return { ...config, activeOnlineProfileId: null, chat: route, agent: { ...route }, rag: { ...route } }
 }
 
-export function defaultConversationModel(config: ModelRouteConfig): ConversationModel | undefined {
-  const { provider, model } = config.chat
+export function defaultConversationModel(config: ModelRouteConfig, route = config.chat): ConversationModel | undefined {
+  const { provider, model } = route
   if (!model) return undefined
   if (provider === 'ollama') return { provider, model }
   const profileId = config.activeOnlineProfileId

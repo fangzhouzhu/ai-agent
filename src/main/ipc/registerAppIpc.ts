@@ -221,11 +221,11 @@ export function registerAppIpcHandlers(): void {
     await setActiveId(id);
   });
 
-  ipcMain.handle("task:create", (_event, prompt: string, agentProfileId?: string | null, source?: "chat", conversationId?: string) => {
+  ipcMain.handle("task:create", (_event, prompt: string, agentProfileId?: string | null, source?: "chat", conversationId?: string, modelSelection?: import("../../shared/conversationModel").ConversationModel) => {
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100_000) throw new Error('任务描述不能为空且不能超过 100000 字符。');
     if (agentProfileId != null && typeof agentProfileId !== 'string') throw new Error('智能体 ID 无效。');
     return createAndRunTask(prompt, agentProfileId, undefined, source === 'chat' ? 'regular' : 'task',
-      source === 'chat' && conversationId ? getConversationMeta(conversationId)?.modelSelection : undefined);
+      source === 'chat' ? (conversationId ? getConversationMeta(conversationId)?.modelSelection : undefined) : modelSelection);
   });
 
   ipcMain.handle("task:list", () => {
@@ -252,7 +252,7 @@ export function registerAppIpcHandlers(): void {
 
   ipcMain.handle("task:submit-input", (_event, id: string, input: string) => submitTaskInput(id, input));
 
-  ipcMain.handle("task:edit", (_event, id: string, prompt: string, run: boolean) => editTask(id, prompt, run));
+  ipcMain.handle("task:edit", (_event, id: string, prompt: string, run: boolean, selection?: import("../../shared/conversationModel").ConversationModel | null) => editTask(id, prompt, run, selection));
 
   ipcMain.handle("task:rerun", (_event, id: string) => {
     return rerunTask(id);

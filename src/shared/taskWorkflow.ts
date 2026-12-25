@@ -16,6 +16,7 @@ export type TaskWorkflowView = {
 
 /** Queue entry to exit, including waits. Boundaries refer to the persisted step order. */
 export type TaskAttempt = {
+  modelSelection?: import('./conversationModel').ConversationModel;
   firstStep: number;
   startedAt: number;
   endedAt?: number;

@@ -37,7 +37,13 @@ window.showSlides=()=>{
 };
 window.limited=()=>updateTask({...completed,scheduleId:'daily',evidenceIssues:['缺少资料'],verification:{passed:true,checks:[{ok:true,message:'已生成文本结果'}]}});
 window.literal=()=>updateTask({...completed,prompt:'一行标题示例，下一行原样输出 TASK_MODE:research',result:'示例\\nTASK_MODE:research'});
-window.electronAPI={automation:{list:async()=>[]},task:{list:async()=>[task,completed],onUpdate:fn=>{updateTask=fn;window.finishTask=()=>fn({...task,status:'completed'});return ()=>{}},create:async()=>task.id,resume:async()=>true,rerun:async id=>{
+window.electronAPI={automation:{
+  list:async()=>window.plans??[],
+  change:async({plan})=>{
+    if(window.failPlan)throw Error('计划保存失败')
+    return window.plans=[{...plan,id:'plan',enabled:true,next:Date.now()+60000}]
+  }
+},task:{list:async()=>[task,completed],onUpdate:fn=>{updateTask=fn;window.finishTask=()=>fn({...task,status:'completed'});return ()=>{}},create:async()=>task.id,resume:async()=>true,rerun:async id=>{
   window.reruns.push(id);
   if(window.rejectRerun)return false;
   updateTask({...completed,status:'pending',outputFiles:[],steps:[],result:''});
@@ -57,7 +63,7 @@ window.electronAPI.respondToolApproval=async(...args)=>{
   window.answers.push(args)
 };
 window.waitForApproval=()=>updateTask({...completed,status:'waiting_for_approval'});
-function Fixture(){const approvals=useApprovals(null);return <TaskPanel approvals={approvals}/>}
+function Fixture(){const approvals=useApprovals(null);return <TaskPanel source={{modelConfig:{agent:{provider:'ollama',model:'local-test'},onlineProfiles:[{id:'cloud',name:'测试服务',provider:'OpenAI',models:['test-model'],baseUrl:''}]},localModels:['local-test']}} approvals={approvals}/>}
 document.body.style.margin='0';document.body.style.height='100vh';document.getElementById('root').style.cssText='height:100vh;display:flex;'; createRoot(document.getElementById('root')).render(<Dialog><Fixture/></Dialog>);`);
 const server = await createServer({ configFile: false, root, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 try {
@@ -286,12 +292,20 @@ try {
     for(const width of [1000,500]){
       win.setContentSize(width,600);
       await settle();
-      assert.ok(await js('["#task-delivery-format","form button[type=submit]"].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight})'),theme+' creation controls at '+width);
+      assert.ok(await js('["#task-model","#task-delivery-format","form button[type=submit]"].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight})'),theme+' creation controls at '+width);
     }
   }
   win.webContents.debugger.attach('1.3');
-  await js('window.electronAPI.task.create=async request=>{window.createdRequest=request;return "fixture"};document.querySelector("#task-goal").focus()');
+  await js('window.electronAPI.task.create=async (request,agent,source,conversation,model)=>{window.createdModel=model;window.createdRequest=request;return "fixture"};document.querySelector("#task-goal").focus()');
   await win.webContents.debugger.sendCommand('Input.insertText',{text:'比较方案，限三个月内的资料'});
+  await press('Tab',9);
+  assert.equal(await js('document.activeElement.id'),'task-model');
+  assert.ok(await js('document.activeElement.innerText.includes("跟随全局模型")'));
+  await press('Enter',13);
+  assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索模型');
+  await win.webContents.debugger.sendCommand('Input.insertText',{text:'test-model'});
+  await press('ArrowDown',40);await press('Enter',13);
+  assert.ok(await js('document.activeElement.innerText.includes("test-model")'));
   await press('Tab',9);
   assert.equal(await js('document.activeElement.id'),'task-delivery-format');
   await press('Enter',13);
@@ -300,12 +314,15 @@ try {
   await press('Tab',9);
   assert.equal(await js('document.activeElement.type'),'submit');
   await press('Enter',13);
+  assert.deepEqual(await js('window.createdModel'),{provider:'openai-compatible',profileId:'cloud',model:'test-model'});
   assert.equal(await js('window.createdRequest'),'比较方案，限三个月内的资料');
   await click('新建');await click('新建任务');
   await win.webContents.capturePage();
   await settle();
   assert.equal(await js('document.activeElement.id'),'task-goal');
   await win.webContents.debugger.sendCommand('Input.insertText',{text:'整理资料'});
+  await press('Tab',9);
+  assert.ok(await js('document.activeElement.innerText.includes("跟随全局模型")'));
   await press('Tab',9);
   await press('Enter',13);
   assert.equal(await js('document.activeElement.textContent.trim()'),'自动');
@@ -323,7 +340,7 @@ try {
     await js('document.querySelector("[aria-label=更多任务操作]").click()');
     await settle();
     await click('编辑任务');
-    assert.equal(await js('document.activeElement.id'),'edit-task-goal');
+    assert.equal(await js('document.activeElement.id'),'edit-task-goal',await js('document.activeElement.outerHTML.slice(0,180)')+errors.join(';'));
   };
   for (const [width,theme] of [[1000,'light'],[500,'dark']]){
     await resize(width,600);
@@ -336,6 +353,12 @@ try {
     await press('Enter',13);
     await press('ArrowDown',40);
     await press('Escape',27);
+    await press('Tab',9);
+    assert.equal(await js('document.activeElement.id'),'edit-task-model');
+    await press('Enter',13);
+    assert.ok(await js('document.querySelector("dialog [role=option]").getBoundingClientRect().height>0'));
+    await press('Escape',27);
+    assert.equal(await js('document.activeElement.id'),'edit-task-model');
     assert.ok(await js('!!document.querySelector("dialog:modal")'));
     await press('Escape',27);
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'更多任务操作');
@@ -364,6 +387,29 @@ try {
   await js('document.querySelector("dialog input[type=checkbox]").click()');await settle();
   await click('保存并执行');
   assert.ok(await js('window.edited.run && !document.querySelector("dialog") && !document.querySelector("main header [data-state=draft]")'));
+  await click('新建');await click('新建计划');
+  assert.ok(await js('document.querySelector("#plan-model").innerText.includes("local-test") && !document.querySelector("#plan-model").innerText.includes("跟随全局模型")'));
+  await js('document.querySelector("[aria-label=计划名称]").focus()');
+  await win.webContents.debugger.sendCommand('Input.insertText',{text:'每日摘要'});
+  await js('document.querySelector("main textarea").focus()');
+  await win.webContents.debugger.sendCommand('Input.insertText',{text:'汇总本地资料'});
+  const choosePlanModel=async text=>{
+    await js('document.querySelector("#plan-model").click()');await settle();
+    await js('Array.from(document.querySelectorAll("[role=option]")).find(b=>b.innerText.includes('+JSON.stringify(text)+')).click()');await settle();
+  };
+  await choosePlanModel('test-model');
+  await js('window.failPlan=true');
+  await click('创建并启用');
+  assert.ok(await js('document.querySelector("main [role=alert]").innerText.includes("计划保存失败") && document.querySelector("#plan-model").innerText.includes("test-model")'));
+  await js('window.failPlan=false');
+  await click('创建并启用');
+  assert.deepEqual(await js('window.plans[0].modelSelection'),{provider:'openai-compatible',model:'test-model',profileId:'cloud'});
+  await js('document.querySelector("#schedule-edit").click()');await settle();
+  assert.ok(await js('document.querySelector("#plan-model").innerText.includes("test-model")'));
+  await choosePlanModel('跟随全局模型');
+  assert.ok(await js('document.querySelector("#plan-model").innerText.includes("跟随全局模型")'));
+  await click('保存修改');
+  assert.equal(await js('window.plans[0].modelSelection'),undefined);
   win.webContents.debugger.detach();
   assert.deepEqual(errors,[]);console.log('Task workspace UI checks passed: results, file opening, filters, live completion, recovery action, draft, sources, creation, narrow layout.');console.log(${JSON.stringify(output)});app.exit(0);}catch(e){console.error(e);app.exit(1)}});`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;

@@ -1,94 +1,14 @@
-import { FormInput, FormTextarea } from './FormField'
-import ProviderIcon from './ProviderIcon'
-import type { CustomSelectGroup } from './CustomSelect'
-import { enabledProfileModels, isModelAvailable, modelThinkingLevel, type ThinkingLevel } from '../../../shared/modelAvailability'
-import { getModelProvider } from '../../../shared/modelProviders'
+import { FormTextarea } from './FormField'
+import ModelSelect from './ModelSelect'
+import type { ModelRouteConfig, RouteModelConfig } from '../modelSettings'
+import type { ThinkingLevel } from '../../../shared/modelAvailability'
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ImageAttachment, RagFileMeta } from '../../../preload'
-import CustomSelect from './CustomSelect'
 import styles from './InputBar.module.css'
 import AppIcon, { type IconName } from './AppIcon'
 import ProjectSelect from './ProjectSelect'
 import ApprovalSettings, { FolderApproval, FolderNotice, useFolderAccess } from './ApprovalSettings'
-import { isSiliconFlowChina, siliconFlowBilling, siliconFlowModelInfo, type SiliconFlowModelInfo } from '../siliconFlowModels'
-import ModelDetail, { modelBillingLabels } from './ModelDetail'
-
-type ModelProvider = 'ollama' | 'openai-compatible'
 type RouteKey = 'chat' | 'agent' | 'rag'
-
-type RouteModelConfig = {
-  provider: ModelProvider
-  model: string
-}
-
-type SavedOnlineProfile = {
-  modelLabels?: Record<string,string>
-  id: string
-  enabled?: boolean
-  disabledModels?: string[]
-  modelConfigs?: Record<string, { thinking?: ThinkingLevel }>
-  name: string
-  provider: string
-  baseUrl: string
-  apiKey: string
-  chatModel?: string
-  agentModel?: string
-  ragModel?: string
-  models?: string[]
-}
-
-type ModelRouteConfig = {
-  chat: RouteModelConfig
-  agent: RouteModelConfig
-  rag: RouteModelConfig
-  onlineProfiles: SavedOnlineProfile[]
-  activeOnlineProfileId: string | null
-  localEnabled?: boolean
-  localDisabledModels?: string[]
-}
-
-type ModelOptionKind = 'local-model' | 'online-model'
-
-type ModelOption = {
-  value: string
-  label: string
-  kind: ModelOptionKind
-  provider: ModelProvider
-  model?: string
-  displayModel?: string
-  profileId?: string
-  brand?: string
-  free?: boolean
-  disabled?: boolean
-  group?: CustomSelectGroup
-  siliconFlow?: { info?: SiliconFlowModelInfo; billing: ReturnType<typeof siliconFlowBilling> }
-}
-
-function modelConfigTab(option: ModelOption): string {
-  return option.provider === 'ollama' ? 'ollama' : `profile-${option.profileId}`
-}
-
-function modelBrand(model: string, provider?: string): string | undefined {
-  const parts = model.toLowerCase().split('/')
-  const family = parts.at(-1) ?? ''
-  const publisher = parts.at(-2)
-  if (publisher === 'thudm' || publisher === 'zai-org') return '智谱 AI'
-  if (publisher === 'deepseek-ai' || publisher === 'deepseek') return 'DeepSeek'
-  if (publisher === 'moonshotai') return 'Moonshot'
-  if (publisher === 'google') return 'Gemini'
-  if (publisher === 'mistralai') return 'Mistral'
-  const knownPublisher = publisher && getModelProvider(publisher)
-  if (knownPublisher) return knownPublisher.id
-  if (/^qwen/.test(family)) return '阿里百炼'
-  if (/^deepseek/.test(family)) return 'DeepSeek'
-  if (/^(kimi|moonshot)/.test(family)) return 'Moonshot'
-  if (/^(glm|chatglm)/.test(family)) return '智谱 AI'
-  if (/^(gemini|gemma)/.test(family)) return 'Gemini'
-  if (/^(mistral|mixtral|codestral)/.test(family)) return 'Mistral'
-  if (/^grok/.test(family)) return 'xAI'
-  if (/^(gpt-|o[1-9](?:-|$))/.test(family)) return 'OpenAI'
-  return publisher ? undefined : provider
-}
 
 type SkillConfig = {
   keywords?: string[]
@@ -192,14 +112,6 @@ interface Props {
   onUpdateRoute: (routeKey: RouteKey, patch: Partial<RouteModelConfig>) => void | Promise<void>
   onApplyOnlineProfile: (profileId: string, model?: string) => void | Promise<void>
   onUpdateModelThinking?: (profileId: string, model: string, level: ThinkingLevel) => void | Promise<void>
-}
-
-function encodeOption(option: Omit<ModelOption, 'value' | 'label'>): string {
-  return JSON.stringify(option)
-}
-
-function uniqueModels(models: Array<string | undefined>): string[] {
-  return Array.from(new Set(models.map((model) => model?.trim()).filter((model): model is string => Boolean(model))))
 }
 
 function normalizeSkillToken(value: string): string {
@@ -358,9 +270,6 @@ const InputBar: React.FC<Props> = ({
   const [suggestionPlacement, setSuggestionPlacement] = useState<'below' | 'above'>('below')
   const [contextMenu, setContextMenu] = useState<InputContextMenuState | null>(null)
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
-  const [modelQuery, setModelQuery] = useState('')
-  const [modelTab, setModelTab] = useState('all')
-  const [freeModelsOnly, setFreeModelsOnly] = useState(false)
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const addMenuRef = useRef<HTMLDivElement>(null)
   const localRef = useRef<HTMLTextAreaElement>(null)
@@ -404,9 +313,6 @@ const InputBar: React.FC<Props> = ({
     }
   }, [isAddMenuOpen])
 
-  const unifiedRoute = modelConfig.chat
-  const activeOnlineProfile =
-    modelConfig.onlineProfiles.find((item) => item.id === modelConfig.activeOnlineProfileId) ?? null
 
 
   const selectedSkillIds = useMemo(() => new Set(selectedSkills.map((skill) => skill.id)), [selectedSkills])
@@ -478,101 +384,6 @@ const InputBar: React.FC<Props> = ({
       window.removeEventListener('scroll', updateSuggestionPlacement, true)
     }
   }, [skillQueryContext, suggestedSkills.length, input, selectedSkills.length])
-
-  const { normalizedOptions, currentValue, modelOptionByValue, modelTabs } = useMemo(() => {
-    const localGroup: CustomSelectGroup = { id: 'ollama', label: 'Ollama', description: '本地模型', icon: <ProviderIcon provider="ollama" /> }
-    const modelOptions: ModelOption[] = [
-      ...localModels.filter(model => modelConfig.localEnabled !== false && !modelConfig.localDisabledModels?.includes(model)).map(model => {
-        const option = { kind: 'local-model' as const, provider: 'ollama' as const, model }
-        return { ...option, value: encodeOption(option), label: `本地模型 · ${model}`, brand: modelBrand(model, 'ollama'), group: localGroup, free: true }
-      }),
-      ...modelConfig.onlineProfiles.flatMap(profile => {
-        const siliconFlowChina = isSiliconFlowChina(profile.baseUrl)
-        const openRouter = profile.baseUrl?.trim().replace(/\/+$/, '') === 'https://openrouter.ai/api/v1'
-        return enabledProfileModels(profile).map(model => {
-          const option = { kind: 'online-model' as const, provider: 'openai-compatible' as const, profileId: profile.id, model }
-          const info = siliconFlowChina ? siliconFlowModelInfo(model) : undefined
-          const billing = siliconFlowChina ? siliconFlowBilling(info) : undefined
-          return {
-            ...option, value: encodeOption(option), label: `${profile.name || profile.provider} · ${profile.modelLabels?.[model] || model}`, displayModel:profile.modelLabels?.[model], brand: modelBrand(model, profile.provider),
-            group: { id: profile.id, label: profile.name || profile.provider, description: profile.name !== profile.provider ? profile.provider : undefined, icon: <ProviderIcon provider={profile.provider} /> },
-            siliconFlow: billing ? { info, billing } : undefined,
-            free: billing === 'free' || (openRouter && (model.endsWith(':free') || model === 'openrouter/free')),
-          }
-        })
-      }),
-    ]
-
-    const currentOptionBase =
-      unifiedRoute.provider === 'ollama'
-        ? { kind: 'local-model' as const, provider: 'ollama' as const, model: unifiedRoute.model }
-        : {
-            kind: 'online-model' as const,
-            provider: 'openai-compatible' as const,
-            profileId: activeOnlineProfile?.id,
-            model: unifiedRoute.model,
-          }
-    const currentValue = encodeOption(currentOptionBase)
-    const normalizedOptions = modelOptions.some((option) => option.value === currentValue)
-      ? modelOptions
-      : [
-          {
-            ...currentOptionBase,
-            value: currentValue,
-            disabled: !isModelAvailable(modelConfig, unifiedRoute.provider, unifiedRoute.model),
-            label:
-              unifiedRoute.provider === 'ollama'
-                ? `本地 Ollama · ${unifiedRoute.model || '未选择模型'}`
-                : `${activeOnlineProfile?.name || '在线 API'} · ${unifiedRoute.model || '未选择模型'}`,
-          },
-          ...modelOptions,
-        ]
-
-    const modelOptionByValue = new Map<string, ModelOption>(normalizedOptions.map(option => [option.value, option]))
-    const tabs = new Map([['all', '全部']])
-    for (const option of modelOptions) {
-      if (option.group) tabs.set(modelConfigTab(option), option.group.label)
-    }
-    const modelTabs = Array.from(tabs, ([value, label]) => ({ value, label }))
-    return { normalizedOptions, currentValue, modelOptionByValue, modelTabs }
-  }, [modelConfig, localModels, activeOnlineProfile, unifiedRoute])
-
-  const activeModelTab = modelTabs.some(tab => tab.value === modelTab) ? modelTab : 'all'
-  const matchingModels = useMemo(() => {
-    const searchTerms = modelQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    return normalizedOptions.filter(option => {
-      if (activeModelTab !== 'all' && modelConfigTab(option) !== activeModelTab) return false
-      if (freeModelsOnly && !option.free) return false
-      if (!searchTerms.length) return true
-      const brand = option.brand && getModelProvider(option.brand)
-      const billing = option.free ? modelBillingLabels.free : option.siliconFlow && modelBillingLabels[option.siliconFlow.billing]
-      const searchable = [option.label, option.group?.description, option.brand, brand && brand.label, billing, option.siliconFlow?.info?.type].filter(Boolean).join(' ').toLowerCase()
-      return searchTerms.every(term => searchable.includes(term))
-    })
-  }, [activeModelTab, freeModelsOnly, modelQuery, normalizedOptions])
-
-  const handleModelChange = async (value: string) => {
-    const selected = JSON.parse(value) as {
-      kind: ModelOptionKind
-      provider: ModelProvider
-      model?: string
-      profileId?: string
-    }
-
-    if (selected.provider === 'openai-compatible' && selected.profileId) {
-      await onApplyOnlineProfile(selected.profileId, selected.model)
-      return
-    }
-
-    const nextModel =
-      selected.model ||
-      (selected.provider === 'ollama' ? (localModels[0] ?? unifiedRoute.model) : unifiedRoute.model)
-
-    await onUpdateRoute('chat', {
-      provider: selected.provider,
-      model: nextModel,
-    })
-  }
 
   const applySuggestion = (skill: SkillConfig) => {
     if (!skillQueryContext) return
@@ -972,81 +783,12 @@ const InputBar: React.FC<Props> = ({
             </div>
 
             <div className={styles.footerActions}>
-              <CustomSelect
-                rootClassName={styles.modelSelectWrap}
-                size="compact"
-                ariaLabel="聊天模型"
-                menuClassName={`${styles.selectMenu} ${styles.modelMenu}`}
-                optionClassName={styles.selectOption}
-                renderValue={option => {
-                  const model = modelOptionByValue.get(option.value)
-                  const profile = modelConfig.onlineProfiles.find(profile => profile.id === model?.profileId)
-                  return <span className={styles.modelValue}><ProviderIcon provider={model?.provider === 'ollama' ? 'ollama' : profile?.provider} size={15} /><span>{model?.displayModel || model?.model || option.label}</span></span>
-                }}
-                fixedHeader
-                tabs={{ items: modelTabs, value: activeModelTab, onChange: setModelTab }}
-                search={{
-                  reset: () => setModelQuery(''),
-                  options: matchingModels,
-                  field: (
-                    <div className={styles.modelFilters}>
-                      <label className={styles.modelSearch}>
-                        <AppIcon name="search" size={15} />
-                        <FormInput search aria-label="搜索模型" placeholder="搜索模型或厂商" value={modelQuery} onChange={event => setModelQuery(event.target.value)} />
-                      </label>
-                      <label className={styles.modelFreeFilter}>
-                        <input type="checkbox" role="switch" checked={freeModelsOnly} onChange={event => setFreeModelsOnly(event.target.checked)} />
-                        <span>仅免费</span>
-                      </label>
-                    </div>
-                  ),
-                  empty: !matchingModels.length && <p className={styles.modelSearchEmpty} role="status">{freeModelsOnly ? '未找到匹配的免费模型' : '未找到匹配的模型'}</p>,
-                }}
-                renderOption={option => {
-                  const model = modelOptionByValue.get(option.value)
-                  const billing = model?.free ? 'free' : model?.siliconFlow?.billing
-                  return (
-                    <>
-                      <ProviderIcon provider={model?.brand} size={14} />
-                      <span className={styles.modelOptionName}>{model?.displayModel || model?.model || option.label}</span>
-                      {billing && <span className={styles.modelBilling} data-billing={billing}>{modelBillingLabels[billing]}</span>}
-                    </>
-                  )
-                }}
-                detailLabel="模型配置"
-                renderDetail={(detailOption, close) => {
-                  const item = modelOptionByValue.get(detailOption.value)
-                  const model = item?.model
-                  if (!item || !model || item.disabled) return null
-                  const profile = modelConfig.onlineProfiles.find(p => p.id === item.profileId)
-                  if (item.provider === 'openai-compatible' && !profile) return null
-                  return (
-                    <ModelDetail
-                      key={JSON.stringify([item.value, profile?.baseUrl])}
-                      model={model}
-                      brand={item.brand}
-                      providerName={profile?.name || profile?.provider || 'Ollama'}
-                      profileId={profile?.id}
-                      baseUrl={profile?.baseUrl}
-                      siliconFlow={item.siliconFlow}
-                      level={modelThinkingLevel(profile, model) ?? 'auto'}
-                      onChangeThinking={profile ? level => {
-                        close()
-                        void onUpdateModelThinking?.(profile.id, model, level)
-                      } : undefined}
-                    />
-                  )
-                }}
-                value={currentValue}
-                onChange={handleModelChange}
-                disabled={modelSelectionDisabled || !normalizedOptions.some(option => !option.disabled)}
-                title={normalizedOptions.find((option) => option.value === currentValue)?.label}
-                options={
-                  normalizedOptions.length === 0
-                    ? [{ value: '', label: '未检测到可用模型' }]
-                    : normalizedOptions
-                }
-              />
+              <ModelSelect modelConfig={modelConfig} localModels={localModels} disabled={modelSelectionDisabled}
+                onUpdateModelThinking={onUpdateModelThinking}
+                onChange={selected => {
+                  if (selected?.provider === 'openai-compatible') void onApplyOnlineProfile(selected.profileId, selected.model)
+                  else if (selected) void onUpdateRoute('chat', selected)
+                }} />
               {isLoading ? (
                 <button type="button" className={styles.stopBtn} onClick={onAbort} aria-label="停止生成" title="停止生成">
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

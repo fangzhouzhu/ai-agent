@@ -195,6 +195,7 @@
   overflow:auto;
 }
 
+.modelName { font-size:12px; color:var(--ui-color-secondary); overflow-wrap:anywhere; margin:6px 0; }
 .compose h1 {
   font-size:22px;
   margin:0 0 20px;

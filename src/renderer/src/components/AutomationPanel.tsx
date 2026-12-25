@@ -1,6 +1,7 @@
 import { taskOutcome } from '../taskOutcome'
 import React, { useEffect, useRef, useState } from 'react'
 import type { Task } from '../../../preload'
+import ModelSelect, { modelLabel, type ModelSource } from './ModelSelect'
 import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/automation'
 import { ActionMenu, type AppMenuItem } from './AppMenu'
 import AppIcon from './AppIcon'
@@ -34,7 +35,7 @@ function statusClass(status: Task['status']) {
 }
 
 
-export function useSchedules() {
+export function useSchedules(defaultModel?: Plan['modelSelection']) {
   const { confirm } = useAppDialog()
   const [items, setItems] = useState<Schedule[]>([])
   const [id, setId] = useState<string>()
@@ -97,7 +98,7 @@ export function useSchedules() {
   function openEditor(item?: Schedule) {
     editorTrigger.current = item ? null : document.activeElement as HTMLElement
     choose(item?.id ?? id)
-    setDraft(item ?? blank)
+    setDraft(item ?? { ...blank, modelSelection: defaultModel })
   }
   function closeEditor() {
     setDraft(null)
@@ -145,7 +146,8 @@ export function activeRun(task: Task) {
   return !['completed', 'failed', 'cancelled'].includes(task.status)
 }
 
-export default function AutomationPanel({ schedules, item, tasks, openTask, historyState, retryHistory }: {
+export default function AutomationPanel({ source, schedules, item, tasks, openTask, historyState, retryHistory }: {
+  source: ModelSource
   schedules: ReturnType<typeof useSchedules>
   item?: Schedule
   tasks: Task[]
@@ -177,11 +179,16 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
         {draft.frequency === 'hourly' ? <label className={styles.timeLabel}>第 <FormNumberInput aria-label="每小时执行分钟" min={0} max={59} required value={Number(draft.time.slice(3))} onChange={e => setDraft({ ...draft, time: draft.time.slice(0,3) + e.target.value.padStart(2,'0') })} /> 分</label>
           : <FormTimeInput required value={draft.time} aria-label="执行时间" onChange={e => setDraft({ ...draft, time: e.target.value })} />}
       </div>
+      <div className={styles.field}>
+        <label htmlFor="plan-model">执行模型</label>
+        <ModelSelect {...source} task id="plan-model" disabled={busy} selection={draft.modelSelection}
+          onChange={modelSelection => setDraft({ ...draft, modelSelection })} />
+      </div>
       <label className={styles.field}>任务要求
         <FormTextarea required maxLength={12000} aria-label="任务要求" placeholder="说明任务目标、允许访问的资料和交付要求" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
       </label>
       <p className={panelStyles.muted}>按本机时间调度。请保持客户端运行，迟到超过 90 秒或上次任务尚未结束时跳过本次。</p>
-      <p className={panelStyles.muted}>使用执行时的 Agent 模型和任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
+      <p className={panelStyles.muted}>{draft.modelSelection ? '固定使用所选模型。' : '每次执行时使用全局模型。'}使用任务权限，可能联网、修改文件或产生模型费用。计划保存在本机，请勿填写密钥。</p>
       <div className={panelStyles.row}>
         <button className={panelStyles.primary} disabled={busy || !draft.name.trim() || !draft.prompt.trim()}>{draft.id ? '保存修改' : '创建并启用'}</button>
         <FormButton disabled={busy} onClick={closeEditor}>取消</FormButton>
@@ -203,6 +210,7 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
       </div>
       <div className={styles.meta}><strong className={item.enabled ? styles.success : ''}>{item.enabled && <AppIcon name="check" size={15}/>}{item.enabled ? '已启用' : '已暂停'}</strong> · 按本机时间执行</div>
       <div className={styles.content}>
+        <p className={panelStyles.modelName}>执行模型 · {modelLabel(source.modelConfig, item.modelSelection)}</p>
         <p className={styles.prompt}>{item.prompt}</p>
         <dl className={styles.timingGrid}>
           <div><dt><AppIcon name="clock" size={16}/>执行频率</dt><dd>{describe(item)}</dd></div>

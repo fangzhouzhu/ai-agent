@@ -58,6 +58,8 @@
 .uploadBtn:focus-visible { outline: 2px solid light-dark(#999, var(--dark-border-strong)); outline-offset: 2px; }
 .addMenuItem:disabled { opacity: .65; cursor: default; }
 .uploadBtn:hover:not(:disabled) { background: var(--ui-icon-hover); }
+.taskModel { width:100%; min-width:0; }
+.taskModel .modelMenu { width:100%; min-width:0; }
 .modelSelectWrap { width: 172px; min-width: 125px; }
 .selectMenu { min-width: 180px; }
 .modelMenu {

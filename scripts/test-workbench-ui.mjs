@@ -983,7 +983,7 @@ try {
         {tab==='插件' && <ExtensionCenter onSkillsSaved={skills=>window.composerSkills=skills}/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
           <Sidebar activeTasks={active} onOpenTask={id=>{setSelected(id);setJump(n=>n+1);setView('task')}} projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
-          {view==='task' && <TaskPanel taskJump={jump} selectedTaskId={selected} onSelectedTaskIdChange={id=>{setSelected(id);window.historyTask=id}}/>}
+          {view==='task' && <TaskPanel source={{modelConfig:{agent:{provider:'ollama',model:'local-test'},onlineProfiles:[{id:'cloud',name:'测试服务',provider:'OpenAI',models:['test-model'],baseUrl:''}]},localModels:['local-test']}} taskJump={jump} selectedTaskId={selected} onSelectedTaskIdChange={id=>{setSelected(id);window.historyTask=id}}/>}
           {view==='outputs' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
         </div>}
         {tab==='成果' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
