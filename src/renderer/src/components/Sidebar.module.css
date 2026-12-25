@@ -6,6 +6,7 @@
 .sidebar {
   --ui-shell: var(--title-bar-background);
   --footer-fade-height: 20px;
+  --sidebar-item-radius: 12px;
   position: relative;
   width: var(--panel-width, 248px);
   min-width: var(--panel-width, 248px);
@@ -33,7 +34,7 @@
   scroll-padding-block-end: calc(var(--footer-fade-height) + 4px);
 }
 .primaryNav { display: flex; flex-direction: column; gap: 2px; padding: 0 8px 12px; flex-shrink: 0; }
-.navItem, .listItem, .emptyAction { font: inherit; line-height: var(--ui-menu-line-height); width: 100%; min-height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--ui-color-body); cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 5px 10px; text-align: left; font-size: var(--ui-font-size); transition: background .16s, color .16s; }
+.navItem, .listItem, .emptyAction { font: inherit; line-height: var(--ui-menu-line-height); width: 100%; min-height: 32px; border: 0; border-radius: var(--sidebar-item-radius); background: transparent; color: var(--ui-color-body); cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 5px 10px; text-align: left; font-size: var(--ui-font-size); transition: background .16s, color .16s; }
 .navItem:hover, .listItem:hover, .emptyAction:hover { background: var(--ui-hover); color: var(--ui-color-body); }
 .navItemActive, .active { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
 /* 对话列表选中态不加粗 */
@@ -148,7 +149,7 @@
 .groupToggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
-.projectRow { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: 9px; transition: background .16s; }
+.projectRow { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
 .projectRow:hover, .projectRow:focus-within { background: var(--ui-hover); }
 .projectRowActive, .projectRowActive:hover { background: var(--ui-surface-accent); }
 .projectRowActive > .navItemActive { background: transparent; }
