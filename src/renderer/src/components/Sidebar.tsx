@@ -433,7 +433,7 @@ const Sidebar: React.FC<Props> = ({
                   {!collapsed && (
                     <button type="button" className={styles.projectRowAction} title="新建对话" aria-label={`在 ${project.name} 中新建对话`}
                       onClick={() => onNewInProject(project.id)}>
-                      <AppIcon name="plus" size={16} />
+                      <AppIcon name="chatPlus" size={16} />
                     </button>
                   )}
                 </div>

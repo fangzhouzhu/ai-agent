@@ -23,7 +23,10 @@ const paths: Record<IconName, React.ReactNode> = {
   pin: <><path d="m16 3 5 5-4 2-3 5-2 1-4-4 1-2 5-3 2-4ZM8 16l-5 5" /></>,
   brand: null,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="m14.5 4.5 3 3M10 15l1-4L18 4a2.1 2.1 0 0 1 3 3l-7 7-4 1Z" /></>,
-  chatPlus: <><path d="M12 3.5c-4.7 0-8.5 3.6-8.5 8 0 1.9.7 3.6 1.9 5L4.5 20.5l4.3-1.3c1 .3 2.1.5 3.2.5 4.7 0 8.5-3.6 8.5-8S16.7 3.5 12 3.5Z" /><path d="M12 8.5v6M9 11.5h6" /></>,
+  chatPlus: <>
+    <path d="M7.5 3h9a5.25 5.25 0 0 1 5.25 5.25v5.25a5.25 5.25 0 0 1-5.25 5.25h-6L5.25 22v-3.75a5.25 5.25 0 0 1-3-4.75V8.25A5.25 5.25 0 0 1 7.5 3Z" />
+    <path d="M12 7.5v6.75M8.625 10.875h6.75" />
+  </>,
   checklist: <><rect x="2.25" y="2.25" width="19.5" height="19.5" rx="3" /><path d="M7.5 9h1.2m-1.2 4.5 3 3 6.75-7.5" /></>,
   library: <><rect x="2.67" y="4" width="10.66" height="16" rx="1.5" /><path d="M8 4v16" /><rect x="13.5" y="5" width="5.33" height="15.5" rx="1.5" transform="rotate(-14 13.5 5)" /></>,
   tasks: <><rect x="4" y="4" width="16" height="17" rx="4" /><path d="M9 2.5v3m6-3v3M8.5 13l2.5 2.5 4.5-5" /></>,
