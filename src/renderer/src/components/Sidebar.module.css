@@ -147,9 +147,9 @@
 .recentSection .groupToggle:hover { background: var(--sidebar-hover); }
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
-.projectRow { position: relative; display: flex; align-items: center; --action-width: 52px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
+.projectRow { position: relative; display: flex; align-items: center; --action-width: 26px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
 .projectRowActive, :where(.projectChats) .active { background: var(--project-selected); }
-/* Keep titles full width. Fade only the trailing text underneath the floating controls. */
+/* Keep titles full width. Fade only the trailing text underneath the new chat button. */
 .projectRow:has(> .projectRowAction):is(:hover, :has(> .projectRowAction:focus-visible)) {
   background: var(--sidebar-hover);
   & > .projectRowAction {
@@ -172,17 +172,27 @@
   position: absolute;
   right: 2px;
   z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--ui-color-muted);
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
   transition: opacity .15s, background-color .15s;
 }
-.projectRowAction:not([aria-haspopup]) { right: 27px; }
 .listItem .countBadge { white-space: nowrap; }
 .projectRowActive .projectFolder { color: var(--ui-color-accent); }
 .projectRow > .navItem { flex: 1; min-width: 0; min-height: 36px; padding-inline: 8px 4px; background: transparent; }
 .projectFolder { display: grid; place-items: center; flex: 0 0 22px; color: var(--ui-color-muted); }
 .collapsed .projectRow { width: 32px; margin-inline: auto; padding: 0; border-radius: 50%; }
 .collapsed .projectRow > .navItem { min-height: 32px; padding-inline: 0; }
-.projectToggle { display: grid; place-items: center; flex-shrink: 0; margin-left: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: var(--ui-color-muted); background: transparent; cursor: pointer; }
-.projectToggle:hover { background: var(--ui-icon-hover); color: var(--ui-color-accent); }
+.projectRowAction:hover { background: var(--ui-icon-hover); color: var(--ui-color-accent); }
 /* Align the guide with the folder center (8px inset + half the 22px icon slot). */
 .projectChats { margin: 2px 0 4px 19px; padding-left: 6px; border-left: 1px solid light-dark(#dde5ed, var(--dark-border)); }
 .projectChats .listItem.active::before {
@@ -204,5 +214,3 @@
 .moreMenuItemLabel { flex: 1; }
 .moreMenuCheck { display: flex; color: var(--ui-color-accent); }
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: var(--sidebar-hover); }
-
-.projectRowAction { width: 24px; height: 24px; margin-left: 0; opacity: 0; pointer-events: none; }

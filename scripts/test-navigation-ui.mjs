@@ -136,11 +136,11 @@ async function check(url, output) {
       const result = await js(`(() => {
         const button = document.querySelector(${JSON.stringify(selector)})
         const row = button.parentElement
-        const action = row.querySelector('button[aria-haspopup=menu]')
+        const action = row.querySelector('button[title=新建对话]')
         action.getAnimations().forEach(animation => animation.finish())
         const fade = getComputedStyle(row, '::after')
         return [row.getBoundingClientRect().right - button.getBoundingClientRect().right <= 4,
-          button.getBoundingClientRect().right > action.getBoundingClientRect().left,
+          row.getBoundingClientRect().right - action.getBoundingClientRect().right <= 4,
           getComputedStyle(action).opacity === '1', fade.maskImage.includes('linear-gradient') && fade.backdropFilter.includes('blur')]
       })()`)
       assert.deepEqual(result, [true, true, visible, visible], selector)
@@ -149,11 +149,10 @@ async function check(url, output) {
     const projectIcons = () => js(`(() => {
       const folder = document.querySelector(${JSON.stringify(projectToggle)}).querySelector('svg')
       const menu = document.querySelector(${JSON.stringify(projectMenu)})
-      const dots = menu.querySelector('svg')
       const newChat = document.querySelector('button[aria-label="在 ai-agent 中新建对话"]')
-      return [folder.getBoundingClientRect().width, Number(getComputedStyle(menu).opacity), dots.getBoundingClientRect().width, Number(getComputedStyle(newChat).opacity), newChat.querySelector('svg').getBoundingClientRect().width]
+      return [folder.getBoundingClientRect().width, Boolean(menu), Number(getComputedStyle(newChat).opacity), newChat.querySelector('svg').getBoundingClientRect().width]
     })()`)
-    assert.deepEqual(await projectIcons(), [18, 0, 14, 0, 14])
+    assert.deepEqual(await projectIcons(), [18, false, 0, 16])
     const heading = 'document.querySelector("button[aria-controls=project-list]")'
     const addProject = 'document.querySelector("button[aria-label=打开本地项目]")'
     const addVisible = () => js('getComputedStyle(' + addProject + ').opacity')
@@ -188,7 +187,7 @@ async function check(url, output) {
     })()`)
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...projectPoint })
     await wait(220)
-    assert.deepEqual(await projectIcons(), [18, 1, 14, 1, 14])
+    assert.deepEqual(await projectIcons(), [18, false, 1, 16])
     assert.deepEqual(await js(`(() => {
       const button = document.querySelector(${JSON.stringify(projectToggle)})
       const folder = button.querySelector('svg').parentElement
@@ -197,7 +196,7 @@ async function check(url, output) {
     await checkOverlay(projectToggle, true)
     const hoverColors = new Set()
     for (const selector of [
-      projectMenu, 'button[aria-label="在 ai-agent 中新建对话"]', 'button[aria-label="打开本地项目"]', 'button[aria-label="搜索聊天记录"]',
+      'button[aria-label="在 ai-agent 中新建对话"]', 'button[aria-label="打开本地项目"]', 'button[aria-label="搜索聊天记录"]',
       '[data-open-workbench]', 'button[aria-label="添加文件和文件夹"]'
     ]) {
       const target = JSON.stringify(selector)
@@ -232,12 +231,13 @@ async function check(url, output) {
     assert.equal(await active(), '在 ai-agent 中新建对话')
     await checkOverlay(projectToggle, true)
     await key('Tab', 9)
-    assert.equal(await active(), '项目 ai-agent 的选项')
-    assert.equal(await js('Boolean(document.querySelector("[role=menu]"))'), false)
-    await key('Enter', 13)
+    assert.ok((await active()).startsWith('展开项目对话'))
+    await js(`document.querySelector(${JSON.stringify(projectToggle)}).focus()`)
+    await key('F10', 121, 8)
     assert.equal(await active(), '置顶')
+    assert.deepEqual(await js('Array.from(document.querySelectorAll("[role=menuitem]"), item => item.textContent)'), ['置顶', '在资源管理器中打开', '编辑', '移除项目'])
     await key('Escape', 27)
-    assert.equal(await active(), '项目 ai-agent 的选项')
+    assert.equal(await active(), '展开项目对话 ai-agent')
     const composerBorder = () => js('getComputedStyle(document.querySelector("textarea").closest("[class*=inner]")).borderTopColor')
     const idleBorder = await composerBorder()
     await js(`document.querySelector(${JSON.stringify(projectToggle)}).querySelector('span:last-child').click()`)

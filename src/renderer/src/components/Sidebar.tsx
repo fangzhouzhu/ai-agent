@@ -5,7 +5,7 @@ import type { Project, Task } from '../../../preload'
 import styles from './Sidebar.module.css'
 import AppIcon from './AppIcon'
 import PanelResize from './PanelResize'
-import ProjectMenu, { type ProjectMenuHandle } from './ProjectMenu'
+import ProjectFolderButton from './ProjectFolderButton'
 import AppMenu, { type AppMenuItem } from './AppMenu'
 import { useAppDialog } from './AppDialogProvider'
 
@@ -193,10 +193,8 @@ const Sidebar: React.FC<Props> = ({
       localStorage.setItem('sage-project-expanded', JSON.stringify(projectExpanded))
     } catch { /* Folding remains usable without preference storage. */ }
   }, [projectsExpanded, recentExpanded, projectExpanded])
-  // 会话菜单：列表行的“更多”按钮与右键共用
   const [convMenu, setConvMenu] = useState<{ id: string; inProject: boolean; top: number; left: number; returnFocusTo: HTMLElement } | null>(null)
   const closeConvMenu = useCallback(() => setConvMenu(null), [])
-  const projectMenus = useRef(new Map<string, ProjectMenuHandle>())
 
   const [moreOpen, setMoreOpen] = useState(false)
   const [morePosition, setMorePosition] = useState({ top: 0, left: 0 })
@@ -415,37 +413,29 @@ const Sidebar: React.FC<Props> = ({
               const projectChatActive = chats.some(conv => conv.id === activeId)
               return <div key={project.id}>
                 <div className={`${styles.projectRow} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.projectRowActive : ''}`}>
-                  <button type="button" className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`}
-                    title={project.name}
+                  <ProjectFolderButton className={`${styles.navItem} ${currentView === 'chat' && activeProjectId === project.id && !projectChatActive ? styles.navItemActive : ''}`}
+                    name={project.name}
+                    pinned={pinnedProjects.includes(project.id)}
+                    onPin={() => togglePin(project.id)}
+                    onOpenFolder={() => void openProjectFolder(project)}
+                    onEdit={() => onEditProject(project)}
+                    onRemove={() => void removeProject(project)}
                     aria-label={collapsed ? `打开项目 ${project.name}` : `${expanded ? '收起' : '展开'}项目对话 ${project.name}`}
                     aria-expanded={collapsed ? undefined : expanded}
                     aria-controls={!collapsed && expanded ? `project-chats-${project.id}` : undefined}
                     onClick={() => {
                       if (collapsed) onSelectProject(project.id)
                       else setProjectExpanded(previous => ({ ...previous, [project.id]: !previous[project.id] }))
-                    }}
-                    onContextMenu={event => {
-                      event.preventDefault()
-                      projectMenus.current.get(project.id)?.openAt(event.clientY, event.clientX, event.currentTarget)
                     }}>
                     <span className={collapsed ? styles.navIcon : styles.projectFolder}><AppIcon name="folder" size={18} /></span>
                     <SidebarTitle title={project.name} />{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
-                  </button>
-                  {!collapsed && <>
-                    <button type="button" className={`${styles.projectToggle} ${styles.projectRowAction}`} title="新建对话" aria-label={`在 ${project.name} 中新建对话`}
+                  </ProjectFolderButton>
+                  {!collapsed && (
+                    <button type="button" className={styles.projectRowAction} title="新建对话" aria-label={`在 ${project.name} 中新建对话`}
                       onClick={() => onNewInProject(project.id)}>
-                      <AppIcon name="edit" size={14} />
+                      <AppIcon name="plus" size={16} />
                     </button>
-                    <ProjectMenu
-                      ref={element => { if (element) projectMenus.current.set(project.id, element); else projectMenus.current.delete(project.id) }}
-                      name={project.name}
-                      pinned={pinnedProjects.includes(project.id)}
-                      onPin={() => togglePin(project.id)}
-                      onOpenFolder={() => void openProjectFolder(project)}
-                      onEdit={() => onEditProject(project)}
-                      onRemove={() => void removeProject(project)}
-                    />
-                  </>}
+                  )}
                 </div>
                 {!collapsed && expanded && <div id={`project-chats-${project.id}`} className={styles.projectChats}>
                   {chats.length === 0 ? <div className={styles.projectEmpty}>暂无项目对话</div> : chats.map(conv => renderConversation(conv, true))}
