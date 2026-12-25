@@ -6,10 +6,10 @@ import ResultFile from './ResultFile'
 import { literalAnswer } from '../../../shared/literalAnswer'
 import { taskOutcome } from '../taskOutcome'
 import AppIcon, { type IconName } from './AppIcon'
-import AppMenu from './AppMenu'
+import AppMenu, { ActionMenu } from './AppMenu'
 import type { Schedule } from '../../../shared/automation'
 import AutomationPanel, { activeRun, describe, planMenu, useSchedules } from "./AutomationPanel"
-import { ActionMenu, DisclosureChevron, TaskAction } from './TaskAction'
+import { DisclosureChevron, TaskAction } from './TaskAction'
 import { FormButton, FormInput, FormSelect, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';

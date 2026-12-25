@@ -134,6 +134,30 @@ try {
     for(const type of ['keyDown','keyUp'])await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code,text:key==='Enter' && type==='keyDown'?'\\r':undefined});
     await settle();
   };
+  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+  for (const theme of ['light','dark']) {
+    await js('document.documentElement.dataset.theme='+JSON.stringify(theme));
+    await js('document.querySelector("[aria-label=更多任务操作]").click()');
+    await win.webContents.capturePage();
+    await settle();
+    const edit = 'document.querySelector("[role=menu] [role=menuitem]")';
+    const point = await js('(() => {const r='+edit+'.getBoundingClientRect(); return {x:Math.round(r.left+60),y:Math.round(r.top+r.height/2)}})()');
+    const hoverColor = async (coords) => {
+      await win.webContents.capturePage();
+      await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...coords});
+      await settle();
+      await js(edit+'.getAnimations().forEach(animation=>animation.finish())');
+      return js('getComputedStyle('+edit+').backgroundColor');
+    };
+    assert.equal(await hoverColor({x:1,y:1}),'rgba(0, 0, 0, 0)');
+    assert.notEqual(await hoverColor(point),'rgba(0, 0, 0, 0)');
+    assert.ok(await js(edit+'.matches("button:hover")'));
+    await settle();
+    fs.writeFileSync(path.join(${JSON.stringify(output)},'menu-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
+    await press('Escape',27);
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'更多任务操作');
+  }
+  await js('document.querySelector("aside button[aria-current=true]").focus()');
   await js('window.ask({conversationId:"task:fixture",requestId:"other",toolName:"other"})');
   await settle();
   assert.equal(await js('document.body.innerText.includes("核对操作")'),false);

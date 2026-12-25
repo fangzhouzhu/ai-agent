@@ -544,7 +544,7 @@ async function check(url, output, automationOnly) {
     await js(`document.documentElement.dataset.theme = '${theme}'`)
     await click('更多操作')
     await capture('skill-menu-' + theme)
-    assert.deepEqual(await js(`[...document.querySelectorAll('[data-skill-menu-root] [role="menuitem"]')]
+    assert.deepEqual(await js(`[...document.querySelectorAll('[role="menu"][aria-label$="的操作"] [role="menuitem"]')]
       .map(item => [item.textContent.trim(), !!item.querySelector('svg')])`), [['编辑', true], ['删除', true]])
     assert.equal(await js('document.activeElement.textContent.trim()'), '编辑')
     await skillKey('ArrowDown')

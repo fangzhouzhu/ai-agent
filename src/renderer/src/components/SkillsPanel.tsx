@@ -9,6 +9,7 @@ import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
 import { FormButton, FormInput, FormTextarea } from './FormField'
 import { SKILL_REQUEST_LIMIT } from '../../../shared/skillCreator'
 import AppIcon from './AppIcon'
+import { ActionMenu } from './AppMenu'
 
 type SkillDraft = {
   id?: string
@@ -124,15 +125,12 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
   const [editingKeywordValue, setEditingKeywordValue] = useState('')
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState('')
-  const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [listError, setListError] = useState('')
   const [loading, setLoading] = useState(true)
 
   const dialog = useRef<HTMLDialogElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const focusMenuOnOpen = useRef<'first' | 'last' | null>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const requestInput = useRef<HTMLTextAreaElement>(null)
   const generationId = useRef(0)
@@ -223,57 +221,6 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
     )
   }, [query, sortedSkills])
 
-  useEffect(() => {
-    if (!menuOpenId) return
-
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      const target = event.target
-      if (!(target instanceof Element) || !target.closest('[data-skill-menu-root]')) {
-        setMenuOpenId(null)
-      }
-    }
-
-    document.addEventListener('mousedown', closeOnOutsideClick)
-    return () => document.removeEventListener('mousedown', closeOnOutsideClick)
-  }, [menuOpenId])
-
-  useLayoutEffect(() => {
-    const menu = menuRef.current
-    const trigger = menu?.parentElement?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')
-    if (!menuOpenId || !menu || !trigger) return
-    menu.popover = 'manual'
-    menu.showPopover()
-    const position = () => {
-      const rect = trigger.getBoundingClientRect()
-      const below = rect.bottom + 4
-      const top = below + menu.offsetHeight <= window.innerHeight - 8 ? below : rect.top - menu.offsetHeight - 4
-      menu.style.top = `${Math.max(8, top)}px`
-      menu.style.left = `${Math.max(8, rect.right - menu.offsetWidth)}px`
-    }
-    position()
-    const items = menu.querySelectorAll<HTMLButtonElement>('button')
-    const target = focusMenuOnOpen.current === 'last' ? items[items.length - 1] : items[0]
-    focusMenuOnOpen.current = null
-    target?.focus()
-    window.addEventListener('resize', position)
-    window.addEventListener('scroll', position, true)
-    return () => {
-      window.removeEventListener('resize', position)
-      window.removeEventListener('scroll', position, true)
-      menu.hidePopover()
-    }
-  }, [menuOpenId])
-
-  const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') { event.preventDefault(); closeMenu(true); return }
-    if (event.key === 'Tab') { closeMenu(true); return }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
-    const index = items.indexOf(document.activeElement as HTMLButtonElement)
-    items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
-  }
-
   const persist = useCallback(async (nextSkills: SkillConfig[]) => {
     const saved = await window.electronAPI.saveSkills(
       [...nextSkills].sort((a, b) => b.priority - a.priority || b.updatedAt - a.updatedAt),
@@ -330,7 +277,6 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
       setListError('')
       try {
         await persist(skills.filter((skill) => skill.id !== skillId))
-        setMenuOpenId(null)
       } catch (error) {
         setListError(error instanceof Error ? error.message : String(error))
       }
@@ -358,12 +304,6 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
     },
     [pendingId, persist, skills],
   )
-
-  const closeMenu = useCallback((restoreFocus: boolean) => {
-    const root = document.activeElement?.closest('[data-skill-menu-root]')
-    setMenuOpenId(null)
-    if (restoreFocus) root?.querySelector('button')?.focus()
-  }, [])
 
   const handlePickAttachments = useCallback(async () => {
     const picked = await window.electronAPI.pickSkillFiles()
@@ -427,7 +367,6 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
 
   const skill = filteredSkills.find(item => item.id === selectedId) ?? filteredSkills[0]
   const unavailable = importing || loading || !!pendingId || (!!listError && !skills.length)
-  const menuOpen = !!skill && menuOpenId === skill.id
   return (
     <>
       {renderPanel({
@@ -506,46 +445,11 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
           <article>
             <div className={styles.titleRow}>
               <h2 className={center.detailTitle}>{skill.name}</h2>
-              <div className={styles.moreWrap} data-skill-menu-root>
-                <button
-                  type="button"
-                  className={styles.moreBtn}
-                  disabled={!!pendingId}
-                  aria-label="更多操作"
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                  aria-controls={menuOpen ? `${titleId}-menu` : undefined}
-                  title="更多"
-                  onClick={() => setMenuOpenId(menuOpen ? null : skill.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape' && menuOpen) { e.preventDefault(); closeMenu(true) }
-                    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !menuOpen) {
-                      e.preventDefault()
-                      focusMenuOnOpen.current = e.key === 'ArrowUp' ? 'last' : 'first'
-                      setMenuOpenId(skill.id)
-                    }
-                  }}
-                >
-                  <AppIcon name="more" size={20} />
-                </button>
-                {menuOpen && (
-                  <div
-                    id={`${titleId}-menu`}
-                    ref={menuRef}
-                    className={styles.menu}
-                    role="menu"
-                    aria-label={`${skill.name} 的操作`}
-                    onKeyDown={onMenuKey}
-                  >
-                    <button type="button" role="menuitem" onClick={() => { closeMenu(true); openDraft(createDraft(skill)) }}>
-                      <AppIcon name="edit" size={16} />编辑
-                    </button>
-                    <button type="button" role="menuitem" className={styles.menuDanger} onClick={() => { closeMenu(true); void handleDelete(skill.id) }}>
-                      <AppIcon name="trash" size={16} />删除
-                    </button>
-                  </div>
-                )}
-              </div>
+              <ActionMenu key={skill.id} label="更多操作" menuLabel={`${skill.name} 的操作`} disabled={!!pendingId} width={144}
+                items={[
+                  { label: '编辑', icon: 'edit', onSelect: () => openDraft(createDraft(skill)) },
+                  { label: '删除', icon: 'trash', danger: true, onSelect: () => void handleDelete(skill.id) },
+                ]} />
             </div>
             <div className={styles.meta}>
               <span data-enabled={skill.enabled}>{skill.enabled ? '已启用' : '已停用'}</span>

@@ -30,7 +30,7 @@ const ProjectMenu = React.forwardRef<ProjectMenuHandle, Props>(function ProjectM
   const items: AppMenuItem[] = [
     { label: pinned ? '取消置顶' : '置顶', icon: 'pin', onSelect: onPin },
     { label: '在资源管理器中打开', icon: 'folder', onSelect: onOpenFolder },
-    { label: '编辑', icon: 'settings', onSelect: onEdit },
+    { label: '编辑', icon: 'edit', onSelect: onEdit },
     { label: '移除项目', icon: 'close', onSelect: onRemove },
   ]
   return <>

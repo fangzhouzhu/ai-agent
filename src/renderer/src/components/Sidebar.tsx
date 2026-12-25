@@ -246,13 +246,13 @@ const Sidebar: React.FC<Props> = ({
   const convMenuItems = (conv: Conversation): AppMenuItem[] => [
     { label: isPinnedConversation(conv.id) ? '取消置顶' : '置顶', icon: 'pin', onSelect: () => togglePinConversation(conv.id) },
     {
-      label: '重命名', icon: 'compose', onSelect: async () => {
+      label: '重命名', icon: 'edit', onSelect: async () => {
         const nextTitle = await prompt({ title: '编辑对话名称', initialValue: conv.title, placeholder: '请输入新的对话名称' })
         if (nextTitle && nextTitle.trim()) await onRename(conv.id, nextTitle)
       },
     },
     {
-      label: '删除', icon: 'close', danger: true, onSelect: async () => {
+      label: '删除', icon: 'trash', danger: true, onSelect: async () => {
         if (await confirm({ title: '确认删除对话？', message: `删除后，“${conv.title}”聊天记录将不可恢复。`, confirmText: '删除', tone: 'danger' })) onDelete(conv.id)
       },
     },

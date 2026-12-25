@@ -15,7 +15,7 @@
 .container :is(h1, h2, p) { margin: 0; }
 .container h2 { font-size: 18px; font-weight: 650; }
 .container svg { flex: none; }
-.container button { border-radius: 6px; }
+.container button:where(:not([aria-haspopup="menu"])) { border-radius: 6px; }
 .container .primary {
   font-weight: 600;
   min-height: 32px;
@@ -109,16 +109,6 @@
   font-size: var(--ui-page-title-size);
   font-weight: var(--ui-page-title-weight);
 }
-.rightHeader button[aria-haspopup="menu"] {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  min-height: 0;
-  padding: 0;
-  border-radius: 50%;
-  color: inherit;
-}
-.rightHeader button[aria-haspopup="menu"]:enabled:hover { background: var(--ui-icon-hover); }
 .rightPanel .rightDesc {
   margin: 7px 0 18px;
   color: var(--ui-color-body);

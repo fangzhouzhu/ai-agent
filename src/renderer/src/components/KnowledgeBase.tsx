@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import styles from './KnowledgeBase.module.css'
 import AppIcon from './AppIcon'
 import CustomSelect from './CustomSelect'
-import AppMenu from './AppMenu'
+import { ActionMenu } from './AppMenu'
 import { showModalWithFocusReturn, useAppDialog } from './AppDialogProvider'
 
 type KnowledgeBase = {
@@ -179,7 +179,6 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [progressMap, setProgressMap] = useState<Record<string, KbIndexingProgress>>({})
   const [editor, setEditor] = useState<KnowledgeBase | 'new' | null>(null)
-  const [menuButton, setMenuButton] = useState<HTMLElement | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [docQuery, setDocQuery] = useState('')
@@ -334,7 +333,6 @@ const KnowledgeBasePanel: React.FC<Props> = ({
   )
   const visibleDocs = documents.filter(doc => doc.fileName.toLowerCase().includes(docQuery.trim().toLowerCase()))
   const resetFilters = () => { setQuery(''); setFilter('all') }
-  const menuRect = menuButton?.getBoundingClientRect()
 
   return (
     <div className={styles.container}>
@@ -345,15 +343,6 @@ const KnowledgeBasePanel: React.FC<Props> = ({
           await refreshKbs()
           setActiveKbId(id)
         }} />}
-      {menuButton && menuRect && activeKb && <AppMenu
-        label="知识库操作"
-        width={164} position={{ top: menuRect.bottom + 4, left: menuRect.right - 164 }}
-        returnFocusTo={menuButton} onClose={() => setMenuButton(null)}
-        items={[
-          { label: '编辑知识库', icon: 'edit', onSelect: () => setEditor(activeKb) },
-          { label: '删除知识库', icon: 'trash', danger: true, onSelect: () => void handleDeleteKb(activeKb) },
-        ]}
-      />}
       <aside className={styles.leftPanel} aria-label="知识库列表">
         <div className={styles.leftHeader}>
           <h2>知识库</h2>
@@ -411,10 +400,10 @@ const KnowledgeBasePanel: React.FC<Props> = ({
             <FormButton variant="primary" className={styles.primary} title="重新选择同一源文件可更新已有文档" onClick={() => void handleAddFiles()} disabled={isAddingFiles}>
               <AppIcon name="plus" size={18} />{isAddingFiles ? '添加中…' : '添加或更新文档'}
             </FormButton>
-            <FormButton aria-label="知识库操作" aria-haspopup="menu" aria-expanded={Boolean(menuButton)}
-              onClick={e => setMenuButton(menuButton ? null : e.currentTarget)}>
-              <AppIcon name="more" size={21} />
-            </FormButton>
+            <ActionMenu key={activeKb.id} label="知识库操作" items={[
+              { label: '编辑知识库', icon: 'edit', onSelect: () => setEditor(activeKb) },
+              { label: '删除知识库', icon: 'trash', danger: true, onSelect: () => void handleDeleteKb(activeKb) },
+            ]} />
           </header>
           <p className={styles.rightDesc} title={activeKb.description}>{activeKb.description || DEFAULT_HINT}</p>
           <div className={styles.summary}>

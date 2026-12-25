@@ -61,12 +61,6 @@
   color: var(--ui-accent-on);
   font-variant-numeric: tabular-nums;
 }
-.moreMenu:has(.taskStatus) { max-height: 60vh; overflow-y: auto; }
-.moreMenuItem:has(.taskTitle) { height: 36px; padding: 0 10px; gap: 8px; }
-.taskType { display: inline-flex; flex: none; color: light-dark(#176cc4, #80bfff); }
-.taskType[data-icon="clock"] { color: light-dark(#5147cc, #aba5ff); }
-.taskTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.taskStatus { flex: none; white-space: nowrap; color: var(--ui-color-secondary); font-size: 12px; }
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin: 4px 0 2px; color: var(--ui-color-muted); font-size: var(--ui-font-size); font-weight: 600; }
 .projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; color: var(--ui-color-body); background: transparent; cursor: pointer; }
@@ -100,7 +94,6 @@
 .itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
 .listItem:hover .itemMenuBtn, .listItem:focus-within .itemMenuBtn, .itemMenuBtnVisible { opacity: 1; pointer-events: auto; }
 .itemMenuBtn:hover { background: var(--ui-icon-hover); }
-.moreMenuItemDanger { color: light-dark(#ce4e60, var(--dark-text-danger)); }
 .pinMark { flex-shrink: 0; display: inline-flex; margin-right: 2px; color: var(--ui-color-muted); }
 .emptyText { color: var(--ui-color-muted); font-size: 12px; padding: 8px 12px; }
 .footer {
@@ -174,10 +167,8 @@
 }
 .projectChat { font-size: var(--ui-control-font-size); min-height: 28px; }
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: var(--ui-color-muted); }
-.moreMenu { position: fixed; z-index: 1000; width: 208px; padding: 6px; border: 1px solid light-dark(#e0e7ed, var(--dark-border)); border-radius: 10px; background: light-dark(#fff, var(--dark-surface)); box-shadow: 0 8px 30px #263b4d24; }
-.moreMenuItem { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 8px 10px 8px 3px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); font: inherit; font-size: var(--ui-font-size); line-height: var(--ui-menu-line-height); text-align: left; cursor: pointer; }
-.moreMenuItem:hover { background: var(--sidebar-hover); }
-.moreMenuItem:focus-visible { outline: 2px solid light-dark(#577b98, var(--dark-border-strong)); outline-offset: -2px; }
+.moreMenu { composes: menu from './AppMenu.module.css'; width: 208px; }
+.moreMenuItem { composes: item from './AppMenu.module.css'; }
 .moreMenuItemActive { color: var(--ui-color-accent); background: var(--ui-surface-accent); }
 .moreMenuItemLabel { flex: 1; }
 .moreMenuCheck { display: flex; color: var(--ui-color-accent); }
