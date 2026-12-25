@@ -93,7 +93,22 @@
 }
 :global(html[data-compact='true']) .openChat { padding-block: 2px; }
 :global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 0; }
-.itemTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itemTitle, .conversationTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.itemTitle { text-overflow: ellipsis; }
+.conversationTitle { position: relative; }
+.conversationTitle > span { display: block; width: max-content; }
+.conversationTitle[data-overflow] {
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+.conversationTitle[data-overflow]::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 24px;
+  backdrop-filter: blur(1.5px);
+  mask-image: linear-gradient(to right, transparent, black);
+  pointer-events: none;
+}
 .convStatus { flex-shrink: 0; width: 16px; height: 16px; margin-right: 2px; display: inline-flex; align-items: center; justify-content: center; color: var(--ui-color-accent); }
 .convStatus[data-state='done']::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-color-accent); opacity: .9; }
 .convStatus[data-state='streaming'] { color: var(--ui-inactive-ink); }

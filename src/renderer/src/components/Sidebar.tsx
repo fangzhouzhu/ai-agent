@@ -13,6 +13,21 @@ export type MainView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'
 
 const CONV_MENU_WIDTH = 168
 
+function ConversationTitle({ title }: { title: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  React.useLayoutEffect(() => {
+    const box = ref.current!
+    const text = box.firstElementChild!
+    const update = () => box.toggleAttribute('data-overflow', text.getBoundingClientRect().width > box.getBoundingClientRect().width)
+    const observer = new ResizeObserver(update)
+    observer.observe(box)
+    observer.observe(text)
+    return () => observer.disconnect()
+  }, [])
+
+  return <span ref={ref} className={styles.conversationTitle}><span>{title}</span></span>
+}
+
 export type ActiveTask = Pick<Task, 'id' | 'title' | 'status' | 'scheduleId'>
 
 interface Props {
@@ -294,7 +309,7 @@ const Sidebar: React.FC<Props> = ({
       >
         <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
           aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
-          <span className={styles.itemTitle}>{conv.title}</span>
+          <ConversationTitle title={conv.title} />
           {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
           {approvalIds.includes(conv.id) ? <span className={styles.countBadge}>待审批 {approvalIds.filter(id => id === conv.id).length}</span> : renderConvStatus(conv.id)}
         </button>

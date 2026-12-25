@@ -294,9 +294,13 @@ async function check(url, output) {
       assert.ok(await js(`(() => {
         const title = ${button}.firstElementChild
         const style = getComputedStyle(title)
-        return style.whiteSpace === 'nowrap' && style.textOverflow === 'ellipsis' && title.scrollWidth > title.clientWidth
+        return style.whiteSpace === 'nowrap' && style.textOverflow !== 'ellipsis' &&
+          title.scrollWidth > title.clientWidth && style.maskImage.includes('linear-gradient') &&
+          getComputedStyle(title, '::after').backdropFilter.includes('blur') &&
+          title.textContent === ${button}.title
       })()`))
     }
+    assert.equal(await js('getComputedStyle(document.querySelector("#recent-list button[title=整理文档]").firstElementChild).maskImage'), 'none')
     await checkChatRow('#recent-list button[title^="导出会议纪要"]')
     const projectChat = '#project-chats-moneyBoom button[title^="梳理侧栏交互"]'
     await checkChatRow(projectChat)
