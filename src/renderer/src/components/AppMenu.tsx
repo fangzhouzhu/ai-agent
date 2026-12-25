@@ -5,6 +5,8 @@ import styles from './Sidebar.module.css'
 
 export interface AppMenuItem {
   label: string
+  id?: string
+  status?: string
   icon?: IconName
   danger?: boolean
   onSelect: () => void
@@ -18,11 +20,12 @@ interface Props {
   returnFocusTo: HTMLElement | null
   onClose: () => void
   items: AppMenuItem[]
+  focusOnOpen?: boolean
   width?: number
 }
 
 /** 门户菜单：由按钮或右键打开，方向键与 Enter 可操作，Escape 关闭并还原焦点 */
-export default function AppMenu({ label, position, returnFocusTo, onClose, items, width = 208 }: Props) {
+export default function AppMenu({ label, position, returnFocusTo, onClose, items, focusOnOpen = true, width = 208 }: Props) {
   const [placed, setPlaced] = useState(position)
   const menu = useRef<HTMLDivElement>(null)
   const returnEl = useRef(returnFocusTo)
@@ -52,14 +55,19 @@ export default function AppMenu({ label, position, returnFocusTo, onClose, items
     document.addEventListener('pointerdown', outside)
     window.addEventListener('resize', onCloseRef.current)
     scroll?.addEventListener('scroll', onScroll)
-    const frame = requestAnimationFrame(() => menu.current?.querySelector('button')?.focus())
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !menu.current?.contains(event.target as Node)) onCloseRef.current()
+    }
+    if (!focusOnOpen) document.addEventListener('keydown', escape)
+    const frame = focusOnOpen ? requestAnimationFrame(() => menu.current?.querySelector('button')?.focus()) : 0
     return () => {
       document.removeEventListener('pointerdown', outside)
       window.removeEventListener('resize', onCloseRef.current)
       scroll?.removeEventListener('scroll', onScroll)
+      document.removeEventListener('keydown', escape)
       cancelAnimationFrame(frame)
     }
-  }, [position])
+  }, [position, focusOnOpen])
 
   if (!position) return null
   const close = (restoreFocus: boolean) => {
@@ -86,10 +94,11 @@ export default function AppMenu({ label, position, returnFocusTo, onClose, items
         }
       }}>
       {items.map(item => (
-        <button key={item.label} type="button" role="menuitem"
+        <button key={item.id ?? item.label} type="button" role="menuitem"
           className={`${styles.moreMenuItem} ${item.danger ? styles.moreMenuItemDanger : ''}`}
           onClick={() => { close(true); item.onSelect() }}>
-          {item.icon && <AppIcon name={item.icon} size={16} />}<span>{item.label}</span>
+          {item.icon && <AppIcon name={item.icon} size={16} />}<span className={item.status ? styles.taskTitle : undefined}>{item.label}</span>
+          {item.status && <span className={styles.taskStatus}>{item.status}</span>}
         </button>
       ))}
     </div>, document.body

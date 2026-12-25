@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Conversation } from '../types/conversation'
-import type { Project } from '../../../preload'
+import type { Project, Task } from '../../../preload'
 import styles from './Sidebar.module.css'
 import AppIcon from './AppIcon'
 import PanelResize from './PanelResize'
@@ -12,6 +12,8 @@ import { useAppDialog } from './AppDialogProvider'
 export type MainView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings' | 'outputs'
 
 const CONV_MENU_WIDTH = 168
+
+export type ActiveTask = Pick<Task, 'id' | 'title' | 'status' | 'scheduleId'>
 
 interface Props {
   collapsed: boolean
@@ -34,9 +36,64 @@ interface Props {
   onSearch: () => void
   currentView: MainView
   onViewChange: (view: MainView) => void
-  runningTaskCount: number
+  activeTasks: ActiveTask[]
+  onOpenTask: (id: string) => void
   streamingConversationIds: string[]
   unreadConversationIds: string[]
+}
+
+function TaskBadge({ tasks, onOpen }: { tasks: Props['activeTasks']; onOpen: Props['onOpenTask'] }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const [names, setNames] = useState(new Map<string, string>())
+  const showNames = !!position && tasks.some(task => task.scheduleId)
+  useEffect(() => {
+    if (!showNames) return
+    let disposed = false
+    void window.electronAPI.automation.list().then(plans => {
+      if (!disposed) setNames(new Map(plans.map(plan => [plan.id, plan.name])))
+    }).catch(() => { if (!disposed) setNames(new Map()) })
+    return () => { disposed = true }
+  }, [showNames])
+  const [keyboard, setKeyboard] = useState(false)
+  const timer = useRef<number>()
+  const cancelClose = useCallback(() => window.clearTimeout(timer.current), [])
+  useEffect(() => cancelClose, [cancelClose])
+  const close = useCallback(() => {
+    cancelClose()
+    setPosition(null)
+    setKeyboard(false)
+  }, [cancelClose])
+  function show(focus: boolean) {
+    cancelClose()
+    const rect = trigger.current!.getBoundingClientRect()
+    setPosition({ top: rect.bottom + 4, left: rect.left })
+    setKeyboard(focus)
+  }
+  function open(id: string) {
+    close()
+    onOpen(id)
+  }
+  return <div className={styles.taskBadge}
+    onMouseEnter={cancelClose}
+    onMouseLeave={() => {
+      if (!keyboard) timer.current = window.setTimeout(close, 240)
+    }}>
+    <button type="button" ref={trigger} className={styles.countBadge}
+      aria-label={`查看活动任务，共 ${tasks.length} 项`} aria-haspopup="menu" aria-expanded={!!position}
+      onMouseEnter={() => { if (!position) show(false) }}
+      onClick={() => tasks.length === 1 ? open(tasks[0].id) : keyboard ? close() : show(true)}
+      onKeyDown={event => {
+        if (event.key === 'ArrowDown') { event.preventDefault(); show(true) }
+      }}>{tasks.length}</button>
+    {position && <AppMenu label="活动任务" position={position} width={320} focusOnOpen={keyboard}
+      returnFocusTo={trigger.current} onClose={close}
+      items={tasks.map(task => ({
+        id: task.id, label: (task.scheduleId && names.get(task.scheduleId)) || task.title.replace(/^>\s*/, '') || '未命名任务',
+        status: task.status === 'pending' ? '排队中' : task.status === 'waiting_for_approval' ? '待审批' : '进行中',
+        onSelect: () => open(task.id),
+      }))}/>}
+  </div>
 }
 
 const Sidebar: React.FC<Props> = ({
@@ -54,7 +111,7 @@ const Sidebar: React.FC<Props> = ({
   onSearch,
   currentView,
   onViewChange,
-  runningTaskCount,
+  activeTasks = [], onOpenTask,
   streamingConversationIds,
   unreadConversationIds,
 }) => {
@@ -270,17 +327,18 @@ const Sidebar: React.FC<Props> = ({
           </span>
           <span>新对话</span>
         </button>
-        <button
-          aria-label="任务中心" title="任务中心"
-          aria-description={runningTaskCount > 0 ? `${runningTaskCount} 个任务正在运行、排队或等待审批` : undefined}
-          aria-current={currentView === 'task' ? 'page' : undefined}
-          className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
-          onClick={() => onViewChange('task')}
-        >
-          <span className={styles.navIcon}><AppIcon name="tasks" size={17} /></span>
-          <span>任务中心</span>
-          {runningTaskCount > 0 && <span className={styles.countBadge}>{runningTaskCount}</span>}
-        </button>
+        <div className={styles.taskNav}>
+          <button
+            aria-label="任务中心" title="任务中心"
+            aria-current={currentView === 'task' ? 'page' : undefined}
+            className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
+            onClick={() => onViewChange('task')}
+          >
+            <span className={styles.navIcon}><AppIcon name="tasks" size={17} /></span>
+            <span>任务中心</span>
+          </button>
+          {!collapsed && activeTasks.length > 0 && <TaskBadge tasks={activeTasks} onOpen={onOpenTask}/>}
+        </div>
         <button type="button" aria-label="资料空间" title="资料空间"
           aria-current={currentView === 'outputs' ? 'page' : undefined}
           className={`${styles.navItem} ${currentView === 'outputs' ? styles.navItemActive : ''}`}

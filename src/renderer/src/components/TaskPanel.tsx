@@ -167,6 +167,7 @@ function Activity({ task }: { task: Task }) {
 
 interface Props {
     approvals?: ReturnType<typeof useApprovals>;
+    taskJump?: number;
     selectedTaskId?: string | null;
     onSelectedTaskIdChange?: (id: string | null) => void;
 }
@@ -200,7 +201,7 @@ const PlanRow = React.memo(function PlanRow({ item, selected, disabled, pending,
   </div>
 })
 
-export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdChange }: Props) {
+export default function TaskPanel({ approvals, taskJump, selectedTaskId, onSelectedTaskIdChange }: Props) {
     const { confirm } = useAppDialog();
     const [tasks, setTasks] = useState<Task[]>([]);
     const [localId, setLocalId] = useState<string | null>(null);
@@ -237,6 +238,16 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
         schedules.choose(id)
         setPlanning(true)
     }
+    // A badge jump can target the already selected task while a plan or draft is open.
+    React.useLayoutEffect(() => {
+        if (!taskJump) return
+        setPlanning(false)
+        setComposing(false)
+        setQuery('')
+        setFilter('all')
+        setTab('result')
+        setError('')
+    }, [taskJump])
     const selectedId = selectedTaskId ?? localId;
     const sorted = [...tasks].sort((a, b) => b.createdAt - a.createdAt);
     const filtered = sorted.filter(task => matchesFilter(task, filter));
@@ -246,7 +257,7 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
     const source = selected?.scheduleId ? names.get(selected.scheduleId) : undefined
     useEffect(() => {
         currentItem.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [selected?.id, composing, filter, query, planning, schedule?.id, ascending]);
+    }, [selected?.id, composing, filter, query, planning, schedule?.id, ascending, taskJump]);
 
     const select = useCallback((id: string | null, createNew = false) => { setLocalId(id); onSelectedTaskIdChange?.(id); setComposing(createNew); setTab('result'); setError(''); }, [onSelectedTaskIdChange]);
     const changeFilter = (next: string) => {

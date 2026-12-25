@@ -71,7 +71,7 @@ async function check(url, output, automationOnly) {
   async function checkAutomation() {
     await click('侧栏测试')
     if (automationOnly) await js('document.querySelector("#app-sidebar").parentElement.previousElementSibling.hidden=true')
-    assert.ok(await js('!!document.querySelector("#app-sidebar [aria-label=任务中心] + [aria-label=资料空间]")'))
+    assert.ok(await js('!!document.querySelector("#app-sidebar div:has(> [aria-label=任务中心]) + [aria-label=资料空间]")'))
     await js('window.failHistoryOnce=true')
     await js("document.documentElement.style.setProperty('--appearance-accent','light-dark(#126851,#71d7b4)')")
     await click('任务中心')
@@ -120,7 +120,7 @@ async function check(url, output, automationOnly) {
     assert.equal(await js('window.historyTask'), 'old')
     assert.ok(await js('!!document.querySelector("[aria-label=执行时间线]")'))
     await click('定时计划')
-    await js('window.pushRun=(status,result)=>window.taskUpdate({id:"new",title:"工作总结",scheduleId:"one",steps:[],outputFiles:[],createdAt:Date.now(),updatedAt:Date.now(),status,result,workflow:{failure:{message:"连接测试失败"}}});void 0')
+    await js('window.pushRun=(status,result)=>window.taskUpdate({id:"new",title:"工作总结",prompt:"生成工作总结",scheduleId:"one",steps:[],outputFiles:[],createdAt:Date.now(),updatedAt:Date.now(),status,result,workflow:{failure:{message:"连接测试失败"}}});void 0')
     await js('window.pushRun("failed","")')
     await settle()
     assert.ok(await js('document.body.innerText.includes("连接测试失败")'))
@@ -140,7 +140,7 @@ async function check(url, output, automationOnly) {
       await wait(300)
       assert.ok(await js(`(() => {
         const brand = document.querySelector('#app-sidebar [aria-label=返回对话]')
-        const badge = document.querySelector('#app-sidebar [aria-label=任务中心] span:last-child')
+        const badge = document.querySelector('#app-sidebar [aria-label^=查看活动任务]')
         const style = getComputedStyle(badge)
         return !brand.textContent.includes('1') && badge.textContent === '1' &&
           badge.offsetWidth === badge.offsetHeight && parseFloat(style.borderRadius) >= badge.offsetHeight / 2 &&
@@ -225,6 +225,58 @@ async function check(url, output, automationOnly) {
     await js('document.querySelector("dialog footer button:first-child").click()')
     await settle()
     assert.ok(await js('!!document.querySelector("main dl")'))
+    const badge = '[aria-label^=查看活动任务]'
+    const moveTo = async selector => {
+      const point = await js(`(() => {
+        const rect = document.querySelector('${selector}').getBoundingClientRect()
+        return {x:Math.round(rect.left+rect.width/2),y:Math.round(rect.top+rect.height/2)}
+      })()`)
+      win.webContents.sendInputEvent({type:'mouseMove', ...point})
+      await settle()
+    }
+    await js(`document.querySelector('[aria-label=搜索计划]').focus()
+      window.setActiveTasks([{id:'new',title:'工作总结',scheduleId:'one',status:'running'},{id:'old',title:'较早记录',status:'pending'}])`)
+    await settle()
+    await moveTo(badge)
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'),'搜索计划')
+    assert.deepEqual(await js('Array.from(document.querySelectorAll("[aria-label=活动任务] button"),b=>b.textContent)'),['周报进行中','较早记录排队中'])
+    await moveTo('[aria-label=活动任务] button:last-child')
+    await wait(300)
+    await click('较早记录排队中')
+    assert.equal(await js('document.querySelector("main h1").title'),'较早记录')
+    await click('定时计划')
+    await js(`document.querySelector('${badge}').click()`)
+    await settle()
+    assert.equal(await js('document.activeElement.textContent'),'周报进行中')
+    await menuKey('Escape')
+    assert.ok(await js(`document.activeElement.matches('${badge}')`))
+    await js("window.setActiveTasks([{id:'new',title:'工作总结',status:'waiting_for_approval'}])")
+    await settle()
+    await js(`document.querySelector('${badge}').click()`)
+    await settle()
+    assert.ok(await js('document.querySelector("main h1").title.startsWith("工作总结")'))
+    await js("window.setActiveTasks(Array.from({length:18},(_,i)=>({id:String(i),title:'同名长任务'.repeat(12),status:'pending'})))")
+    for (const [width, theme] of [[1000,'light'], [640,'dark']]) {
+      win.setContentSize(width,600)
+      await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
+      await wait(200)
+      await js(`document.querySelector('${badge}').click()`)
+      await settle()
+      await menuKey('End')
+      assert.ok(await js(`(() => {
+        const menu = document.querySelector('[aria-label=活动任务]')
+        const rect = menu.getBoundingClientRect()
+        return rect.right <= innerWidth && rect.bottom <= innerHeight && menu.scrollWidth <= menu.clientWidth &&
+          menu.scrollTop > 0 && menu.lastElementChild === document.activeElement
+      })()`), 'Long task menu at '+width)
+      await menuKey('Escape')
+      await settle()
+    }
+    win.setContentSize(1090,780)
+    await js('document.documentElement.dataset.theme="light"')
+    await js('window.setActiveTasks([])')
+    await settle()
+    assert.ok(await js(`!document.querySelector('${badge}')`))
     await js("document.documentElement.style.removeProperty('--appearance-accent')")
   }
   async function checkLibrary() {
@@ -889,6 +941,10 @@ try {
     function Demo(){
       const [tab,set]=React.useState('工作区')
       const [view,setView]=React.useState('chat')
+      const [jump,setJump]=React.useState(0)
+      const [selected,setSelected]=React.useState(null)
+      const [active,setActive]=React.useState([{id:'new',title:'工作总结',status:'running'}])
+      window.setActiveTasks=setActive
       const [edits,setEdits]=React.useState([])
       window.saveVersions=()=>setEdits(['one','two'].map(id=>({id,fileChanges:[{id,filePath:${JSON.stringify(previewFile)}}]})))
       window.modifyPage=()=>setEdits([{fileChanges:[{id:'same', filePath:${JSON.stringify(previewFile)}}], isStreaming:true}])
@@ -900,8 +956,8 @@ try {
         {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={edits} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter onSkillsSaved={skills=>window.composerSkills=skills}/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
-          <Sidebar runningTaskCount={1} projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
-          {view==='task' && <TaskPanel onSelectedTaskIdChange={id=>window.historyTask=id}/>}
+          <Sidebar activeTasks={active} onOpenTask={id=>{setSelected(id);setJump(n=>n+1);setView('task')}} projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
+          {view==='task' && <TaskPanel taskJump={jump} selectedTaskId={selected} onSelectedTaskIdChange={id=>{setSelected(id);window.historyTask=id}}/>}
           {view==='outputs' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
         </div>}
         {tab==='成果' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}

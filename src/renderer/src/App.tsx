@@ -26,7 +26,7 @@ import ChatArea from './components/ChatArea'
 import { ChatComposer, createComposerDraft } from './components/InputBar'
 import KnowledgeBasePanel from './components/KnowledgeBase'
 import OutputCenter from './components/OutputCenter'
-import type { MainView } from './components/Sidebar'
+import type { ActiveTask, MainView } from './components/Sidebar'
 import ExtensionCenter from './components/ExtensionCenter'
 import TaskPanel from './components/TaskPanel'
 import WechatBotPanel from './components/WechatBotPanel'
@@ -505,7 +505,8 @@ const App: React.FC = () => {
   useEffect(() => { window.electronAPI.projects.list().then(setProjects).catch(e => setProjectError(String(e))) }, [])
   const [activeKbId, setActiveKbId] = useState<string | null>(null)
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
-  const [runningTaskCount, setRunningTaskCount] = useState(0)
+  const [activeTasks, setActiveTasks] = useState<ActiveTask[]>([])
+  const [taskJump, setTaskJump] = useState(0)
   const ragFilesRef = useRef<RagFileMeta[]>([])
   const streamingMsgIdRef = useRef<Record<string, string | null>>({})
   const tokenQueueRef = useRef<Record<string, string>>({})
@@ -682,10 +683,9 @@ const App: React.FC = () => {
         return
       }
       void refreshModelConfig()
-      const [metas, activeIdStored, tasks] = await Promise.all([
+      const [metas, activeIdStored] = await Promise.all([
         window.electronAPI.storage.list(),
         window.electronAPI.storage.getActive(),
-        window.electronAPI.task.list(),
       ])
 
       const convs: Conversation[] = metas.map((m) => ({
@@ -700,8 +700,6 @@ const App: React.FC = () => {
       } else if (metas.length > 0) {
         setActiveId(metas[0].id)
       }
-
-      setRunningTaskCount(tasks.filter(task => ['running','pending','waiting_for_approval'].includes(task.status)).length)
     }
     void init().catch(error => console.error('加载会话历史失败', error))
   }, [refreshModelConfig])
@@ -751,10 +749,28 @@ const App: React.FC = () => {
   }, [persistConversation])
 
   useEffect(() => {
+    let disposed = false
+    const active = new Map<string, ActiveTask>()
+    const updates = new Set<string>()
+    let loading = true
+    function update({ id, title, status, scheduleId }: Task) {
+      if (!['running', 'pending', 'waiting_for_approval'].includes(status)) return active.delete(id)
+      const previous = active.get(id)
+      if (previous?.title === title && previous.status === status && previous.scheduleId === scheduleId) return false
+      active.set(id, { id, title, status, scheduleId })
+      return true
+    }
+    void window.electronAPI.task.list().then(tasks => {
+      if (disposed) return
+      for (const task of tasks) if (!updates.has(task.id)) update(task)
+      setActiveTasks([...active.values()])
+    }).catch(error => console.error('加载活动任务失败', error)).finally(() => {
+      updates.clear()
+      loading = false
+    })
     const remove = window.electronAPI.task.onUpdate((task) => {
-      window.electronAPI.task.list().then((list) => {
-        setRunningTaskCount(list.filter(t => ['running','pending','waiting_for_approval'].includes(t.status)).length)
-      })
+      if (loading) updates.add(task.id)
+      if (update(task)) setActiveTasks([...active.values()])
 
       setConversations((prev) => {
         const changedConversations: Conversation[] = []
@@ -787,7 +803,7 @@ const App: React.FC = () => {
         return updated
       })
     })
-    return remove
+    return () => { disposed = true; remove() }
   }, [persistConversation])
 
   useEffect(() => {
@@ -2305,7 +2321,12 @@ const App: React.FC = () => {
         onOpenSettings={() => handleOpenSettings()}
         currentView={currentView}
         onViewChange={setCurrentView}
-        runningTaskCount={runningTaskCount}
+        activeTasks={activeTasks}
+        onOpenTask={id => {
+          setActiveTaskId(id)
+          setTaskJump(value => value + 1)
+          setCurrentView('task')
+        }}
         streamingConversationIds={loadingConversationIds}
         unreadConversationIds={unreadConversationIds}
       />}
@@ -2329,6 +2350,7 @@ const App: React.FC = () => {
           <TaskPanel
             approvals={approvals}
             selectedTaskId={activeTaskId}
+            taskJump={taskJump}
             onSelectedTaskIdChange={setActiveTaskId}
           />
         ) : currentView === 'wechat' ? (
