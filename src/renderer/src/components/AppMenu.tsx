@@ -59,7 +59,7 @@ export default function AppMenu({ id, followTrigger = false, focusLast = false, 
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [position, followTrigger, width])
+  }, [position, followTrigger, width, items.length])
 
   useEffect(() => {
     if (!isOpen) return

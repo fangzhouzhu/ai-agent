@@ -46,18 +46,16 @@
 :is(.navItem, .listItem, .moreMenuItem):is(:hover, :focus-visible) .navIcon, .searchButton:hover { color: inherit; }
 
 .countBadge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; background: light-dark(#e5e5e5, var(--dark-surface-raised)); color: var(--ui-color-body); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
-.taskNav { position: relative; }
-.taskBadge { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); }
-.taskBadge .countBadge {
-  border: 0;
-  cursor: pointer;
-  font-family: inherit;
-  flex-shrink: 0;
-  padding-inline: 5px;
-  border-radius: 999px;
-  background: var(--ui-color-accent);
-  color: var(--ui-accent-on);
+.taskActivity { flex: none; }
+.taskActivity .navItem {
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.taskActivity .navIcon { color: var(--ui-color-accent); }
+.taskActivity .navItem[aria-expanded='true'] {
+  background: var(--ui-surface-accent);
+  color: var(--ui-color-accent);
 }
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin: 4px 0 2px; color: var(--ui-color-muted); font-size: var(--ui-font-size); font-weight: 600; }
@@ -155,7 +153,7 @@
 .collapsed .sectionTitle { padding: 0; justify-content: center; }
 .collapsed .sectionTitle > span { display: none; }
 .collapsed .emptyText { display: none; }
-.collapsed .footer { padding-inline: 12px; justify-content: center; }
+.collapsed .footer { padding-inline: 12px; flex-direction: column-reverse; gap: 4px; }
 
 .groupToggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; margin-inline: -6px 0; padding: 3px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .recentSection .groupToggle:hover { background: var(--sidebar-hover); }

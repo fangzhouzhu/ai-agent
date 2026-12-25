@@ -57,7 +57,7 @@ interface Props {
   unreadConversationIds: string[]
 }
 
-function TaskBadge({ tasks, onOpen }: { tasks: Props['activeTasks']; onOpen: Props['onOpenTask'] }) {
+function TaskActivity({ tasks, onOpen }: { tasks: Props['activeTasks']; onOpen: Props['onOpenTask'] }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
   const [names, setNames] = useState(new Map<string, string>())
@@ -85,30 +85,29 @@ function TaskBadge({ tasks, onOpen }: { tasks: Props['activeTasks']; onOpen: Pro
     setPosition({ top: rect.bottom + 4, left: rect.left })
     setKeyboard(focus)
   }
-  function open(id: string) {
-    close()
-    onOpen(id)
-  }
-  return <div className={styles.taskBadge}
+  return <div className={styles.taskActivity}
     onMouseEnter={cancelClose}
     onMouseLeave={() => {
       if (!keyboard) timer.current = window.setTimeout(close, 240)
     }}>
-    <button type="button" ref={trigger} className={styles.countBadge}
+    <button type="button" ref={trigger} className={styles.navItem}
       aria-label={`查看活动任务，共 ${tasks.length} 项`} aria-haspopup="menu" aria-expanded={!!position}
       onMouseEnter={() => { if (!position) show(false) }}
-      onClick={() => tasks.length === 1 ? open(tasks[0].id) : keyboard ? close() : show(true)}
+      onClick={() => keyboard ? close() : show(true)}
       onKeyDown={event => {
-        if (event.key === 'ArrowDown') { event.preventDefault(); show(true) }
-      }}>{tasks.length}</button>
-    {position && <AppMenu label="活动任务" position={position} width={320} focusOnOpen={keyboard}
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show(true) }
+      }}>
+      <span className={styles.navIcon}><AppIcon name="activity" size={18} /></span>
+      <span>任务 {tasks.length}</span>
+    </button>
+    {position && <AppMenu label="活动任务" position={position} width={320} followTrigger focusOnOpen={keyboard}
       returnFocusTo={trigger.current} onClose={close}
       items={tasks.map(task => ({
         id: task.id, label: (task.scheduleId && names.get(task.scheduleId)) || task.title.replace(/^>\s*/, '') || '未命名任务',
         icon: task.scheduleId ? 'clock' : 'document',
         iconLabel: task.scheduleId ? '定时任务' : '普通任务',
         status: task.status === 'pending' ? '排队中' : task.status === 'waiting_for_approval' ? '待审批' : '进行中',
-        onSelect: () => open(task.id),
+        onSelect: () => onOpen(task.id),
       }))}/>}
   </div>
 }
@@ -348,18 +347,15 @@ const Sidebar: React.FC<Props> = ({
           </span>
           <span>新对话</span>
         </button>
-        <div className={styles.taskNav}>
-          <button
-            aria-label="任务中心" title="任务中心"
-            aria-current={currentView === 'task' ? 'page' : undefined}
-            className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
-            onClick={() => onViewChange('task')}
-          >
-            <span className={styles.navIcon}><AppIcon name="checklist" size={18} /></span>
-            <span>任务中心</span>
-          </button>
-          {!collapsed && activeTasks.length > 0 && <TaskBadge tasks={activeTasks} onOpen={onOpenTask}/>}
-        </div>
+        <button type="button"
+          aria-label="任务中心" title="任务中心"
+          aria-current={currentView === 'task' ? 'page' : undefined}
+          className={`${styles.navItem} ${currentView === 'task' ? styles.navItemActive : ''}`}
+          onClick={() => onViewChange('task')}
+        >
+          <span className={styles.navIcon}><AppIcon name="checklist" size={18} /></span>
+          <span>任务中心</span>
+        </button>
         <button type="button" aria-label="资料空间" title="资料空间"
           aria-current={currentView === 'outputs' ? 'page' : undefined}
           className={`${styles.navItem} ${currentView === 'outputs' ? styles.navItemActive : ''}`}
@@ -498,6 +494,7 @@ const Sidebar: React.FC<Props> = ({
           <span className={styles.navIcon}><AppIcon name="settings" size={18} /></span>
           <span>设置</span>
         </button>
+        {activeTasks.length > 0 && <TaskActivity tasks={activeTasks} onOpen={onOpenTask} />}
       </div>
       {!collapsed && <PanelResize side="left" label="调整侧栏宽度" min={208} max={380} initial={248} />}
     </aside>

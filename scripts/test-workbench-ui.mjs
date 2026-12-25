@@ -71,7 +71,7 @@ async function check(url, output, automationOnly) {
   async function checkAutomation() {
     await click('侧栏测试')
     if (automationOnly) await js('document.querySelector("#app-sidebar").parentElement.previousElementSibling.hidden=true')
-    assert.ok(await js('!!document.querySelector("#app-sidebar div:has(> [aria-label=任务中心]) + [aria-label=资料空间]")'))
+    assert.ok(await js('!!document.querySelector("#app-sidebar [aria-label=任务中心] + [aria-label=资料空间]")'))
     await js('window.failHistoryOnce=true')
     await js("document.documentElement.style.setProperty('--appearance-accent','light-dark(#126851,#71d7b4)')")
     await click('任务中心')
@@ -139,13 +139,13 @@ async function check(url, output, automationOnly) {
       await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
       await wait(300)
       assert.ok(await js(`(() => {
-        const brand = document.querySelector('#app-sidebar [aria-label=返回对话]')
-        const badge = document.querySelector('#app-sidebar [aria-label^=查看活动任务]')
-        const style = getComputedStyle(badge)
-        return !brand.textContent.includes('1') && badge.textContent === '1' &&
-          badge.offsetWidth === badge.offsetHeight && parseFloat(style.borderRadius) >= badge.offsetHeight / 2 &&
-          style.backgroundColor !== style.color
-      })()`), 'Single circular task count in '+theme+' at '+width)
+        const settings = document.querySelector('#app-sidebar [aria-label=打开设置]')
+        const activity = document.querySelector('#app-sidebar [aria-label^=查看活动任务]')
+        const rect = activity.getBoundingClientRect()
+        return settings.parentElement.contains(activity) && activity.textContent === '任务 1' &&
+          settings.getBoundingClientRect().right <= rect.left && rect.bottom <= innerHeight &&
+          rect.right <= document.querySelector('#app-sidebar').getBoundingClientRect().right
+      })()`), 'Task activity beside settings in '+theme+' at '+width)
       const actions = await js(`Array.from(document.querySelectorAll('[aria-label="计划操作"] button'), button => {
         const rect = button.getBoundingClientRect()
         const icon = button.querySelector('svg').getBoundingClientRect()
@@ -253,8 +253,14 @@ async function check(url, output, automationOnly) {
     assert.ok(await js(`document.activeElement.matches('${badge}')`))
     await js("window.setActiveTasks([{id:'new',title:'工作总结',status:'waiting_for_approval'}])")
     await settle()
-    await js(`document.querySelector('${badge}').click()`)
+    await js('document.querySelector("[aria-label=打开设置]").focus()')
+    for (const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Tab' })
     await settle()
+    assert.ok(await js(`document.activeElement.matches('${badge}')`))
+    await menuKey('ArrowUp')
+    await settle()
+    assert.equal(await js('document.activeElement.textContent'),'工作总结待审批')
+    await click('工作总结待审批')
     assert.ok(await js('document.querySelector("main h1").title.startsWith("工作总结")'))
     await js("window.setActiveTasks(Array.from({length:18},(_,i)=>({id:String(i),title:i?'同名长任务'.repeat(12):'短任务',scheduleId:i===0?'one':undefined,status:'pending'})))")
     for (const [width, theme] of [[1000,'light'], [640,'dark']]) {
@@ -274,7 +280,7 @@ async function check(url, output, automationOnly) {
       assert.ok(await js(`(() => {
         const menu = document.querySelector('[aria-label=活动任务]')
         const rect = menu.getBoundingClientRect()
-        return rect.right <= innerWidth && rect.bottom <= innerHeight && menu.scrollWidth <= menu.clientWidth &&
+        return rect.right <= innerWidth && rect.bottom <= document.querySelector('${badge}').getBoundingClientRect().top && menu.scrollWidth <= menu.clientWidth &&
           menu.scrollTop > 0 && menu.lastElementChild === document.activeElement
       })()`), 'Long task menu at '+width)
       await menuKey('Escape')
@@ -282,7 +288,13 @@ async function check(url, output, automationOnly) {
     }
     win.setContentSize(1090,780)
     await js('document.documentElement.dataset.theme="light"')
-    await js('window.setActiveTasks([])')
+    await js('window.setCollapsed(true)')
+    await settle()
+    await js(`document.querySelector('${badge}').click()`)
+    await settle()
+    assert.ok(await js(`document.querySelector('${badge}').offsetWidth === 32 && document.activeElement.matches('[aria-label=活动任务] button')`))
+    await menuKey('Escape')
+    await js('window.setCollapsed(false);window.setActiveTasks([])')
     await settle()
     assert.ok(await js(`!document.querySelector('${badge}')`))
     await js("document.documentElement.style.removeProperty('--appearance-accent')")
@@ -1006,6 +1018,8 @@ try {
       const [selected,setSelected]=React.useState(null)
       const [active,setActive]=React.useState([{id:'new',title:'工作总结',status:'running'}])
       window.setActiveTasks=setActive
+      const [collapsed,setCollapsed]=React.useState(false)
+      window.setCollapsed=setCollapsed
       const [edits,setEdits]=React.useState([])
       window.saveVersions=()=>setEdits(['one','two'].map(id=>({id,fileChanges:[{id,filePath:${JSON.stringify(previewFile)}}]})))
       window.modifyPage=()=>setEdits([{fileChanges:[{id:'same', filePath:${JSON.stringify(previewFile)}}], isStreaming:true}])
@@ -1017,7 +1031,7 @@ try {
         {(tab==='工作区' || tab==='无项目工作区' || tab==='文件预览测试') && <div className={desk.split}><div className={desk.chat} data-workbench-chat/><Workbench key={tab} project={tab==='工作区' ? {id:'one',name:'示例',root:${JSON.stringify(output)},createdAt:0} : null} preview={tab==='文件预览测试' ? {filePath:${JSON.stringify(previewFile)},requestId:1} : null} messages={edits} busy={false} onClose={()=>set('已收起')} /></div>}
         {tab==='插件' && <ExtensionCenter onSkillsSaved={skills=>window.composerSkills=skills}/>}
         {tab==='侧栏测试' && <div style={{display:'flex',flex:1,minHeight:0}}>
-          <Sidebar activeTasks={active} onOpenTask={id=>{setSelected(id);setJump(n=>n+1);setView('task')}} projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
+          <Sidebar collapsed={collapsed} activeTasks={active} onOpenTask={id=>{setSelected(id);setJump(n=>n+1);setView('task')}} projects={[]} conversations={[]} currentView={view} onViewChange={setView} />
           {view==='task' && <TaskPanel source={{modelConfig:{agent:{provider:'ollama',model:'local-test'},onlineProfiles:[{id:'cloud',name:'测试服务',provider:'OpenAI',models:['test-model'],baseUrl:''}]},localModels:['local-test']}} taskJump={jump} selectedTaskId={selected} onSelectedTaskIdChange={id=>{setSelected(id);window.historyTask=id}}/>}
           {view==='outputs' && <OutputCenter onCreate={()=>window.created=true} openSource={value=>window.opened=value}/>}
         </div>}
