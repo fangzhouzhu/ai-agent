@@ -519,12 +519,36 @@ async function check(url, output, automationOnly) {
   assert.equal(await js('!!document.querySelector("dialog:modal")'), false)
   win.setContentSize(1000, 540)
   await settle()
+  assert.ok(await js(`![...document.querySelectorAll('article button')].some(item => item.textContent.trim() === '编辑')`))
+  win.webContents.debugger.attach('1.3')
+  const tab = async (shift = false) => {
+    const options = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 }
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...options, type: 'keyDown' })
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...options, type: 'keyUp' })
+    await settle()
+  }
+  const skillKey = async key => {
+    await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }))`)
+    await settle()
+  }
+  for (const [theme, width] of [['light', 1000], ['dark', 560]]) {
+    win.setContentSize(width, 600)
+    await js(`document.documentElement.dataset.theme = '${theme}'`)
+    await click('更多操作')
+    await capture('skill-menu-' + theme)
+    assert.deepEqual(await js(`[...document.querySelectorAll('[data-skill-menu-root] [role="menuitem"]')]
+      .map(item => [item.textContent.trim(), !!item.querySelector('svg')])`), [['编辑', true], ['删除', true]])
+    assert.equal(await js('document.activeElement.textContent.trim()'), '编辑')
+    await skillKey('ArrowDown')
+    assert.equal(await js('document.activeElement.textContent.trim()'), '删除')
+    await skillKey('Escape')
+    await tab(true)
+    await tab()
+    assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '更多操作')
+  }
+  await js('delete document.documentElement.dataset.theme')
+  win.setContentSize(1000, 540)
   await click('更多操作')
-  assert.deepEqual(await js(`[...document.querySelectorAll('[data-skill-menu-root] [role="menuitem"]')].map(item => item.textContent.trim())`), ['删除'])
-  assert.equal(await js('document.activeElement.textContent.trim()'), '删除')
-  await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
-  await settle()
-  assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '更多操作')
   await click('编辑')
   await checkSkillDialog('编辑技能')
   await capture('skill-edit')
@@ -539,13 +563,6 @@ async function check(url, output, automationOnly) {
   assert.ok(await js('!document.body.innerText.includes("ui-review")'))
   win.setContentSize(760, 540)
   await click('创建技能')
-  win.webContents.debugger.attach('1.3')
-  const tab = async (shift = false) => {
-    const options = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 }
-    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...options, type: 'keyDown' })
-    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...options, type: 'keyUp' })
-    await settle()
-  }
   for (const theme of ['light', 'dark']) {
     await js(`document.documentElement.dataset.theme = '${theme}'`)
     await tab()

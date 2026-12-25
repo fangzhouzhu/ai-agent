@@ -506,9 +506,6 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
           <article>
             <div className={styles.titleRow}>
               <h2 className={center.detailTitle}>{skill.name}</h2>
-              <FormButton variant="outline" disabled={!!pendingId} onClick={() => openDraft(createDraft(skill))}>
-                <AppIcon name="edit" size={16} />编辑
-              </FormButton>
               <div className={styles.moreWrap} data-skill-menu-root>
                 <button
                   type="button"
@@ -540,8 +537,11 @@ const SkillsPanel = ({ renderPanel, onSkillsSaved }: PanelProps) => {
                     aria-label={`${skill.name} 的操作`}
                     onKeyDown={onMenuKey}
                   >
+                    <button type="button" role="menuitem" onClick={() => { closeMenu(true); openDraft(createDraft(skill)) }}>
+                      <AppIcon name="edit" size={16} />编辑
+                    </button>
                     <button type="button" role="menuitem" className={styles.menuDanger} onClick={() => { closeMenu(true); void handleDelete(skill.id) }}>
-                      删除
+                      <AppIcon name="trash" size={16} />删除
                     </button>
                   </div>
                 )}
