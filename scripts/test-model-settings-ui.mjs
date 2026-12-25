@@ -18,6 +18,7 @@ try {
 for (const theme of ['dark', 'light']) {
   await run('window.updateAppearance('+JSON.stringify({theme})+')')
   await wait()
+  assert.equal(await run('document.body.textContent.includes("演示文稿与配图")'),false)
   const badges = await run('Array.from(document.querySelectorAll("img.provider-monochrome")).filter(img => img.width === 22).map(img => ({loaded: img.naturalWidth > 0, filter: getComputedStyle(img).filter, background: getComputedStyle(img.parentElement).backgroundColor}))')
   assert.ok(await run('Array.from(document.querySelectorAll("[role=switch]")).some(el => el.ariaChecked === "true" && getComputedStyle(el).backgroundColor !== getComputedStyle(el.firstElementChild).backgroundColor)'))
   assert.ok(badges.length >= 3, 'OpenAI profiles and Ollama must render')

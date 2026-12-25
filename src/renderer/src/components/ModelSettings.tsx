@@ -1,4 +1,3 @@
-import PictureSettingsPanel from './PictureSettingsPanel'
 import ProviderIcon from './ProviderIcon'
 import { MODEL_PROVIDERS, getModelProvider } from '../../../shared/modelProviders'
 import type { ModelSaveState } from '../modelSettingsAutoSave'
@@ -162,7 +161,6 @@ export default function ModelSettings({ config, saveState, onRetrySave, models, 
       {saveState?.status === 'error' ? <><span>自动保存失败：{saveState.error}</span><button type="button" className={styles.textBtn} onClick={onRetrySave}>重试保存</button></> : saveState?.status === 'saving' ? '正在保存…' : '自动保存'}
     </div>
     <div className={styles.connections}>
-      <PictureSettingsPanel />
       {config.onlineProfiles.map(profile => <article className={styles.connection} key={profile.id}>
         <div className={styles.connectionHeader}><button type="button" className={styles.expandButton} aria-label={`展开配置 ${profile.name}`} aria-expanded={expanded === profile.id} onClick={() => { setExpanded(expanded === profile.id ? null : profile.id); setSearch('') }}><span className={`${styles.chevron} ${expanded === profile.id ? styles.open : ''}`}>›</span><span className={styles.providerBadge}><ProviderIcon provider={profile.provider} size={22} /></span><span className={styles.identity}><strong>{profile.name}</strong><small>{profile.provider} · {profile.baseUrl}</small></span></button><span className={styles.count}>{profile.enabled === false ? '已停用 · ' : ''}{enabledProfileModels(profile).length}/{profileModels(profile).length} 模型</span><Toggle label={`启用配置 ${profile.name}`} checked={profile.enabled !== false} onChange={() => updateProfile(profile, { enabled: profile.enabled === false })} /><button type="button" className={styles.textBtn} aria-label={`编辑配置 ${profile.name}`} onClick={() => openEditor(profile)}>编辑</button><button type="button" className={styles.deleteBtn} aria-label={`删除配置 ${profile.name}`} onClick={async () => { if (await confirm({ message: `删除配置“${profile.name}”？`, description: '删除后自动保存，其他配置不受影响。', tone: 'danger' })) { if(profile.provider==='ChatGPT Plan'){try{const result=await window.electronAPI.chatgptSignOut(profile.apiKey);if(!result.revoked)setError('本地授权已清除，但远程撤销未确认。可在 ChatGPT 设置中断开 Sage。')}catch(e){setError(e instanceof Error?e.message:'授权解除失败');return}} commit({ ...config, onlineProfiles: config.onlineProfiles.filter(p => p.id !== profile.id) }) } }}>删除</button></div>
         {expanded === profile.id && renderModels(profile)}

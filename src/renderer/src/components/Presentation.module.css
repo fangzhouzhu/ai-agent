@@ -1,4 +1,4 @@
-.card,.config { min-width:0; color:var(--ui-color-body); overflow-wrap:anywhere; font-size:14px; }
+.card { min-width:0; color:var(--ui-color-body); overflow-wrap:anywhere; font-size:14px; }
 .card { display:grid; gap:8px; width:min(100%,540px); margin-block:10px; text-align:left; }
 .thumb { width:100%; padding:0; border:0; background:transparent; cursor:zoom-in; }
 .slide { width:100%; position:relative; overflow:hidden; container-type:inline-size; border-radius:8px; }
@@ -12,10 +12,8 @@
 .dialog header { justify-content:space-between; flex-wrap:nowrap; }
 .dialog header strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .body { overflow:auto; display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,30%); gap:18px; padding:4px; }
-.body aside,.config label { min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:10px; }
+.body aside { min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:10px; }
 .body .actions { justify-content:center; margin:12px 0; }
-.body summary,.config summary { cursor:pointer; font-weight:600; }
-.body p,.body small,.config p { white-space:pre-wrap; color:var(--ui-color-muted); line-height:1.6; }
-.config { padding:14px 0; }
-.config fieldset { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); margin:16px 0; min-width:0; padding:0; border:0; }
+.body summary { cursor:pointer; font-weight:600; }
+.body p,.body small { white-space:pre-wrap; color:var(--ui-color-muted); line-height:1.6; }
 @media(max-width:760px) { .body { grid-template-columns:minmax(0,1fr); } }

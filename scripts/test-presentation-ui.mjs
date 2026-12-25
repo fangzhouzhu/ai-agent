@@ -15,15 +15,12 @@ try {
   fs.writeFileSync(tsx,`import React from 'react'
 import {createRoot} from 'react-dom/client'
 import Card from '../src/renderer/src/components/PresentationCard'
-import Panel from '../src/renderer/src/components/PictureSettingsPanel'
-import {initialPictures} from '../src/shared/presentation'
 import '../src/renderer/src/styles/global.css'
 window.electronAPI={
-  pictureSettings:async()=>initialPictures,savePictures:async()=>{},
   previewDeck:async(file,index)=>({title:'Example',count:3,ratio:'16:9',theme:{background:'16273A',font:'Arial'},page:{notes:'备注',visual:'分镜'},warnings:['全部 3 页：未找到匹配素材'],boxes:[{text:'第'+(index+1)+'页',x:48,y:130,w:800,h:120,color:'FFFFFF',size:42}]}),
   reviseSlide:async()=>{if(!window.allow)throw Error('请重试');return 'new.pptx'},
 }
-createRoot(document.getElementById('root')).render(<><Card path={'长标题'.repeat(18)+'.pptx'}/><Panel/></>)
+createRoot(document.getElementById('root')).render(<Card path={'长标题'.repeat(18)+'.pptx'}/>)
 `)
   await server.listen()
   const url='http://127.0.0.1:'+server.httpServer.address().port+'/'+id+'.html'
@@ -67,13 +64,6 @@ app.whenReady().then(async()=>{
  await js('window.allow=true;'+submit);await wait()
  assert.ok(await js('document.querySelector("dialog").textContent.includes("new.pptx")'))
  await press('Escape',27)
- await js('document.querySelector("summary").click()');await wait()
- assert.ok(await js('document.querySelector("fieldset input").value==="45"'))
- for (const theme of ['light','dark']) {
-   await js('document.documentElement.dataset.theme="'+theme+'"')
-   assert.ok(await js('document.querySelector("fieldset").innerText.includes("自动搜索并补绘插画")'))
-   assert.ok(await js('document.querySelector("fieldset").scrollWidth<=300'))
- }
  app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)})`)
   const proc=spawn(require('electron'),[file],{stdio:'inherit',windowsHide:true})

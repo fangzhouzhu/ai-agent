@@ -3,15 +3,13 @@ import { z } from 'zod'
 import { getAgentModel, getAgentProvider, getOnlineSettings } from '../agent'
 import { connection } from '../runtime/modelGateway'
 import { executeTool } from '../runtime/ToolExecutor'
-import { configure, publicSettings, illustrate, settings } from '../runtime/presentation/pictures'
+import { illustrate } from '../runtime/presentation/pictures'
 import { activeDeck, preview, readDeck } from '../runtime/presentation/render'
 import { argsFor } from '../runtime/presentation/engine'
 import { revisePage } from '../runtime/presentation/planner'
 import { artifactPathFromToolResult } from '../runtime/artifactValidation'
 
 export function registerPresentationIpc() {
-  ipcMain.handle('deck:config',()=>publicSettings())
-  ipcMain.handle('deck:save',(_,input,test)=>configure(input,!!test))
   ipcMain.handle('deck:preview',(_,path,index)=>preview(path,index))
   ipcMain.handle('deck:revise',async (_,path,index,instruction,photo)=>{
     const deck = await readDeck(path)
@@ -23,11 +21,10 @@ export function registerPresentationIpc() {
     const next: import("../../shared/presentation").Page = await revisePage(model,stop,deck,index,request)
     deck.slides[index] = { ...before,...next }
     if (photo) {
-      const cfg = settings()
-      if (!['auto','ai','mixed'].includes(cfg.mode)) throw new Error('请先在模型与连接中启用 AI 配图。')
       deck.slides[index] = next
+      next.picture = 'draw'
       next.visual ||= next.title
-      await illustrate(deck,cfg,stop,()=>{},[],[],undefined,index,model)
+      await illustrate(deck,stop,()=>{},[],[],undefined,index,model)
       if (!next.image) throw new Error(next.issue || '配图失败')
     }
     const args = argsFor(deck)

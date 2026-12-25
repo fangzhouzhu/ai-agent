@@ -12,12 +12,13 @@ const outline = z.object({
 })
 const page = z.object({
   title: short, content: z.string().max(420), notes: z.string().trim().min(1).max(6000),
+  picture: z.enum(['none','web','draw','auto']).optional(),
   search: z.string().trim().max(80).optional(), visual: z.string().max(1400), layout: z.enum(layouts),
 })
 export type Model = Pick<Parameters<typeof invokeOpenAICompatibleChat>[0], 'model' | 'settings' | 'thinkingLevel'>
 export type Checkpoint = { sources?: string; outline?: z.infer<typeof outline>; slides: Page[] }
 export type Progress = (text: string) => void
-const format = '每页为 {"title":"短标题","content":"精简可见正文，分项用换行","notes":"完整口语演讲备注","search":"适合公开搜图的1至2个具体主体词组，用空格分隔，最重要的主体在前，光影风格和构图只写入visual，不要包含私人信息、文件名或内部数据","visual":"具体的图片场景、构图和留白要求","layout":"'+layouts.join('|')+' 任选其一"}。cover 封面主体靠右并在左边留白。left 左文右图、right 右文左图、cinema 全幅下方留白。section 过渡、quote 引言、minimal 留白。metric 数据、comparison 比较和 timeline 时间轴用换行分成2到4项，每项“关键词：说明”。内容页优先给出2到4行有意义的“关键词：说明”，只用原文有依据的数字与时序。全稿版式有节奏，避免堆砌，正文简短，长解释和来源放入 notes。'
+const format = '每页为 {"title":"短标题","content":"精简可见正文，分项用换行","notes":"完整口语演讲备注","picture":"none|web|draw|auto 任选其一","search":"适合公开搜图的1至2个具体主体词组，用空格分隔，最重要的主体在前，光影风格和构图只写入visual，不要包含私人信息、文件名或内部数据","visual":"具体的图片场景、构图和留白要求","layout":"'+layouts.join('|')+' 任选其一"}。即使用户未提配图，也要主动判断每页怎样最有助于理解。实物、地点和纪实证据用 web 搜索真实图片；原创场景、概念示意用 draw 直接绘制；适合先搜图、缺图可补绘时用 auto；文字或数据排版更清楚时用 none，visual 和 search 留空。仅 web 和 auto 填写公开搜索词。遵守用户对素材来源和配图的限制。cover 封面主体靠右并在左边留白。left 左文右图、right 右文左图、cinema 全幅下方留白。section 过渡、quote 引言、minimal 留白。metric 数据、comparison 比较和 timeline 时间轴用换行分成2到4项，每项“关键词：说明”。内容页优先给出2到4行有意义的“关键词：说明”，只用原文有依据的数字与时序。全稿版式有节奏，避免堆砌，正文简短，长解释和来源放入 notes。'
 export async function requestJson<T>(model: Model, signal: AbortSignal, prompt: string, parse: (obj: unknown) => T, progress: Progress): Promise<T> {
   let repair = ''
   for (let attempt = 0; attempt < 2; attempt++) {

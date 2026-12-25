@@ -6,7 +6,7 @@ import { getDefaultArtifactDir } from '../../tools/policy'
 import { assertToolAllowed } from '../toolPermissions'
 import { atomicWriteJson, readJsonWithBackup } from '../persistence'
 import { planDeck, type Checkpoint, type Model, type Progress } from './planner'
-import { folder, hash, illustrate, settings, type Web } from './pictures'
+import { folder, hash, illustrate, type Web } from './pictures'
 import { illustrationSource } from './illustration'
 import { researchDeck } from './research'
 import { activeDeck, compose, issues } from './render'
@@ -24,9 +24,8 @@ export async function produce(input:{
 }) {
   assertToolAllowed('generate_pptx')
   const { prompt, model, progress } = input
-  const cfg = { ...settings() }
   const offline = /(?:不要|禁止|不允许|无需|不使用|不用|不)(?:联网|上网|网络搜索|搜索网络)|离线|offline|no web/i.test(prompt)
-  const deadline = AbortSignal.timeout(cfg.minutes*60000)
+  const deadline = AbortSignal.timeout(45*60000)
   const signal = input.signal ? AbortSignal.any([deadline,input.signal]) : deadline
   const key = hash(JSON.stringify([input.session || randomUUID(),prompt,model.model,model.settings.baseUrl,input.local?.map(hash)]))
   const path = join(folder(),'drafts',key+'.json')
@@ -53,19 +52,14 @@ export async function produce(input:{
   const noAi = /(?:不要|不用|禁止|不使用|不允许|不得|无需|不需要)\s*(?:使用|用)?\s*(?:AI|生成)|no ai|do not generate images/i.test(prompt)
   if (!noImages) {
     const urls = prompt.match(/https?:\/\/[^\s)]+?\.(?:jpe?g|png|webp)(?:\?[^\s)]*)?/gi) || []
-    if (offline || /不(?:要|用|使用)网络(?:图|配图)/.test(prompt)) cfg.mode = 'local'
-    if (/(?:仅|只)(?:限|能|允许)?(?:使用|用)?(?:附件|本地|指定素材)/.test(prompt)) cfg.mode = 'local'
-    // Keep an explicit web-only configuration and never substitute an illustration for evidence.
-    if (cfg.mode === 'auto' && (!requested || input.research?.evidenceRequired || sources)) cfg.mode = 'web'
-    if (webOnly && cfg.mode !== 'local' && cfg.mode !== 'off') cfg.mode = 'web'
-    if (noAi) {
-      if (cfg.mode==='mixed' || cfg.mode==='auto') cfg.mode='web'
-      if (cfg.mode==='ai') cfg.mode='off'
+    const localOnly = offline || /不(?:要|用|使用)网络(?:图|配图)|(?:仅|只)(?:限|能|允许)?(?:使用|用)?(?:附件|本地|指定素材)/.test(prompt)
+    // Never replace documentary evidence with a generated illustration.
+    const limit = localOnly ? 'local' : webOnly || noAi || input.research?.evidenceRequired || sources ? 'web' : undefined
+    for (const page of deck.slides) {
+      if (page.picture === 'none') continue
+      if (page.picture || requested) page.visual ||= page.title
     }
-    if (cfg.mode !== 'off' || requested) for (const p of deck.slides) p.visual ||= p.title
-    if (requested || cfg.mode!=='off' || urls.length || input.local?.length) {
-      await illustrate(deck,cfg,signal,progress,input.local || [],cfg.mode==='local'?[]:urls,input.web,undefined,model)
-    }
+    await illustrate(deck,signal,progress,input.local || [],localOnly ? [] : urls,input.web,undefined,model,limit)
   }
   signal.throwIfAborted()
   progress('检查排版、图片和备注')
@@ -83,9 +77,6 @@ export async function produce(input:{
   const layout = fallback ? ` · ${fallback} 页图形排版` : ''
   // A graphical layout is a complete result unless pictures were explicitly requested.
   const unmet = requested ? warnings : warnings.filter(w=>!w.endsWith('：未找到匹配素材'))
-  const retry = cfg.mode === 'web' && !webOnly && !noAi
-    && unmet.some(w=>w.endsWith('：未找到匹配素材'))
-    ? '\n\n缺图页已使用图形排版。可提供图片链接，或配置“先搜索，缺图时使用 AI”后重新执行（生成图片可能收费）。' : ''
   return { warnings:unmet, summary: `《${deck.title}》\n\n${summary}${layout}` +
-    (warnings.length ? '\n\n配图说明：'+warnings.join('；')+'。' : '') + retry }
+    (warnings.length ? '\n\n配图说明：'+warnings.join('；')+'。' : '') }
 }

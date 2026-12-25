@@ -1,7 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import os from 'node:os'
-import { createServer } from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import JSZip from 'jszip'
@@ -31,10 +30,9 @@ const { deckIntent,slideCount } = load('src/shared/artifactRequirements.ts')
 const { resolveTaskStrategy } = load('src/main/runtime/taskStrategy.ts')
 const { produce } = load('src/main/runtime/presentation/engine.ts')
 const { preview,render,activeDeck,compose } = load('src/main/runtime/presentation/render.ts')
-const { configure, publicSettings, settings } = load('src/main/runtime/presentation/pictures.ts')
 const { generatePptxTool } = load('src/main/tools/reportTools.ts')
 const { verifyTaskArtifacts } = load('src/main/runtime/artifactValidation.ts')
-const { layouts,initialPictures } = load('src/shared/presentation.ts')
+const { layouts } = load('src/shared/presentation.ts')
 const theme = {background:'112233',foreground:'FDFDFD',accent:'F09933',direction:'documentary',font:'Arial'}
 const outline = { title:'Water',theme,titles:['Sea','Rain','River','Snow'] }
 const slides = outline.titles.map((title,i)=>({title,layout:layouts[i],content:'Water at rest',notes:'Explain '+title,visual:'River scene'}))
@@ -49,12 +47,11 @@ test('intent, exact counts and research gates generalize across languages and su
   assert.equal(resolveTaskStrategy('制作医疗指南研究PPT，需要最新来源').evidenceRequired,true)
 })
 test('structured planner resumes after failure, bounded retry never delivers partial JSON',async()=>{
-  await configure({...initialPictures,mode:'web'},false)
   requests=[]
   replies=[outline,'truncated',{slides:slides.slice(0,3)},new Error('disconnected')]
   let deliveries=0,output
   const checkpoint={slides:[]}
-  const options={prompt:'制作4页PPT，4:3，每页配图',model:{model:'mock',settings:{}},progress:()=>{},checkpoint,save:async()=>{},
+  const options={prompt:'制作4页PPT，4:3，每页配图，只用网络图片',model:{model:'mock',settings:{}},progress:()=>{},checkpoint,save:async()=>{},
     deliver:async args=>{
       deliveries++
       output=args.filePath
@@ -70,14 +67,13 @@ test('structured planner resumes after failure, bounded retry never delivers par
   assert.equal(requests[2].maxTokens,16384)
   assert.equal(deliveries,1)
   assert.deepEqual([...result.warnings],['全部 4 页：未找到匹配素材'])
-  assert.match(result.summary,/先搜索，缺图时使用 AI/)
+  assert.doesNotMatch(result.summary,/配置/)
   const view=await preview(output,3)
   assert.equal(view.ratio,'4:3')
   assert.equal(view.page.notes,'Explain Snow')
   const verification=await verifyTaskArtifacts({outputFiles:[output],result:result.summary,artifactRequirements:{requireFile:true,formats:['pptx']}})
   assert.ok(verification.passed,JSON.stringify(verification))
   await assert.rejects(preview(output,4),/页码/)
-  await configure(initialPictures,false)
 })
 test('all layouts preserve page count, UTF-8 speakers notes and more than eight pictures',async()=>{
   const deck={title:'春天',theme,ratio:'16:9',slides:Array.from({length:12},(_,i)=>({...slides[0],title:'春天的花园',notes:'春天的故事 '+i,layout:layouts[i%layouts.length],image:'data:image/jpeg;base64,'+fixture.toString('base64')}))}
@@ -114,7 +110,7 @@ test('chat and background tasks go through the same planner and actual PPTX tool
 test('automatic search runs without image instructions and respects opt-outs',async()=>{
   for (const suffix of ['', '，离线制作', '，仅使用附件', '，不要图片']) {
     let searches=0
-    const output=await produce({prompt:'制作4页PPT'+suffix,checkpoint:{outline,slides},model:{model:'mock',settings:{}},
+    const output=await produce({prompt:'制作4页PPT'+suffix,checkpoint:{outline,slides:slides.map(s=>({...s,picture:"web"}))},model:{model:'mock',settings:{}},
       progress:()=>{},web:async()=>{ searches++; return '' },
       deliver:async()=> 'PPT 已生成：sample.pptx'})
     assert.equal(searches,suffix?0:4)
@@ -173,41 +169,30 @@ test('explicit source limits, failed drawing and cancellation cannot produce fal
   await assert.rejects(produce({...options,prompt:'制作1页PPT，每页配图',web:async()=>{throw Error('取消工具调用')}}),/取消工具调用/)
 })
 
-test('image keys are protected and cannot be forwarded after endpoint changes',async()=>{
-  const value={...initialPictures,mode:'ai',baseUrl:'https://example.com/v1',model:'image',apiKey:'TEST_SECRET'}
-  await configure(value,false)
-  assert.equal(publicSettings().apiKey,'')
-  assert.equal(settings().apiKey,value.apiKey)
-  assert.ok(!fs.readFileSync(path.join(root,'ai-agent/presentations/pictures.json'),'utf8').includes('TEST_SECRET'))
-  await configure({...value,baseUrl:'https://other.example.com/v1',apiKey:''},false)
-  assert.equal(settings().apiKey,'')
-  await assert.rejects(configure({...value,baseUrl:'http://example.org'},false),/HTTPS/)
+test('planner independently selects web, draw, fallback and text pages without image instructions',async()=>{
+  const pages=slides.map((page,i)=>({...page,picture:['web','draw','auto','none'][i]}))
+  const drawing=n=>({sky:'081020',horizon:'00aaff',layers:Array.from({length:8},(_,j)=>({
+    d:`M${j*60} 540 v-${180+n+j*10} h42 V540 Z`,fill:'F0F0F0'
+  }))})
+  replies=[outline,{slides:pages.slice(0,3)},{slides:pages.slice(3)},drawing(0),drawing(50)]
+  const searches=[]
+  await produce({prompt:'制作4页水循环PPT',model:{model:'mock',settings:{}},progress:()=>{},
+    web:async(_,args)=>{searches.push(args.query);return ''},
+    deliver:async()=>{
+      const deck=activeDeck.getStore()
+      assert.deepEqual(Array.from(deck.slides,p=>!!p.image),[false,true,true,false])
+      assert.equal(deck.slides[3].issue,undefined)
+      return 'PPT 已生成：sample.pptx'
+    }})
+  assert.deepEqual(searches.sort(),['River 图片','Sea 图片'])
 })
-
-test('image provider retries a 503, reuses cached images and respects network restrictions',async t=>{
-  let calls=0
-  const server=createServer((req,res)=>{
-    assert.equal(req.url,'/v1/images/generations')
-    if (++calls===1) { res.writeHead(503);res.end();return }
-    res.end(JSON.stringify({data:[{b64_json:fixture.toString('base64')}]}))
-  })
-  await new Promise(r=>server.listen(0,'127.0.0.1',r))
-  t.after(()=>server.close())
+test('network restrictions block automatic image processing',async()=>{
   const {illustrate}=load('src/main/runtime/presentation/pictures.ts')
   const {withToolPermissions,defaultToolPermissions}=load('src/main/runtime/toolPermissions.ts')
-  const cfg={...initialPictures,mode:'ai',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',model:'mock'}
-  const build=async()=>{
-    const deck={theme,ratio:'16:9',slides:[{...slides[0]}]}
-    await illustrate(deck,cfg,new AbortController().signal,()=>{},[],[])
-    return deck.slides[0]
-  }
-  assert.ok((await build()).image)
-  assert.ok((await build()).image)
-  assert.equal(calls,2)
-  const denied=await withToolPermissions({...defaultToolPermissions,allowNetwork:false},build)
-  assert.equal(denied.image,undefined)
-  assert.match(denied.issue,/禁止联网/)
-  assert.equal(calls,2)
+  const deck={theme,ratio:'16:9',slides:[{...slides[0]}]}
+  await withToolPermissions({...defaultToolPermissions,allowNetwork:false},()=>
+    illustrate(deck,new AbortController().signal,()=>{},[],[],async()=>assert.fail()))
+  assert.match(deck.slides[0].issue,/禁止联网/)
 })
 test('source-aware planning verifies original pages and retains links in notes',async()=>{
   replies=[{queries:['water','rivers']},outline,{slides:slides.slice(0,3)},{slides:slides.slice(3)}]
@@ -238,7 +223,6 @@ test('streaming continuation deduplicates the boundary and never enables tools',
 })
 
 test('default web illustrations filter unrelated, small, broken and duplicate pictures',async()=>{
-  assert.equal(initialPictures.mode,'auto')
   const downloads=[]
   const isolated=createTsLoader({
     electron:{app:{getPath:()=>root},nativeImage:{createFromBuffer:()=>photo}},
@@ -260,7 +244,7 @@ test('default web illustrations filter unrelated, small, broken and duplicate pi
       alt:key==='other'?'火车':key==='logo'?'森林 logo':'垂直森林建筑',sourceUrl:args.url,url:'https://example.org/'+key
     })))
   }
-  await illustrate(deck,{...initialPictures,concurrency:1},new AbortController().signal,()=>{},[],[],web)
+  await illustrate(deck,new AbortController().signal,()=>{},[],[],web)
   assert.deepEqual(downloads.map(url=>url.split('/').pop()),['small','broken','great'])
   assert.equal(deck.slides[0].source,'https://example.org/b')
   assert.ok(deck.slides[0].image)
@@ -268,7 +252,7 @@ test('default web illustrations filter unrelated, small, broken and duplicate pi
   const queries=[]
   const pages=[]
   const scene={...slides[0],search:'未来城市 少年背影 摩天大楼屋顶 飞行汽车 悬浮建筑 霓虹夜景 科幻电影 写实3D渲染'}
-  await illustrate({theme,slides:[scene]},initialPictures,new AbortController().signal,()=>{},[],[],async(name,args)=>{
+  await illustrate({theme,slides:[scene]},new AbortController().signal,()=>{},[],[],async(name,args)=>{
     if(name==='web_search'){
       queries.push(args.query)
       return queries.length===1?'https://example.org/a':'https://example.org/a https://example.org/b https://gallery.example.org/city'
@@ -282,7 +266,7 @@ test('default web illustrations filter unrelated, small, broken and duplicate pi
   assert.equal(scene.issue,undefined)
   let calls=0
   const privateDeck={theme,slides:['Contact me@example.com','Visit https://example.org','Account 123456789'].map(title=>({...slides[0],title}))}
-  await illustrate(privateDeck,initialPictures,new AbortController().signal,()=>{},[],[],async()=>{calls++;return ''})
+  await illustrate(privateDeck,new AbortController().signal,()=>{},[],[],async()=>{calls++;return ''})
   assert.equal(calls,0)
 })
 
