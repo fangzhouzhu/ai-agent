@@ -261,7 +261,8 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await moveMouse(1,1);
     for (const kind of ['plain','project']) {
       await js('window.setActivity('+JSON.stringify(kind)+')');await wait();
-      assert.doesNotMatch(await js('document.querySelector("#reply-result").innerText'),/用时|重试|重新生成/);
+      assert.doesNotMatch(await js('document.querySelector("#reply-result").innerText'),/重试|重新生成/);
+      assert.equal(await js('document.querySelector("#reply-result summary")?.textContent'),kind==='project'?'用时 55秒':undefined);
       assert.ok(await js('!!document.querySelector("#reply-result [aria-label=更多回答操作]")'));
       assert.equal(await js('getComputedStyle(document.querySelector("#reply-result time").parentElement).opacity'),'1','最后一条回复无需悬停即可操作');
       await checkReplyTime('reply-result');
@@ -282,7 +283,7 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     assert.equal(await js('document.querySelector("#reply-activity [role=status]")'),null);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").innerText'),/计算器|工具执行|首字响应/);
     assert.doesNotMatch(await js('document.querySelector("#reply-activity").textContent'),/12\\+34|处理方式/);
-    assert.match(await js('document.querySelector("#reply-activity summary").textContent'),/^过程记录$/);
+    assert.match(await js('document.querySelector("#reply-activity summary").textContent'),/^用时 7秒$/);
     await js('document.querySelector("#reply-activity summary").click()');
     await wait();
     assert.match(await js('document.querySelector("#reply-activity").innerText'),/计算器.*12\\+34.*已完成/s);

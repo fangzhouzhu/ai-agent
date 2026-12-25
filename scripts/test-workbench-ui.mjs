@@ -866,10 +866,16 @@ async function check(url, output, automationOnly) {
   for (const theme of ['light', 'dark']) {
     await js(`document.documentElement.dataset.theme = '${theme}'; document.querySelector('${history} > summary').focus()`)
     await capture('project-answer-' + theme)
+    const replyBounds = () => js(`['details[aria-label=回答过程]', '.markdown-body'].map(selector => {
+      const rect = document.querySelector('[data-message-id=project-answer] ' + selector).getBoundingClientRect()
+      return [rect.left, rect.width]
+    })`)
+    const collapsedBounds = await replyBounds()
     const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
     await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r' })
     await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' })
     await settle()
+    assert.deepEqual(await replyBounds(), collapsedBounds, '展开过程记录时标题与正文保持原位和宽度')
     assert.ok(await js(`document.querySelector('${history} > summary').matches(':focus-visible')`))
     await js(`document.querySelector('${projectPanel} > summary').click()`)
     const state = await js(`(() => {
@@ -880,7 +886,7 @@ async function check(url, output, automationOnly) {
     })()`)
     assert.deepEqual(state, { open: true, steps: ['读取', '修改', '运行', '验证', '回读变更文件'], hidden: true })
     assert.ok(await js('document.body.innerText.includes("我先看一下现有页面。") && document.body.innerText.includes("git status -sb") && !document.body.innerText.includes("命令详细结果")'))
-    assert.ok(await js('!document.body.innerText.includes("模型响应") && !document.body.innerText.includes("用时 2秒")'))
+    assert.ok(await js('!document.body.innerText.includes("模型响应") && document.querySelector("details[aria-label=回答过程] > summary").textContent === "用时 2秒"'))
     await capture('project-execution-' + theme)
     await js(`document.querySelector('${history} > summary').click()`)
     await settle()

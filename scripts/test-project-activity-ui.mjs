@@ -336,7 +336,7 @@ app.whenReady().then(async () => {
     }
 
     assert.equal(await js(panel + '.open'), false)
-    assert.equal(await visible('用时'),false)
+    assert.equal(await js(panel + '.firstElementChild.textContent'), '用时 55秒')
     const replyMenu = async label => {
       await js('document.querySelector("[aria-label=更多回答操作]").click()')
       await paint()
@@ -417,9 +417,9 @@ app.whenReady().then(async () => {
     await mode('new-done')
     assert.equal(await js(panel + '.open'), false)
     await mode('covered')
-    assert.equal(await js(panel + '.firstElementChild.textContent'), '过程记录')
+    assert.equal(await js(panel + '.firstElementChild.textContent'), '用时 55秒')
     assert.equal(await visible('部分完成'), false)
-    await click('过程记录')
+    await click('用时 55秒')
     assert.equal(await visible('已读 9 个文件'), true)
     assert.equal(await visible('复用 16 次'), true)
     await mode('command-live')
@@ -700,7 +700,7 @@ app.whenReady().then(async () => {
     await mode('chat-history')
     assert.equal(await js('document.querySelector("main img:not([aria-hidden])")'), null)
     assert.equal(await visible('已创建 demo.html'), false)
-    await click('过程记录')
+    await click('用时 2分钟 29秒')
     assert.equal(await visible('已创建 demo.html'), true)
     await mode('chat-files')
     assert.equal(await visible('old.html'), false)
@@ -737,7 +737,7 @@ app.whenReady().then(async () => {
         await click('正在验证')
         for (const state of ['live','collapsed','finished']) {
           if (state === 'collapsed') await mode('example-done')
-          if (state === 'finished') await click('过程记录')
+          if (state === 'finished') await click('用时 20秒')
           await paint()
           assert.equal(await js('document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth'), false)
           assert.equal(await js(panel + '.open'), state !== 'collapsed')

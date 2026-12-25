@@ -3,7 +3,7 @@ import type { CodeChange } from '../../../preload'
 import { stripPrivateReasoning } from '../../../shared/assistantText'
 import type { Message } from '../types/conversation'
 import {
-  stripToolMarkup, toolRunState, toolTarget,
+  elapsedLabel, stripToolMarkup, toolRunState, toolTarget,
   type ActivityItem, type replyActivity,
 } from '../messagePresentation'
 import AppIcon from './AppIcon'
@@ -15,6 +15,7 @@ type Props = {
   message: Message
   onPreviewFile?: (change: CodeChange) => void
   activity: ReturnType<typeof replyActivity>
+  duration?: number
   hasText: boolean
   projectMode: boolean
   children?: React.ReactNode
@@ -180,7 +181,7 @@ function runningStatus({ activity: { model }, hasText }: Props, rows: Row[]) {
 }
 
 export default function ConversationActivity(props: Props) {
-  const { message, activity, onPreviewFile, projectMode, children } = props
+  const { message, activity, duration, onPreviewFile, projectMode, children } = props
   const { model, modelResult, items } = activity
   const streaming = Boolean(message.isStreaming)
   const panel = React.useRef<HTMLDetailsElement>(null)
@@ -201,7 +202,7 @@ export default function ConversationActivity(props: Props) {
     {streaming && <span className={styles.status} role="status">{runningStatus(props, rows)}</span>}
     {outcome === 'partial' && (expanded || !hasDetails) && <span className={styles.partial}>部分完成</span>}
     {children && <span>任务记录</span>}
-    {!children && hasDetails && !streaming && <span>过程记录</span>}
+    {!children && hasDetails && !streaming && <span>{duration === undefined ? '过程记录' : '用时 ' + elapsedLabel(duration)}</span>}
   </>
   if (!hasDetails) {
     if (!streaming && outcome !== 'partial') return null
