@@ -194,7 +194,7 @@ const Sidebar: React.FC<Props> = ({
     } catch { /* Folding remains usable without preference storage. */ }
   }, [projectsExpanded, recentExpanded, projectExpanded])
   // 会话菜单：列表行的“更多”按钮与右键共用
-  const [convMenu, setConvMenu] = useState<{ id: string; top: number; left: number; returnFocusTo: HTMLElement } | null>(null)
+  const [convMenu, setConvMenu] = useState<{ id: string; inProject: boolean; top: number; left: number; returnFocusTo: HTMLElement } | null>(null)
   const closeConvMenu = useCallback(() => setConvMenu(null), [])
   const projectMenus = useRef(new Map<string, ProjectMenuHandle>())
 
@@ -291,42 +291,37 @@ const Sidebar: React.FC<Props> = ({
   }
 
   const renderConversation = (conv: Conversation, inProject: boolean) => {
-    const menuOpen = convMenu?.id === conv.id
-    const openMenu = (top: number, left: number, returnFocusTo: HTMLElement) => setConvMenu({ id: conv.id, top, left, returnFocusTo })
+    const selected = currentView === 'chat' && conv.id === activeId
+    const openMenu = (button: HTMLButtonElement, x = 0, y = 0) => {
+      const rect = button.getBoundingClientRect()
+      const anchor = x || y ? { top: y, left: x } : { top: rect.top, left: rect.right }
+      setConvMenu({ id: conv.id, inProject, ...anchor, returnFocusTo: button })
+    }
     return (
-      <div
+      <button
         key={conv.id}
-        className={`${styles.listItem} ${currentView === 'chat' && conv.id === activeId ? styles.active : ''}`}
+        type="button"
+        title={conv.title}
+        className={`${styles.listItem} ${selected ? styles.active : ''}`}
+        aria-current={selected ? 'page' : undefined}
+        aria-haspopup="menu"
+        aria-expanded={convMenu?.id === conv.id && convMenu.inProject === inProject}
+        aria-keyshortcuts="Shift+F10"
+        onClick={() => { closeConvMenu(); onSelect(conv.id) }}
         onContextMenu={event => {
           event.preventDefault()
-          // 键盘触发的右键菜单没有坐标，此时贴着行右缘展开
-          const anchor = event.clientX || event.clientY
-            ? { top: event.clientY, left: event.clientX }
-            : (() => { const rect = event.currentTarget.getBoundingClientRect(); return { top: rect.top, left: rect.right } })()
-          openMenu(anchor.top, anchor.left, event.currentTarget.querySelector('button') as HTMLElement)
+          openMenu(event.currentTarget, event.clientX, event.clientY)
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+          event.preventDefault()
+          openMenu(event.currentTarget)
         }}
       >
-        <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
-          aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
-          <SidebarTitle title={conv.title} />
-          {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
-          {approvalIds.includes(conv.id) ? <span className={styles.countBadge}>待审批 {approvalIds.filter(id => id === conv.id).length}</span> : renderConvStatus(conv.id)}
-        </button>
-        <button
-          type="button"
-          className={styles.itemMenuBtn}
-          aria-haspopup="menu" aria-expanded={menuOpen}
-          onClick={event => {
-            if (menuOpen) { setConvMenu(null); return }
-            const rect = event.currentTarget.getBoundingClientRect()
-            openMenu(rect.bottom + 4, rect.right - CONV_MENU_WIDTH, event.currentTarget)
-          }}
-          title="更多操作"
-          aria-label={`更多操作，${conv.title}`}
-        >
-          <AppIcon name="more" size={16} />
-        </button>
-      </div>
+        <SidebarTitle title={conv.title} />
+        {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
+        {approvalIds.includes(conv.id) ? <span className={styles.countBadge}>待审批 {approvalIds.filter(id => id === conv.id).length}</span> : renderConvStatus(conv.id)}
+      </button>
     )
   }
 

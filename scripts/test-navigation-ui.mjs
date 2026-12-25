@@ -49,9 +49,9 @@ async function check(url, output) {
   await settle()
   win.webContents.debugger.attach('1.3')
   await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
-  const key = async (key, code) => {
+  const key = async (key, code, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) {
-      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, text: key === 'Enter' && type === 'keyDown' ? '\r' : undefined })
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, modifiers, code: key, windowsVirtualKeyCode: code, text: key === 'Enter' && type === 'keyDown' ? '\r' : undefined })
     }
     await settle()
   }
@@ -258,8 +258,8 @@ async function check(url, output) {
     const sidebarColors = new Set()
     for (const [selector, parent] of [
       ['button[aria-label="更多"]', false], ['button[aria-label="新对话"]', false],
-      [projectToggle, true], ['#project-chats-moneyBoom button[title]', true],
-      ['#recent-list button[title]', true], ['button[aria-label="打开设置"]', false]
+      [projectToggle, true], ['#project-chats-moneyBoom button[title]', false],
+      ['#recent-list button[title]', false], ['button[aria-label="打开设置"]', false]
     ]) {
       const target = 'document.querySelector(' + JSON.stringify(selector) + ')' + (parent ? '.parentElement' : '')
       const point = await js(`(() => {
@@ -273,8 +273,11 @@ async function check(url, output) {
       assert.ok(await js(target + '.matches(":hover")'), selector)
       await js(target + '.getAnimations().forEach(animation => animation.finish())')
       sidebarColors.add(await js('getComputedStyle(' + target + ').backgroundColor'))
+      if (selector.startsWith('#')) {
+        assert.equal(await js('getComputedStyle(' + target + ', "::after").content'), 'none')
+        assert.equal(await js('document.querySelector("#app-sidebar [aria-label^=更多操作]")'), null)
+      }
       if (selector.startsWith('#project-chats-')) {
-        await checkOverlay(selector, true)
         await win.webContents.capturePage()
         await capture('conversation-hover-' + theme)
       }
@@ -298,10 +301,13 @@ async function check(url, output) {
       await settle()
       assert.equal(await js(button + '.ariaCurrent'), 'page')
       await js(button + '.focus()')
-      await checkOverlay(selector, false)
+      await key('F10', 121, 8)
+      assert.ok(await js(button + '.ariaExpanded === "true"'))
+      assert.ok(['置顶', '取消置顶'].includes(await active()))
+      await key('Escape', 27)
+      assert.ok(await js('document.activeElement === ' + button))
       await key('Tab', 9)
-      assert.ok((await active()).startsWith('更多操作'))
-      await checkOverlay(selector, true)
+      assert.ok(!await js('document.activeElement.matches("[aria-label^=更多操作]")'))
       assert.equal(await js(button + '.offsetHeight'), before)
       assert.ok(await js(`(() => {
         const title = ${button}.firstElementChild
@@ -319,7 +325,7 @@ async function check(url, output) {
     assert.ok(await js(`(() => {
       const folder = document.querySelector('[aria-controls="project-chats-moneyBoom"] svg').getBoundingClientRect()
       const group = document.querySelector('#project-chats-moneyBoom')
-      const row = group.querySelector('button[aria-current]').parentElement
+      const row = group.querySelector('button[aria-current]')
       const bar = getComputedStyle(row, '::before')
       const center = group.getBoundingClientRect().left + 0.5
       return Math.abs(center - folder.left - folder.width / 2) <= 0.5 &&
@@ -368,8 +374,8 @@ async function check(url, output) {
     assert.equal(await active(), 'ai-agent')
     await key('Escape', 27)
     assert.ok((await active()).startsWith('选择项目'))
-    await js('document.querySelector("button[aria-label^=更多操作]").focus()')
-    await key('Enter', 13)
+    await js('document.querySelector("#recent-list button[title=整理文档]").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 110, clientY: 380 }))')
+    await settle()
     assert.equal(await active(), '置顶')
     await key('ArrowDown', 40)
     assert.equal(await active(), '重命名')
@@ -380,8 +386,8 @@ async function check(url, output) {
     assert.ok(await js('document.querySelector("dialog[open]").innerText.includes("不可恢复")'))
     await capture('confirm-' + theme)
     await key('Escape', 27)
-    assert.ok((await active()).startsWith('更多操作'), await js('document.activeElement.outerHTML.slice(0,200)'))
-    await key('Enter', 13)
+    assert.equal(await active(), '整理文档')
+    await key('F10', 121, 8)
     assert.equal(await active(), '置顶')
     await key('ArrowDown', 40)
     assert.equal(await active(), '重命名')

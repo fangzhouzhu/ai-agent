@@ -73,24 +73,15 @@
 .sectionBody { min-height: 0; }
 .sectionContent { padding: 0; }
 .list { display: flex; flex-direction: column; gap: 2px; }
-.listItem { position: relative; padding: 0 4px 0 0; --action-width: 26px; }
-.openChat {
-  flex: 1;
+.listItem {
+  position: relative;
   min-width: 0;
-  display: flex;
-  align-items: center;
   gap: 4px;
-  padding: 6px 0 6px 10px;
-  border: none;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
+  padding: 6px 4px 6px 10px;
   font-size: var(--ui-control-font-size);
+  line-height: normal;
 }
-:global(html[data-compact='true']) .openChat { padding-block: 2px; }
-:global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 0; }
+:global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 2px; }
 .sidebarTitle { position: relative; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
 .sidebarTitle > span { display: block; width: max-content; }
 .sidebarTitle[data-overflow] {
@@ -108,9 +99,6 @@
 .convStatus { flex-shrink: 0; width: 16px; height: 16px; margin-right: 2px; display: inline-flex; align-items: center; justify-content: center; color: var(--ui-color-accent); }
 .convStatus[data-state='done']::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-color-accent); opacity: .9; }
 .convStatus[data-state='streaming'] { color: var(--ui-inactive-ink); }
-.itemMenuWrap { position: relative; flex-shrink: 0; }
-.itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
-.itemMenuBtn:hover { background: var(--ui-icon-hover); }
 .pinMark { flex-shrink: 0; display: inline-flex; margin-right: 2px; color: var(--ui-color-muted); }
 .emptyText { color: var(--ui-color-muted); font-size: 12px; padding: 8px 12px; }
 .footer {
@@ -160,11 +148,11 @@
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
 .projectRow { position: relative; display: flex; align-items: center; --action-width: 52px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
-.projectRowActive, .projectChats .active { background: var(--project-selected); }
+.projectRowActive, :where(.projectChats) .active { background: var(--project-selected); }
 /* Keep titles full width. Fade only the trailing text underneath the floating controls. */
-:is(.projectRow:has(> .projectRowAction), .listItem):is(:hover, :has(> :is(.itemMenuBtn, .projectRowAction):focus-visible)) {
+.projectRow:has(> .projectRowAction):is(:hover, :has(> .projectRowAction:focus-visible)) {
   background: var(--sidebar-hover);
-  & > :is(.itemMenuBtn, .projectRowAction) {
+  & > .projectRowAction {
     opacity: 1;
     pointer-events: auto;
   }
@@ -180,15 +168,14 @@
     mask-image: linear-gradient(to right, transparent, black 22px);
   }
 }
-.itemMenuBtn, .projectRowAction {
+.projectRowAction {
   position: absolute;
   right: 2px;
   z-index: 1;
   transition: opacity .15s, background-color .15s;
 }
 .projectRowAction:not([aria-haspopup]) { right: 27px; }
-.openChat:has(.countBadge) { padding-right: var(--action-width); }
-.openChat .countBadge { position: relative; z-index: 1; white-space: nowrap; }
+.listItem .countBadge { white-space: nowrap; }
 .projectRowActive .projectFolder { color: var(--ui-color-accent); }
 .projectRow > .navItem { flex: 1; min-width: 0; min-height: 36px; padding-inline: 8px 4px; background: transparent; }
 .projectFolder { display: grid; place-items: center; flex: 0 0 22px; color: var(--ui-color-muted); }
@@ -210,7 +197,6 @@
   background: var(--ui-color-accent);
   pointer-events: none;
 }
-.projectChat { font-size: var(--ui-control-font-size); min-height: 28px; }
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: var(--ui-color-muted); }
 .moreMenu { composes: menu from './AppMenu.module.css'; width: 208px; }
 .moreMenuItem { composes: item from './AppMenu.module.css'; }
