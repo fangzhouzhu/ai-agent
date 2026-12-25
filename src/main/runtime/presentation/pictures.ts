@@ -9,7 +9,8 @@ import { protectSettings, unlockSettings } from '../credentials'
 import { atomicWriteJson, readActiveConfig } from '../persistence'
 import { downloadImage } from '../reportImages'
 import { getToolPermissions } from '../toolPermissions'
-import type { Progress } from './planner'
+import { drawScene, illustrationSource } from './illustration'
+import type { Model, Progress } from './planner'
 
 export const hash = (text: string | Buffer) => createHash('sha256').update(text).digest('hex')
 export const folder = () => join(dataRoot(), 'presentations')
@@ -23,7 +24,7 @@ export function publicSettings() {
 }
 export async function configure(input: PictureSettings, test: boolean) {
   const cfg = z.object({
-    mode: z.enum(['off','ai','web','local','mixed']), baseUrl: z.string().trim().max(500), model: z.string().trim().max(150),
+    mode: z.enum(['auto','off','ai','web','local','mixed']), baseUrl: z.string().trim().max(500), model: z.string().trim().max(150),
     apiKey: z.string().trim().max(4096), quality: z.enum(['auto','low','medium','high']), concurrency: z.number().int().min(1).max(4),
     minutes: z.number().int().min(5).max(120),
   }).parse(input)
@@ -157,7 +158,7 @@ async function findImage(subject: string, web: Web, used: Set<string>, signal: A
   }
 }
 export async function illustrate(deck: Deck, cfg: PictureSettings, signal: AbortSignal, progress: Progress,
-  local: string[], urls: string[], web?: Web, only?: number) {
+  local: string[], urls: string[], web?: Web, only?: number, model?: Model) {
   const queue = deck.slides.map((_,i)=>i).filter(i=>(only === undefined || i===only) &&
     (deck.slides[i].visual || local[i] || urls[i]))
   const network = getToolPermissions().allowNetwork
@@ -177,7 +178,7 @@ export async function illustrate(deck: Deck, cfg: PictureSettings, signal: Abort
         else if (urls[i]) {
           slide.source = urls[i]
           data = normalize(Buffer.from((await downloadImage(urls[i],urls[i],AbortSignal.any([signal,AbortSignal.timeout(15000)]))).dataUrl.split(',')[1],'base64'))
-        } else if (cfg.mode === 'web' || cfg.mode === 'mixed') {
+        } else if (['web','mixed','auto'].includes(cfg.mode)) {
           try {
             const found = web && await findImage(slide.search || slide.title, web, used, signal)
             if (found) {
@@ -187,6 +188,21 @@ export async function illustrate(deck: Deck, cfg: PictureSettings, signal: Abort
           } catch (e) {
             signal.throwIfAborted()
             if (cfg.mode==='web' || String(e).includes('取消工具调用')) throw e
+          }
+        }
+        if (!data && cfg.mode === 'auto' && model) {
+          progress(`第 ${i+1} 页缺少素材，正在按分镜生成插画`)
+          try {
+            const png = await drawScene(deck, slide, model, signal, progress)
+            const key = hash(png)
+            if (used.has(key)) throw new Error('插画重复')
+            used.add(key)
+            data = normalize(png)
+            slide.source = illustrationSource
+          } catch (error) {
+            signal.throwIfAborted()
+            if (String(error).includes('取消工具调用')) throw error
+            slide.issue = '未找到匹配素材，自动生成插画失败'
           }
         }
         if (!data && ['ai','mixed'].includes(cfg.mode)) {
@@ -204,7 +220,7 @@ export async function illustrate(deck: Deck, cfg: PictureSettings, signal: Abort
           imageBytes += data.length
           slide.image = 'data:image/jpeg;base64,'+data.toString('base64')
           if (nativeImage.createFromBuffer(data).getSize().width<800) slide.issue = '图片宽度不足 800 像素'
-        } else slide.issue = cfg.mode === 'off' ? '未开启配图服务' : '未找到匹配素材'
+        } else slide.issue ??= cfg.mode === 'off' ? '未开启配图服务' : '未找到匹配素材'
       } catch (e) {
         signal.throwIfAborted()
         if (String(e).includes('取消工具调用')) throw e

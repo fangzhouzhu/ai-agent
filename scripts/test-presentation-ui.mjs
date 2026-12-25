@@ -69,6 +69,11 @@ app.whenReady().then(async()=>{
  await press('Escape',27)
  await js('document.querySelector("summary").click()');await wait()
  assert.ok(await js('document.querySelector("fieldset input").value==="45"'))
+ for (const theme of ['light','dark']) {
+   await js('document.documentElement.dataset.theme="'+theme+'"')
+   assert.ok(await js('document.querySelector("fieldset").innerText.includes("自动搜索并补绘插画")'))
+   assert.ok(await js('document.querySelector("fieldset").scrollWidth<=300'))
+ }
  app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)})`)
   const proc=spawn(require('electron'),[file],{stdio:'inherit',windowsHide:true})

@@ -12,7 +12,7 @@ export type Box = {
 }
 export type Preview = { rendered?:string; title: string; ratio: Deck['ratio']; count: number; page: Page; boxes: Box[]; theme: Theme; warnings: string[] }
 export type PictureSettings = {
-  mode: 'off' | 'ai' | 'web' | 'local' | 'mixed'
+  mode: 'auto' | 'off' | 'ai' | 'web' | 'local' | 'mixed'
   baseUrl: string; apiKey: string; model: string; quality: string; concurrency: number; minutes: number
 }
-export const initialPictures: PictureSettings = { mode: 'web', baseUrl: '', apiKey: '', model: '', quality: 'auto', concurrency: 2, minutes: 45 }
+export const initialPictures: PictureSettings = { mode: 'auto', baseUrl: '', apiKey: '', model: '', quality: 'auto', concurrency: 2, minutes: 45 }

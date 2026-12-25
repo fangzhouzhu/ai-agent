@@ -24,10 +24,10 @@ export function registerPresentationIpc() {
     deck.slides[index] = { ...before,...next }
     if (photo) {
       const cfg = settings()
-      if (!['ai','mixed'].includes(cfg.mode)) throw new Error('请先在模型与连接中启用 AI 配图。')
+      if (!['auto','ai','mixed'].includes(cfg.mode)) throw new Error('请先在模型与连接中启用 AI 配图。')
       deck.slides[index] = next
       next.visual ||= next.title
-      await illustrate(deck,cfg,stop,()=>{},[],[],undefined,index)
+      await illustrate(deck,cfg,stop,()=>{},[],[],undefined,index,model)
       if (!next.image) throw new Error(next.issue || '配图失败')
     }
     const args = argsFor(deck)

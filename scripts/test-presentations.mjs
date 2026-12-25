@@ -49,6 +49,7 @@ test('intent, exact counts and research gates generalize across languages and su
   assert.equal(resolveTaskStrategy('制作医疗指南研究PPT，需要最新来源').evidenceRequired,true)
 })
 test('structured planner resumes after failure, bounded retry never delivers partial JSON',async()=>{
+  await configure({...initialPictures,mode:'web'},false)
   requests=[]
   replies=[outline,'truncated',{slides:slides.slice(0,3)},new Error('disconnected')]
   let deliveries=0,output
@@ -76,6 +77,7 @@ test('structured planner resumes after failure, bounded retry never delivers par
   const verification=await verifyTaskArtifacts({outputFiles:[output],result:result.summary,artifactRequirements:{requireFile:true,formats:['pptx']}})
   assert.ok(verification.passed,JSON.stringify(verification))
   await assert.rejects(preview(output,4),/页码/)
+  await configure(initialPictures,false)
 })
 test('all layouts preserve page count, UTF-8 speakers notes and more than eight pictures',async()=>{
   const deck={title:'春天',theme,ratio:'16:9',slides:Array.from({length:12},(_,i)=>({...slides[0],title:'春天的花园',notes:'春天的故事 '+i,layout:layouts[i%layouts.length],image:'data:image/jpeg;base64,'+fixture.toString('base64')}))}
@@ -119,6 +121,56 @@ test('automatic search runs without image instructions and respects opt-outs',as
     assert.equal(output.warnings.length,0)
     assert.match(output.summary,/4 页图形排版/)
   }
+})
+
+test('automatic illustrations fill only the ten missing pages and pass PPTX image checks',async()=>{
+  const pages=Array.from({length:12},(_,i)=>({...slides[i%4],title:'场景'+i,visual:'未来城市'+i}))
+  const checkpoint={outline:{...outline,titles:pages.map(p=>p.title)},slides:pages}
+  requests=[]
+  replies=pages.slice(2).map((_,i)=>({sky:'081020',horizon:'00aaff',layers:Array.from({length:8},(_,j)=>({
+    d:`M${j*60} 540 v-${180+i*15+j*10} h42 V540 Z`,fill:'F0F0F0'
+  }))}))
+  let zip
+  const result=await produce({prompt:'制作12页中文PPT，每页高清配图',checkpoint,model:{model:'mock',settings:{}},
+    local:Array(2).fill('data:image/jpeg;base64,'+fixture.toString('base64')),web:async()=>'',progress:()=>{},
+    deliver:async()=>{
+      const deck=activeDeck.getStore()
+      assert.equal(deck.slides.filter(p=>p.source?.includes('矢量插画')).length,10)
+      zip=await JSZip.loadAsync(await render(deck))
+      return 'PPT 已生成：sample.pptx'
+    }})
+  assert.equal(requests.length,10)
+  assert.equal(result.warnings.length,0)
+  assert.match(result.summary,/12 张配图（其中 10 张为 AI 生成的矢量插画）/)
+  for(let i=1;i<=12;i++) assert.match(await zip.file('ppt/slides/slide'+i+'.xml').async('string'),/<p:pic>/)
+})
+test('4:3 half-page drawings clear the width check and blank scenes are rejected',async()=>{
+  const {drawScene}=load('src/main/runtime/presentation/illustration.ts')
+  const draw=()=>drawScene({theme,ratio:'4:3'}, {...slides[0],layout:'left'}, {model:'mock',settings:{}},new AbortController().signal,()=>{})
+  const drawing={sky:'123456',horizon:'654321',layers:Array.from({length:6},(_,i)=>({
+    d:`M${20+i*48} 180 h25 v180 h-25 Z`,fill:'eeeeff'
+  }))}
+  replies=[drawing,{...drawing,layers:Array(6).fill({d:'M2000 0 h20 v40 Z',fill:'eeeeff'})}]
+  const png=await draw()
+  assert.ok(png.readUInt32BE(16)>=800)
+  await assert.rejects(draw(),/缺少可见主体/)
+})
+
+test('explicit source limits, failed drawing and cancellation cannot produce false successes',async()=>{
+  const options={checkpoint:{outline:{...outline,titles:['Sea']},slides:[slides[0]]},model:{model:'mock',settings:{}},
+    web:async()=>'',progress:()=>{},deliver:async()=> 'PPT 已生成：sample.pptx'}
+  requests=[]
+  for(const suffix of ['只用网络图片','禁止使用 AI','仅使用附件','离线','需要真实照片']){
+    const result=await produce({...options,prompt:'制作1页PPT，每页配图，'+suffix})
+    assert.equal(result.warnings.length,1)
+  }
+  assert.equal(requests.length,0)
+  const invalid={sky:'000000',horizon:'ffffff',layers:Array(6).fill({d:'M0 0"/><image href="file:///x"/>',fill:'aaaaaa'})}
+  replies=[invalid,invalid]
+  const failed=await produce({...options,prompt:'制作1页PPT，每页配图'})
+  assert.match(failed.warnings[0],/自动生成插画失败/)
+  assert.equal(requests.length,2)
+  await assert.rejects(produce({...options,prompt:'制作1页PPT，每页配图',web:async()=>{throw Error('取消工具调用')}}),/取消工具调用/)
 })
 
 test('image keys are protected and cannot be forwarded after endpoint changes',async()=>{
@@ -186,7 +238,7 @@ test('streaming continuation deduplicates the boundary and never enables tools',
 })
 
 test('default web illustrations filter unrelated, small, broken and duplicate pictures',async()=>{
-  assert.equal(initialPictures.mode,'web')
+  assert.equal(initialPictures.mode,'auto')
   const downloads=[]
   const isolated=createTsLoader({
     electron:{app:{getPath:()=>root},nativeImage:{createFromBuffer:()=>photo}},

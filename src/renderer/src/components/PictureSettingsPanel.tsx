@@ -4,6 +4,7 @@ import { FormButton, FormInput, FormNumberInput, FormSelect } from './FormField'
 import styles from './Presentation.module.css'
 
 const modes = [
+  {value:'auto',label:'自动搜索并补绘插画'},
   {value:'off',label:'仅使用指定素材'}, {value:'local',label:'仅附件'}, {value:'web',label:'搜索网络图片'},
   {value:'ai',label:'AI 原创配图'}, {value:'mixed',label:'先搜索，缺图时使用 AI'},
 ]
@@ -40,7 +41,8 @@ export default function PictureSettingsPanel() {
       </>}
     </fieldset>}
     {ai && <p>开启后会向图片服务发送分镜描述，每页最多生成一张，服务商可能按次收费。选择“仅使用指定素材”并保存可清除密钥。</p>}
-    {['web','mixed'].includes(cfg.mode) && <p>会用每页的主题关键词或标题搜索公开图片。没有合适素材时使用图形排版。请核对图片内容和使用许可。</p>}
+    {cfg.mode==='auto' && <p>先搜索公开图片。明确要求配图且缺少素材时，使用当前模型按分镜绘制矢量插画，可能产生额外模型费用。需要真实照片时请选择网络图片。</p>}
+    {['web','mixed','auto'].includes(cfg.mode) && <p>会用主题关键词或标题搜索公开图片，请核对图片内容和使用许可。</p>}
     <div className={styles.actions}>
       {ready && <FormButton variant="primary" disabled={busy} onClick={()=>action('save')}>保存演示设置</FormButton>}
       {ai && <FormButton disabled={busy} onClick={()=>action('test')}>测试连接</FormButton>}

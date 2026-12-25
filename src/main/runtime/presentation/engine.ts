@@ -7,6 +7,7 @@ import { assertToolAllowed } from '../toolPermissions'
 import { atomicWriteJson, readJsonWithBackup } from '../persistence'
 import { planDeck, type Checkpoint, type Model, type Progress } from './planner'
 import { folder, hash, illustrate, settings, type Web } from './pictures'
+import { illustrationSource } from './illustration'
 import { researchDeck } from './research'
 import { activeDeck, compose, issues } from './render'
 
@@ -46,22 +47,24 @@ export async function produce(input:{
     const links = [...new Set(sources.match(/https?:\/\/[^\s<>"\u3000-\u9fff\uff00-\uffef]+/g))].map(s=>s.replace(/[)\];]+$/,''))
     if (links.length) deck.slides.at(-1)!.notes += '\n\n参考来源\n'+links.join('\n')
   }
-  const noImages = /(?:不要|不需要|无需|不用|禁止|不加)(?:任何|使用|生成)?(?:配图|插图|图片)|纯文字|no images/i.test(prompt)
-  const requested = !noImages && /配图|图片|插图|大图|illustration|images/i.test(prompt)
-  const webOnly = /仅用网络|只用网络/i.test(prompt)
-  const noAi = /不要\s*AI|不用\s*AI|不使用\s*AI|no ai/i.test(prompt)
+  const noImages = /(?:不要|不需要|无需|不用|禁止|不加)(?:任何|使用|生成)?(?:配图|插图|图片|插画|照片)|纯文字|no images/i.test(prompt)
+  const requested = !noImages && /配图|图片|插图|插画|大图|照片|illustration|images|photos/i.test(prompt)
+  const webOnly = /(?:仅|只)(?:可|能|允许)?(?:使用|用|采用)?(?:网络|网上|真实|实拍)|仅限网络|真实照片|实拍照片|新闻照片|web images only|real photos only/i.test(prompt)
+  const noAi = /(?:不要|不用|禁止|不使用|不允许|不得|无需|不需要)\s*(?:使用|用)?\s*(?:AI|生成)|no ai|do not generate images/i.test(prompt)
   if (!noImages) {
     const urls = prompt.match(/https?:\/\/[^\s)]+?\.(?:jpe?g|png|webp)(?:\?[^\s)]*)?/gi) || []
     if (offline || /不(?:要|用|使用)网络(?:图|配图)/.test(prompt)) cfg.mode = 'local'
-    if (/禁止生成|(?:仅|只)(?:使用|用)?(?:附件|本地|指定素材)/.test(prompt)) cfg.mode = 'local'
+    if (/(?:仅|只)(?:限|能|允许)?(?:使用|用)?(?:附件|本地|指定素材)/.test(prompt)) cfg.mode = 'local'
+    // Keep an explicit web-only configuration and never substitute an illustration for evidence.
+    if (cfg.mode === 'auto' && (!requested || input.research?.evidenceRequired || sources)) cfg.mode = 'web'
     if (webOnly && cfg.mode !== 'local' && cfg.mode !== 'off') cfg.mode = 'web'
     if (noAi) {
-      if (cfg.mode==='mixed') cfg.mode='web'
+      if (cfg.mode==='mixed' || cfg.mode==='auto') cfg.mode='web'
       if (cfg.mode==='ai') cfg.mode='off'
     }
     if (cfg.mode !== 'off' || requested) for (const p of deck.slides) p.visual ||= p.title
     if (requested || cfg.mode!=='off' || urls.length || input.local?.length) {
-      await illustrate(deck,cfg,signal,progress,input.local || [],cfg.mode==='local'?[]:urls,input.web)
+      await illustrate(deck,cfg,signal,progress,input.local || [],cfg.mode==='local'?[]:urls,input.web,undefined,model)
     }
   }
   signal.throwIfAborted()
@@ -73,7 +76,9 @@ export async function produce(input:{
   if (!input.checkpoint) await Promise.all([path,path+'.bak'].map(file=>fs.rm(file,{force:true}).catch(()=>{})))
   const warnings = issues(deck)
   const photos = deck.slides.filter(p=>p.image).length
-  const summary = `${deck.slides.length} 页 · ${deck.ratio} · ${photos} 张配图 · ${deck.slides.length} 页演讲备注`
+  const generated = deck.slides.filter(p=>p.image && p.source===illustrationSource).length
+  const origin = generated ? `（其中 ${generated} 张为 AI 生成的矢量插画）` : ''
+  const summary = `${deck.slides.length} 页 · ${deck.ratio} · ${photos} 张配图${origin} · ${deck.slides.length} 页演讲备注`
   const fallback = deck.slides.length-photos
   const layout = fallback ? ` · ${fallback} 页图形排版` : ''
   // A graphical layout is a complete result unless pictures were explicitly requested.
