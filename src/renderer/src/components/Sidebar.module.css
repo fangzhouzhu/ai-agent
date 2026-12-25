@@ -93,14 +93,12 @@
 }
 :global(html[data-compact='true']) .openChat { padding-block: 2px; }
 :global(html[data-compact='true']) .listItem { min-height: 27px; padding-block: 0; }
-.itemTitle, .conversationTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
-.itemTitle { text-overflow: ellipsis; }
-.conversationTitle { position: relative; }
-.conversationTitle > span { display: block; width: max-content; }
-.conversationTitle[data-overflow] {
+.sidebarTitle { position: relative; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.sidebarTitle > span { display: block; width: max-content; }
+.sidebarTitle[data-overflow] {
   mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
 }
-.conversationTitle[data-overflow]::after {
+.sidebarTitle[data-overflow]::after {
   content: '';
   position: absolute;
   inset: 0 0 0 auto;

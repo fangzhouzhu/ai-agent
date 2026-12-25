@@ -13,7 +13,7 @@ export type MainView = 'chat' | 'task' | 'kb' | 'skills' | 'wechat' | 'settings'
 
 const CONV_MENU_WIDTH = 168
 
-function ConversationTitle({ title }: { title: string }) {
+function SidebarTitle({ title }: { title: string }) {
   const ref = useRef<HTMLSpanElement>(null)
   React.useLayoutEffect(() => {
     const box = ref.current!
@@ -25,7 +25,7 @@ function ConversationTitle({ title }: { title: string }) {
     return () => observer.disconnect()
   }, [])
 
-  return <span ref={ref} className={styles.conversationTitle}><span>{title}</span></span>
+  return <span ref={ref} className={styles.sidebarTitle}><span>{title}</span></span>
 }
 
 export type ActiveTask = Pick<Task, 'id' | 'title' | 'status' | 'scheduleId'>
@@ -309,7 +309,7 @@ const Sidebar: React.FC<Props> = ({
       >
         <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
           aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
-          <ConversationTitle title={conv.title} />
+          <SidebarTitle title={conv.title} />
           {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
           {approvalIds.includes(conv.id) ? <span className={styles.countBadge}>待审批 {approvalIds.filter(id => id === conv.id).length}</span> : renderConvStatus(conv.id)}
         </button>
@@ -438,7 +438,7 @@ const Sidebar: React.FC<Props> = ({
                       projectMenus.current.get(project.id)?.openAt(event.clientY, event.clientX, event.currentTarget)
                     }}>
                     <span className={collapsed ? styles.navIcon : styles.projectFolder}><AppIcon name="folder" size={18} /></span>
-                    <span className={styles.itemTitle}>{project.name}</span>{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
+                    <SidebarTitle title={project.name} />{pinnedProjects.includes(project.id) && !collapsed && <AppIcon name="pin" size={13} />}
                   </button>
                   {!collapsed && <>
                     <button type="button" className={`${styles.projectToggle} ${styles.projectRowAction}`} title="新建对话" aria-label={`在 ${project.name} 中新建对话`}

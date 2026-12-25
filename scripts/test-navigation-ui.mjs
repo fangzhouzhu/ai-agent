@@ -87,6 +87,13 @@ async function check(url, output) {
     await js('document.querySelector("[role=separator]").focus()')
     await key('Home', 36)
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '208')
+    const projectFade = () => js(`(() => {
+      const title = document.querySelector('#app-sidebar button[title^="项目名称随侧栏"] > span:nth-child(2)')
+      const style = getComputedStyle(title)
+      return [style.whiteSpace, style.textOverflow, style.maskImage.includes('linear-gradient'),
+        getComputedStyle(title, '::after').backdropFilter.includes('blur')]
+    })()`)
+    assert.deepEqual(await projectFade(), ['nowrap', 'clip', true, true])
     const ring = 'document.querySelector("button[title=分析本周的测试报告] [data-state=streaming]")'
     assert.equal(await js(ring + '.getAttribute("aria-label")'), '正在回复')
     const arc = ring + '.querySelector("circle:last-child")'
@@ -108,6 +115,7 @@ async function check(url, output) {
     assert.equal(await js('document.querySelector("button[title=整理文档] [data-state=done]") !== null'), true)
     await key('End', 35)
     assert.equal(await js('document.activeElement.getAttribute("aria-valuenow")'), '380')
+    assert.deepEqual(await projectFade(), ['nowrap', 'clip', false, false])
     const dragSidebar = (type, x, buttons) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {
       type, x, y: 300, button: 'left', buttons, clickCount: 1,
     })
@@ -401,7 +409,7 @@ try {
     import { ChatComposer, createComposerDraft } from '../src/renderer/src/components/InputBar'
     import styles from '../src/renderer/src/App.module.css'
     import '../src/renderer/src/styles/global.css'
-    const projects = ['ai-agent', 'yinghe-desktop', 'moneyBoom', 'test'].map(name => ({ id:name, name }))
+    const projects = ['ai-agent', '项目名称随侧栏宽度自动渐隐显示测试', 'moneyBoom', 'test'].map(name => ({ id:name, name }))
     const conversations = ['调整项目首页布局', '分析本周的测试报告', '整理文档', '导出会议纪要并汇总所有参会人的后续行动计划与完成时间'].map((title, id) => ({ title, id:String(id), updatedAt:-id }))
     conversations.push({ title:'梳理侧栏交互以及长标题选中时的显示效果与布局', id:'4', updatedAt:-4, projectId:'moneyBoom' })
     window.store = createComposerDraft()
