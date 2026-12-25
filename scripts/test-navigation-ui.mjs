@@ -197,6 +197,37 @@ async function check(url, output) {
     assert.equal(await active(), '展开项目对话 moneyBoom')
     // 项目内会话支持右键置顶与取消置顶，并提供新建对话入口
     await click('展开项目对话 moneyBoom')
+    const sidebarColors = new Set()
+    for (const [selector, parent] of [
+      ['button[aria-label="更多"]', false], ['button[aria-label="新对话"]', false],
+      [projectToggle, true], ['#project-chats-moneyBoom button[title]', true],
+      ['#recent-list button[title]', true], ['button[aria-label="打开设置"]', false]
+    ]) {
+      const target = 'document.querySelector(' + JSON.stringify(selector) + ')' + (parent ? '.parentElement' : '')
+      const point = await js(`(() => {
+        const row = ${target}
+        row.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+        const rect = row.getBoundingClientRect()
+        return { x: rect.left + 30, y: rect.top + rect.height / 2 }
+      })()`)
+      await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+      await settle()
+      assert.ok(await js(target + '.matches(":hover")'), selector)
+      await js(target + '.getAnimations().forEach(animation => animation.finish())')
+      sidebarColors.add(await js('getComputedStyle(' + target + ').backgroundColor'))
+    }
+    assert.equal(sidebarColors.size, 1, [...sidebarColors].join(' / '))
+    assert.ok(!sidebarColors.has('rgba(0, 0, 0, 0)'))
+    await js('document.querySelector("button[aria-controls=recent-list]").focus()')
+    await key('Enter', 13)
+    assert.equal(await active(), '展开最近会话')
+    assert.equal(await js('document.getElementById("recent-list").hidden'), true)
+    assert.equal(await js('localStorage.getItem("sage-recent-expanded")'), 'false')
+    await key('Tab', 9)
+    assert.equal(await active(), '打开设置')
+    await click('展开最近会话')
+    assert.equal(await js('document.getElementById("recent-list").hidden'), false)
+    assert.equal(await js('document.querySelector("button[aria-controls=recent-list]").ariaExpanded'), 'true')
     const projectChatMenu = async () => { await js(`document.querySelector('#project-chats-moneyBoom button[title="梳理侧栏交互"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 200 }))`); await settle() }
     const pinnedChats = () => js('localStorage.getItem("sage-pinned-conversations")')
     await projectChatMenu()

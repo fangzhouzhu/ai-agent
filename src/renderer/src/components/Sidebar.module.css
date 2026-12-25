@@ -1,5 +1,4 @@
 :global(html[data-theme='dark']) .sidebar {
-  --ui-hover: color-mix(in srgb, var(--ui-color-body) 8%, var(--ui-shell));
   --ui-surface-accent: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-shell));
   --ui-color-muted: var(--dark-text-muted);
 }
@@ -7,7 +6,7 @@
   --ui-shell: var(--title-bar-background);
   --footer-fade-height: 20px;
   --sidebar-item-radius: 12px;
-  --project-hover: color-mix(in srgb, var(--ui-color-body) 5%, var(--ui-shell));
+  --sidebar-hover: light-dark(#ececec, var(--dark-surface-raised));
   --project-selected: color-mix(in srgb, var(--ui-color-accent) 10%, var(--ui-shell));
   position: relative;
   width: var(--panel-width, 248px);
@@ -37,11 +36,11 @@
 }
 .primaryNav { display: flex; flex-direction: column; gap: 2px; padding: 0 8px 12px; flex-shrink: 0; }
 .navItem, .listItem, .emptyAction { font: inherit; line-height: var(--ui-menu-line-height); width: 100%; min-height: 32px; border: 0; border-radius: var(--sidebar-item-radius); background: transparent; color: var(--ui-color-body); cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 5px 10px; text-align: left; font-size: var(--ui-font-size); transition: background .16s, color .16s; }
-.navItem:hover, .listItem:hover, .emptyAction:hover { background: var(--ui-hover); color: var(--ui-color-body); }
+.navItem:hover, .listItem:hover, .emptyAction:hover { background: var(--sidebar-hover); color: var(--ui-color-body); }
 .navItemActive, .active { background: var(--ui-surface-accent); color: var(--ui-color-accent); font-weight: 600; }
 /* 对话列表选中态不加粗 */
 .listItem.active { font-weight: var(--ui-font-weight); }
-.navItemActive:hover, .active:hover { background: color-mix(in srgb, var(--ui-color-accent) 18%, var(--ui-bg-page)); color: var(--ui-color-accent); }
+.navItemActive:hover, .active:hover { color: var(--ui-color-accent); }
 .navIcon { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--ui-color-muted); }
 .navIcon svg, .searchButton svg { stroke-width: 1.8; }
 .navIcon .primaryIcon { stroke-width: 1.65; }
@@ -69,7 +68,6 @@
 .taskTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .taskStatus { flex: none; white-space: nowrap; color: var(--ui-color-secondary); font-size: 12px; }
 .section { padding: 0 8px 12px; display: flex; flex-direction: column; flex-shrink: 0; }
-.recentSection .sectionTitle { justify-content: flex-start; gap: 6px; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin: 4px 0 2px; color: var(--ui-color-muted); font-size: var(--ui-font-size); font-weight: 600; }
 .projectAdd { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; color: var(--ui-color-body); background: transparent; cursor: pointer; }
 .projectAdd:hover { background: var(--ui-icon-hover); color: var(--ui-color-body); }
@@ -140,7 +138,6 @@
 .collapsed .logo, .collapsed .countBadge, .collapsed .recentSection { display: none; }
 .collapsed .primaryNav { padding: 0 12px 12px; }
 .collapsed .navItem { justify-content: center; padding: 0; gap: 0; border-radius: 50%; width: 32px; height: 32px; margin-inline: auto; }
-.collapsed .navItem:hover { background: var(--ui-icon-hover); }
 .collapsed .navItem > span:not(.navIcon) { display: none; }
 .collapsed .section { padding: 0 12px 12px; }
 .collapsed .sectionTitle { padding: 0; justify-content: center; }
@@ -148,12 +145,13 @@
 .collapsed .emptyText { display: none; }
 .collapsed .footer { padding-inline: 12px; justify-content: center; }
 
-.groupToggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.groupToggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; margin-inline: -6px 0; padding: 3px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.groupToggle:hover { background: var(--sidebar-hover); }
 .chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; transition: transform .15s; }
 .chevron[data-expanded='true'] { transform: rotate(90deg); }
 .projectRow { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
-.projectRow:hover, .projectRow:focus-within, .projectChats .listItem:hover { background: var(--project-hover); }
-.projectRow.projectRowActive, .projectChats .listItem.active { background: var(--project-selected); }
+.projectRowActive, .projectChats .active { background: var(--project-selected); }
+.projectRow:hover, .projectRow:focus-within, .projectChats .listItem:hover { background: var(--sidebar-hover); }
 .projectRowActive .projectFolder { color: var(--ui-color-accent); }
 .projectRow > .navItem { flex: 1; min-width: 0; min-height: 36px; padding-inline: 8px 4px; background: transparent; }
 .projectFolder { display: grid; place-items: center; flex: 0 0 22px; color: var(--ui-color-muted); }
@@ -178,13 +176,12 @@
 .projectEmpty { padding: 5px 10px; font-size: 12px; color: var(--ui-color-muted); }
 .moreMenu { position: fixed; z-index: 1000; width: 208px; padding: 6px; border: 1px solid light-dark(#e0e7ed, var(--dark-border)); border-radius: 10px; background: light-dark(#fff, var(--dark-surface)); box-shadow: 0 8px 30px #263b4d24; }
 .moreMenuItem { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 8px 10px 8px 3px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-body); font: inherit; font-size: var(--ui-font-size); line-height: var(--ui-menu-line-height); text-align: left; cursor: pointer; }
-.moreMenuItem:hover { background: light-dark(#f0f2f4, var(--dark-surface-hover)); }
+.moreMenuItem:hover { background: var(--sidebar-hover); }
 .moreMenuItem:focus-visible { outline: 2px solid light-dark(#577b98, var(--dark-border-strong)); outline-offset: -2px; }
 .moreMenuItemActive { color: var(--ui-color-accent); background: var(--ui-surface-accent); }
-.moreMenuItemActive:hover { background: light-dark(#d0e2f2, var(--dark-surface-accent)); }
 .moreMenuItemLabel { flex: 1; }
 .moreMenuCheck { display: flex; color: var(--ui-color-accent); }
-.primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: light-dark(#ececec, var(--dark-surface-raised)); }
+.primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: var(--sidebar-hover); }
 
 /* 项目行右侧的“新建对话”和“更多”默认隐藏，整行鼠标移入或键盘焦点进入时显示 */
 .projectRowAction { width: 24px; height: 24px; margin-left: 0; opacity: 0; pointer-events: none; transition: opacity .15s, background-color .15s; }

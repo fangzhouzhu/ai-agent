@@ -160,6 +160,10 @@ const Sidebar: React.FC<Props> = ({
     try { return localStorage.getItem('sage-projects-expanded') !== 'false' }
     catch { return true }
   })
+  const [recentExpanded, setRecentExpanded] = useState(() => {
+    try { return localStorage.getItem('sage-recent-expanded') !== 'false' }
+    catch { return true }
+  })
   const [projectExpanded, setProjectExpanded] = useState<Record<string, boolean>>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('sage-project-expanded') ?? '{}')
@@ -171,9 +175,10 @@ const Sidebar: React.FC<Props> = ({
   useEffect(() => {
     try {
       localStorage.setItem('sage-projects-expanded', String(projectsExpanded))
+      localStorage.setItem('sage-recent-expanded', String(recentExpanded))
       localStorage.setItem('sage-project-expanded', JSON.stringify(projectExpanded))
     } catch { /* Folding remains usable without preference storage. */ }
-  }, [projectsExpanded, projectExpanded])
+  }, [projectsExpanded, recentExpanded, projectExpanded])
   // 会话菜单：列表行的“更多”按钮与右键共用
   const [convMenu, setConvMenu] = useState<{ id: string; top: number; left: number; returnFocusTo: HTMLElement } | null>(null)
   const closeConvMenu = useCallback(() => setConvMenu(null), [])
@@ -289,7 +294,6 @@ const Sidebar: React.FC<Props> = ({
       >
         <button type="button" className={`${styles.openChat} ${inProject ? styles.projectChat : ''}`} onClick={() => { closeConvMenu(); onSelect(conv.id) }}
           aria-current={currentView === 'chat' && conv.id === activeId ? 'page' : undefined} title={conv.title}>
-          {!inProject && <span className={styles.navIcon}><AppIcon name="chat" size={15} /></span>}
           <span className={styles.itemTitle}>{conv.title}</span>
           {isPinnedConversation(conv.id) && <span className={styles.pinMark} title="已置顶"><AppIcon name="pin" size={12} /></span>}
           {approvalIds.includes(conv.id) ? <span className={styles.countBadge}>待审批 {approvalIds.filter(id => id === conv.id).length}</span> : renderConvStatus(conv.id)}
@@ -446,8 +450,12 @@ const Sidebar: React.FC<Props> = ({
         </section>
 
         <section className={`${styles.section} ${styles.recentSection}`}>
-          <div className={styles.sectionTitle}><span className={styles.navIcon}><AppIcon name="clock" size={16} /></span>最近</div>
-          <div className={styles.sectionBody}>
+          <div className={styles.sectionTitle}>
+            <button type="button" className={styles.groupToggle} aria-label={recentExpanded ? '收起最近会话' : '展开最近会话'} aria-expanded={recentExpanded} aria-controls="recent-list" onClick={() => setRecentExpanded(value => !value)}>
+              <span className={styles.chevron} data-expanded={recentExpanded}><AppIcon name="chevronRight" size={14} /></span><span>最近</span>
+            </button>
+          </div>
+          <div id="recent-list" className={styles.sectionBody} hidden={!recentExpanded}>
             <div className={styles.sectionContent}>
               {sortedConversations.length === 0 ? (
                 <div className={styles.emptyText}>暂无对话记录</div>
