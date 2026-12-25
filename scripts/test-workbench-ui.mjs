@@ -133,6 +133,7 @@ async function check(url, output, automationOnly) {
     await js('delete window.plan.issue;window.refreshPlans()')
     await settle()
     assert.ok(await js('!document.body.innerText.includes("错过执行")'))
+    await js("window.shortPrompt=window.plan.prompt;window.plan.prompt='长内容'.repeat(700);window.refreshPlans()")
     for (const [width, theme] of [[1000,'light'], [1000,'dark'], [640,'dark']]) {
       win.setContentSize(width,600)
       await js('document.documentElement.dataset.theme='+JSON.stringify(theme))
@@ -146,7 +147,19 @@ async function check(url, output, automationOnly) {
       assert.deepEqual(actions, ['立即执行', '编辑', '更多计划操作'].map(label => [label, '', 32, 32, '50%', true]))
       await capture('automation-history-'+theme+'-'+width)
       assert.ok(await js('document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth'))
+      assert.ok(await js(`(() => {
+        const main = document.querySelector('main')
+        const body = main.querySelector('dl').parentElement
+        const title = main.querySelector('h1')
+        const top = title.getBoundingClientRect().top
+        body.scrollTop = 120
+        return body.scrollTop === 120 && title.getBoundingClientRect().top === top &&
+          body.scrollWidth <= body.clientWidth && main.scrollHeight === main.clientHeight
+      })()`), 'Only the plan content scrolls at '+width)
+      await js("document.querySelector('main dl').parentElement.scrollTop=0")
     }
+    await js("window.plan.prompt=window.shortPrompt;window.refreshPlans()")
+    await settle()
     win.setContentSize(1090,780)
     await js('document.documentElement.dataset.theme="light"')
     await click('编辑')
@@ -157,11 +170,43 @@ async function check(url, output, automationOnly) {
     assert.ok(await js('document.querySelector("main").innerText.includes("模拟保存失败")'))
     await click('取消')
     assert.equal(await js('document.activeElement.getAttribute("aria-label")'), '编辑')
-    await click('暂停周报')
+    await js(`window.planCard=document.querySelector('aside button[aria-current=true]')
+      window.planCard.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:350,clientY:280}))`)
+    await settle()
+    assert.equal(await js('document.activeElement.textContent.trim()'), '立即执行')
+    const menuKey = key => js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"'+key+'"}))')
+    await menuKey('ArrowDown')
+    assert.equal(await js('document.activeElement.textContent.trim()'), '编辑计划')
+    await menuKey('Escape')
+    assert.ok(await js('document.activeElement===window.planCard && !document.querySelector("[role=menu]")'))
+    await js(`window.extraPlan={...window.plan,id:'two',name:'日报'}
+      window.refreshPlans()`)
+    await settle()
+    await js(`window.originalListener=window.refreshPlans
+      window.otherSwitch=document.querySelector('[aria-label=暂停日报]')
+      window.pauseChange=true
+      document.querySelector('[aria-label=暂停周报]').click()`)
+    await settle()
+    assert.ok(await js('!otherSwitch.disabled && !planCard.disabled && document.querySelector("[aria-label=暂停周报]").ariaBusy==="true"'))
+    await js('window.finishChange();window.pauseChange=false')
+    await settle()
+    assert.ok(await js('originalListener===window.refreshPlans && otherSwitch===document.querySelector("[aria-label=暂停日报]") && planCard.isConnected'))
+    await wait(180) // Allow the switch background transition to finish.
+    assert.equal(await js('getComputedStyle(document.querySelector("[aria-label=启用周报]")).backgroundColor'), 'rgb(200, 203, 208)')
     assert.ok(await js('document.body.innerText.includes("已暂停")'))
     assert.ok(await js('document.querySelector("main dl").innerText.includes("暂停调度")'))
     assert.ok(await js('document.body.innerText.includes("每周一 09:00")'))
     await capture('automation')
+    await js("otherSwitch.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:350,clientY:320}))")
+    await settle()
+    await click('暂停计划')
+    assert.ok(await js('otherSwitch.getAttribute("aria-checked")==="false" && planCard.getAttribute("aria-current")==="true"'))
+    await js('window.extraPlan=null;window.refreshPlans()')
+    await settle()
+    await js('window.rejectToggle=true')
+    await click('启用周报')
+    assert.ok(await js('document.querySelector("main [role=alert]").textContent.includes("模拟切换失败") && document.querySelector("[aria-label=启用周报]").ariaBusy==="false"'))
+    await js('window.rejectToggle=false')
     await click('启用周报')
     assert.ok(await js('!!document.querySelector("main dl > div:nth-child(2) time")'))
     await click('立即执行')
@@ -767,12 +812,18 @@ try {
       ]}, onUpdate:fn=>{window.taskUpdate=fn;return ()=>{window.taskUpdate=null}}},
       automation: {
         onChange:fn=>{window.refreshPlans=fn;return ()=>{window.refreshPlans=null}},
-        list:async()=>window.plan ? [{...window.plan}] : [],
+        list:async()=>window.plan ? [{...window.plan},...[window.extraPlan].filter(Boolean).map(plan=>({...plan}))] : [],
         change:async change=>{
           if (window.rejectSave && change.action==='save') throw Error('模拟保存失败')
           if (change.action==='save') window.plan={...change.plan,id:'one',enabled:true,next:Date.now()}
-          if (change.action==='toggle') window.plan.enabled=!window.plan.enabled
-          return [{...window.plan}]
+          if (change.action==='toggle') {
+            if (window.rejectToggle) throw Error('模拟切换失败')
+            if (window.pauseChange) await new Promise(resolve=>{window.finishChange=resolve})
+            const plan=change.id==='one'?window.plan:window.extraPlan
+            plan.enabled=!plan.enabled
+            window.refreshPlans?.()
+          }
+          return [{...window.plan},...[window.extraPlan].filter(Boolean).map(plan=>({...plan}))]
         },
         preview:async()=>({format:'text',content:'成果预览正文'}),
         outputs:async()=>[{title:'report.pdf',taskId:'one',source:'每周报告',kind:'file',updated:Date.now()},{title:'other.png',kind:'image',source:'图片',updated:Date.now()},{title:'项目'.repeat(60)+'.xlsx',kind:'file',source:'来源'.repeat(60),path:'long.xlsx',updated:Date.now()},

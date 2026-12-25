@@ -145,10 +145,10 @@
 .planRow .taskCard { padding-right:45px; }
 .planRow [role=switch] {
   position:absolute; right:10px; top:50%; transform:translateY(-50%);
-  width:34px; height:19px; padding:3px; border:0; border-radius:12px; background:var(--ui-inactive-ink);
+  width:34px; height:19px; padding:3px; border:0; border-radius:12px; background:#c8cbd0;
 }
 .planRow [role=switch]::before {
-  content:''; display:block; background:var(--ui-bg-page); width:13px; height:13px; border-radius:50%;
+  content:''; display:block; background:#fff; width:13px; height:13px; border-radius:50%;
 }
 .planRow [aria-checked=true] { background:var(--ui-color-accent); }
 .planRow [aria-checked=true]::before { margin-left:auto; }

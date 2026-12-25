@@ -6,7 +6,9 @@ import ResultFile from './ResultFile'
 import { literalAnswer } from '../../../shared/literalAnswer'
 import { taskOutcome } from '../taskOutcome'
 import AppIcon, { type IconName } from './AppIcon'
-import AutomationPanel, { describe, useSchedules } from "./AutomationPanel"
+import AppMenu from './AppMenu'
+import type { Schedule } from '../../../shared/automation'
+import AutomationPanel, { activeRun, describe, planMenu, useSchedules } from "./AutomationPanel"
 import { ActionMenu, DisclosureChevron, TaskAction } from './TaskAction'
 import { FormButton, FormInput, FormSelect, FormTextarea } from './FormField'
 import React, { useCallback, useEffect, useState } from 'react';
@@ -168,6 +170,36 @@ interface Props {
     selectedTaskId?: string | null;
     onSelectedTaskIdChange?: (id: string | null) => void;
 }
+type PlanContext = { id: string; position: { top: number; left: number }; trigger: HTMLButtonElement }
+
+const PlanRow = React.memo(function PlanRow({ item, selected, disabled, pending, currentItem, choose, toggle, openMenu }: {
+  item: Schedule
+  selected: boolean
+  disabled: boolean
+  pending: boolean
+  currentItem: React.RefObject<HTMLButtonElement>
+  choose: (id: string) => void
+  toggle: (id: string) => void
+  openMenu: (context: PlanContext) => void
+}) {
+  return <div className={styles.planRow}
+    onContextMenu={event => {
+      event.preventDefault()
+      if (disabled || pending) return
+      const trigger = (event.target as Element).closest('button') ?? event.currentTarget.querySelector('button')!
+      const rect = trigger.getBoundingClientRect()
+      openMenu({ id: item.id, trigger, position: { left: event.clientX || rect.left, top: event.clientY || rect.bottom } })
+    }}>
+    <button className={styles.taskCard} disabled={disabled} onClick={() => choose(item.id)}
+      aria-current={selected || undefined} ref={selected ? currentItem : undefined}>
+      <AppIcon name="clock" size={18} className={styles.scheduled}/><strong title={item.name}>{item.name}</strong>
+      <span className={styles.cardMeta}>{describe(item)}{item.issue && <span title={item.issue} className={styles.failure}><AppIcon name="alert" size={14}/></span>}</span>
+    </button>
+    <button role="switch" aria-checked={item.enabled} aria-label={(item.enabled ? '暂停' : '启用') + item.name}
+      disabled={disabled} aria-busy={pending} aria-disabled={pending} onClick={() => toggle(item.id)}/>
+  </div>
+})
+
 export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdChange }: Props) {
     const { confirm } = useAppDialog();
     const [tasks, setTasks] = useState<Task[]>([]);
@@ -184,6 +216,8 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
     const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading');
     const [listRevision, refreshList] = useState(0);
     const schedules = useSchedules()
+    const [context, setContext] = useState<PlanContext | null>(null)
+    const closeContext = useCallback(() => setContext(null), [])
     const [planning, setPlanning] = useState(false)
     const [planQuery, setPlanQuery] = useState('')
     const [enabled, setEnabled] = useState<boolean | null>(null)
@@ -194,6 +228,8 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
     if (byName) plans.sort((a,b) => a.name.localeCompare(b.name,'zh-CN'))
     const schedule = plans.find(item => item.id === schedules.id) ?? plans[0]
     const names = new Map(schedules.items.map(item => [item.id, item]))
+    const target = context && plans.find(item => item.id === context.id)
+    const running = target && tasks.find(task => task.scheduleId === target.id && activeRun(task))
     const taskTitle = (task: Task) => (task.scheduleId && names.get(task.scheduleId)?.name) || task.title
     function showPlans(id?: string) {
         setPlanQuery('')
@@ -359,17 +395,23 @@ export default function TaskPanel({ approvals, selectedTaskId, onSelectedTaskIdC
           {([null,true,false] as const).map(value => <button key={String(value)} aria-pressed={enabled === value}
             onClick={() => setEnabled(value)}>{value === null ? '全部' : value ? '已启用' : '已暂停'} {schedules.items.filter(item => value === null || item.enabled === value).length}</button>)}
         </div>
-        <div className={styles.taskList}>
-          {plans.map(item => <div key={item.id} className={styles.planRow}>
-            <button className={styles.taskCard} disabled={!!schedules.draft || schedules.busy} onClick={() => schedules.choose(item.id)}
-              aria-current={item === schedule && !schedules.draft || undefined} ref={item === schedule ? currentItem : undefined}>
-              <AppIcon name="clock" size={18} className={styles.scheduled}/><strong title={item.name}>{item.name}</strong>
-              <span className={styles.cardMeta}>{describe(item)}{item.issue && <span title={item.issue} className={styles.failure}><AppIcon name="alert" size={14}/></span>}</span>
-            </button>
-            <button role="switch" aria-checked={item.enabled} aria-label={(item.enabled ? '暂停' : '启用') + item.name}
-              disabled={schedules.busy || !!schedules.draft} onClick={() => schedules.apply({action:'toggle', id:item.id})}/>
-          </div>)}
+        <div className={styles.taskList} onScroll={closeContext}>
+          {plans.map(item => <PlanRow key={item.id} item={item} selected={item === schedule && !schedules.draft}
+            disabled={!!schedules.draft || schedules.busy} pending={schedules.toggling.includes(item.id)}
+            currentItem={currentItem} choose={schedules.choose} toggle={schedules.toggle} openMenu={setContext}/>)}
         </div>
+        {context && target && <AppMenu label="计划快捷操作" width={168}
+          position={context.position} returnFocusTo={context.trigger} onClose={closeContext}
+          items={[
+            { label: running ? '查看本次运行' : '立即执行', icon: running ? 'activity' : 'play',
+              onSelect: () => {
+                if (running) return openRun(running)
+                schedules.choose(target.id)
+                void schedules.apply({ action: 'run', id: target.id })
+              } },
+            { label: '编辑计划', icon: 'edit', onSelect: () => schedules.openEditor(target) },
+            ...planMenu(target, schedules.apply)
+          ]}/>}
       </> : <>
         <div className={styles.filters} role="group" aria-label="筛选任务">{[['all', '全部'], ['active', '进行中'], ['attention', '需处理'], ['done', '已完成']].map(([id, title]) => <button key={id} aria-pressed={filter === id} onClick={() => changeFilter(id)}>{title}</button>)}</div>
         <div className={styles.taskList}>

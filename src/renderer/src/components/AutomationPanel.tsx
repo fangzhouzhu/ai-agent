@@ -2,6 +2,7 @@ import { taskOutcome } from '../taskOutcome'
 import React, { useEffect, useRef, useState } from 'react'
 import type { Task } from '../../../preload'
 import type { Frequency, Plan, Schedule, ScheduleChange } from '../../../shared/automation'
+import type { AppMenuItem } from './AppMenu'
 import AppIcon from './AppIcon'
 import { ActionMenu, TaskAction } from './TaskAction'
 import { FormButton, FormInput, FormNumberInput, FormSelect, FormTextarea, FormTimeInput } from './FormField'
@@ -43,6 +44,8 @@ export function useSchedules() {
   const [listError, setListError] = useState('')
   const [revision, refresh] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [toggling, setToggling] = useState<string[]>([])
+  const pending = useRef(new Set<string>())
   const [notice, setNotice] = useState('')
   const editorTrigger = useRef<HTMLElement | null>(null)
   const generation = useRef(0)
@@ -50,6 +53,8 @@ export function useSchedules() {
   useEffect(() => {
     if (busy) return
     const load = async () => {
+      // The change response already includes the snapshot published by the same write.
+      if (pending.current.size) return
       const version = ++generation.current
       try {
         const rows = await api.list()
@@ -66,11 +71,29 @@ export function useSchedules() {
     return () => { generation.current++; unsubscribe?.(); clearInterval(timer) }
   }, [api, revision, busy])
 
-  function choose(next?: string) {
+  const choose = React.useCallback((next?: string) => {
     setId(next)
     setError('')
     setNotice('')
-  }
+  }, [])
+  const toggle = React.useCallback(async (id: string) => {
+    if (pending.current.has(id)) return
+    pending.current.add(id)
+    setToggling([...pending.current])
+    generation.current++
+    setError('')
+    setNotice('')
+    try {
+      const rows = await api.change({ action: 'toggle', id })
+      const updated = rows.find(row => row.id === id)
+      if (updated) setItems(current => current.map(row => row.id === id ? updated : row))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      pending.current.delete(id)
+      setToggling([...pending.current])
+    }
+  }, [api])
   function openEditor(item?: Schedule) {
     editorTrigger.current = item ? null : document.activeElement as HTMLElement
     choose(item?.id ?? id)
@@ -87,6 +110,7 @@ export function useSchedules() {
   }
   async function apply(request: ScheduleChange) {
     if (busy) return
+    if (request.action === 'toggle') return toggle(request.id)
     if (request.action === 'delete') {
       const item = items.find(plan => plan.id === request.id)
       if (!item || !await confirm({ title: `删除计划“${item.name}”？`, message: '将停止后续调度。已创建的任务和成果会保留。', confirmText: '删除', tone: 'danger' })) return
@@ -107,7 +131,18 @@ export function useSchedules() {
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return { items, id, draft, setDraft, error, loading, listError, busy, notice,
-    retry: () => refresh(value => value + 1), choose, openEditor, closeEditor, apply }
+    toggle, toggling, retry: () => refresh(value => value + 1), choose, openEditor, closeEditor, apply }
+}
+
+export function planMenu(item: Schedule, apply: ReturnType<typeof useSchedules>['apply']): AppMenuItem[] {
+  return [
+    { label: item.enabled ? '暂停计划' : '启用计划', icon: item.enabled ? 'pause' : 'power', onSelect: () => apply({ action: 'toggle', id: item.id }) },
+    { label: '删除计划', icon: 'trash', danger: true, onSelect: () => apply({ action: 'delete', id: item.id }) }
+  ]
+}
+
+export function activeRun(task: Task) {
+  return !['completed', 'failed', 'cancelled'].includes(task.status)
 }
 
 export default function AutomationPanel({ schedules, item, tasks, openTask, historyState, retryHistory }: {
@@ -125,8 +160,8 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
   const failure = latest?.status === 'failed' || latest?.status === 'blocked'
   const outcome = failure ? latest.workflow?.failure?.message || latest.steps.filter(step => step.type === 'error').at(-1)?.content
     : latest?.status === 'completed' ? latest.result : undefined
-  const active = runs.find(task => !['completed', 'failed', 'cancelled'].includes(task.status))
-  return <main className={styles.page}>
+  const active = runs.find(activeRun)
+  return <main className={draft ? styles.editorPage : styles.page}>
     {listError && <div role="alert">{listError} <FormButton onClick={retry}>重试</FormButton></div>}
     {historyState === 'error' && <div role="alert">无法读取完整执行记录 <FormButton onClick={retryHistory}>重试</FormButton></div>}
     {error && <p role="alert" className={styles.issue}>{error}</p>}
@@ -158,56 +193,55 @@ export default function AutomationPanel({ schedules, item, tasks, openTask, hist
     </div>}
     {!draft && item && <>
       <div className={styles.head}>
-        <h1>{item.name}</h1>
+        <h1 title={item.name}>{item.name}</h1>
         <div className={styles.actions} role="group" aria-label="计划操作">
           <TaskAction icon={active ? 'activity' : 'play'} label={active ? '查看本次运行' : '立即执行'}
             disabled={busy} onClick={() => active ? openTask(active) : apply({ action: 'run', id: item.id })} />
           <TaskAction icon="edit" id="schedule-edit" label="编辑" disabled={busy} onClick={() => openEditor(item)} />
-          <ActionMenu icon="more" label="更多计划操作" disabled={busy} items={[
-            { label: item.enabled ? '暂停计划' : '启用计划', icon: item.enabled ? 'pause' : 'power', onSelect: () => apply({action:'toggle', id:item.id}) },
-            { label:'删除计划', icon:'trash', danger:true, onSelect: () => apply({action:'delete', id:item.id}) }
-          ]} />
+          <ActionMenu icon="more" label="更多计划操作" disabled={busy || schedules.toggling.includes(item.id)} items={planMenu(item, apply)} />
         </div>
       </div>
       <div className={styles.meta}><strong className={item.enabled ? styles.success : ''}>{item.enabled && <AppIcon name="check" size={15}/>}{item.enabled ? '已启用' : '已暂停'}</strong> · 按本机时间执行</div>
-      <p className={styles.prompt}>{item.prompt}</p>
-      <dl className={styles.timingGrid}>
-        <div><dt><AppIcon name="clock" size={16}/>执行频率</dt><dd>{describe(item)}</dd></div>
-        <div><dt><AppIcon name="tasks" size={16}/>下次执行</dt><dd>{item.enabled ? <RunTime value={item.next}/> : '暂停调度'}</dd></div>
-      </dl>
-      <p className={panelStyles.muted}>按本机时间调度，需保持客户端运行。超过 90 秒或上次任务未结束时跳过。</p>
-      {item.lastSlot !== undefined && item.checkedAt !== undefined &&
-        <p className={panelStyles.muted}>上次计划于 {new Date(item.lastSlot).toLocaleString('zh-CN')}，调度延迟 {((item.checkedAt - item.lastSlot) / 1000).toFixed(1)} 秒</p>}
-      {item.issue && <div className={styles.issue} role="status">{item.issue}
-        {!active && <FormButton disabled={busy} onClick={() => void apply({ action: 'run', id: item.id })}>手动补跑</FormButton>}
-      </div>}
-      {outcome && <p role="status" className={styles.prompt}>{failure ? '最近失败原因' : '最近结果'} · {outcome.slice(0, 200)}</p>}
-      <h2>执行历史</h2>
-      {historyState === 'loading' && <p role="status">正在读取执行记录…</p>}
-      {historyState === 'ready' && item.lastTask && !runs.some(task => task.id === item.lastTask) && <p>最近记录不可用</p>}
-      {!runs.length && !item.lastTask && historyState === 'ready' && <p>暂无执行记录</p>}
-      {!!runs.length && <table>
-        <thead><tr><th>执行时间</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead>
-        <tbody>{runs.slice(0, limit).map(task => {
-          const attempt = task.attempts?.at(-1)
-          const elapsed = attempt?.endedAt ? Math.max(1, Math.round((attempt.endedAt - attempt.startedAt) / 1000)) : null
-          return <tr key={task.id}>
-            <td><RunTime value={task.createdAt}/></td>
-            <td className={statusClass(task.status)}>
-              <span className={styles.runStatus}>
-                {task.status === 'completed' && !taskOutcome(task) && <AppIcon name="check" size={15}/>}
-                {task.status === 'failed' && <AppIcon name="alert" size={15}/>}
-                {taskOutcome(task) ?? taskStatusLabels[task.status]}
-              </span>
-            </td>
-            <td>{elapsed ? (elapsed >= 60 ? Math.floor(elapsed / 60) + '分' : '') + elapsed % 60 + '秒' : '—'}</td>
-            <td><button className={styles.link} onClick={() => openTask(task)}>
-              {task.status === 'completed' ? '查看结果' : '查看记录'}<AppIcon name="openExternal" size={15}/>
-            </button></td>
-          </tr>
-        })}</tbody>
-      </table>}
-      {limit < runs.length && <button className={styles.link} onClick={() => setLimit(limit + 5)}>查看更多</button>}
+      <div className={styles.content}>
+        <p className={styles.prompt}>{item.prompt}</p>
+        <dl className={styles.timingGrid}>
+          <div><dt><AppIcon name="clock" size={16}/>执行频率</dt><dd>{describe(item)}</dd></div>
+          <div><dt><AppIcon name="tasks" size={16}/>下次执行</dt><dd>{item.enabled ? <RunTime value={item.next}/> : '暂停调度'}</dd></div>
+        </dl>
+        <p className={panelStyles.muted}>按本机时间调度，需保持客户端运行。超过 90 秒或上次任务未结束时跳过。</p>
+        {item.lastSlot !== undefined && item.checkedAt !== undefined &&
+          <p className={panelStyles.muted}>上次计划于 {new Date(item.lastSlot).toLocaleString('zh-CN')}，调度延迟 {((item.checkedAt - item.lastSlot) / 1000).toFixed(1)} 秒</p>}
+        {item.issue && <div className={styles.issue} role="status">{item.issue}
+          {!active && <FormButton disabled={busy} onClick={() => void apply({ action: 'run', id: item.id })}>手动补跑</FormButton>}
+        </div>}
+        {outcome && <p role="status" className={styles.prompt}>{failure ? '最近失败原因' : '最近结果'} · {outcome.slice(0, 200)}</p>}
+        <h2>执行历史</h2>
+        {historyState === 'loading' && <p role="status">正在读取执行记录…</p>}
+        {historyState === 'ready' && item.lastTask && !runs.some(task => task.id === item.lastTask) && <p>最近记录不可用</p>}
+        {!runs.length && !item.lastTask && historyState === 'ready' && <p>暂无执行记录</p>}
+        {!!runs.length && <table>
+          <thead><tr><th>执行时间</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead>
+          <tbody>{runs.slice(0, limit).map(task => {
+            const attempt = task.attempts?.at(-1)
+            const elapsed = attempt?.endedAt ? Math.max(1, Math.round((attempt.endedAt - attempt.startedAt) / 1000)) : null
+            return <tr key={task.id}>
+              <td><RunTime value={task.createdAt}/></td>
+              <td className={statusClass(task.status)}>
+                <span className={styles.runStatus}>
+                  {task.status === 'completed' && !taskOutcome(task) && <AppIcon name="check" size={15}/>}
+                  {task.status === 'failed' && <AppIcon name="alert" size={15}/>}
+                  {taskOutcome(task) ?? taskStatusLabels[task.status]}
+                </span>
+              </td>
+              <td>{elapsed ? (elapsed >= 60 ? Math.floor(elapsed / 60) + '分' : '') + elapsed % 60 + '秒' : '—'}</td>
+              <td><button className={styles.link} onClick={() => openTask(task)}>
+                {task.status === 'completed' ? '查看结果' : '查看记录'}<AppIcon name="openExternal" size={15}/>
+              </button></td>
+            </tr>
+          })}</tbody>
+        </table>}
+        {limit < runs.length && <button className={styles.link} onClick={() => setLimit(limit + 5)}>查看更多</button>}
+      </div>
       <p className={styles.note}>请保持 Sage 运行，可最小化至托盘。上次任务未结束或离线超过 90 秒时会跳过本次执行。</p>
     </>}
   </main>
