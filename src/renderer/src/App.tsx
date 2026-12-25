@@ -575,13 +575,6 @@ const App: React.FC = () => {
     void refreshModelConfig(settingsTab)
   }, [currentView, settingsTab, refreshModelConfig])
 
-  const handleOpenLogDirectory = useCallback(async () => {
-    const result = await window.electronAPI.diagnostics.openLogDirectory()
-    if (!result.ok) {
-      window.alert(result.message || '打开日志目录失败')
-    }
-  }, [])
-
   const handleExportBackup = useCallback(async () => {
     if (isBackupBusy) return
     const exportBackup = (window.electronAPI.diagnostics as {
@@ -2611,25 +2604,9 @@ const App: React.FC = () => {
 
             {settingsTab === 'diagnostics' && (
               <div className={styles.modalSection}>
-                <div className={styles.modalLabel}>日志与诊断</div>
-                <div className={styles.traceCard}>
-                  <div className={styles.traceHeader}>
-                    <code>{diagnosticLogInfo.currentFile || '尚未生成日志文件'}</code>
-                    <span>本地日志</span>
-                  </div>
-                  <div className={styles.traceMeta}>
-                    <span>目录：{diagnosticLogInfo.directory || '待初始化'}</span>
-                  </div>
-                  <DiagnosticReport key={activeId} conversationId={activeId} build={diagnosticLogInfo.build}>
-                    <button
-                      className={`${styles.secondaryBtn} ${styles.diagnosticsActionBtn}`}
-                      onClick={() => void handleOpenLogDirectory()}
-                    >
-                      打开日志目录
-                    </button>
-                  </DiagnosticReport>
-                </div>
-                <TracePanel traceSummaries={traceSummaries} />
+                <DiagnosticReport key={activeId} conversationId={activeId} {...diagnosticLogInfo}
+                  loading={settingsLoading.logs} failed={!!settingsLoadErrors.logs} />
+                <TracePanel traceSummaries={traceSummaries} loading={settingsLoading.traces} failed={!!settingsLoadErrors.traces} />
               </div>
             )}
                 </div>

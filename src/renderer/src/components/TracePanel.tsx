@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import styles from '../App.module.css'
+import styles from './Diagnostics.module.css'
+import AppIcon from './AppIcon'
+import { FormButton } from './FormField'
 import OperationError from './OperationError'
 
 export type TraceSummary = {
@@ -126,161 +128,99 @@ function buildTraceInsight(events: TraceEvent[]): TraceInsight {
   }
 }
 
-export default function TracePanel({ traceSummaries }: { traceSummaries: TraceSummary[] }) {
+const eventNames: Record<TraceEvent['type'], string> = {
+  request_end: '请求结束', model_start: '开始调用模型', model_end: '模型返回',
+  route_decision: '路由决策', first_token: '首字到达', tool_start: '开始调用工具',
+  tool_end: '工具返回', error: '执行异常',
+}
+
+function timestamp(at: number | null) {
+  return at === null ? '—' : new Date(at).toLocaleString('zh-CN', { hour12: false })
+}
+
+type Props = { traceSummaries: TraceSummary[]; loading?: boolean; failed?: boolean }
+
+export default function TracePanel({ traceSummaries, loading, failed }: Props) {
   const [selected, setActiveTraceId] = useState('')
   const activeTraceId = traceSummaries.find(trace => trace.traceId === selected)?.traceId ?? traceSummaries[0]?.traceId
   const [revision, refresh] = useState(0)
-  const [detail, setDetail] = useState<{ id: string; events: TraceEvent[]; error?: string }>()
-  const isTraceDetailLoading = detail?.id !== activeTraceId
-  const activeTraceEvents = useMemo(() => isTraceDetailLoading ? [] : detail?.events ?? [], [isTraceDetailLoading, detail])
-  const activeTraceInsight = useMemo(() => buildTraceInsight(activeTraceEvents), [activeTraceEvents])
+  const [detail, setDetail] = useState<{ id: string; events: TraceEvent[]; error?: string; busy?: boolean }>()
+  const current = detail?.id === activeTraceId ? detail : undefined
+  const busy = !current || current.busy
+  const insight = useMemo(() => buildTraceInsight(current?.events ?? []), [current?.events])
+  const reload = () => refresh(n => n + 1)
   useEffect(() => {
     if (!activeTraceId) return
     let live = true
-    setDetail(undefined)
+    setDetail(prev => ({ id: activeTraceId, events: prev?.id === activeTraceId ? prev.events : [], busy: true }))
     window.electronAPI.diagnostics.getTrace(activeTraceId).then(events => {
       if (live) setDetail({ id: activeTraceId, events: events as TraceEvent[] })
     }).catch(error => {
-      if (live) setDetail({ id: activeTraceId, events: [], error: error.message || '无法读取运行记录。' })
+      if (live) setDetail(prev => ({ id: activeTraceId, events: prev?.events ?? [], error: error?.message || '无法读取运行记录。' }))
     })
     return () => { live = false }
   }, [activeTraceId, revision, traceSummaries])
 
-  return <div className={styles.traceWorkspace}>
-    <div className={styles.traceList} aria-label="运行记录">
-      {traceSummaries.map((trace) => (
-        <button
-          key={trace.traceId} aria-pressed={trace.traceId === activeTraceId}
-          type="button"
-          className={`${styles.traceCard} ${styles.traceListItem} ${
-            activeTraceId === trace.traceId ? styles.traceCardActive : ''
-          }`}
-          onClick={() => setActiveTraceId(trace.traceId)}
-        >
-          <div className={styles.traceHeader}>
-            <code>{trace.traceId}</code>
-            <span>{trace.lastEventType}</span>
-          </div>
-          <div className={styles.traceMeta}>
-            <span>{trace.eventCount} 个事件</span>
-            <span>更新于 {new Date(trace.updatedAt).toLocaleString('zh-CN')}</span>
-          </div>
-        </button>
-      ))}
-      {traceSummaries.length === 0 && (
-        <div className={styles.emptyHint}>暂无 Trace。执行一次聊天、RAG 或任务后会出现在这里。</div>
-      )}
-    </div>
-    {traceSummaries.length > 0 && (
-      <div className={styles.traceDetailCard} key={activeTraceId} tabIndex={0} aria-label="运行记录详情">
-        <div className={styles.traceDetailHeader}>
-          <button type="button" className={styles.routeTitle} onClick={() => refresh(n => n + 1)}>刷新详情</button>
-          <div className={styles.routeHint}>
-            {activeTraceId ? `当前 Trace：${activeTraceId}` : '请选择一条 Trace'}
-          </div>
-        </div>
-        {isTraceDetailLoading ? (
-          <div className={styles.emptyHint}>正在加载 Trace 详情...</div>
-        ) : detail?.error ? <OperationError error={detail.error} retry={() => refresh(n => n + 1)} /> : activeTraceEvents.length > 0 ? (
-          <>
-            <div className={styles.traceInsightGrid}>
-              <div className={styles.metricCard}>
-                <div className={styles.metricLabel}>执行状态</div>
-                <div
-                  className={`${styles.metricValue} ${
-                    activeTraceInsight.status === 'error'
-                      ? styles.traceStatusError
-                      : activeTraceInsight.status === 'success'
-                        ? styles.traceStatusSuccess
-                        : styles.traceStatusRunning
-                  }`}
-                >
-                  {activeTraceInsight.statusText}
-                </div>
-              </div>
-              <div className={styles.metricCard}>
-                <div className={styles.metricLabel}>总耗时</div>
-                <div className={styles.metricValue}>
-                  {activeTraceInsight.totalDurationMs !== null
-                    ? `${activeTraceInsight.totalDurationMs} ms`
-                    : '—'}
-                </div>
-              </div>
-              <div className={styles.metricCard}>
-                <div className={styles.metricLabel}>涉及模型</div>
-                <div className={styles.metricValue}>
-                  {activeTraceInsight.models.join('、') || '无'}
-                </div>
-              </div>
-              <div className={styles.metricCard}>
-                <div className={styles.metricLabel}>涉及工具</div>
-                <div className={styles.metricValue}>
-                  {activeTraceInsight.tools.join('、') || '无'}
-                </div>
-              </div>
-            </div>
-            <div className={styles.traceSummaryCard}>
-              <div className={styles.traceSummaryRow}>
-                <span className={styles.metricLabel}>开始时间</span>
-                <span className={styles.metricValue}>
-                  {activeTraceInsight.startedAt
-                    ? new Date(activeTraceInsight.startedAt).toLocaleString('zh-CN')
-                    : '—'}
-                </span>
-              </div>
-              <div className={styles.traceSummaryRow}>
-                <span className={styles.metricLabel}>结束时间</span>
-                <span className={styles.metricValue}>
-                  {activeTraceInsight.finishedAt
-                    ? new Date(activeTraceInsight.finishedAt).toLocaleString('zh-CN')
-                    : '—'}
-                </span>
-              </div>
-              <div className={styles.traceSummaryRow}>
-                <span className={styles.metricLabel}>消息数</span>
-                <span className={styles.metricValue}>
-                  {activeTraceInsight.messageCount ?? '—'}
-                </span>
-              </div>
-              <div className={styles.traceSummaryRow}>
-                <span className={styles.metricLabel}>工具数</span>
-                <span className={styles.metricValue}>
-                  {activeTraceInsight.toolCount}
-                </span>
-              </div>
-              {activeTraceInsight.lastError && (
-                <div className={styles.traceErrorBanner}>
-                  最近错误：{activeTraceInsight.lastError}
-                </div>
-              )}
-            </div>
-            <div className={styles.traceEventSectionTitle}>原始事件</div>
-            <div className={styles.traceEventList}>
-              {activeTraceEvents.map((event, index) => (
-                <div
-                  key={`${event.traceId}-${event.type}-${event.at}-${index}`}
-                  className={styles.traceEventItem}
-                >
-                  <div className={styles.traceEventTop}>
-                    <span className={styles.traceEventType}>{event.type}</span>
-                    <span className={styles.traceEventTime}>
-                      {new Date(event.at).toLocaleString('zh-CN')}
-                    </span>
-                  </div>
-                  <div className={styles.traceEventTitle}>
-                    {formatTraceEventTitle(event)}
-                  </div>
-                  <pre className={styles.traceEventDetail}>
-                    {formatTraceEventDetail(event)}
-                  </pre>
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className={styles.emptyHint}>当前 Trace 暂无可展示的事件详情。</div>
-        )}
+  if (!activeTraceId) return failed ? null : <div className={styles.empty} role="status">
+    <AppIcon name="activity" size={22} />
+    {loading ? '正在加载运行记录…' : '暂无运行记录。发送消息或执行任务后，可在这里查看详情。'}
+  </div>
+
+  return <div className={styles.workspace}>
+    <section className={styles.list} aria-label="运行记录">
+      <h3>运行记录 <span>{traceSummaries.length}</span></h3>
+      <div className={styles.rows}>
+        {traceSummaries.map(trace => (
+          <button key={trace.traceId} aria-pressed={trace.traceId === activeTraceId}
+            type="button" className={styles.row} onClick={() => setActiveTraceId(trace.traceId)}>
+            <span className={styles.rowTitle}>
+              <strong>{trace.eventCount ? eventNames[trace.lastEventType as TraceEvent['type']] || trace.lastEventType : '等待事件'}</strong>
+              <span>{trace.eventCount} 个事件</span>
+            </span>
+            <code title={trace.traceId}>{trace.traceId}</code>
+            <span>{trace.updatedAt ? `更新于 ${timestamp(trace.updatedAt)}` : '暂无更新时间'}</span>
+          </button>
+        ))}
       </div>
-    )}
+    </section>
+    <section className={styles.detail} aria-label="运行记录详情">
+      <div className={styles.toolbar}>
+        <h3>运行详情</h3>
+        <FormButton className={styles.refresh} disabled={busy} aria-busy={!!busy} onClick={reload}>
+          <AppIcon name="refresh" size={16} />{busy ? '刷新中…' : '刷新详情'}
+        </FormButton>
+      </div>
+      <div className={styles.scroll} key={activeTraceId} tabIndex={0} aria-label="详情与原始事件">
+        <div className={styles.id}>Trace ID <code>{activeTraceId}</code></div>
+        {current?.error && <OperationError error={current.error} retry={reload} />}
+        {current?.events.length ? <>
+          <div className={styles.summary}>
+            <span className={styles.status} data-status={insight.status}>{insight.statusText}</span>
+            <span>总耗时 <strong>{insight.totalDurationMs === null ? '—' : `${insight.totalDurationMs} ms`}</strong></span>
+            <span>消息数 <strong>{insight.messageCount ?? '—'}</strong></span>
+            <span>工具调用 <strong>{insight.toolCount}</strong></span>
+          </div>
+          <dl className={styles.facts}>
+            <div><dt>开始时间</dt><dd>{timestamp(insight.startedAt)}</dd></div>
+            <div><dt>结束时间</dt><dd>{timestamp(insight.finishedAt)}</dd></div>
+            <div><dt>涉及模型</dt><dd>{insight.models.join('、') || '无'}</dd></div>
+            <div><dt>涉及工具</dt><dd>{insight.tools.join('、') || '无'}</dd></div>
+          </dl>
+          {insight.lastError && <p className={styles.error}>最近错误：{insight.lastError}</p>}
+          <h3>原始事件 <span>{current.events.length}</span></h3>
+          <ol className={styles.timeline}>
+            {current.events.map((event, index) => (
+              <li key={index} data-type={event.type}>
+                <div className={styles.eventMeta}><code>{event.type}</code><time>{timestamp(event.at)}</time></div>
+                <strong>{formatTraceEventTitle(event)}</strong>
+                <pre>{formatTraceEventDetail(event)}</pre>
+              </li>
+            ))}
+          </ol>
+        </> : !current?.error && <div className={styles.empty} role="status">
+          {busy ? '正在加载运行详情…' : '这条记录暂无事件详情。'}
+        </div>}
+      </div>
+    </section>
   </div>
 }

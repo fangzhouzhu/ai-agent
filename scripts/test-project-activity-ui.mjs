@@ -107,8 +107,15 @@ window.electronAPI.projects = {preview:async(id,name)=>{
   return {name,kind:'pdf',dataUrl:window.pdf}
 }}
 window.electronAPI.diagnostics = {getTrace:async id=>{
+  if (window.delayTrace) await new Promise(resolve => {window.releaseTrace=resolve})
   if (window.failTrace) throw new Error('ECONNREFUSED')
-  const events=[{type:'first_token',model:'test',at:100,latencyMs:10}]
+  const events=[{type:'first_token',model:'ChatGPT 订阅 · user@example.com · gpt-6.3-astra',at:100,latencyMs:10}]
+  if (id.startsWith('04888d63')) {
+    const at=1798186137000
+    const model=events[0].model
+    return [{type:'model_start',model,messages:6,at:at-4320},{...events[0],at:at-3300,latencyMs:1020},
+      {type:'model_end',model,durationMs:4320,at},{type:'request_end',outcome:'done',at}]
+  }
   if (id==='trace1') events.push({type:'request_end',outcome:'done',at:300})
   return events
 }}
@@ -208,9 +215,15 @@ function Fixture() {
   if (mode === 'png') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="test.png"/></main>
   if (mode === 'pdf') return <main style={{width:310}}><FilePreview project={{id:'sample',root:'C:/test'}} path="sample.pdf"/></main>
   if (mode === 'diagnostics') return <main style={{width:310}}>
-    <DiagnosticReport conversationId="selected" build={{version:'1.2.3',commit:'abc123',builtAt:'2026-12-23T00:00:00Z',os:'win32'}}/>
+    <DiagnosticReport conversationId="selected" currentFile="C:/logs/app.log" directory={'C:/logs/'+ 'long-path'.repeat(12)} build={{version:'1.2.3',commit:'abc123',builtAt:'2026-12-23T00:00:00Z',os:'win32'}}/>
   </main>
   if (mode === 'trace') return <main style={{width:310,height:540}}><TracePanel traceSummaries={Array.from({length:25},(_,i)=>({traceId:'trace'+i,updatedAt:300,eventCount:1,lastEventType:'first_token'}))}/></main>
+  if (mode === 'trace-empty') return <main><TracePanel traceSummaries={[]}/></main>
+  if (mode === 'trace-page') return <main style={{width:'calc(100% - 180px)',padding:24,background:'var(--ui-settings-background)'}}>
+    <DiagnosticReport conversationId={null} currentFile="C:/Users/User/AppData/Roaming/sage/ai-agent/logs/app-2026-12-25.log"
+      directory="C:/Users/User/AppData/Roaming/sage/ai-agent/logs" build={{version:'1.0.0',commit:'abc123',builtAt:'2026-12-23T00:00:00Z',os:'win32 10.0.26300 x64'}}/>
+    <TracePanel traceSummaries={Array.from({length:5},(_,i)=>({traceId:'04888d63-2d3c-4d70-bac2-0b8f652f584'+i,updatedAt:1798186137000-i*60000,eventCount:4,lastEventType:'request_end'}))}/>
+  </main>
   if (mode === 'documents') return <main style={{width:310}}>
     <DocumentBody ext=".md" content="# 说明 ![图片](https://example.invalid/image.png)" />
     <DocumentBody ext=".csv" content={'a,"b,c"'} />
@@ -829,6 +842,7 @@ app.whenReady().then(async () => {
       await js('window.electronAPI.diagnostics.exportReport = async id => { window.reportId=id; if (!window.retryReport) throw Error(); return true }; window.retryReport=false')
       await mode('diagnostics')
       assert.ok(await visible('abc123'))
+      assert.ok(await js('document.querySelector("main").scrollWidth <= 310'))
       await button('导出脱敏诊断报告')
       await paint()
       assert.equal(await js('window.reportId'),'selected')
@@ -850,6 +864,27 @@ app.whenReady().then(async () => {
       await button('trace1')
       await paint()
       assert.ok(await visible('执行完成'))
+      assert.ok(await js('document.querySelector("main").scrollWidth <= 310'))
+      await js('window.delayTrace=true;window.failTrace=true')
+      await button('刷新详情')
+      await paint()
+      assert.ok(await visible('执行完成'))
+      assert.ok(await js('!!document.querySelector("button[aria-busy=true]:disabled")'))
+      await js('window.releaseTrace();window.delayTrace=false')
+      await paint()
+      assert.ok(await visible('服务拒绝连接'))
+      assert.ok(await visible('执行完成'))
+      await js('window.failTrace=false')
+      await mode('trace-empty')
+      assert.ok(await visible('暂无运行记录'))
+      await mode('trace-page')
+      await paint()
+      assert.ok(await visible('4320 ms'))
+      await win.webContents.capturePage()
+      await capture('diagnostics-'+theme)
+      await js('document.querySelector("[aria-label=运行记录] button:last-child").focus()')
+      await press('Tab',9)
+      assert.equal(await js('document.activeElement.textContent'),'刷新详情')
       await mode('no-vision')
       assert.equal(await visible('当前模型不支持图片输入'), true)
       for (const stage of ['resume', 'review']) {
