@@ -315,7 +315,7 @@ const Sidebar: React.FC<Props> = ({
         </button>
         <button
           type="button"
-          className={`${styles.itemMenuBtn} ${menuOpen ? styles.itemMenuBtnVisible : ''}`}
+          className={styles.itemMenuBtn}
           aria-haspopup="menu" aria-expanded={menuOpen}
           onClick={event => {
             if (menuOpen) { setConvMenu(null); return }

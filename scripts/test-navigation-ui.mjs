@@ -129,12 +129,13 @@ async function check(url, output) {
         const button = document.querySelector(${JSON.stringify(selector)})
         const row = button.parentElement
         const action = row.querySelector('button[aria-haspopup=menu]')
+        action.getAnimations().forEach(animation => animation.finish())
         const fade = getComputedStyle(row, '::after')
         return [row.getBoundingClientRect().right - button.getBoundingClientRect().right <= 4,
           button.getBoundingClientRect().right > action.getBoundingClientRect().left,
-          fade.maskImage.includes('linear-gradient') && fade.backdropFilter.includes('blur')]
+          getComputedStyle(action).opacity === '1', fade.maskImage.includes('linear-gradient') && fade.backdropFilter.includes('blur')]
       })()`)
-      assert.deepEqual(result, [true, true, visible], selector)
+      assert.deepEqual(result, [true, true, visible, visible], selector)
     }
     await checkOverlay(projectToggle, false)
     const projectIcons = () => js(`(() => {
@@ -218,10 +219,10 @@ async function check(url, output) {
     assert.equal(await addVisible(), '1')
     await key('Tab', 9)
     assert.equal(await active(), '展开项目对话 ai-agent')
-    await wait(160)
-    assert.deepEqual(await projectIcons(), [18, 1, 14, 1, 14])
+    await checkOverlay(projectToggle, false)
     await key('Tab', 9)
     assert.equal(await active(), '在 ai-agent 中新建对话')
+    await checkOverlay(projectToggle, true)
     await key('Tab', 9)
     assert.equal(await active(), '项目 ai-agent 的选项')
     assert.equal(await js('Boolean(document.querySelector("[role=menu]"))'), false)
@@ -289,6 +290,9 @@ async function check(url, output) {
       await settle()
       assert.equal(await js(button + '.ariaCurrent'), 'page')
       await js(button + '.focus()')
+      await checkOverlay(selector, false)
+      await key('Tab', 9)
+      assert.ok((await active()).startsWith('更多操作'))
       await checkOverlay(selector, true)
       assert.equal(await js(button + '.offsetHeight'), before)
       assert.ok(await js(`(() => {

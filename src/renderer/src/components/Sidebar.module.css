@@ -114,7 +114,6 @@
 .convStatus[data-state='streaming'] { color: var(--ui-inactive-ink); }
 .itemMenuWrap { position: relative; flex-shrink: 0; }
 .itemMenuBtn { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ui-color-body); display: grid; place-items: center; opacity: 0; cursor: pointer; pointer-events: none; }
-.listItem:hover .itemMenuBtn, .listItem:focus-within .itemMenuBtn, .itemMenuBtnVisible { opacity: 1; pointer-events: auto; }
 .itemMenuBtn:hover { background: var(--ui-icon-hover); }
 .pinMark { flex-shrink: 0; display: inline-flex; margin-right: 2px; color: var(--ui-color-muted); }
 .emptyText { color: var(--ui-color-muted); font-size: 12px; padding: 8px 12px; }
@@ -167,19 +166,23 @@
 .projectRow { position: relative; display: flex; align-items: center; --action-width: 52px; border-radius: var(--sidebar-item-radius); transition: background .16s; }
 .projectRowActive, .projectChats .active { background: var(--project-selected); }
 /* Keep titles full width. Fade only the trailing text underneath the floating controls. */
-.sidebar:not(.collapsed) :is(.projectRow, .listItem):is(:hover, :focus-within, :has(> [aria-haspopup="menu"][aria-expanded="true"])) {
+:is(.projectRow:has(> .projectRowAction), .listItem):is(:hover, :has(> :is(.itemMenuBtn, .projectRowAction):focus-visible)) {
   background: var(--sidebar-hover);
-}
-.sidebar:not(.collapsed) :is(.projectRow, .listItem):is(:hover, :focus-within, :has(> [aria-haspopup="menu"][aria-expanded="true"]))::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: calc(var(--action-width) + 22px);
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--sidebar-hover);
-  backdrop-filter: blur(2px);
-  mask-image: linear-gradient(to right, transparent, black 22px);
+  & > :is(.itemMenuBtn, .projectRowAction) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: calc(var(--action-width) + 22px);
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--sidebar-hover);
+    backdrop-filter: blur(2px);
+    mask-image: linear-gradient(to right, transparent, black 22px);
+  }
 }
 .itemMenuBtn, .projectRowAction {
   position: absolute;
@@ -220,6 +223,4 @@
 .moreMenuCheck { display: flex; color: var(--ui-color-accent); }
 .primaryNav .navItem[aria-expanded='true']:not(.navItemActive) { background: var(--sidebar-hover); }
 
-/* 项目行右侧的“新建对话”和“更多”默认隐藏，整行鼠标移入或键盘焦点进入时显示 */
 .projectRowAction { width: 24px; height: 24px; margin-left: 0; opacity: 0; pointer-events: none; }
-.projectRow:hover .projectRowAction, .projectRow:focus-within .projectRowAction, .projectRowActionOpen { opacity: 1; pointer-events: auto; }
