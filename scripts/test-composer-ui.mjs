@@ -358,6 +358,23 @@ for (const [width, height] of [[1000,600],[560,600]]) {
     await selectModelTab('DeepSeek 工作');await wait();
     assert.deepEqual(await modelOptions(),[]);
     assert.equal(await js('document.querySelector("[aria-label=聊天模型] [role=status]").textContent'),'未找到匹配的免费模型');
+    for (const checked of [false,true]) {
+      await wait();
+      const {x,y,hit,size}=await js([
+        '(()=>{const input=document.querySelector('+JSON.stringify(freeSwitch)+');',
+        'const track=input.nextElementSibling;',
+        'const r=track.firstElementChild.getBoundingClientRect();',
+        'const x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);',
+        'return {x,y,hit:document.elementFromPoint(x,y)===input,size:[track.offsetWidth,track.offsetHeight,r.width]}})()',
+      ].join(''));
+      assert.deepEqual(size,[32,18,12]);
+      for (const type of ['mouseDown','mouseUp']) win.webContents.sendInputEvent({type,button:'left',clickCount:1,x,y});
+      await wait();
+      assert.equal(await js('document.querySelector('+JSON.stringify(freeSwitch)+')?.checked'),checked,'点击仅免费圆点应切换筛选并保持菜单打开');
+      assert.ok(hit,'圆点应该命中开关输入控件');
+      assert.equal((await modelOptions()).length===0,checked);
+    }
+    await moveMouse(1,1);await wait();
     await js('document.querySelector("[aria-label=聊天模型] [role=tab][aria-selected=true]").focus()');
     await pressModelKey('End');await wait();
     assert.equal(await js('document.activeElement.textContent'),'OpenRouter');

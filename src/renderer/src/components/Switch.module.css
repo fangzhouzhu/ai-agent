@@ -9,6 +9,11 @@
 }
 
 .control { position: relative; }
+.control[data-compact] { width: 32px; height: 18px; }
+.control[data-compact] .track { width: 100%; height: 100%; pointer-events: none; }
+.control[data-compact] .track > span { width: 12px; height: 12px; }
+.control[data-compact] input:checked + .track > span { transform: translateX(14px); }
+
 .control > input {
   position: absolute;
   inset: 0;
